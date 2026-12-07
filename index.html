@@ -1,1 +1,97 @@
 
+<!DOCTYPE html>
+<html>
+<head>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NOVA HOST V4</title>
+<style>
+*{box-sizing:border-box}
+body{background:#080b14;color:white;font-family:Arial;margin:0;padding:20px;text-align:center}
+h1{font-size:42px;letter-spacing:8px;color:#50aaff}
+.sub{color:#8294ac;font-size:12px}
+.card{background:#111a2b;border:1px solid #263b5b;border-radius:15px;padding:20px;margin:18px auto;max-width:460px}
+button,input,select{width:100%;padding:13px;margin-top:10px;border-radius:9px;background:#142b49;color:white;border:1px solid #50aaff}
+.item{background:#0b1322;padding:13px;border-radius:9px;margin-top:10px;text-align:left}
+.good{color:#65d99b}
+.bad{color:#ff7777}
+.muted{color:#8294ac}
+</style>
+</head>
+<body>
+
+<h1>NOVA</h1>
+<div class="sub">PLAYSTATION 4 RESEARCH HOST</div>
+
+<div class="card">
+<h2>System Status</h2>
+<p class="good">Interface operational</p>
+<p id="offline">Checking browser storage...</p>
+<p id="firmwareSaved" class="muted"></p>
+</div>
+
+<div class="card">
+<h2>Firmware Manager</h2>
+<select id="firmware">
+<option>9.00</option>
+<option>11.00</option>
+<option>12.02</option>
+<option>14.02</option>
+<option>14.04</option>
+<option>Other</option>
+</select>
+<button onclick="saveFirmware()">SAVE FIRMWARE</button>
+</div>
+
+<div class="card">
+<h2>Exploit Database</h2>
+<input id="search" placeholder="Search exploit database..." oninput="filterItems()">
+<div id="database">
+<div class="item">WebKit | 14.04 | <span class="bad">Unverified</span></div>
+<div class="item">Kernel exploit | 14.04 | <span class="bad">Unverified</span></div>
+<div class="item">GoldHEN | 14.04 | <span class="bad">Unsupported</span></div>
+<div class="item">Afterglow | 14.02 and earlier supported range | <span class="muted">Check exact compatibility</span></div>
+</div>
+</div>
+
+<div class="card">
+<h2>Payload Center</h2>
+<div class="item">GoldHEN | Not loaded</div>
+<div class="item">FTP | Not loaded</div>
+<div class="item">Debug Settings | Not loaded</div>
+</div>
+
+<div class="card">
+<h2>Offline Storage</h2>
+<p class="good">Local firmware saving enabled</p>
+<button onclick="clearSaved()">CLEAR SAVED DATA</button>
+</div>
+
+<script>
+const firmware=document.getElementById("firmware");
+function saveFirmware(){
+ localStorage.setItem("novaFirmware",firmware.value);
+ showSaved();
+}
+function showSaved(){
+ let v=localStorage.getItem("novaFirmware");
+ document.getElementById("firmwareSaved").innerText=
+ v ? "Saved firmware: "+v : "No saved firmware";
+ if(v) firmware.value=v;
+}
+function clearSaved(){
+ localStorage.removeItem("novaFirmware");
+ showSaved();
+}
+function filterItems(){
+ let q=document.getElementById("search").value.toLowerCase();
+ document.querySelectorAll("#database .item").forEach(x=>{
+ x.style.display=x.innerText.toLowerCase().includes(q)?"block":"none";
+ });
+}
+document.getElementById("offline").innerText=
+ navigator.onLine?"Internet connection detected":"Offline mode";
+showSaved();
+</script>
+
+</body>
+</html>
