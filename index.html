@@ -4,248 +4,185 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#080b14">
-<title>NOVA HOST V6</title>
+<meta name="theme-color" content="#080b12">
+<title>NOVA HOST V7</title>
 <style>
 *{box-sizing:border-box}
-body{margin:0;background:#080b14;color:#edf4ff;font-family:Arial;padding:18px}
-header{text-align:center;padding:25px 0}
-h1{font-size:43px;letter-spacing:9px;color:#50aaff;margin:5px}
-.sub,.muted{color:#8192aa;font-size:12px}
-.card{background:#111a2b;border:1px solid #263b5b;border-radius:15px;padding:18px;margin:15px auto;max-width:600px}
-h2{font-size:19px}
-button,input,select{width:100%;padding:13px;margin-top:10px;border-radius:9px;border:1px solid #355779;background:#142b49;color:white;font-size:15px}
-button{cursor:pointer}
-.item{background:#0b1322;border-radius:9px;padding:13px;margin-top:10px;overflow-wrap:anywhere}
-.good{color:#65d99b}
-.bad{color:#ff7777}
-.blue{color:#50aaff}
-a{color:#69b7ff}
-small{color:#8192aa}
+body{margin:0;background:#080b12;color:#eaf0ff;font-family:Arial,sans-serif}
+header{padding:24px 18px;text-align:center;background:#101827;border-bottom:1px solid #26334a}
+h1{margin:0;color:#65d7ff;letter-spacing:5px;font-size:30px}
+header p{color:#8fa4c4;font-size:12px;letter-spacing:2px}
+main{max-width:850px;margin:auto;padding:16px}
+.card{background:#111a29;border:1px solid #263750;border-radius:13px;padding:17px;margin:14px 0}
+h2{font-size:16px;color:#65d7ff;margin:0 0 13px}
+small,.muted{color:#91a3bd}
+select,input,button{width:100%;padding:12px;margin:6px 0;border-radius:8px;border:1px solid #344763;background:#0b1220;color:white}
+button{background:#12648b;border:0;font-weight:bold;cursor:pointer}
+button.secondary{background:#263750}
+.status{padding:12px;border-radius:8px;background:#291c18;color:#ffbd8a}
+.good{background:#123022;color:#8ef0b0}
+.item{padding:13px 0;border-top:1px solid #29374b}
+.item a{color:#65d7ff;text-decoration:none}
+.tag{font-size:11px;color:#ffd18a}
+footer{text-align:center;padding:25px;color:#71839e;font-size:12px}
 </style>
 </head>
 <body>
-
 <header>
-<h1>NOVA</h1>
-<div class="sub">PLAYSTATION 4 RESEARCH HOST</div>
-<p class="blue">VERSION 6.0</p>
+<h1>NOVA HOST</h1>
+<p>V7 // PS4 RESEARCH CENTER</p>
 </header>
 
-<div class="card">
-<h2>System status</h2>
-<div class="item">Website: <span class="good">Operational</span></div>
-<div class="item">Connection: <span id="connection">Checking...</span></div>
-<div class="item">Offline cache: <span id="cache">Checking...</span></div>
-<div class="item">Firmware: <span id="firmwareStatus">14.04</span></div>
-</div>
-
-<div class="card">
-<h2>Firmware manager</h2>
+<main>
+<section class="card">
+<h2>CONSOLE FIRMWARE</h2>
 <select id="firmware">
-<option>9.00</option>
-<option>11.00</option>
-<option>12.02</option>
-<option>14.00</option>
-<option>14.02</option>
-<option selected>14.04</option>
-<option>Other</option>
+<option>14.04</option><option>14.02</option><option>14.01</option>
+<option>14.00</option><option>13.02</option><option>13.00</option>
+<option>12.02</option><option>11.00</option><option>9.00</option>
 </select>
-<button onclick="saveFirmware()">SAVE FIRMWARE</button>
-<p id="saved" class="good"></p>
+<p class="muted" id="saved">firmware selection saves on this device</p>
+<div class="status" id="compat">
+14.04: no confirmed public jailbreak found
 </div>
+</section>
 
-<div class="card">
-<h2>14.04 compatibility</h2>
+<section class="card">
+<h2>LIVE PROJECT DISCOVERY</h2>
+<p class="muted">Searches public GitHub repositories. A result is not proof that an exploit works.</p>
+<input id="search" placeholder="Search PS4 projects..." value="PS4 jailbreak">
+<button onclick="discover()">SEARCH GITHUB</button>
+<div id="projects" class="muted">press search to look for projects</div>
+</section>
+
+<section class="card">
+<h2>PROJECT RELEASE FEED</h2>
+<button onclick="loadReleases()">REFRESH RELEASES</button>
+<div id="releases" class="muted">release feed not loaded yet</div>
+</section>
+
+<section class="card">
+<h2>KNOWN SOURCES</h2>
 <div class="item">
-<b>Public jailbreak</b>
-<p class="bad">No verified public method</p>
+<b>GoldHEN official repository</b><br>
+<a href="https://github.com/GoldHEN/GoldHEN" target="_blank">open source repository</a>
 </div>
 <div class="item">
-<b>WebKit</b>
-<p class="bad">No verified public 14.04 exploit chain</p>
+<b>GoldHEN local host project</b><br>
+<a href="https://github.com/patnawa/GoldhenPS4" target="_blank">open source repository</a>
 </div>
 <div class="item">
-<b>GoldHEN</b>
-<p class="bad">No verified 14.04 support</p>
+<b>PS4 firmware tracker</b><br>
+<a href="https://scenegaming.com/en/firmware/ps4/14-04" target="_blank">check firmware status</a>
 </div>
-<small>Last researched: December 7, 2026</small>
-</div>
+</section>
 
-<div class="card">
-<h2>Live GitHub research feed</h2>
-<p class="muted">Public release information from selected PS4 projects.</p>
-<button id="refresh" onclick="loadFeed()">REFRESH FEED</button>
-<p id="feedStatus" class="muted">Ready to check GitHub.</p>
-<div id="feed">
-<div class="item">Press refresh to retrieve the latest release information.</div>
+<section class="card">
+<h2>RESEARCH NOTES</h2>
+<div class="status">
+14.04 is currently marked unsupported by the sources checked.
+<br><br>
+A host website alone cannot create a jailbreak. A compatible exploit and tested firmware support are required.
 </div>
-</div>
+<p class="muted">NOVA does not run payloads, modify your console, or claim unverified projects are working.</p>
+</section>
+</main>
 
-<div class="card">
-<h2>Research database</h2>
-<input id="search" placeholder="Search research..." oninput="filterDatabase()">
-<div id="database">
-<div class="item">Afterglow: public compatibility reported up to 14.02.</div>
-<div class="item">WebKit: browser security research.</div>
-<div class="item">Kernel: firmware-specific security research.</div>
-<div class="item">GoldHEN: PS4 homebrew enabler.</div>
-<div class="item">14.04: no verified public jailbreak.</div>
-</div>
-</div>
-
-<div class="card">
-<h2>Research links</h2>
-<p><a href="https://github.com/GoldHEN/GoldHEN/releases">GoldHEN releases</a></p>
-<p><a href="https://github.com/patnawa/GoldhenPS4/releases">PS4 host releases</a></p>
-<p><a href="https://scenegaming.com/en/firmware/ps4/14-04">Firmware status tracker</a></p>
-</div>
-
-<div class="card">
-<h2>About NOVA</h2>
-<p>Version 6.0</p>
-<p>Independent PS4 research dashboard</p>
-<p class="good">Interface operational</p>
-<p class="muted">Release metadata only. NOVA does not execute exploits or payloads.</p>
-</div>
-
-<footer class="sub" style="text-align:center;padding:20px">
-NOVA HOST V6
-</footer>
+<footer>NOVA HOST V7 // COMMUNITY RESEARCH DASHBOARD</footer>
 
 <script>
-const repos = [
- {name:"GoldHEN",owner:"GoldHEN",repo:"GoldHEN"},
- {name:"PS4 Host",owner:"patnawa",repo:"GoldhenPS4"}
-];
-
 const fw=document.getElementById("firmware");
+const compat=document.getElementById("compat");
+fw.value=localStorage.getItem("novaFirmware")||"14.04";
 
-function saveFirmware(){
+function updateFirmware(){
  localStorage.setItem("novaFirmware",fw.value);
- showSaved();
-}
-
-function showSaved(){
- const value=localStorage.getItem("novaFirmware");
- if(value) fw.value=value;
- document.getElementById("saved").textContent=
- value?"Saved firmware: "+value:"No saved firmware";
- document.getElementById("firmwareStatus").textContent=
- value||"14.04";
-}
-
-function connection(){
- document.getElementById("connection").textContent=
- navigator.onLine?"Online":"Offline";
-}
-
-window.addEventListener("online",connection);
-window.addEventListener("offline",connection);
-
-function filterDatabase(){
- const q=document.getElementById("search").value.toLowerCase();
- document.querySelectorAll("#database .item").forEach(item=>{
- item.style.display=item.textContent.toLowerCase().includes(q)?"block":"none";
- });
-}
-
-function safeDate(date){
- const d=new Date(date);
- return isNaN(d)?"Date unavailable":d.toLocaleDateString();
-}
-
-async function loadFeed(){
- const feed=document.getElementById("feed");
- const status=document.getElementById("feedStatus");
- const button=document.getElementById("refresh");
-
- button.disabled=true;
- button.textContent="CHECKING...";
- feed.innerHTML="";
- status.textContent="Contacting GitHub...";
-
- let count=0;
-
- for(const project of repos){
-  const card=document.createElement("div");
-  card.className="item";
-
-  const heading=document.createElement("b");
-  heading.textContent=project.name;
-  card.appendChild(heading);
-
-  try{
-   const url=`https://api.github.com/repos/${project.owner}/${project.repo}/releases?per_page=5`;
-
-   const response=await fetch(url,{
-    headers:{Accept:"application/vnd.github+json"}
-   });
-
-   if(!response.ok) throw new Error("GitHub response "+response.status);
-
-   const releases=await response.json();
-
-   if(!releases.length){
-    card.append("No published releases found.");
-   }
-
-   releases.forEach(release=>{
-    const entry=document.createElement("div");
-    entry.className="item";
-
-    const title=document.createElement("b");
-    title.textContent=release.name||release.tag_name;
-
-    const date=document.createElement("p");
-    date.className="muted";
-    date.textContent="Published: "+safeDate(release.published_at);
-
-    const description=document.createElement("p");
-    description.textContent=
-     (release.body||"No release notes provided.")
-     .slice(0,350);
-
-    const link=document.createElement("a");
-    link.href=release.html_url;
-    link.target="_blank";
-    link.rel="noopener noreferrer";
-    link.textContent="View original release";
-
-    entry.append(title,date,description,link);
-    card.appendChild(entry);
-    count++;
-   });
-
-  }catch(error){
-   const message=document.createElement("p");
-   message.className="bad";
-   message.textContent="Could not retrieve releases. "+error.message;
-   card.appendChild(message);
-  }
-
-  feed.appendChild(card);
+ const v=fw.value;
+ if(v==="14.04"){
+  compat.textContent="14.04: no confirmed public jailbreak found";
+  compat.className="status";
+ }else if(v==="14.02"){
+  compat.textContent="14.02: public host projects exist, but check hardware testing and source notes";
+  compat.className="status";
+ }else{
+  compat.textContent="Selected firmware: "+v+". Check the project documentation before assuming compatibility.";
+  compat.className="status";
  }
+}
+fw.addEventListener("change",updateFirmware);
+updateFirmware();
 
- status.textContent=
- "Last checked: "+new Date().toLocaleString()+
- " | Releases displayed: "+count;
-
- button.disabled=false;
- button.textContent="REFRESH FEED";
+async function discover(){
+ const box=document.getElementById("projects");
+ const q=document.getElementById("search").value.trim();
+ if(!q)return;
+ box.textContent="searching public GitHub repositories...";
+ try{
+  const url="https://api.github.com/search/repositories?q="+encodeURIComponent(q)+"&sort=updated&order=desc&per_page=12";
+  const r=await fetch(url,{headers:{"Accept":"application/vnd.github+json"}});
+  if(!r.ok)throw new Error("GitHub returned "+r.status);
+  const data=await r.json();
+  box.innerHTML="";
+  if(!data.items.length){box.textContent="no repositories found";return;}
+  data.items.forEach(repo=>{
+   const div=document.createElement("div");
+   div.className="item";
+   const name=document.createElement("b");
+   name.textContent=repo.full_name;
+   const desc=document.createElement("p");
+   desc.className="muted";
+   desc.textContent=repo.description||"no description provided";
+   const meta=document.createElement("p");
+   meta.className="tag";
+   meta.textContent="updated "+new Date(repo.updated_at).toLocaleDateString()+" | stars "+repo.stargazers_count;
+   const link=document.createElement("a");
+   link.href=repo.html_url;
+   link.target="_blank";
+   link.rel="noopener";
+   link.textContent="view repository";
+   div.append(name,desc,meta,link);
+   box.append(div);
+  });
+ }catch(e){box.textContent="could not load GitHub results: "+e.message;}
 }
 
-connection();
-showSaved();
-
+async function loadReleases(){
+ const box=document.getElementById("releases");
+ box.textContent="checking releases...";
+ const repos=["GoldHEN/GoldHEN","patnawa/GoldhenPS4"];
+ box.innerHTML="";
+ for(const repo of repos){
+  const div=document.createElement("div");
+  div.className="item";
+  const heading=document.createElement("b");
+  heading.textContent=repo;
+  div.append(heading);
+  try{
+   const r=await fetch("https://api.github.com/repos/"+repo+"/releases?per_page=5");
+   if(!r.ok)throw new Error("HTTP "+r.status);
+   const releases=await r.json();
+   if(!releases.length){
+    const p=document.createElement("p");p.textContent="no releases listed";div.append(p);
+   }
+   releases.forEach(rel=>{
+    const p=document.createElement("p");
+    const a=document.createElement("a");
+    a.href=rel.html_url;a.target="_blank";a.rel="noopener";
+    a.textContent=rel.name||rel.tag_name;
+    p.append(a);
+    const date=document.createElement("small");
+    date.textContent="  |  "+new Date(rel.published_at).toLocaleDateString();
+    p.append(date);div.append(p);
+   });
+  }catch(e){
+   const p=document.createElement("p");p.textContent="could not load: "+e.message;div.append(p);
+  }
+  box.append(div);
+ }
+}
 if("serviceWorker" in navigator){
- navigator.serviceWorker.register("./sw.js")
- .then(()=>document.getElementById("cache").textContent="Registered")
- .catch(()=>document.getElementById("cache").textContent="Unavailable");
-}else{
- document.getElementById("cache").textContent="Unsupported";
+ window.addEventListener("load",()=>navigator.serviceWorker.register("./sw.js").catch(()=>{}));
 }
 </script>
-
 </body>
 </html>
