@@ -4,145 +4,274 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Cube Studio 3.0</title>
+<title>Cube Studio 4.0</title>
 <style>
 *{box-sizing:border-box}
-body{margin:0;background:#0c0f18;color:white;font-family:Arial}
-header{background:#191e2c;padding:15px;font-size:22px;font-weight:bold}
-#screen{display:block;width:100%;height:58vh;background:#0c0f18}
-.panel{padding:12px}
-h3{font-size:16px;color:#85aaff;margin:15px 0 8px}
-button{
- background:#283752;color:white;border:1px solid #405477;
- border-radius:6px;padding:11px 13px;font-size:14px;margin:3px
+body{margin:0;background:#090d17;color:#edf3ff;font-family:Arial,sans-serif}
+header{
+ background:#111a2b;padding:15px 18px;
+ border-bottom:1px solid #263957;
+ display:flex;justify-content:space-between;align-items:center;
 }
-button:focus,input:focus{outline:3px solid #8bb5ff}
-button.active{background:#3978ff}
-input[type=range]{width:100%;accent-color:#478bff}
-.group{background:#171d2b;padding:11px;border-radius:8px;margin:8px 0}
+.logo{font-size:21px;font-weight:bold;letter-spacing:.5px}
+.version{font-size:11px;color:#83aaff;background:#1c2b46;padding:6px 9px;border-radius:20px}
+main{max-width:1500px;margin:auto;padding:12px}
+.workspace{
+ display:grid;grid-template-columns:minmax(0,1.55fr) minmax(290px,.85fr);
+ gap:12px;align-items:start;
+}
+.panel{
+ background:#111827;border:1px solid #263650;
+ border-radius:12px;padding:12px;margin-bottom:12px;
+}
+.section-title{
+ font-size:12px;font-weight:bold;color:#82aaff;
+ letter-spacing:1px;margin:2px 0 12px;
+}
+#screen{
+ display:block;width:100%;height:48vh;min-height:300px;
+ max-height:560px;background:#090d17;border-radius:8px;
+}
+.viewport-top{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
+.viewport-label{font-size:13px;color:#a8bad8}
+.live{font-size:11px;color:#68e0aa}
+.camera-buttons{display:flex;flex-wrap:wrap;gap:5px;margin-top:10px}
+button{
+ background:#202e46;color:#eaf1ff;border:1px solid #3a5072;
+ border-radius:7px;padding:10px 12px;font-size:13px;
+ margin:2px;cursor:pointer;
+}
+button:focus,input:focus,select:focus{outline:3px solid #83aaff;outline-offset:1px}
+button:active,button.active{background:#326fe0;border-color:#6b9cff}
+button.primary{background:#2864d7;border-color:#548cff}
+button.danger{background:#492631;border-color:#81404d}
+button.mini{padding:7px 10px;font-size:12px}
 .row{display:flex;flex-wrap:wrap;align-items:center;gap:5px}
-label{font-size:13px;display:flex;justify-content:space-between}
-.value{color:#83aaff}
 .grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-.timeline{background:#171d2b;padding:12px;border-radius:8px}
+.control{background:#172236;border:1px solid #263a58;border-radius:9px;padding:10px;margin:7px 0}
+label{font-size:12px;color:#b8c8e2;display:flex;justify-content:space-between;gap:8px}
+.value{color:#8db7ff;font-weight:bold}
+input[type=range]{width:100%;accent-color:#5795ff;margin:10px 0 2px}
+select{
+ background:#202e46;color:white;border:1px solid #405477;
+ border-radius:6px;padding:8px;font-size:13px;
+}
+.axis-title{display:flex;justify-content:space-between;align-items:center;font-size:13px;margin-bottom:5px}
+.axis-buttons{display:flex;gap:3px}
+.axis-buttons button{padding:5px 9px;margin:0}
+.timeline-panel{margin-top:2px}
+.timeline-top{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
 #track{
- position:relative;height:43px;background:#0b101b;
- border:1px solid #405477;border-radius:5px;margin:12px 0;
+ position:relative;height:48px;background:#080e1a;
+ border:1px solid #354b6b;border-radius:7px;margin:12px 0;
+ overflow:hidden;
+}
+#track:before{
+ content:"";position:absolute;left:0;right:0;top:23px;
+ height:1px;background:#273650;
 }
 .marker{
- position:absolute;top:5px;width:9px;height:31px;
- background:#ffc94c;border-radius:3px;transform:translateX(-50%);
+ position:absolute;top:7px;width:11px;height:32px;
+ background:#f5bd4f;border:1px solid #ffe09a;
+ border-radius:3px;transform:translateX(-50%);
+ cursor:pointer;z-index:2;
 }
-.marker.current{background:#49a9ff}
-#status{font-size:13px;color:#aab9d3}
-.small{font-size:12px;color:#8e9bb4}
+.marker.current{background:#55a7ff;border-color:#b5d9ff}
+.playhead{
+ position:absolute;top:0;bottom:0;width:2px;
+ background:#55a7ff;pointer-events:none;z-index:1;
+}
+.small{font-size:11px;color:#8496b4;line-height:1.5}
+.status{font-size:12px;color:#8eb8ff;margin:8px 2px}
+.checkbox{display:flex;align-items:center;gap:7px;font-size:12px;color:#bdcce3}
+.checkbox input{accent-color:#5795ff}
+.footer{font-size:11px;color:#647793;text-align:center;padding:10px}
+@media(max-width:850px){
+ .workspace{grid-template-columns:1fr}
+ #screen{height:42vh;min-height:250px}
+}
 </style>
 </head>
 <body>
-<header>Cube Studio 3.0</header>
+<header>
+ <div class="logo">Cube Studio</div>
+ <div class="version">VERSION 4.0</div>
+</header>
 
-<canvas id="screen"></canvas>
+<main>
+<div class="workspace">
 
-<div class="panel">
-
-<h3>CAMERA</h3>
-<div class="group">
-<div class="row">
-<button id="zoomout">Zoom out</button>
-<button id="zoomin">Zoom in</button>
-<button id="camleft">Camera left</button>
-<button id="camright">Camera right</button>
-<button id="camup">Camera up</button>
-<button id="camdown">Camera down</button>
-<button id="camreset">Reset camera</button>
-</div>
-<label>Zoom <span id="zoomval" class="value">1.0x</span></label>
-<input id="zoom" type="range" min=".5" max="2.5" step=".05" value="1">
-</div>
-
-<h3>ANIMATION TIMELINE</h3>
-<div class="timeline">
-<div class="row">
-<button id="play">Play</button>
-<button id="pause">Pause</button>
-<button id="back">◀ Frame</button>
-<button id="forward">Frame ▶</button>
-<button id="start">Start</button>
-<button id="end">End</button>
-</div>
-
-<div class="group">
-<label>Current frame <span id="frameval" class="value">0</span></label>
-<input id="timeline" type="range" min="0" max="120" step="1" value="0">
-<div id="track"></div>
-<div class="row">
-<button id="add">+ Add / Update Key</button>
-<button id="delete">Delete Key</button>
-<button id="clear">Clear Keys</button>
-</div>
-<p class="small">Yellow markers = saved keyframes. Blue = current frame.</p>
+<!-- LEFT SIDE: VIEWPORT AND CAMERA -->
+<div>
+ <section class="panel">
+  <div class="viewport-top">
+   <span class="viewport-label">3D VIEWPORT</span>
+   <span class="live">● LIVE PREVIEW</span>
+  </div>
+  <canvas id="screen"></canvas>
+  <div class="section-title" style="margin-top:14px">CAMERA CONTROLS</div>
+  <div class="camera-buttons">
+   <button id="camleft">← Orbit</button>
+   <button id="camright">Orbit →</button>
+   <button id="camup">↑ Tilt</button>
+   <button id="camdown">↓ Tilt</button>
+   <button id="camreset">Reset view</button>
+  </div>
+  <div class="control">
+   <label>Camera zoom <span id="zoomval" class="value">1.00x</span></label>
+   <div class="row">
+    <button id="zoomout" class="mini">−</button>
+    <button id="zoomin" class="mini">+</button>
+   </div>
+   <input id="zoom" type="range" min=".5" max="2.5" step=".05" value="1">
+  </div>
+ </section>
 </div>
 
-<div class="grid">
-<div class="group">
-<label>Playback FPS <span id="fpsval" class="value">24</span></label>
-<input id="fps" type="range" min="1" max="60" value="24">
-</div>
-<div class="group">
-<label>Animation length <span id="lengthval" class="value">120</span></label>
-<input id="length" type="range" min="30" max="300" step="10" value="120">
-</div>
+<!-- RIGHT SIDE: ROTATION AND OBJECT CONTROLS -->
+<div>
+ <section class="panel">
+  <div class="section-title">OBJECT ROTATION</div>
+
+  <div class="control">
+   <div class="axis-title">
+    <span>Rotate X</span>
+    <span id="rxval" class="value">0°</span>
+   </div>
+   <div class="axis-buttons">
+    <button class="mini" data-rotate="rx" data-step="-15">−15°</button>
+    <button class="mini" data-rotate="rx" data-step="15">+15°</button>
+   </div>
+   <input id="rx" type="range" min="0" max="360" value="0">
+  </div>
+
+  <div class="control">
+   <div class="axis-title">
+    <span>Rotate Y</span>
+    <span id="ryval" class="value">0°</span>
+   </div>
+   <div class="axis-buttons">
+    <button class="mini" data-rotate="ry" data-step="-15">−15°</button>
+    <button class="mini" data-rotate="ry" data-step="15">+15°</button>
+   </div>
+   <input id="ry" type="range" min="0" max="360" value="0">
+  </div>
+
+  <div class="control">
+   <div class="axis-title">
+    <span>Rotate Z</span>
+    <span id="rzval" class="value">0°</span>
+   </div>
+   <div class="axis-buttons">
+    <button class="mini" data-rotate="rz" data-step="-15">−15°</button>
+    <button class="mini" data-rotate="rz" data-step="15">+15°</button>
+   </div>
+   <input id="rz" type="range" min="0" max="360" value="0">
+  </div>
+
+  <button id="resetrotation" class="mini">Reset rotation</button>
+ </section>
+
+ <section class="panel">
+  <div class="section-title">OBJECT POSITION & SIZE</div>
+  <div class="grid">
+   <div class="control">
+    <label>X position <span id="xval" class="value">0</span></label>
+    <input id="x" type="range" min="-3" max="3" step=".05" value="0">
+   </div>
+   <div class="control">
+    <label>Y position <span id="yval" class="value">0</span></label>
+    <input id="y" type="range" min="-3" max="3" step=".05" value="0">
+   </div>
+   <div class="control">
+    <label>Z position <span id="zval" class="value">0</span></label>
+    <input id="z" type="range" min="-3" max="3" step=".05" value="0">
+   </div>
+   <div class="control">
+    <label>Object size <span id="sizeval" class="value">1</span></label>
+    <input id="size" type="range" min=".2" max="2" step=".05" value="1">
+   </div>
+  </div>
+ </section>
 </div>
 </div>
 
-<h3>OBJECT POSITION</h3>
-<div class="grid">
-<div class="group">
-<label>X position <span id="xval" class="value">0</span></label>
-<input id="x" type="range" min="-3" max="3" step=".05" value="0">
-</div>
-<div class="group">
-<label>Y position <span id="yval" class="value">0</span></label>
-<input id="y" type="range" min="-3" max="3" step=".05" value="0">
-</div>
-<div class="group">
-<label>Z position <span id="zval" class="value">0</span></label>
-<input id="z" type="range" min="-3" max="3" step=".05" value="0">
-</div>
-<div class="group">
-<label>Object size <span id="sizeval" class="value">1</span></label>
-<input id="size" type="range" min=".2" max="2" step=".05" value="1">
-</div>
-</div>
+<!-- TIMELINE -->
+<section class="panel timeline-panel">
+ <div class="timeline-top">
+  <div class="section-title">ANIMATION TIMELINE</div>
+  <div class="row">
+   <button id="play" class="primary">▶ Play</button>
+   <button id="pause">Ⅱ Pause</button>
+  </div>
+ </div>
 
-<h3>OBJECT ROTATION</h3>
-<div class="grid">
-<div class="group">
-<label>Rotate X <span id="rxval" class="value">0°</span></label>
-<input id="rx" type="range" min="0" max="360" value="0">
-</div>
-<div class="group">
-<label>Rotate Y <span id="ryval" class="value">0°</span></label>
-<input id="ry" type="range" min="0" max="360" value="0">
-</div>
-<div class="group">
-<label>Rotate Z <span id="rzval" class="value">0°</span></label>
-<input id="rz" type="range" min="0" max="360" value="0">
-</div>
-</div>
+ <div class="row">
+  <button id="start" class="mini">|◀ Start</button>
+  <button id="back" class="mini">◀ Frame</button>
+  <button id="forward" class="mini">Frame ▶</button>
+  <button id="end" class="mini">End ▶|</button>
+  <span class="small">Current frame: <b id="frameval" class="value">0</b></span>
+ </div>
 
-<h3>PROJECT</h3>
-<div class="group">
-<div class="row">
-<button id="save">Save project</button>
-<button id="load">Load project</button>
-<button id="reset">Reset everything</button>
-</div>
-<p class="small">Save stores your animation in this browser on this device.</p>
-</div>
+ <div class="control">
+  <label>Scrub timeline <span id="timelineval" class="value">0</span></label>
+  <input id="timeline" type="range" min="0" max="120" value="0">
+  <div id="track"></div>
+  <div class="row">
+   <button id="add" class="primary">+ Add / Update Key</button>
+   <button id="delete" class="danger">Delete Key</button>
+   <button id="clear">Clear Keys</button>
+  </div>
+  <p class="small">Tap a yellow marker to jump to that keyframe. Blue shows the current frame.</p>
+ </div>
 
-<p id="status">Ready</p>
-</div>
+ <div class="grid">
+  <div class="control">
+   <label>Playback FPS <span id="fpsval" class="value">24</span></label>
+   <input id="fps" type="range" min="1" max="60" value="24">
+  </div>
+  <div class="control">
+   <label>Animation length <span id="lengthval" class="value">120</span></label>
+   <input id="length" type="range" min="30" max="300" step="10" value="120">
+  </div>
+ </div>
+
+ <div class="row">
+  <label class="checkbox">
+   <input type="checkbox" id="autokey">
+   Auto-key when changing objects
+  </label>
+  <label class="checkbox">
+   <input type="checkbox" id="loop">
+   Loop playback
+  </label>
+ </div>
+
+ <div class="control">
+  <label>Keyframe interpolation</label>
+  <select id="interpolation">
+   <option value="smooth">Smooth</option>
+   <option value="linear">Linear</option>
+  </select>
+  <p class="small">Smooth eases movement between keyframes. Linear keeps a constant speed.</p>
+ </div>
+</section>
+
+<!-- PROJECT -->
+<section class="panel">
+ <div class="section-title">PROJECT</div>
+ <div class="row">
+  <button id="save" class="primary">Save project</button>
+  <button id="load">Load project</button>
+  <button id="reset" class="danger">Reset everything</button>
+ </div>
+ <p class="small">Your project is saved in this browser on this device.</p>
+ <div id="status" class="status">Ready</div>
+</section>
+
+<div class="footer">Cube Studio 4.0 · Software 3D renderer · PS4 compatible</div>
+</main>
 
 <script>
 var canvas=document.getElementById("screen");
@@ -154,6 +283,8 @@ var camera={yaw:.65,pitch:.3,zoom:1};
 var keys=[{frame:0,pose:Object.assign({},pose)}];
 var frame=0,length=120,fps=24;
 var playing=false,lastTime=0;
+var interpolation="smooth";
+var previousRoundedFrame=-1;
 
 var vertices=[
 [-1,-1,-1],[1,-1,-1],[1,1,-1],[-1,1,-1],
@@ -171,8 +302,8 @@ var faces=[
 
 function resize(){
  var d=Math.min(window.devicePixelRatio||1,2);
- canvas.width=canvas.clientWidth*d;
- canvas.height=canvas.clientHeight*d;
+ canvas.width=Math.max(1,Math.floor(canvas.clientWidth*d));
+ canvas.height=Math.max(1,Math.floor(canvas.clientHeight*d));
  draw();
 }
 
@@ -209,34 +340,36 @@ function project(v){
  yy=y*cx-zz*sx;
  zz=y*sx+zz*cx;
 
- var distance=8/camera.zoom;
- var scale=Math.min(canvas.width,canvas.height)*.40/(distance-zz);
+ var distance=9/camera.zoom;
+ var denominator=Math.max(1.3,distance-zz);
+ var scale=Math.min(canvas.width,canvas.height)*.38/denominator;
 
  return [
- canvas.width/2+xx*scale,
- canvas.height/2-yy*scale,
- zz
+  canvas.width/2+xx*scale,
+  canvas.height/2-yy*scale,
+  zz
  ];
 }
 
 function drawGrid(){
- ctx.strokeStyle="#202a3b";
+ ctx.strokeStyle="#1b2940";
  ctx.lineWidth=1;
  var cx=canvas.width/2,cy=canvas.height/2;
- for(var i=-8;i<=8;i++){
+ var unit=Math.min(canvas.width,canvas.height)*.055;
+ for(var i=-10;i<=10;i++){
   ctx.beginPath();
-  ctx.moveTo(cx+i*35,cy-100);
-  ctx.lineTo(cx+i*35,cy+100);
+  ctx.moveTo(cx+i*unit,cy-unit*3);
+  ctx.lineTo(cx+i*unit,cy+unit*3);
   ctx.stroke();
   ctx.beginPath();
-  ctx.moveTo(cx-300,cy+i*20);
-  ctx.lineTo(cx+300,cy+i*20);
+  ctx.moveTo(cx-unit*7,cy+i*unit*.55);
+  ctx.lineTo(cx+unit*7,cy+i*unit*.55);
   ctx.stroke();
  }
 }
 
 function draw(){
- ctx.fillStyle="#0c0f18";
+ ctx.fillStyle="#090d17";
  ctx.fillRect(0,0,canvas.width,canvas.height);
  drawGrid();
 
@@ -259,8 +392,8 @@ function draw(){
   ctx.closePath();
   ctx.fillStyle=f.c;
   ctx.fill();
-  ctx.strokeStyle="#ffffff";
-  ctx.lineWidth=2;
+  ctx.strokeStyle="#f3f6ff";
+  ctx.lineWidth=Math.max(1,canvas.width/650);
   ctx.stroke();
  });
 }
@@ -271,34 +404,53 @@ function findKey(f){
  return -1;
 }
 
+function angleDifference(a,b){
+ var d=(b-a)%360;
+ if(d>180)d-=360;
+ if(d< -180)d+=360;
+ return d;
+}
+
 function getPose(f){
- if(!keys.length)return pose;
+ if(!keys.length)return Object.assign({},pose);
+
  var before=keys[0],after=keys[keys.length-1];
+
  for(var i=0;i<keys.length;i++){
   if(keys[i].frame<=f)before=keys[i];
   if(keys[i].frame>=f){after=keys[i];break;}
  }
+
  if(before===after)return Object.assign({},before.pose);
+
  var t=(f-before.frame)/(after.frame-before.frame);
+ if(interpolation==="smooth")t=t*t*(3-2*t);
+
  var p={};
  Object.keys(before.pose).forEach(function(k){
-  p[k]=before.pose[k]+(after.pose[k]-before.pose[k])*t;
+  if(k==="rx"||k==="ry"||k==="rz"){
+   p[k]=before.pose[k]+angleDifference(before.pose[k],after.pose[k])*t;
+  }else{
+   p[k]=before.pose[k]+(after.pose[k]-before.pose[k])*t;
+  }
  });
  return p;
 }
 
 function updateUI(){
- var map={
-  x:"x",y:"y",z:"z",rx:"rx",ry:"ry",rz:"rz",size:"size"
- };
- Object.keys(map).forEach(function(id){
-  var v=pose[map[id]];
+ var ids=["x","y","z","rx","ry","rz","size"];
+
+ ids.forEach(function(id){
+  var v=pose[id];
   document.getElementById(id).value=v;
   document.getElementById(id+"val").textContent=
-   (id==="rx"||id==="ry"||id==="rz")?Math.round(v)+"°":Number(v).toFixed(2);
+   (id==="rx"||id==="ry"||id==="rz")?
+   Math.round(v)+"°":Number(v).toFixed(2);
  });
- document.getElementById("timeline").value=frame;
+
+ document.getElementById("timeline").value=Math.round(frame);
  document.getElementById("frameval").textContent=Math.round(frame);
+ document.getElementById("timelineval").textContent=Math.round(frame);
  document.getElementById("zoom").value=camera.zoom;
  document.getElementById("zoomval").textContent=camera.zoom.toFixed(2)+"x";
  document.getElementById("fpsval").textContent=fps;
@@ -309,13 +461,23 @@ function updateUI(){
 function renderTrack(){
  var track=document.getElementById("track");
  track.innerHTML="";
+
+ var playhead=document.createElement("div");
+ playhead.className="playhead";
+ playhead.style.left=(frame/length*100)+"%";
+ track.appendChild(playhead);
+
  keys.forEach(function(k){
-  var m=document.createElement("div");
+  var m=document.createElement("button");
   m.className="marker";
-  if(Math.round(frame)===k.frame)m.className+=" current";
   m.style.left=(k.frame/length*100)+"%";
   m.title="Frame "+k.frame;
-  m.onclick=function(){setFrame(k.frame);playing=false;};
+  m.setAttribute("aria-label","Go to frame "+k.frame);
+  if(Math.round(frame)===k.frame)m.className+=" current";
+  m.onclick=function(){
+   playing=false;
+   setFrame(k.frame);
+  };
   track.appendChild(m);
  });
 }
@@ -328,38 +490,69 @@ function setFrame(f){
  draw();
 }
 
-function addKey(){
- var f=Math.round(frame),i=findKey(f);
+function saveKey(){
+ var f=Math.round(frame);
+ var i=findKey(f);
  if(i>=0)keys[i].pose=Object.assign({},pose);
  else keys.push({frame:f,pose:Object.assign({},pose)});
  keys.sort(function(a,b){return a.frame-b.frame});
  renderTrack();
- document.getElementById("status").textContent="Keyframe saved at "+f;
+ document.getElementById("status").textContent="Keyframe saved at frame "+f;
 }
 
 function deleteKey(){
  var i=findKey(Math.round(frame));
- if(i<0){document.getElementById("status").textContent="No keyframe here";return;}
- if(keys.length===1){document.getElementById("status").textContent="Keep one keyframe";return;}
+ if(i<0){
+  document.getElementById("status").textContent="No keyframe at this frame";
+  return;
+ }
+ if(keys.length===1){
+  document.getElementById("status").textContent="You need at least one keyframe";
+  return;
+ }
  keys.splice(i,1);
  setFrame(frame);
  document.getElementById("status").textContent="Keyframe deleted";
 }
 
+function objectChanged(){
+ updateUI();
+ draw();
+
+ if(document.getElementById("autokey").checked){
+  saveKey();
+ }else{
+  document.getElementById("status").textContent="Object changed · Add a keyframe to save this pose";
+ }
+}
+
 ["x","y","z","rx","ry","rz","size"].forEach(function(id){
  document.getElementById(id).oninput=function(){
   pose[id]=Number(this.value);
-  updateUI();
-  draw();
+  objectChanged();
  };
 });
+
+Array.prototype.slice.call(document.querySelectorAll("[data-rotate]")).forEach(function(button){
+ button.onclick=function(){
+  var id=button.getAttribute("data-rotate");
+  var step=Number(button.getAttribute("data-step"));
+  pose[id]=(pose[id]+step+360)%360;
+  objectChanged();
+ };
+});
+
+document.getElementById("resetrotation").onclick=function(){
+ pose.rx=0;pose.ry=0;pose.rz=0;
+ objectChanged();
+};
 
 document.getElementById("timeline").oninput=function(){
  playing=false;
  setFrame(this.value);
 };
 
-document.getElementById("add").onclick=addKey;
+document.getElementById("add").onclick=saveKey;
 document.getElementById("delete").onclick=deleteKey;
 
 document.getElementById("clear").onclick=function(){
@@ -369,19 +562,29 @@ document.getElementById("clear").onclick=function(){
 };
 
 document.getElementById("play").onclick=function(){
- playing=true;lastTime=0;
+ if(frame>=length)frame=0;
+ playing=true;
+ lastTime=0;
  document.getElementById("status").textContent="Playing animation";
 };
 
 document.getElementById("pause").onclick=function(){
  playing=false;
- document.getElementById("status").textContent="Paused";
+ document.getElementById("status").textContent="Animation paused";
 };
 
-document.getElementById("back").onclick=function(){playing=false;setFrame(frame-1);};
-document.getElementById("forward").onclick=function(){playing=false;setFrame(frame+1);};
-document.getElementById("start").onclick=function(){playing=false;setFrame(0);};
-document.getElementById("end").onclick=function(){playing=false;setFrame(length);};
+document.getElementById("back").onclick=function(){
+ playing=false;setFrame(frame-1);
+};
+document.getElementById("forward").onclick=function(){
+ playing=false;setFrame(frame+1);
+};
+document.getElementById("start").onclick=function(){
+ playing=false;setFrame(0);
+};
+document.getElementById("end").onclick=function(){
+ playing=false;setFrame(length);
+};
 
 document.getElementById("fps").oninput=function(){
  fps=Number(this.value);updateUI();
@@ -390,45 +593,71 @@ document.getElementById("fps").oninput=function(){
 document.getElementById("length").oninput=function(){
  length=Number(this.value);
  keys=keys.filter(function(k){return k.frame<=length});
+ if(!keys.length)keys=[{frame:0,pose:Object.assign({},pose)}];
  setFrame(Math.min(frame,length));
- renderTrack();
+};
+
+document.getElementById("interpolation").onchange=function(){
+ interpolation=this.value;
+ pose=getPose(frame);
+ updateUI();draw();
 };
 
 document.getElementById("zoom").oninput=function(){
- camera.zoom=Number(this.value);updateUI();draw();
+ camera.zoom=Number(this.value);
+ updateUI();draw();
 };
 
-function cameraMove(id,change){
- document.getElementById(id).onclick=function(){
-  change();draw();
- };
-}
-cameraMove("zoomin",function(){camera.zoom=Math.min(2.5,camera.zoom+.15);updateUI();});
-cameraMove("zoomout",function(){camera.zoom=Math.max(.5,camera.zoom-.15);updateUI();});
-cameraMove("camleft",function(){camera.yaw-=.15;});
-cameraMove("camright",function(){camera.yaw+=.15;});
-cameraMove("camup",function(){camera.pitch=Math.min(1.3,camera.pitch+.12);});
-cameraMove("camdown",function(){camera.pitch=Math.max(-1.3,camera.pitch-.12);});
-cameraMove("camreset",function(){camera={yaw:.65,pitch:.3,zoom:1};updateUI();});
+document.getElementById("zoomin").onclick=function(){
+ camera.zoom=Math.min(2.5,camera.zoom+.15);
+ updateUI();draw();
+};
+document.getElementById("zoomout").onclick=function(){
+ camera.zoom=Math.max(.5,camera.zoom-.15);
+ updateUI();draw();
+};
+
+document.getElementById("camleft").onclick=function(){
+ camera.yaw-=.15;draw();
+};
+document.getElementById("camright").onclick=function(){
+ camera.yaw+=.15;draw();
+};
+document.getElementById("camup").onclick=function(){
+ camera.pitch=Math.min(1.3,camera.pitch+.12);draw();
+};
+document.getElementById("camdown").onclick=function(){
+ camera.pitch=Math.max(-1.3,camera.pitch-.12);draw();
+};
+document.getElementById("camreset").onclick=function(){
+ camera={yaw:.65,pitch:.3,zoom:1};
+ updateUI();draw();
+};
 
 document.getElementById("save").onclick=function(){
  try{
   localStorage.setItem("cubeStudioProject",JSON.stringify({
-   keys:keys,length:length,fps:fps
+   keys:keys,length:length,fps:fps,
+   interpolation:interpolation,
+   loop:document.getElementById("loop").checked
   }));
   document.getElementById("status").textContent="Project saved!";
  }catch(e){
-  document.getElementById("status").textContent="Could not save project";
+  document.getElementById("status").textContent="Could not save project in this browser";
  }
 };
 
 document.getElementById("load").onclick=function(){
  try{
   var data=JSON.parse(localStorage.getItem("cubeStudioProject"));
-  if(!data||!data.keys)throw Error();
+  if(!data||!data.keys||!data.keys.length)throw Error();
+
   keys=data.keys;
-  length=data.length;
-  fps=data.fps;
+  length=Number(data.length)||120;
+  fps=Number(data.fps)||24;
+  interpolation=data.interpolation==="linear"?"linear":"smooth";
+  document.getElementById("interpolation").value=interpolation;
+  document.getElementById("loop").checked=!!data.loop;
   playing=false;
   setFrame(0);
   renderTrack();
@@ -443,7 +672,10 @@ document.getElementById("reset").onclick=function(){
  pose={x:0,y:0,z:0,rx:0,ry:0,rz:0,size:1};
  keys=[{frame:0,pose:Object.assign({},pose)}];
  camera={yaw:.65,pitch:.3,zoom:1};
- length=120;fps=24;
+ length=120;fps=24;interpolation="smooth";
+ document.getElementById("interpolation").value="smooth";
+ document.getElementById("loop").checked=false;
+ document.getElementById("autokey").checked=false;
  setFrame(0);
  renderTrack();
  document.getElementById("status").textContent="Project reset";
@@ -454,14 +686,25 @@ function loop(time){
   if(!lastTime)lastTime=time;
   var dt=Math.min((time-lastTime)/1000,.1);
   frame+=dt*fps;
+
   if(frame>=length){
-   frame=length;
-   playing=false;
-   document.getElementById("status").textContent="Animation finished";
+   if(document.getElementById("loop").checked){
+    frame=0;
+   }else{
+    frame=length;
+    playing=false;
+    document.getElementById("status").textContent="Animation finished";
+   }
   }
+
   pose=getPose(frame);
   updateUI();
-  renderTrack();
+
+  var rounded=Math.round(frame);
+  if(rounded!==previousRoundedFrame){
+   renderTrack();
+   previousRoundedFrame=rounded;
+  }
   draw();
  }
  lastTime=time;
