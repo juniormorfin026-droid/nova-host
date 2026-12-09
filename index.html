@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Cube Studio X 8.0 Red Edition</title>
+<title>Cube Studio X 8.1 Red Edition</title>
 <style>
 *{box-sizing:border-box}
 :root{--bg:#100708;--red:#ff354d;--red2:#c91532;--red3:#ff6678;--text:#fff0f1;--muted:#b58b91;--green:#62e6a3}
@@ -83,7 +83,7 @@ input[type=file]{width:100%;font-size:10px;color:#f0cbd0;margin-top:6px}
 @media(max-width:850px){
  #stage{flex-direction:column}
  #vp{flex:1 1 auto;min-height:160px}
- #side{flex:0 0 auto;width:100%;max-height:42vh;border-left:0;border-top:1px solid #54202a}
+ #side{flex:0 0 auto;width:100%;max-height:30vh;border-left:0;border-top:1px solid #54202a}
  .tab{flex:1 1 auto;padding:8px 6px}
  .footer{display:none}
  .version{display:none}
@@ -99,7 +99,7 @@ input[type=file]{width:100%;font-size:10px;color:#f0cbd0;margin-top:6px}
  <div id="ceoError"></div><div class="gate-footer">AUTHORIZED ACCESS ONLY</div>
 </div></div>
 <header><div class="brand"><div class="logo">C</div><div class="brandname">CUBE <span>STUDIO</span></div></div>
-<div class="topright"><span class="dot">● READY</span><span class="version">X EDITION 8.0</span></div></header>
+<div class="topright"><span class="dot">● READY</span><span class="version">X EDITION 8.1</span></div></header>
 
 <div id="bar">
  <button class="tab" data-sec="shape">SHAPE</button>
@@ -187,7 +187,7 @@ input[type=file]{width:100%;font-size:10px;color:#f0cbd0;margin-top:6px}
  </div>
 </div>
 
-<div id="statusbar"><div id="status" class="status">● SYSTEM READY</div><div class="footer">CUBE STUDIO X · 8.0 · PS4 OPTIMIZED</div></div>
+<div id="statusbar"><div id="status" class="status">● SYSTEM READY</div><div class="footer">CUBE STUDIO X · 8.1 · PS4 OPTIMIZED</div></div>
 
 <script>
 "use strict";
@@ -219,18 +219,28 @@ var camera=newCamera(),cameraKeys=[{frame:0,camera:copyCamera(camera)}],cameraDr
 /* MESHES */
 var cubeVertices=[[-1,-1,-1],[1,-1,-1],[1,1,-1],[-1,1,-1],[-1,-1,1],[1,-1,1],[1,1,1],[-1,1,1]];
 var cubeFaces=[{v:[4,5,6,7],c:"#e74c3c"},{v:[1,0,3,2],c:"#3498db"},{v:[5,1,2,6],c:"#2ecc71"},{v:[0,4,7,3],c:"#9b59b6"},{v:[7,6,2,3],c:"#f1c40f"},{v:[0,1,5,4],c:"#e67e22"}];
-function createSphere(){
- var vertices=[],faces=[],segments=7,rings=4;vertices.push([0,1,0]);
- for(var r=1;r<rings;r++){var lat=Math.PI/2-(r/rings)*Math.PI;for(var s=0;s<segments;s++){var lon=s/segments*Math.PI*2;vertices.push([Math.cos(lat)*Math.cos(lon),Math.sin(lat),Math.cos(lat)*Math.sin(lon)]);}}
- var bottom=vertices.length;vertices.push([0,-1,0]);
- for(var s=0;s<segments;s++){var next=(s+1)%segments;faces.push({v:[0,1+s,1+next],c:"#e84b60"});}
- var colors=["#e33b54","#c92d49","#f05a6d"];
- for(var r=0;r<rings-2;r++){for(var s=0;s<segments;s++){var next=(s+1)%segments,a=1+r*segments+s,b=1+r*segments+next,c=1+(r+1)*segments+next,d=1+(r+1)*segments+s;faces.push({v:[a,d,c,b],c:colors[r%colors.length]});}}
- var last=1+(rings-2)*segments;for(var s=0;s<segments;s++){var next=(s+1)%segments;faces.push({v:[bottom,last+next,last+s],c:"#922039"});}
- return{vertices:vertices,faces:faces};
+function orientMesh(m){
+ for(var i=0;i<m.faces.length;i++){
+  var f=m.faces[i],n=f.v.length,nx=0,ny=0,nz=0,cx=0,cy=0,cz=0,k;
+  for(k=0;k<n;k++){var p=m.vertices[f.v[k]],q=m.vertices[f.v[(k+1)%n]];nx+=(p[1]-q[1])*(p[2]+q[2]);ny+=(p[2]-q[2])*(p[0]+q[0]);nz+=(p[0]-q[0])*(p[1]+q[1]);cx+=p[0];cy+=p[1];cz+=p[2];}
+  if(nx*cx+ny*cy+nz*cz<0){f.v.reverse();nx=-nx;ny=-ny;nz=-nz;}
+  var l=Math.sqrt(nx*nx+ny*ny+nz*nz)||1;f.sh=.45+.55*Math.max(0,(-nx*.4+ny*.7+nz*.6)/l/.92);
+ }
+ m.cull=true;return m;
+}
+function createSphere(seg,rings){
+ var V=[[0,1,0]],F=[],r,s,i,j;
+ for(r=1;r<rings;r++){var lat=Math.PI/2-r/rings*Math.PI;for(s=0;s<seg;s++){var lon=s/seg*Math.PI*2;V.push([Math.cos(lat)*Math.cos(lon),Math.sin(lat),Math.cos(lat)*Math.sin(lon)]);}}
+ var bot=V.length;V.push([0,-1,0]);
+ for(s=0;s<seg;s++)F.push({v:[0,1+s,1+(s+1)%seg]});
+ for(r=0;r<rings-2;r++)for(s=0;s<seg;s++){var n=(s+1)%seg;F.push({v:[1+r*seg+s,1+(r+1)*seg+s,1+(r+1)*seg+n,1+r*seg+n]});}
+ var last=1+(rings-2)*seg;for(s=0;s<seg;s++)F.push({v:[bot,last+(s+1)%seg,last+s]});
+ var m=orientMesh({vertices:V,faces:F});
+ for(i=0;i<F.length;i++)F[i].c="rgb("+Math.round(232*F[i].sh)+","+Math.round(75*F[i].sh)+","+Math.round(96*F[i].sh)+")";
+ return m;
 }
 var prismMesh={vertices:[[0,1.025,.65],[-1.1,-1.025,.65],[1.1,-1.025,.65],[0,1.025,-.65],[-1.1,-1.025,-.65],[1.1,-1.025,-.65]],faces:[{v:[0,1,2],c:"#ff6678"},{v:[3,5,4],c:"#922039"},{v:[0,3,4,1],c:"#d93650"},{v:[1,4,5,2],c:"#a8223c"},{v:[2,5,3,0],c:"#ff8795"}]};
-var meshes={cube:{vertices:cubeVertices,faces:cubeFaces},circle:createSphere(),triangle:prismMesh,custom:{vertices:[],faces:[]}};
+var meshes={cube:orientMesh({vertices:cubeVertices,faces:cubeFaces}),circle:createSphere(12,7),triangle:orientMesh(prismMesh),custom:{vertices:[],faces:[]}};
 
 /* CANVAS */
 function resize(){
@@ -240,7 +250,7 @@ function resize(){
 }
 function makeTransform(){
  var a=pose.rx*Math.PI/180,b=pose.ry*Math.PI/180,c=pose.rz*Math.PI/180;
- var mv=movePos();return{size:pose.size,sx:pose.scaleX,sy:pose.scaleY,sz:pose.scaleZ,x:mv.x-camera.targetX,y:pose.y-camera.targetY,z:mv.z-camera.targetZ,ca:Math.cos(a),sa:Math.sin(a),cb:Math.cos(b),sb:Math.sin(b),cc:Math.cos(c),sc:Math.sin(c),cy:Math.cos(camera.yaw),syaw:Math.sin(camera.yaw),cx:Math.cos(camera.pitch),sp:Math.sin(camera.pitch),world:stretchWorld,distance:9/camera.zoom,focal:Math.min(canvas.width,canvas.height)*.38};
+ var mv=movePos();return{size:pose.size,sx:pose.scaleX,sy:pose.scaleY,sz:pose.scaleZ,x:mv.x-camera.targetX,y:pose.y-camera.targetY,z:mv.z-camera.targetZ,ca:Math.cos(a),sa:Math.sin(a),cb:Math.cos(b),sb:Math.sin(b),cc:Math.cos(c),sc:Math.sin(c),cy:Math.cos(camera.yaw),syaw:Math.sin(camera.yaw),cx:Math.cos(camera.pitch),sp:Math.sin(camera.pitch),world:stretchWorld,distance:24/camera.zoom,focal:Math.min(canvas.width,canvas.height)*.38*(24/9)};
 }
 function project(v,t){
  var x=v[0]*t.size,y=v[1]*t.size,z=v[2]*t.size;if(!t.world){x*=t.sx;y*=t.sy;z*=t.sz;}
@@ -270,7 +280,7 @@ function drawMesh(mesh,t){
  }
  sorted.length=mesh.faces.length;sorted.sort(function(a,b){return a.depth-b.depth;});
  for(var k=0;k<sorted.length;k++){
-  var face=sorted[k].face,first=projected[face.v[0]];ctx.beginPath();ctx.moveTo(first[0],first[1]);
+  var face=sorted[k].face,first=projected[face.v[0]];if(mesh.cull){var c1=projected[face.v[1]],c2=projected[face.v[2]];if((c1[0]-first[0])*(c2[1]-first[1])-(c1[1]-first[1])*(c2[0]-first[0])>=0)continue;}ctx.beginPath();ctx.moveTo(first[0],first[1]);
   for(var n=1;n<face.v.length;n++){var p=projected[face.v[n]];ctx.lineTo(p[0],p[1]);}
   ctx.closePath();ctx.fillStyle=face.c;ctx.fill();ctx.strokeStyle="#f7b8c0";ctx.lineWidth=.65;ctx.stroke();
  }
@@ -522,11 +532,11 @@ function buildRig(){
    V.push(boneXf([v[0]+pt.p[0],v[1]+pt.p[1],v[2]+pt.p[2]],pt.bone));
   }
   for(var f=0;f<m.faces.length;f++){
-   var sh=.6+.4*((f%3)/2),idx=[];for(var n=0;n<m.faces[f].v.length;n++)idx.push(m.faces[f].v[n]+base);
+   var sh=m.faces[f].sh||.8,idx=[];for(var n=0;n<m.faces[f].v.length;n++)idx.push(m.faces[f].v[n]+base);
    F.push({v:idx,c:"rgb("+Math.round(col[0]*sh)+","+Math.round(col[1]*sh)+","+Math.round(col[2]*sh)+")"});
   }
  }
- rigMesh.vertices=V;rigMesh.faces=F;return rigMesh;
+ rigMesh.vertices=V;rigMesh.faces=F;rigMesh.cull=true;return rigMesh;
 }
 function drawBones(t){
  for(var i=0;i<model.bones.length;i++){
