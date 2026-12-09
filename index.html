@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Cube Studio X 8.2 Red Edition</title>
+<title>Cube Studio X 8.3 Red Edition</title>
 <style>
 *{box-sizing:border-box}
 :root{--bg:#100708;--red:#ff354d;--red2:#c91532;--red3:#ff6678;--text:#fff0f1;--muted:#b58b91;--green:#62e6a3}
@@ -80,6 +80,9 @@ select{width:100%;margin-top:6px;padding:8px;color:#fff0f1;background:#32151e;bo
 .gate-footer{margin-top:20px;color:#a16e77;font-size:9px;letter-spacing:2px}
 textarea{width:100%;padding:8px;color:#fff0f1;background:#10090b;border:1px solid #79303e;border-radius:6px;font-size:11px;font-family:monospace;resize:none}
 input[type=file]{width:100%;font-size:10px;color:#f0cbd0;margin-top:6px}
+input.center{-webkit-appearance:none;appearance:none;height:10px;border-radius:5px;background:#3a1b24;border:1px solid #582530;margin:10px 0 4px}
+input.center::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;width:24px;height:24px;border-radius:50%;background:#ff6678;border:2px solid #fff0f1}
+input.center::-moz-range-thumb{width:20px;height:20px;border-radius:50%;background:#ff6678;border:2px solid #fff0f1}
 @media(max-width:850px){
  #stage{flex-direction:column}
  #vp{flex:1 1 auto;min-height:160px}
@@ -99,7 +102,7 @@ input[type=file]{width:100%;font-size:10px;color:#f0cbd0;margin-top:6px}
  <div id="ceoError"></div><div class="gate-footer">AUTHORIZED ACCESS ONLY</div>
 </div></div>
 <header><div class="brand"><div class="logo">C</div><div class="brandname">CUBE <span>STUDIO</span></div></div>
-<div class="topright"><span class="dot">● READY</span><span class="version">X EDITION 8.2</span></div></header>
+<div class="topright"><span class="dot">● READY</span><span class="version">X EDITION 8.3</span></div></header>
 
 <div id="bar">
  <button class="tab" data-sec="shape">SHAPE</button>
@@ -187,7 +190,7 @@ input[type=file]{width:100%;font-size:10px;color:#f0cbd0;margin-top:6px}
  </div>
 </div>
 
-<div id="statusbar"><div id="status" class="status">● SYSTEM READY</div><div class="footer">CUBE STUDIO X · 8.2 · PS4 OPTIMIZED</div></div>
+<div id="statusbar"><div id="status" class="status">● SYSTEM READY</div><div class="footer">CUBE STUDIO X · 8.3 · PS4 OPTIMIZED</div></div>
 
 <script>
 "use strict";
@@ -320,7 +323,7 @@ function updateUI(){if(typeof syncBoneRot==="function")syncBoneRot();
  document.getElementById("timeline").value=Math.round(frame);document.getElementById("frameval").textContent=Math.round(frame);
  document.getElementById("zoom").value=camera.zoom;document.getElementById("zoomval").textContent=camera.zoom.toFixed(2)+"x";
  document.getElementById("fps").value=fps;document.getElementById("fpsval").textContent=fps;document.getElementById("lengthval").textContent=length;document.getElementById("length").value=length;
- document.getElementById("cameraModeLabel").textContent=trackMode==="camera"?"ANIMATED CAMERA":"FREE VIEW";
+ document.getElementById("cameraModeLabel").textContent=trackMode==="camera"?"ANIMATED CAMERA":"FREE VIEW";if(typeof paintCenters==="function")paintCenters();
 }
 function updatePlayhead(){if(cachedPlayhead)cachedPlayhead.style.left=(frame/length*100)+"%";}
 function renderTrack(){
@@ -551,7 +554,7 @@ function mkSliders(boxId,pre,spec,fn){
  box.innerHTML=h;
  for(i=0;i<spec.length;i++)(function(n){document.getElementById(pre+n).oninput=function(){var v=Number(this.value);document.getElementById(pre+n+"v").textContent=v.toFixed(2);fn(n,v);};})(i);
 }
-function setSl(pre,n,val){var e=document.getElementById(pre+n);if(!e)return;e.value=val;document.getElementById(pre+n+"v").textContent=Number(val).toFixed(2);}
+function setSl(pre,n,val){var e=document.getElementById(pre+n);if(!e)return;e.value=val;if(e.className==="center")paintC(e);document.getElementById(pre+n+"v").textContent=Number(val).toFixed(2);}
 var SPOS=["POS X","POS Y","POS Z"],SSCL=["SCALE X","SCALE Y","SCALE Z"],SROT=["ROT X","ROT Y","ROT Z"],AX="xyz";
 mkSliders("partSliders","pt",[[SPOS[0],-3,3,.05],[SPOS[1],-3,3,.05],[SPOS[2],-3,3,.05],[SSCL[0],.1,3,.05],[SSCL[1],.1,3,.05],[SSCL[2],.1,3,.05],[SROT[0],0,360,1],[SROT[1],0,360,1],[SROT[2],0,360,1]],function(n,v){if(selPart<0)return;model.parts[selPart][PGROUP[n]][n%3]=v;draw();});
 mkSliders("boneSliders","bp",[["PIVOT X",-3,3,.05],["PIVOT Y",-3,3,.05],["PIVOT Z",-3,3,.05]],function(n,v){if(selBone<0)return;model.bones[selBone].p[n]=v;draw();});
@@ -618,6 +621,16 @@ document.getElementById("moveMode").onclick=function(){setMove(!moveView);docume
 document.getElementById("camfront").onclick=function(){camera.yaw=0;camera.pitch=0;cameraChanged();};
 function setStretch(v){stretchWorld=!!v;document.getElementById("stretchMode").textContent="STRETCH: "+(stretchWorld?"WORLD AXES":"LOCAL AXES");draw();}
 document.getElementById("stretchMode").onclick=function(){setStretch(!stretchWorld);document.getElementById("status").textContent="● STRETCH MODE · "+(stretchWorld?"WORLD AXES":"LOCAL AXES");};
+
+/* CENTER-ORIGIN POSITION SLIDERS (8.3): thumb starts in the middle, fill grows from the middle, snaps to 0 */
+var centerIds=["x","y","z","pt0","pt1","pt2","bp0","bp1","bp2"];
+function paintC(el){var mn=Number(el.min),mx=Number(el.max),p=(Number(el.value)-mn)/(mx-mn)*100,a=Math.min(50,p),b=Math.max(50,p),d="#3a1b24";el.style.background="linear-gradient(to right,"+d+" 0%,"+d+" "+a+"%,#ff4059 "+a+"%,#ff4059 "+b+"%,"+d+" "+b+"%,"+d+" 100%)";}
+function paintCenters(){for(var i=0;i<centerIds.length;i++){var e=document.getElementById(centerIds[i]);if(e&&e.className==="center")paintC(e);}}
+(function(){for(var i=0;i<centerIds.length;i++)(function(el){
+ if(!el)return;el.className="center";var old=el.oninput;
+ el.oninput=function(){if(Math.abs(Number(this.value))<.12)this.value=0;paintC(this);if(old)old.call(this);};
+ paintC(el);
+})(document.getElementById(centerIds[i]));})();
 
 /* STARTUP */
 window.addEventListener("resize",resize);resize();updateUI();renderTrack();draw();
