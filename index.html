@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Cube Studio X 7.5 Red Edition</title>
+<title>Cube Studio X 7.6 Red Edition</title>
 <style>
 *{box-sizing:border-box}
 :root{--bg:#100708;--red:#ff354d;--red2:#c91532;--red3:#ff6678;--text:#fff0f1;--muted:#b58b91;--green:#62e6a3}
@@ -99,11 +99,12 @@ input[type=file]{width:100%;font-size:10px;color:#f0cbd0;margin-top:6px}
  <div id="ceoError"></div><div class="gate-footer">AUTHORIZED ACCESS ONLY</div>
 </div></div>
 <header><div class="brand"><div class="logo">C</div><div class="brandname">CUBE <span>STUDIO</span></div></div>
-<div class="topright"><span class="dot">● READY</span><span class="version">X EDITION 7.5</span></div></header>
+<div class="topright"><span class="dot">● READY</span><span class="version">X EDITION 7.6</span></div></header>
 
 <div id="bar">
  <button class="tab" data-sec="shape">SHAPE</button>
  <button class="tab" data-sec="transform">TRANSFORM</button>
+ <button class="tab" data-sec="build">BUILD</button>
  <button class="tab" data-sec="animation">ANIMATION</button>
  <button class="tab" data-sec="camera">CAMERA</button>
  <button class="tab" data-sec="project">PROJECT</button>
@@ -119,7 +120,7 @@ input[type=file]{width:100%;font-size:10px;color:#f0cbd0;margin-top:6px}
   <!-- SHAPE -->
   <div class="sec" id="sec-shape">
    <div class="panelhead"><span class="heading">◈ SELECT OBJECT</span><span class="tag" id="activeLabel">CUBE SELECTED</span></div>
-   <div class="shape-picker"><button class="shape-button selected" data-shape="cube"><span class="shape-icon">⬡</span><span class="shape-name">CUBE</span></button><button class="shape-button" data-shape="circle"><span class="shape-icon">●</span><span class="shape-name">SPHERE</span></button><button class="shape-button" data-shape="triangle"><span class="shape-icon">▲</span><span class="shape-name">TRIANGULAR PRISM</span></button><button class="shape-button" data-shape="custom"><span class="shape-icon">◆</span><span class="shape-name">OBJ MODEL</span></button></div>
+   <div class="shape-picker"><button class="shape-button selected" data-shape="cube"><span class="shape-icon">⬡</span><span class="shape-name">CUBE</span></button><button class="shape-button" data-shape="circle"><span class="shape-icon">●</span><span class="shape-name">SPHERE</span></button><button class="shape-button" data-shape="triangle"><span class="shape-icon">▲</span><span class="shape-name">TRIANGULAR PRISM</span></button><button class="shape-button" data-shape="custom"><span class="shape-icon">◆</span><span class="shape-name">OBJ MODEL</span></button><button class="shape-button" data-shape="model"><span class="shape-icon">✚</span><span class="shape-name">MY MODEL</span></button></div>
    <p class="small">Each object has separate transforms and animation.</p>
    <div class="panelhead"><span class="heading">◈ IMPORT OBJ</span><span class="tag">PASTE OR FILE</span></div>
    <textarea id="objText" rows="4" spellcheck="false" placeholder="Paste OBJ text here (v and f lines)"></textarea>
@@ -137,6 +138,21 @@ input[type=file]{width:100%;font-size:10px;color:#f0cbd0;margin-top:6px}
    <div class="panelhead"><span class="heading">◈ OBJECT TRANSFORM</span><span class="tag">POSITION & SIZE</span></div>
    <div class="grid"><div class="control"><label>X POSITION <span id="xval" class="value">0</span></label><input id="x" type="range" min="-5" max="5" step=".05" value="0"></div><div class="control"><label>Y POSITION <span id="yval" class="value">0</span></label><input id="y" type="range" min="-5" max="5" step=".05" value="0"></div><div class="control"><label>Z POSITION <span id="zval" class="value">0</span></label><input id="z" type="range" min="-5" max="5" step=".05" value="0"></div><div class="control"><label>UNIFORM SIZE <span id="sizeval" class="value">1</span></label><input id="size" type="range" min=".1" max="4" step=".05" value="1"></div></div>
    <div class="control"><div class="axis-top"><span>STRETCH / SCALE X</span><span id="scaleXval" class="value">1.00</span></div><input id="scaleX" type="range" min=".1" max="4" step=".05" value="1"><div class="axis-top"><span>STRETCH / SCALE Y</span><span id="scaleYval" class="value">1.00</span></div><input id="scaleY" type="range" min=".1" max="4" step=".05" value="1"><div class="axis-top"><span>STRETCH / SCALE Z</span><span id="scaleZval" class="value">1.00</span></div><input id="scaleZ" type="range" min=".1" max="4" step=".05" value="1"></div><button id="resetScale" class="mini">RESET STRETCH</button>
+  </div>
+
+  <!-- BUILD -->
+  <div class="sec" id="sec-build">
+   <div class="panelhead"><span class="heading">◈ MODEL BUILDER</span><span class="tag">PARTS & BONES</span></div>
+   <div class="row"><button id="addCube" class="primary">+ CUBE</button><button id="addSphere" class="primary">+ SPHERE</button><button id="addPrism" class="primary">+ PRISM</button><button id="loadExample">EXAMPLE FIGURE</button></div>
+   <div class="control"><label>SELECTED PART</label><select id="partSel"></select><div class="grid"><select id="partColor"></select><select id="partBone"></select></div><div class="row"><button id="delPart" class="danger mini">DELETE PART</button></div></div>
+   <div id="partSliders" class="grid"></div>
+   <div class="panelhead"><span class="heading">◈ BONES</span><span class="tag">BEND + KEYFRAME</span></div>
+   <div class="row"><button id="addBone" class="primary">+ BONE</button><button id="delBone" class="danger">DELETE LAST BONE</button></div>
+   <div class="control"><label>SELECTED BONE · PARENT</label><select id="boneSel"></select><select id="boneParent"></select></div>
+   <p class="small">PIVOT = where the bone bends (yellow dots in the viewport). Attach parts to a bone with the BONE dropdown above.</p>
+   <div id="boneSliders" class="grid"></div>
+   <p class="small">POSE = bend the selected bone. Then open Animation and press + ADD KEY (or turn on AUTO-KEY) to animate it.</p>
+   <div id="poseSliders" class="grid"></div>
   </div>
 
   <!-- ANIMATION -->
@@ -171,7 +187,7 @@ input[type=file]{width:100%;font-size:10px;color:#f0cbd0;margin-top:6px}
  </div>
 </div>
 
-<div id="statusbar"><div id="status" class="status">● SYSTEM READY</div><div class="footer">CUBE STUDIO X · 7.5 · PS4 OPTIMIZED</div></div>
+<div id="statusbar"><div id="status" class="status">● SYSTEM READY</div><div class="footer">CUBE STUDIO X · 7.6 · PS4 OPTIMIZED</div></div>
 
 <script>
 "use strict";
@@ -193,9 +209,9 @@ var activeShape="cube",trackMode="object",frame=0,length=120,fps=24;
 var playing=false,lastTime=0,lastRender=0,interpolation="smooth";
 var renderLimit=15,maxRenderWidth=640,maxRenderHeight=420;
 var cachedPlayhead=null,previousRoundedFrame=-1;
-function newPose(){return{x:0,y:0,z:0,rx:0,ry:0,rz:0,size:1,scaleX:1,scaleY:1,scaleZ:1};}
+function newPose(){var p={x:0,y:0,z:0,rx:0,ry:0,rz:0,size:1,scaleX:1,scaleY:1,scaleZ:1};for(var i=0;i<8;i++){p["q"+i+"x"]=0;p["q"+i+"y"]=0;p["q"+i+"z"]=0;}return p;}
 function newObject(){var p=newPose();return{pose:p,keys:[{frame:0,pose:Object.assign({},p)}]};}
-var objects={cube:newObject(),circle:newObject(),triangle:newObject(),custom:newObject()},pose=objects.cube.pose,keys=objects.cube.keys;
+var objects={cube:newObject(),circle:newObject(),triangle:newObject(),custom:newObject(),model:newObject()},pose=objects.cube.pose,keys=objects.cube.keys;
 function newCamera(){return{yaw:.65,pitch:.3,zoom:1,targetX:0,targetY:0,targetZ:0};}
 function copyCamera(c){return Object.assign(newCamera(),c);}
 var camera=newCamera(),cameraKeys=[{frame:0,camera:copyCamera(camera)}],cameraDraft=null,cameraDraftFrame=-1;
@@ -263,7 +279,7 @@ function drawPivot(t){
  var c=project([0,0,0],t),s=11;ctx.lineWidth=2;ctx.strokeStyle="#ff6478";ctx.beginPath();ctx.moveTo(c[0]-s,c[1]);ctx.lineTo(c[0]+s,c[1]);ctx.stroke();
  ctx.strokeStyle="#62e6a3";ctx.beginPath();ctx.moveTo(c[0],c[1]-s);ctx.lineTo(c[0],c[1]+s);ctx.stroke();ctx.fillStyle="#fff0f1";ctx.fillRect(c[0]-2,c[1]-2,4,4);
 }
-function draw(){if(!ctx||!canvas.width||!canvas.height)return;ctx.fillStyle="#10090b";ctx.fillRect(0,0,canvas.width,canvas.height);drawGrid();var t=makeTransform();drawMesh(meshes[activeShape],t);drawPivot(t);}
+function draw(){if(!ctx||!canvas.width||!canvas.height)return;ctx.fillStyle="#10090b";ctx.fillRect(0,0,canvas.width,canvas.height);drawGrid();var t=makeTransform();drawMesh(activeShape==="model"?buildRig():meshes[activeShape],t);if(activeShape==="model")drawBones(t);drawPivot(t);}
 
 /* KEYFRAMES */
 function findKey(list,f){for(var i=0;i<list.length;i++)if(list[i].frame===f)return i;return-1;}
@@ -272,7 +288,7 @@ function interpolateValues(before,after,f,field){
  if(before===after)return Object.assign({},before[field]);
  var t=(f-before.frame)/(after.frame-before.frame);if(interpolation==="smooth")t=t*t*(3-2*t);
  var result={},a=before[field],b=after[field];
- for(var k in a){if(Object.prototype.hasOwnProperty.call(a,k))result[k]=(k==="rx"||k==="ry"||k==="rz"||k==="yaw")?a[k]+angleDifference(a[k],b[k])*t:a[k]+(b[k]-a[k])*t;}
+ for(var k in a){if(Object.prototype.hasOwnProperty.call(a,k))result[k]=(k==="rx"||k==="ry"||k==="rz"||k==="yaw"||k.charAt(0)==="q")?a[k]+angleDifference(a[k],b[k])*t:a[k]+(b[k]-a[k])*t;}
  return result;
 }
 function getInterpolated(list,f,field,fallback){
@@ -286,7 +302,7 @@ function getCameraPose(f){return getInterpolated(cameraKeys,f,"camera",copyCamer
 function activeKeys(){return trackMode==="camera"?cameraKeys:keys;}
 
 /* UI */
-function updateUI(){
+function updateUI(){if(typeof syncBoneRot==="function")syncBoneRot();
  var ids=["x","y","z","rx","ry","rz","size","scaleX","scaleY","scaleZ"];
  for(var i=0;i<ids.length;i++){var id=ids[i],v=pose[id];document.getElementById(id).value=v;document.getElementById(id+"val").textContent=(id==="rx"||id==="ry"||id==="rz")?Math.round(v)+"°":Number(v).toFixed(2);}
  var targets=["targetX","targetY","targetZ"];
@@ -362,7 +378,7 @@ document.getElementById("back").onclick=function(){stopPlayback();setFrame(frame
 document.getElementById("fps").oninput=function(){fps=Number(this.value);document.getElementById("fpsval").textContent=fps;};
 document.getElementById("length").oninput=function(){
  length=Number(this.value);
- ["cube","circle","triangle","custom"].forEach(function(name){objects[name].keys=objects[name].keys.filter(function(k){return k.frame<=length;});if(!objects[name].keys.length)objects[name].keys=[{frame:0,pose:Object.assign(newPose(),objects[name].pose)}];});
+ ["cube","circle","triangle","custom","model"].forEach(function(name){objects[name].keys=objects[name].keys.filter(function(k){return k.frame<=length;});if(!objects[name].keys.length)objects[name].keys=[{frame:0,pose:Object.assign(newPose(),objects[name].pose)}];});
  keys=objects[activeShape].keys;cameraKeys=cameraKeys.filter(function(k){return k.frame<=length;});if(!cameraKeys.length)cameraKeys=[{frame:0,camera:copyCamera(camera)}];
  cameraDraft=null;cameraDraftFrame=-1;document.getElementById("timeline").max=length;setFrame(Math.min(frame,length));
 };
@@ -384,29 +400,29 @@ function animationLoop(time){
 
 /* PROJECT SAVE / LOAD */
 document.getElementById("save").onclick=function(){
- try{objects[activeShape].pose=pose;objects[activeShape].keys=keys;var data={objects:objects,customMesh:exportCustom(),camera:camera,cameraKeys:cameraKeys,length:length,fps:fps,interpolation:interpolation,loop:document.getElementById("loop").checked};localStorage.setItem("cubeStudioProject75",JSON.stringify(data));document.getElementById("status").textContent="● PROJECT SAVED";}
+ try{objects[activeShape].pose=pose;objects[activeShape].keys=keys;var data={objects:objects,customMesh:exportCustom(),model:model,camera:camera,cameraKeys:cameraKeys,length:length,fps:fps,interpolation:interpolation,loop:document.getElementById("loop").checked};localStorage.setItem("cubeStudioProject75",JSON.stringify(data));document.getElementById("status").textContent="● PROJECT SAVED";}
  catch(e){document.getElementById("status").textContent="● SAVE FAILED";}
 };
 document.getElementById("load").onclick=function(){
  try{
   var raw=localStorage.getItem("cubeStudioProject75")||localStorage.getItem("cubeStudioProject70")||localStorage.getItem("cubeStudioProject62")||localStorage.getItem("cubeStudioProject61")||localStorage.getItem("cubeStudioProject60")||localStorage.getItem("cubeStudioProject50")||localStorage.getItem("cubeStudioProject43");
   if(!raw)throw Error("No project");var data=JSON.parse(raw);if(!data||!data.objects)throw Error("Invalid project");
-  ["cube","circle","triangle","custom"].forEach(function(name){var saved=data.objects[name];if(saved&&saved.pose&&Array.isArray(saved.keys)){saved.pose=Object.assign(newPose(),saved.pose);saved.keys=saved.keys.map(function(k){return{frame:Number(k.frame)||0,pose:Object.assign(newPose(),k.pose)};});objects[name]=saved;}});
+  ["cube","circle","triangle","custom","model"].forEach(function(name){var saved=data.objects[name];if(saved&&saved.pose&&Array.isArray(saved.keys)){saved.pose=Object.assign(newPose(),saved.pose);saved.keys=saved.keys.map(function(k){return{frame:Number(k.frame)||0,pose:Object.assign(newPose(),k.pose)};});objects[name]=saved;}});
   length=Math.max(30,Math.min(1200,Number(data.length)||120));fps=Math.max(1,Math.min(60,Number(data.fps)||24));interpolation=data.interpolation==="linear"?"linear":"smooth";
   camera=Object.assign(newCamera(),data.camera||{});cameraKeys=Array.isArray(data.cameraKeys)?data.cameraKeys.map(function(k){return{frame:Number(k.frame)||0,camera:Object.assign(newCamera(),k.camera)};}):[{frame:0,camera:copyCamera(camera)}];
-  cameraKeys.sort(function(a,b){return a.frame-b.frame;});cameraDraft=null;cameraDraftFrame=-1;document.getElementById("interpolation").value=interpolation;document.getElementById("loop").checked=!!data.loop;importSavedMesh(data.customMesh);document.getElementById("timeline").max=length;selectShape(activeShape);setTrackMode("object");document.getElementById("status").textContent="● PROJECT LOADED";
+  cameraKeys.sort(function(a,b){return a.frame-b.frame;});cameraDraft=null;cameraDraftFrame=-1;document.getElementById("interpolation").value=interpolation;document.getElementById("loop").checked=!!data.loop;importSavedMesh(data.customMesh);importSavedModel(data.model);document.getElementById("timeline").max=length;selectShape(activeShape);setTrackMode("object");document.getElementById("status").textContent="● PROJECT LOADED";
  }catch(e){document.getElementById("status").textContent="● NO SAVED PROJECT FOUND";}
 };
 
 /* RESET */
 document.getElementById("reset").onclick=function(){
- stopPlayback();meshes.custom=emptyMesh();objects={cube:newObject(),circle:newObject(),triangle:newObject(),custom:newObject()};camera=newCamera();cameraKeys=[{frame:0,camera:copyCamera(camera)}];cameraDraft=null;cameraDraftFrame=-1;length=120;fps=24;interpolation="smooth";frame=0;previousRoundedFrame=-1;
+ stopPlayback();meshes.custom=emptyMesh();model={parts:[],bones:[]};selPart=-1;selBone=-1;refreshBuild();objects={cube:newObject(),circle:newObject(),triangle:newObject(),custom:newObject(),model:newObject()};camera=newCamera();cameraKeys=[{frame:0,camera:copyCamera(camera)}];cameraDraft=null;cameraDraftFrame=-1;length=120;fps=24;interpolation="smooth";frame=0;previousRoundedFrame=-1;
  document.getElementById("interpolation").value="smooth";document.getElementById("loop").checked=false;document.getElementById("autokey").checked=false;document.getElementById("timeline").max=length;trackMode="object";selectShape("cube");
  document.getElementById("objectTrack").className="selected";document.getElementById("cameraTrack").className="";document.getElementById("trackDescription").textContent="Animate the selected object's position, rotation and size.";document.getElementById("status").textContent="● PROJECT RESET";
 };
 
 /* COLLAPSIBLE SECTION PANELS (7.4): one open at a time, tap again to close */
-var openSection=null,sideEl=document.getElementById("side"),tabEls=document.querySelectorAll(".tab"),secNames=["shape","transform","animation","camera","project"];
+var openSection=null,sideEl=document.getElementById("side"),tabEls=document.querySelectorAll(".tab"),secNames=["shape","transform","build","animation","camera","project"];
 function toggleSection(name){
  openSection=(openSection===name)?null:name;
  for(var i=0;i<tabEls.length;i++)tabEls[i].className="tab"+(tabEls[i].getAttribute("data-sec")===openSection?" open":"");
@@ -479,6 +495,111 @@ document.getElementById("objFile").onchange=function(){
  reader.onerror=function(){document.getElementById("status").textContent="● FILE READ FAILED";};
  reader.readAsText(file);
 };
+
+/* MODEL BUILDER (7.6): parts + bones */
+var model={parts:[],bones:[]},selPart=-1,selBone=-1,MAXB=8,MAXP=24;
+var PCOL={red:[232,75,96],blue:[52,152,219],green:[46,204,113],yellow:[241,196,15],purple:[155,89,182],orange:[230,126,34],white:[235,235,235]};
+var PGROUP=["p","p","p","s","s","s","r","r","r"];
+function rot3(v,a,b,c){
+ a*=Math.PI/180;b*=Math.PI/180;c*=Math.PI/180;
+ var x=v[0],y=v[1],z=v[2],yy=y*Math.cos(a)-z*Math.sin(a),zz=y*Math.sin(a)+z*Math.cos(a);y=yy;z=zz;
+ var xx=x*Math.cos(b)+z*Math.sin(b);zz=-x*Math.sin(b)+z*Math.cos(b);x=xx;z=zz;
+ xx=x*Math.cos(c)-y*Math.sin(c);yy=x*Math.sin(c)+y*Math.cos(c);
+ return[xx,yy,zz];
+}
+function boneXf(v,b){
+ while(b>=0){var bn=model.bones[b],d=[v[0]-bn.p[0],v[1]-bn.p[1],v[2]-bn.p[2]],r=rot3(d,pose["q"+b+"x"]||0,pose["q"+b+"y"]||0,pose["q"+b+"z"]||0);v=[bn.p[0]+r[0],bn.p[1]+r[1],bn.p[2]+r[2]];b=bn.parent;}
+ return v;
+}
+var rigMesh={vertices:[],faces:[]};
+function buildRig(){
+ var V=[],F=[];
+ for(var i=0;i<model.parts.length;i++){
+  var pt=model.parts[i],m=meshes[pt.type],base=V.length,col=PCOL[pt.color]||PCOL.red;
+  for(var j=0;j<m.vertices.length;j++){
+   var sv=m.vertices[j],v=rot3([sv[0]*pt.s[0],sv[1]*pt.s[1],sv[2]*pt.s[2]],pt.r[0],pt.r[1],pt.r[2]);
+   V.push(boneXf([v[0]+pt.p[0],v[1]+pt.p[1],v[2]+pt.p[2]],pt.bone));
+  }
+  for(var f=0;f<m.faces.length;f++){
+   var sh=.6+.4*((f%3)/2),idx=[];for(var n=0;n<m.faces[f].v.length;n++)idx.push(m.faces[f].v[n]+base);
+   F.push({v:idx,c:"rgb("+Math.round(col[0]*sh)+","+Math.round(col[1]*sh)+","+Math.round(col[2]*sh)+")"});
+  }
+ }
+ rigMesh.vertices=V;rigMesh.faces=F;return rigMesh;
+}
+function drawBones(t){
+ for(var i=0;i<model.bones.length;i++){
+  var b=model.bones[i],c=project(boneXf(b.p,b.parent),t);
+  if(b.parent>=0){var par=model.bones[b.parent],q=project(boneXf(par.p,par.parent),t);ctx.strokeStyle="#ffbd69";ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(q[0],q[1]);ctx.lineTo(c[0],c[1]);ctx.stroke();}
+  ctx.fillStyle=i===selBone?"#62e6a3":"#ffbd69";ctx.fillRect(c[0]-3,c[1]-3,6,6);
+ }
+}
+function mkSliders(boxId,pre,spec,fn){
+ var box=document.getElementById(boxId),h="",i;
+ for(i=0;i<spec.length;i++)h+='<div class="control"><label>'+spec[i][0]+' <span id="'+pre+i+'v" class="value">0</span></label><input id="'+pre+i+'" type="range" min="'+spec[i][1]+'" max="'+spec[i][2]+'" step="'+spec[i][3]+'" value="0"></div>';
+ box.innerHTML=h;
+ for(i=0;i<spec.length;i++)(function(n){document.getElementById(pre+n).oninput=function(){var v=Number(this.value);document.getElementById(pre+n+"v").textContent=v.toFixed(2);fn(n,v);};})(i);
+}
+function setSl(pre,n,val){var e=document.getElementById(pre+n);if(!e)return;e.value=val;document.getElementById(pre+n+"v").textContent=Number(val).toFixed(2);}
+var SPOS=["POS X","POS Y","POS Z"],SSCL=["SCALE X","SCALE Y","SCALE Z"],SROT=["ROT X","ROT Y","ROT Z"],AX="xyz";
+mkSliders("partSliders","pt",[[SPOS[0],-3,3,.05],[SPOS[1],-3,3,.05],[SPOS[2],-3,3,.05],[SSCL[0],.1,3,.05],[SSCL[1],.1,3,.05],[SSCL[2],.1,3,.05],[SROT[0],0,360,1],[SROT[1],0,360,1],[SROT[2],0,360,1]],function(n,v){if(selPart<0)return;model.parts[selPart][PGROUP[n]][n%3]=v;draw();});
+mkSliders("boneSliders","bp",[["PIVOT X",-3,3,.05],["PIVOT Y",-3,3,.05],["PIVOT Z",-3,3,.05]],function(n,v){if(selBone<0)return;model.bones[selBone].p[n]=v;draw();});
+mkSliders("poseSliders","bq",[["POSE X",0,360,1],["POSE Y",0,360,1],["POSE Z",0,360,1]],function(n,v){if(selBone<0)return;pose["q"+selBone+AX.charAt(n)]=v;objectChanged();});
+function syncBoneRot(){if(selBone<0)return;for(var n=0;n<3;n++)setSl("bq",n,pose["q"+selBone+AX.charAt(n)]||0);}
+function fillSel(id,names,first){var el=document.getElementById(id);el.innerHTML="";var o=0;if(first){el.options[o++]=new Option(first,-1);}for(var i=0;i<names.length;i++)el.options[o++]=new Option(names[i][0],names[i][1]);return el;}
+function refreshBuild(){
+ var i,pn=[],bn=[],pr=[];
+ if(selPart>=model.parts.length)selPart=model.parts.length-1;if(selPart<0&&model.parts.length)selPart=0;
+ if(selBone>=model.bones.length)selBone=model.bones.length-1;if(selBone<0&&model.bones.length)selBone=0;
+ for(i=0;i<model.parts.length;i++)pn.push([(i+1)+" · "+model.parts[i].type.toUpperCase(),i]);
+ for(i=0;i<model.bones.length;i++)bn.push([model.bones[i].name,i]);
+ for(i=0;i<selBone;i++)pr.push([model.bones[i].name,i]);
+ fillSel("partSel",pn).value=selPart;fillSel("boneSel",bn).value=selBone;
+ var pb=fillSel("partBone",bn,"NO BONE"),bp=fillSel("boneParent",pr,"NO PARENT");
+ if(selPart>=0){var p=model.parts[selPart];for(i=0;i<9;i++)setSl("pt",i,p[PGROUP[i]][i%3]);document.getElementById("partColor").value=p.color;pb.value=p.bone;}
+ if(selBone>=0){for(i=0;i<3;i++)setSl("bp",i,model.bones[selBone].p[i]);bp.value=model.bones[selBone].parent;syncBoneRot();}
+ draw();
+}
+(function(){var el=document.getElementById("partColor");for(var k in PCOL)el.options[el.options.length]=new Option(k.toUpperCase(),k);})();
+function say(t){document.getElementById("status").textContent=t;}
+function addPart(type){
+ if(model.parts.length>=MAXP){say("● MAX "+MAXP+" PARTS");return;}
+ var cols=Object.keys(PCOL);model.parts.push({type:type,p:[0,0,0],s:[.5,.5,.5],r:[0,0,0],color:cols[model.parts.length%cols.length],bone:selBone});
+ selPart=model.parts.length-1;if(activeShape!=="model")selectShape("model");refreshBuild();say("● "+type.toUpperCase()+" ADDED");
+}
+document.getElementById("addCube").onclick=function(){addPart("cube");};
+document.getElementById("addSphere").onclick=function(){addPart("circle");};
+document.getElementById("addPrism").onclick=function(){addPart("triangle");};
+document.getElementById("delPart").onclick=function(){if(selPart<0)return;model.parts.splice(selPart,1);refreshBuild();say("● PART DELETED");};
+document.getElementById("partSel").onchange=function(){selPart=Number(this.value);refreshBuild();};
+document.getElementById("partColor").onchange=function(){if(selPart>=0){model.parts[selPart].color=this.value;draw();}};
+document.getElementById("partBone").onchange=function(){if(selPart>=0){model.parts[selPart].bone=Number(this.value);draw();}};
+document.getElementById("boneSel").onchange=function(){selBone=Number(this.value);refreshBuild();};
+document.getElementById("boneParent").onchange=function(){if(selBone>=0){model.bones[selBone].parent=Number(this.value);draw();}};
+document.getElementById("addBone").onclick=function(){
+ if(model.bones.length>=MAXB){say("● MAX "+MAXB+" BONES");return;}
+ var pv=selPart>=0?model.parts[selPart].p.slice():[0,0,0];
+ model.bones.push({name:"BONE "+(model.bones.length+1),p:pv,parent:selBone});selBone=model.bones.length-1;
+ if(activeShape!=="model")selectShape("model");refreshBuild();say("● BONE ADDED · MOVE ITS PIVOT");
+};
+document.getElementById("delBone").onclick=function(){
+ if(selBone<0)return;if(selBone!==model.bones.length-1){say("● DELETE THE LAST BONE FIRST");return;}
+ for(var i=0;i<model.parts.length;i++)if(model.parts[i].bone===selBone)model.parts[i].bone=-1;
+ model.bones.pop();selBone=model.bones.length-1;refreshBuild();say("● BONE DELETED");
+};
+document.getElementById("loadExample").onclick=function(){
+ model={parts:[
+  {type:"cube",p:[0,0,0],s:[.6,.9,.35],r:[0,0,0],color:"red",bone:0},
+  {type:"circle",p:[0,1.3,0],s:[.4,.4,.4],r:[0,0,0],color:"yellow",bone:3},
+  {type:"cube",p:[-1,.2,0],s:[.18,.6,.18],r:[0,0,0],color:"blue",bone:1},
+  {type:"cube",p:[1,.2,0],s:[.18,.6,.18],r:[0,0,0],color:"blue",bone:2}],
+  bones:[{name:"BODY",p:[0,0,0],parent:-1},{name:"ARM L",p:[-.8,.7,0],parent:0},{name:"ARM R",p:[.8,.7,0],parent:0},{name:"HEAD",p:[0,.9,0],parent:0}]};
+ selPart=0;selBone=1;selectShape("model");refreshBuild();say("● EXAMPLE LOADED · SELECT A BONE, USE POSE");
+};
+function importSavedModel(m){
+ if(m&&Array.isArray(m.parts)&&Array.isArray(m.bones))model={parts:m.parts,bones:m.bones};else model={parts:[],bones:[]};
+ selPart=model.parts.length?0:-1;selBone=model.bones.length?0:-1;refreshBuild();
+}
 
 /* STARTUP */
 window.addEventListener("resize",resize);resize();updateUI();renderTrack();draw();
