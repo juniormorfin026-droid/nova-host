@@ -3,159 +3,181 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#080b12">
-<title>NOVA HOST V8</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cube Studio 3D</title>
+
 <style>
-*{box-sizing:border-box}
-body{margin:0;background:#080b12;color:#edf3ff;font-family:Arial,sans-serif}
-header{text-align:center;padding:25px;background:#101827;border-bottom:1px solid #263750}
-h1{color:#65d7ff;letter-spacing:5px;margin:0;font-size:30px}
-header p{font-size:11px;color:#91a3bd;letter-spacing:2px}
-main{max-width:850px;margin:auto;padding:15px}
-.card{background:#111a29;border:1px solid #263750;border-radius:13px;padding:17px;margin:14px 0}
-h2{font-size:16px;color:#65d7ff;margin:0 0 13px}
-p,small{line-height:1.5}
-.muted{color:#91a3bd;font-size:13px}
-.status{background:#2b2119;color:#ffca91;padding:12px;border-radius:8px;font-size:13px}
-.good{background:#123022;color:#8ef0b0}
-select,input,button{width:100%;padding:12px;margin:6px 0;border-radius:8px;border:1px solid #344763;background:#0b1220;color:white}
-button{background:#12648b;border:0;font-weight:bold}
-button:disabled{background:#344052;color:#9aa7b9}
-.item{padding:12px 0;border-top:1px solid #29374b;overflow-wrap:anywhere}
-a{color:#65d7ff}
-footer{text-align:center;color:#71839e;padding:25px;font-size:12px}
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: #10121c;
+  color: white;
+  font-family: Arial, sans-serif;
+  overflow: hidden;
+}
+
+header {
+  padding: 18px;
+  background: #191c2a;
+  font-size: 22px;
+  font-weight: bold;
+}
+
+main {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  height: 75vh;
+}
+
+.scene {
+  width: 200px;
+  height: 200px;
+  perspective: 700px;
+}
+
+.cube {
+  width: 100%;
+  height: 100%;
+  position: relative;
+  transform-style: preserve-3d;
+  transform: rotateX(-25deg) rotateY(35deg);
+}
+
+.face {
+  position: absolute;
+  width: 200px;
+  height: 200px;
+  border: 2px solid white;
+  background: rgba(70, 130, 255, 0.8);
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  font-size: 25px;
+  font-weight: bold;
+}
+
+.front  { transform: translateZ(100px); }
+.back   { transform: rotateY(180deg) translateZ(100px); }
+.right  { transform: rotateY(90deg) translateZ(100px); }
+.left   { transform: rotateY(-90deg) translateZ(100px); }
+.top    { transform: rotateX(90deg) translateZ(100px); }
+.bottom { transform: rotateX(-90deg) translateZ(100px); }
+
+.controls {
+  display: flex;
+  gap: 12px;
+  margin-top: 65px;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+button {
+  padding: 13px 24px;
+  border: none;
+  border-radius: 8px;
+  background: #3978ff;
+  color: white;
+  font-size: 16px;
+  cursor: pointer;
+}
+
+button:focus {
+  outline: 3px solid white;
+}
+
+button:hover {
+  background: #6091ff;
+}
+
+p {
+  color: #aaa;
+  margin-top: 25px;
+}
 </style>
 </head>
+
 <body>
-<header>
-<h1>NOVA HOST</h1>
-<p>V8 // GOLDHEN LAUNCHER FOUNDATION</p>
-</header>
+
+<header>Cube Studio 3D</header>
 
 <main>
-<section class="card">
-<h2>CONSOLE DETECTION</h2>
-<div id="device" class="status">checking browser...</div>
-<p class="muted">browser detection does not verify firmware or jailbreak compatibility</p>
-</section>
 
-<section class="card">
-<h2>FIRMWARE</h2>
-<select id="firmware">
-<option>14.04</option>
-<option>14.03</option>
-<option>14.02</option>
-<option>14.01</option>
-<option>14.00</option>
-<option>13.02</option>
-<option>13.00</option>
-<option>12.02</option>
-<option>11.00</option>
-<option>9.00</option>
-</select>
-<div id="firmwareStatus" class="status"></div>
-</section>
-
-<section class="card">
-<h2>GOLDHEN RELEASE CHECK</h2>
-<button id="refresh">CHECK GOLDHEN RELEASES</button>
-<div id="releases" class="muted">press the button to check official releases</div>
-</section>
-
-<section class="card">
-<h2>LOCAL PAYLOAD INSPECTOR</h2>
-<p class="muted">select a file to inspect its name and size. files stay on your device and are not uploaded.</p>
-<input type="file" id="payload">
-<div id="fileInfo" class="muted">no file selected</div>
-</section>
-
-<section class="card">
-<h2>GOLDHEN LAUNCHER</h2>
-<div class="status" id="launchStatus">
-LOCKED: no verified public 14.04 exploit is connected
+<div class="scene">
+  <div class="cube" id="cube">
+    <div class="face front">FRONT</div>
+    <div class="face back">BACK</div>
+    <div class="face right">RIGHT</div>
+    <div class="face left">LEFT</div>
+    <div class="face top">TOP</div>
+    <div class="face bottom">BOTTOM</div>
+  </div>
 </div>
-<button disabled>LAUNCH GOLDHEN</button>
-<p class="muted">launching requires a compatible exploit and verified payload. this button is intentionally disabled.</p>
-</section>
 
-<section class="card">
-<h2>NOVA SYSTEM</h2>
-<p class="muted">version: 8.0</p>
-<p class="muted">local storage: <span id="storage">checking...</span></p>
-<p class="muted">service worker: <span id="worker">checking...</span></p>
-</section>
+<div class="controls">
+  <button id="play">Pause</button>
+  <button id="reset">Reset</button>
+  <button id="slower">Slower</button>
+  <button id="faster">Faster</button>
+</div>
+
+<p id="status">Animation playing</p>
+
 </main>
 
-<footer>NOVA HOST V8 // GOLDHEN PROJECT</footer>
-
 <script>
-const firmware=document.getElementById("firmware");
-const firmwareStatus=document.getElementById("firmwareStatus");
+const cube = document.getElementById("cube");
+const play = document.getElementById("play");
+const status = document.getElementById("status");
 
-firmware.value=localStorage.getItem("novaFirmware")||"14.04";
+let x = -25;
+let y = 35;
+let running = true;
+let speed = 0.5;
 
-function updateFirmware(){
- localStorage.setItem("novaFirmware",firmware.value);
- if(firmware.value==="14.04"){
-  firmwareStatus.textContent="14.04 selected. no verified public GoldHEN launch method available.";
- }else{
-  firmwareStatus.textContent="Selected "+firmware.value+". compatibility must be checked against official project documentation.";
- }
+function update() {
+  cube.style.transform =
+    `rotateX(${x}deg) rotateY(${y}deg)`;
 }
-firmware.addEventListener("change",updateFirmware);
-updateFirmware();
 
-const ua=navigator.userAgent;
-const isPS4=/PlayStation 4/i.test(ua);
-document.getElementById("device").textContent=
- isPS4?"PlayStation 4 browser detected":"not detected as a PS4 browser";
+function animate() {
+  if (running) {
+    x += speed * 0.5;
+    y += speed;
+    update();
+  }
 
-document.getElementById("payload").addEventListener("change",event=>{
- const file=event.target.files[0];
- const info=document.getElementById("fileInfo");
- if(!file){info.textContent="no file selected";return;}
- info.textContent="file: "+file.name+" | size: "+(file.size/1024).toFixed(1)+" KB";
-});
-
-document.getElementById("refresh").addEventListener("click",async()=>{
- const box=document.getElementById("releases");
- box.textContent="checking official GoldHEN releases...";
- try{
-  const response=await fetch("https://api.github.com/repos/GoldHEN/GoldHEN/releases?per_page=5");
-  if(!response.ok)throw new Error("GitHub response "+response.status);
-  const data=await response.json();
-  box.innerHTML="";
-  if(!data.length){box.textContent="no releases found";return;}
-  data.forEach(release=>{
-   const div=document.createElement("div");
-   div.className="item";
-   const link=document.createElement("a");
-   link.href=release.html_url;
-   link.target="_blank";
-   link.rel="noopener";
-   link.textContent=release.name||release.tag_name;
-   const date=document.createElement("p");
-   date.className="muted";
-   date.textContent="published: "+new Date(release.published_at).toLocaleDateString();
-   div.append(link,date);
-   box.append(div);
-  });
- }catch(error){
-  box.textContent="could not check releases: "+error.message;
- }
-});
-
-document.getElementById("storage").textContent=
- typeof Storage!=="undefined"?"available":"unavailable";
-
-if("serviceWorker" in navigator){
- navigator.serviceWorker.register("./sw.js")
- .then(()=>document.getElementById("worker").textContent="registered")
- .catch(()=>document.getElementById("worker").textContent="not registered");
-}else{
- document.getElementById("worker").textContent="not supported";
+  requestAnimationFrame(animate);
 }
+
+play.onclick = () => {
+  running = !running;
+  play.textContent = running ? "Pause" : "Play";
+  status.textContent = running ?
+    "Animation playing" : "Animation paused";
+};
+
+document.getElementById("reset").onclick = () => {
+  x = -25;
+  y = 35;
+  speed = 0.5;
+  update();
+};
+
+document.getElementById("slower").onclick = () => {
+  speed = Math.max(0.1, speed - 0.2);
+};
+
+document.getElementById("faster").onclick = () => {
+  speed = Math.min(4, speed + 0.2);
+};
+
+animate();
 </script>
+
 </body>
 </html>
