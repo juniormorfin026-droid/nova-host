@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Cube Studio X 8.3 Red Edition</title>
+<title>Cube Studio X 8.4 Red Edition</title>
 <style>
 *{box-sizing:border-box}
 :root{--bg:#100708;--red:#ff354d;--red2:#c91532;--red3:#ff6678;--text:#fff0f1;--muted:#b58b91;--green:#62e6a3}
@@ -102,7 +102,7 @@ input.center::-moz-range-thumb{width:20px;height:20px;border-radius:50%;backgrou
  <div id="ceoError"></div><div class="gate-footer">AUTHORIZED ACCESS ONLY</div>
 </div></div>
 <header><div class="brand"><div class="logo">C</div><div class="brandname">CUBE <span>STUDIO</span></div></div>
-<div class="topright"><span class="dot">● READY</span><span class="version">X EDITION 8.3</span></div></header>
+<div class="topright"><span class="dot">● READY</span><span class="version">X EDITION 8.4</span></div></header>
 
 <div id="bar">
  <button class="tab" data-sec="shape">SHAPE</button>
@@ -163,11 +163,11 @@ input.center::-moz-range-thumb{width:20px;height:20px;border-radius:50%;backgrou
    <div class="panelhead"><span class="heading">◈ ANIMATION TIMELINE</span><span class="tag" id="timelineLabel">CUBE KEYFRAMES</span></div>
    <div class="track-tabs"><button id="objectTrack" class="selected">OBJECT TRACK</button><button id="cameraTrack">CAMERA TRACK</button></div>
    <p class="small" id="trackDescription">Animate the selected object's position, rotation and size.</p>
-   <div class="row"><button id="play" class="primary">▶ PLAY</button><button id="pause">Ⅱ PAUSE</button><button id="start" class="mini">|◀</button><button id="back" class="mini">◀ FRAME</button><button id="forward" class="mini">FRAME ▶</button><button id="end" class="mini">▶|</button></div>
+   <div class="row"><button id="play" class="primary">▶ PLAY</button><button id="pause">Ⅱ PAUSE</button><button id="start" class="mini">|◀</button><button id="back10" class="mini">◀◀ −10</button><button id="back" class="mini">◀ FRAME</button><button id="forward" class="mini">FRAME ▶</button><button id="fwd10" class="mini">+10 ▶▶</button><button id="end" class="mini">▶|</button></div>
    <div class="control"><label>CURRENT FRAME <span id="frameval" class="value">0</span></label><input id="timeline" type="range" min="0" max="120" value="0"><div id="track"></div>
    <div class="row"><button id="add" class="primary">+ ADD / UPDATE KEY</button><button id="delete" class="danger">DELETE KEY</button><button id="clear">CLEAR KEYS</button></div>
    <p class="small">Yellow = saved keyframes · Red = current frame.</p></div>
-   <div class="grid"><div class="control"><label>PLAYBACK FPS <span id="fpsval" class="value">24</span></label><input id="fps" type="range" min="1" max="60" value="24"></div><div class="control"><label>ANIMATION LENGTH <span id="lengthval" class="value">120</span></label><input id="length" type="range" min="30" max="1200" step="30" value="120"></div></div>
+   <div class="grid"><div class="control"><label>PLAYBACK FPS <span id="fpsval" class="value">24</span></label><input id="fps" type="range" min="1" max="60" value="24"></div><div class="control"><label>ANIMATION LENGTH <span id="lengthval" class="value">120</span></label><input id="length" type="range" min="30" max="3600" step="30" value="120"></div></div>
    <div class="row"><label class="checkbox"><input type="checkbox" id="autokey" checked> AUTO-KEY</label><label class="checkbox"><input type="checkbox" id="loop"> LOOP PLAYBACK</label></div>
    <div class="control"><label>INTERPOLATION</label><select id="interpolation"><option value="smooth">Smooth</option><option value="linear">Linear</option></select></div>
   </div>
@@ -190,7 +190,7 @@ input.center::-moz-range-thumb{width:20px;height:20px;border-radius:50%;backgrou
  </div>
 </div>
 
-<div id="statusbar"><div id="status" class="status">● SYSTEM READY</div><div class="footer">CUBE STUDIO X · 8.3 · PS4 OPTIMIZED</div></div>
+<div id="statusbar"><div id="status" class="status">● SYSTEM READY</div><div class="footer">CUBE STUDIO X · 8.4 · PS4 OPTIMIZED</div></div>
 
 <script>
 "use strict";
@@ -389,6 +389,7 @@ document.getElementById("timeline").oninput=function(){stopPlayback();setFrame(t
 document.getElementById("add").onclick=saveKey;document.getElementById("delete").onclick=deleteKey;document.getElementById("clear").onclick=clearKeys;
 document.getElementById("start").onclick=function(){stopPlayback();setFrame(0);};document.getElementById("end").onclick=function(){stopPlayback();setFrame(length);};
 document.getElementById("back").onclick=function(){stopPlayback();setFrame(frame-1);};document.getElementById("forward").onclick=function(){stopPlayback();setFrame(frame+1);};
+document.getElementById("back10").onclick=function(){stopPlayback();setFrame(frame-10);};document.getElementById("fwd10").onclick=function(){stopPlayback();setFrame(frame+10);};
 document.getElementById("fps").oninput=function(){fps=Number(this.value);document.getElementById("fpsval").textContent=fps;};
 document.getElementById("length").oninput=function(){
  length=Number(this.value);
@@ -422,7 +423,7 @@ document.getElementById("load").onclick=function(){
   var raw=localStorage.getItem("cubeStudioProject75")||localStorage.getItem("cubeStudioProject70")||localStorage.getItem("cubeStudioProject62")||localStorage.getItem("cubeStudioProject61")||localStorage.getItem("cubeStudioProject60")||localStorage.getItem("cubeStudioProject50")||localStorage.getItem("cubeStudioProject43");
   if(!raw)throw Error("No project");var data=JSON.parse(raw);if(!data||!data.objects)throw Error("Invalid project");
   ["cube","circle","triangle","custom","model"].forEach(function(name){var saved=data.objects[name];if(saved&&saved.pose&&Array.isArray(saved.keys)){saved.pose=Object.assign(newPose(),saved.pose);saved.keys=saved.keys.map(function(k){return{frame:Number(k.frame)||0,pose:Object.assign(newPose(),k.pose)};});objects[name]=saved;}});
-  length=Math.max(30,Math.min(1200,Number(data.length)||120));fps=Math.max(1,Math.min(60,Number(data.fps)||24));interpolation=data.interpolation==="linear"?"linear":"smooth";
+  length=Math.max(30,Math.min(3600,Number(data.length)||120));fps=Math.max(1,Math.min(60,Number(data.fps)||24));interpolation=data.interpolation==="linear"?"linear":"smooth";
   camera=Object.assign(newCamera(),data.camera||{});cameraKeys=Array.isArray(data.cameraKeys)?data.cameraKeys.map(function(k){return{frame:Number(k.frame)||0,camera:Object.assign(newCamera(),k.camera)};}):[{frame:0,camera:copyCamera(camera)}];
   cameraKeys.sort(function(a,b){return a.frame-b.frame;});cameraDraft=null;cameraDraftFrame=-1;document.getElementById("interpolation").value=interpolation;document.getElementById("loop").checked=!!data.loop;importSavedMesh(data.customMesh);importSavedModel(data.model);setStretch(data.stretchWorld!==false);setMove(data.moveView!==false);document.getElementById("timeline").max=length;selectShape(activeShape);setTrackMode("object");document.getElementById("status").textContent="● PROJECT LOADED";
  }catch(e){document.getElementById("status").textContent="● NO SAVED PROJECT FOUND";}
