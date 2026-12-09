@@ -4,93 +4,183 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Cube Studio</title>
+<title>Cube Studio 3D</title>
 <style>
-*{box-sizing:border-box}
-body{
- margin:0;background:#10121c;color:white;
- font-family:Arial;text-align:center;
+body {
+ margin:0;
+ background:#10121c;
+ color:white;
+ font-family:Arial;
+ text-align:center;
 }
-header{padding:18px;background:#191c2a;font-size:23px}
-.scene{
- height:65vh;display:flex;
- align-items:center;justify-content:center;
- perspective:800px;
- overflow:hidden;
+header {
+ background:#191c2a;
+ padding:18px;
+ font-size:23px;
 }
-.cube{
- width:150px;height:150px;
- position:relative;
- transform-style:preserve-3d;
- transform:rotateX(-25deg) rotateY(35deg);
+canvas {
+ display:block;
+ width:100%;
+ height:65vh;
 }
-.face{
- position:absolute;width:150px;height:150px;
- display:flex;align-items:center;justify-content:center;
- border:2px solid white;
- font-size:22px;font-weight:bold;
- backface-visibility:visible;
+.controls {
+ display:flex;
+ flex-wrap:wrap;
+ justify-content:center;
+ gap:12px;
+ padding:15px;
 }
-.front{background:#e74c3c;transform:translateZ(75px)}
-.back{background:#3498db;transform:rotateY(180deg) translateZ(75px)}
-.right{background:#2ecc71;transform:rotateY(90deg) translateZ(75px)}
-.left{background:#9b59b6;transform:rotateY(-90deg) translateZ(75px)}
-.top{background:#f1c40f;transform:rotateX(90deg) translateZ(75px)}
-.bottom{background:#e67e22;transform:rotateX(-90deg) translateZ(75px)}
-.controls{
- display:flex;justify-content:center;
- flex-wrap:wrap;gap:10px;padding:15px;
+button {
+ background:#3978ff;
+ color:white;
+ border:0;
+ border-radius:8px;
+ padding:14px 22px;
+ font-size:17px;
 }
-button{
- padding:14px 20px;border:0;border-radius:8px;
- background:#3978ff;color:white;font-size:16px;
-}
-button:focus{outline:3px solid white}
+button:focus {outline:3px solid white}
 </style>
 </head>
 <body>
+
 <header>Cube Studio 3D</header>
-<div class="scene">
- <div class="cube" id="cube">
-  <div class="face front">FRONT</div>
-  <div class="face back">BACK</div>
-  <div class="face right">RIGHT</div>
-  <div class="face left">LEFT</div>
-  <div class="face top">TOP</div>
-  <div class="face bottom">BOTTOM</div>
- </div>
-</div>
+<canvas id="screen"></canvas>
+
 <div class="controls">
- <button id="play">Pause</button>
- <button id="reset">Reset</button>
- <button id="slower">Slower</button>
- <button id="faster">Faster</button>
+<button id="play">Pause</button>
+<button id="reset">Reset</button>
+<button id="slower">Slower</button>
+<button id="faster">Faster</button>
 </div>
 <p id="status">Animation playing</p>
+
 <script>
-var cube=document.getElementById("cube");
-var playing=true,x=-25,y=35,speed=.5;
-function update(){
- cube.style.transform="rotateX("+x+"deg) rotateY("+y+"deg)";
+var canvas=document.getElementById("screen");
+var ctx=canvas.getContext("2d");
+
+var angleX=.5;
+var angleY=.5;
+var speed=.015;
+var playing=true;
+
+var vertices=[
+[-1,-1,-1],[1,-1,-1],
+[1,1,-1],[-1,1,-1],
+[-1,-1,1],[1,-1,1],
+[1,1,1],[-1,1,1]
+];
+
+var faces=[
+{v:[4,5,6,7],c:"#e74c3c"},
+{v:[1,0,3,2],c:"#3498db"},
+{v:[5,1,2,6],c:"#2ecc71"},
+{v:[0,4,7,3],c:"#9b59b6"},
+{v:[7,6,2,3],c:"#f1c40f"},
+{v:[0,1,5,4],c:"#e67e22"}
+];
+
+function project(v){
+ var x=v[0],y=v[1],z=v[2];
+
+ var cy=Math.cos(angleY);
+ var sy=Math.sin(angleY);
+ var cx=Math.cos(angleX);
+ var sx=Math.sin(angleX);
+
+ var x1=x*cy-z*sy;
+ var z1=x*sy+z*cy;
+ var y1=y*cx-z1*sx;
+ var z2=y*sx+z1*cx;
+
+ var distance=4.5;
+ var scale=300/(distance-z2);
+
+ return [
+ canvas.width/2+x1*scale,
+ canvas.height/2-y1*scale,
+ z2
+ ];
 }
+
+function resize(){
+ var w=canvas.clientWidth;
+ var h=canvas.clientHeight;
+ var d=Math.min(window.devicePixelRatio||1,2);
+ canvas.width=w*d;
+ canvas.height=h*d;
+}
+
+function draw(){
+ ctx.clearRect(0,0,canvas.width,canvas.height);
+
+ ctx.fillStyle="#10121c";
+ ctx.fillRect(0,0,canvas.width,canvas.height);
+
+ var projected=vertices.map(project);
+
+ var sorted=faces.map(function(face){
+  var depth=0;
+  face.v.forEach(function(i){
+   depth+=projected[i][2];
+  });
+  return {face:face,depth:depth/4};
+ });
+
+ sorted.sort(function(a,b){
+  return a.depth-b.depth;
+ });
+
+ sorted.forEach(function(item){
+  var face=item.face;
+  ctx.beginPath();
+
+  face.v.forEach(function(i,j){
+   var p=projected[i];
+   if(j===0)ctx.moveTo(p[0],p[1]);
+   else ctx.lineTo(p[0],p[1]);
+  });
+
+  ctx.closePath();
+  ctx.fillStyle=face.c;
+  ctx.fill();
+
+  ctx.strokeStyle="white";
+  ctx.lineWidth=3;
+  ctx.stroke();
+ });
+}
+
 function loop(){
- if(playing){x+=speed*.5;y+=speed;update();}
- setTimeout(loop,16);
+ if(playing){
+  angleX+=speed*.7;
+  angleY+=speed;
+ }
+ draw();
+ requestAnimationFrame(loop);
 }
+
 document.getElementById("play").onclick=function(){
  playing=!playing;
- this.innerHTML=playing?"Pause":"Play";
- document.getElementById("status").innerHTML=playing?"Animation playing":"Animation paused";
+ this.textContent=playing?"Pause":"Play";
+ document.getElementById("status").textContent=
+ playing?"Animation playing":"Animation paused";
 };
+
 document.getElementById("reset").onclick=function(){
- x=-25;y=35;update();
+ angleX=.5;
+ angleY=.5;
 };
+
 document.getElementById("slower").onclick=function(){
- speed=Math.max(.1,speed-.2);
+ speed=Math.max(.002,speed-.005);
 };
+
 document.getElementById("faster").onclick=function(){
- speed=Math.min(4,speed+.2);
+ speed=Math.min(.1,speed+.005);
 };
+
+resize();
+window.onresize=resize;
 loop();
 </script>
 </body>
