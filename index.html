@@ -3,171 +3,170 @@
 <html>
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Cube Studio 2.0</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cube Studio 3.0</title>
 <style>
 *{box-sizing:border-box}
-body{
- margin:0;background:#10121c;color:white;
- font-family:Arial,sans-serif;
-}
-header{
- background:#191c2a;padding:16px;
- font-size:23px;font-weight:bold;
-}
-#screen{
- display:block;width:100%;height:38vh;
- background:#10121c;
-}
-.panel{padding:14px}
-h3{margin:10px 0;color:#83aaff}
+body{margin:0;background:#0c0f18;color:white;font-family:Arial}
+header{background:#191e2c;padding:15px;font-size:22px;font-weight:bold}
+#screen{display:block;width:100%;height:58vh;background:#0c0f18}
+.panel{padding:12px}
+h3{font-size:16px;color:#85aaff;margin:15px 0 8px}
 button{
- background:#3978ff;color:white;
- border:0;border-radius:7px;
- padding:12px 16px;font-size:15px;
- margin:4px;
+ background:#283752;color:white;border:1px solid #405477;
+ border-radius:6px;padding:11px 13px;font-size:14px;margin:3px
 }
-button:focus,input:focus{
- outline:3px solid white;
+button:focus,input:focus{outline:3px solid #8bb5ff}
+button.active{background:#3978ff}
+input[type=range]{width:100%;accent-color:#478bff}
+.group{background:#171d2b;padding:11px;border-radius:8px;margin:8px 0}
+.row{display:flex;flex-wrap:wrap;align-items:center;gap:5px}
+label{font-size:13px;display:flex;justify-content:space-between}
+.value{color:#83aaff}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.timeline{background:#171d2b;padding:12px;border-radius:8px}
+#track{
+ position:relative;height:43px;background:#0b101b;
+ border:1px solid #405477;border-radius:5px;margin:12px 0;
 }
-button:active{background:#1744a9}
-input[type=range]{width:100%;margin:9px 0 15px}
-.control{
- background:#191c2a;
- padding:10px;margin:7px 0;
- border-radius:8px;
+.marker{
+ position:absolute;top:5px;width:9px;height:31px;
+ background:#ffc94c;border-radius:3px;transform:translateX(-50%);
 }
-.control label{
- display:flex;justify-content:space-between;
- font-size:14px;
-}
-.controls{
- display:grid;
- grid-template-columns:repeat(2,minmax(0,1fr));
- gap:5px;
-}
-#timeline{width:100%}
-#keys{
- background:#191c2a;
- padding:12px;border-radius:8px;
- min-height:45px;
- overflow-wrap:anywhere;
-}
-#status{color:#a9b5d0;font-size:14px}
+.marker.current{background:#49a9ff}
+#status{font-size:13px;color:#aab9d3}
+.small{font-size:12px;color:#8e9bb4}
 </style>
 </head>
 <body>
-
-<header>Cube Studio 2.0</header>
+<header>Cube Studio 3.0</header>
 
 <canvas id="screen"></canvas>
 
 <div class="panel">
 
-<h3>Animation controls</h3>
+<h3>CAMERA</h3>
+<div class="group">
+<div class="row">
+<button id="zoomout">Zoom out</button>
+<button id="zoomin">Zoom in</button>
+<button id="camleft">Camera left</button>
+<button id="camright">Camera right</button>
+<button id="camup">Camera up</button>
+<button id="camdown">Camera down</button>
+<button id="camreset">Reset camera</button>
+</div>
+<label>Zoom <span id="zoomval" class="value">1.0x</span></label>
+<input id="zoom" type="range" min=".5" max="2.5" step=".05" value="1">
+</div>
+
+<h3>ANIMATION TIMELINE</h3>
+<div class="timeline">
+<div class="row">
 <button id="play">Play</button>
-<button id="stop">Pause</button>
-<button id="add">+ Add keyframe</button>
-<button id="delete">Delete keyframe</button>
-
-<div class="control">
-<label>
-<span>Timeline</span>
-<span id="frameText">Frame 0</span>
-</label>
-<input id="timeline" type="range" min="0" max="120" value="0">
-<div>0 frames &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; 120 frames</div>
+<button id="pause">Pause</button>
+<button id="back">◀ Frame</button>
+<button id="forward">Frame ▶</button>
+<button id="start">Start</button>
+<button id="end">End</button>
 </div>
 
-<h3>Object movement</h3>
-
-<div class="controls">
-
-<div class="control">
-<label>X Position <span id="vx">0</span></label>
-<input id="px" type="range" min="-2" max="2" step=".05" value="0">
+<div class="group">
+<label>Current frame <span id="frameval" class="value">0</span></label>
+<input id="timeline" type="range" min="0" max="120" step="1" value="0">
+<div id="track"></div>
+<div class="row">
+<button id="add">+ Add / Update Key</button>
+<button id="delete">Delete Key</button>
+<button id="clear">Clear Keys</button>
+</div>
+<p class="small">Yellow markers = saved keyframes. Blue = current frame.</p>
 </div>
 
-<div class="control">
-<label>Y Position <span id="vy">0</span></label>
-<input id="py" type="range" min="-2" max="2" step=".05" value="0">
+<div class="grid">
+<div class="group">
+<label>Playback FPS <span id="fpsval" class="value">24</span></label>
+<input id="fps" type="range" min="1" max="60" value="24">
+</div>
+<div class="group">
+<label>Animation length <span id="lengthval" class="value">120</span></label>
+<input id="length" type="range" min="30" max="300" step="10" value="120">
+</div>
+</div>
 </div>
 
-<div class="control">
-<label>Z Position <span id="vz">0</span></label>
-<input id="pz" type="range" min="-2" max="2" step=".05" value="0">
+<h3>OBJECT POSITION</h3>
+<div class="grid">
+<div class="group">
+<label>X position <span id="xval" class="value">0</span></label>
+<input id="x" type="range" min="-3" max="3" step=".05" value="0">
+</div>
+<div class="group">
+<label>Y position <span id="yval" class="value">0</span></label>
+<input id="y" type="range" min="-3" max="3" step=".05" value="0">
+</div>
+<div class="group">
+<label>Z position <span id="zval" class="value">0</span></label>
+<input id="z" type="range" min="-3" max="3" step=".05" value="0">
+</div>
+<div class="group">
+<label>Object size <span id="sizeval" class="value">1</span></label>
+<input id="size" type="range" min=".2" max="2" step=".05" value="1">
+</div>
 </div>
 
-</div>
-
-<h3>Object rotation</h3>
-
-<div class="controls">
-
-<div class="control">
-<label>Rotate X <span id="rxv">0</span></label>
+<h3>OBJECT ROTATION</h3>
+<div class="grid">
+<div class="group">
+<label>Rotate X <span id="rxval" class="value">0°</span></label>
 <input id="rx" type="range" min="0" max="360" value="0">
 </div>
-
-<div class="control">
-<label>Rotate Y <span id="ryv">0</span></label>
+<div class="group">
+<label>Rotate Y <span id="ryval" class="value">0°</span></label>
 <input id="ry" type="range" min="0" max="360" value="0">
 </div>
-
-<div class="control">
-<label>Rotate Z <span id="rzv">0</span></label>
+<div class="group">
+<label>Rotate Z <span id="rzval" class="value">0°</span></label>
 <input id="rz" type="range" min="0" max="360" value="0">
 </div>
-
-<div class="control">
-<label>Size <span id="sv">1</span></label>
-<input id="scale" type="range" min=".3" max="1.8" step=".05" value="1">
 </div>
 
+<h3>PROJECT</h3>
+<div class="group">
+<div class="row">
+<button id="save">Save project</button>
+<button id="load">Load project</button>
+<button id="reset">Reset everything</button>
+</div>
+<p class="small">Save stores your animation in this browser on this device.</p>
 </div>
 
-<h3>Saved keyframes</h3>
-<div id="keys">Frame 0</div>
-
-<p id="status">Ready to animate</p>
-
-<button id="reset">Reset animation</button>
-
+<p id="status">Ready</p>
 </div>
 
 <script>
 var canvas=document.getElementById("screen");
 var ctx=canvas.getContext("2d");
 
-var pose={
- x:0,y:0,z:0,
- rx:0,ry:0,rz:0,s:1
-};
+var pose={x:0,y:0,z:0,rx:0,ry:0,rz:0,size:1};
+var camera={yaw:.65,pitch:.3,zoom:1};
 
-var keys=[{
- frame:0,
- pose:Object.assign({},pose)
-}];
-
-var frame=0;
-var playing=false;
-var lastTime=0;
-var speed=24;
+var keys=[{frame:0,pose:Object.assign({},pose)}];
+var frame=0,length=120,fps=24;
+var playing=false,lastTime=0;
 
 var vertices=[
- [-1,-1,-1],[1,-1,-1],
- [1,1,-1],[-1,1,-1],
- [-1,-1,1],[1,-1,1],
- [1,1,1],[-1,1,1]
+[-1,-1,-1],[1,-1,-1],[1,1,-1],[-1,1,-1],
+[-1,-1,1],[1,-1,1],[1,1,1],[-1,1,1]
 ];
 
 var faces=[
- {v:[4,5,6,7],c:"#e74c3c"},
- {v:[1,0,3,2],c:"#3498db"},
- {v:[5,1,2,6],c:"#2ecc71"},
- {v:[0,4,7,3],c:"#9b59b6"},
- {v:[7,6,2,3],c:"#f1c40f"},
- {v:[0,1,5,4],c:"#e67e22"}
+{v:[4,5,6,7],c:"#e74c3c"},
+{v:[1,0,3,2],c:"#3498db"},
+{v:[5,1,2,6],c:"#2ecc71"},
+{v:[0,4,7,3],c:"#9b59b6"},
+{v:[7,6,2,3],c:"#f1c40f"},
+{v:[0,1,5,4],c:"#e67e22"}
 ];
 
 function resize(){
@@ -178,9 +177,9 @@ function resize(){
 }
 
 function project(v){
- var x=v[0]*pose.s;
- var y=v[1]*pose.s;
- var z=v[2]*pose.s;
+ var x=v[0]*pose.size;
+ var y=v[1]*pose.size;
+ var z=v[2]*pose.size;
 
  var a=pose.rx*Math.PI/180;
  var b=pose.ry*Math.PI/180;
@@ -202,256 +201,267 @@ function project(v){
  y+=pose.y;
  z+=pose.z;
 
- var distance=5;
- var scale=canvas.width*.42/(distance-z);
+ var cy=Math.cos(camera.yaw),sy=Math.sin(camera.yaw);
+ var cx=Math.cos(camera.pitch),sx=Math.sin(camera.pitch);
+
+ xx=x*cy-z*sy;
+ zz=x*sy+z*cy;
+ yy=y*cx-zz*sx;
+ zz=y*sx+zz*cx;
+
+ var distance=8/camera.zoom;
+ var scale=Math.min(canvas.width,canvas.height)*.40/(distance-zz);
 
  return [
- canvas.width/2+x*scale,
- canvas.height/2-y*scale,
- z
+ canvas.width/2+xx*scale,
+ canvas.height/2-yy*scale,
+ zz
  ];
 }
 
+function drawGrid(){
+ ctx.strokeStyle="#202a3b";
+ ctx.lineWidth=1;
+ var cx=canvas.width/2,cy=canvas.height/2;
+ for(var i=-8;i<=8;i++){
+  ctx.beginPath();
+  ctx.moveTo(cx+i*35,cy-100);
+  ctx.lineTo(cx+i*35,cy+100);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(cx-300,cy+i*20);
+  ctx.lineTo(cx+300,cy+i*20);
+  ctx.stroke();
+ }
+}
+
 function draw(){
- ctx.fillStyle="#10121c";
+ ctx.fillStyle="#0c0f18";
  ctx.fillRect(0,0,canvas.width,canvas.height);
+ drawGrid();
 
  var points=vertices.map(project);
-
  var sorted=faces.map(function(f){
   var depth=0;
   f.v.forEach(function(i){depth+=points[i][2]});
   return {face:f,depth:depth/4};
  });
-
- sorted.sort(function(a,b){
-  return a.depth-b.depth;
- });
+ sorted.sort(function(a,b){return a.depth-b.depth});
 
  sorted.forEach(function(item){
   var f=item.face;
   ctx.beginPath();
-
   f.v.forEach(function(i,j){
    var p=points[i];
    if(j===0)ctx.moveTo(p[0],p[1]);
    else ctx.lineTo(p[0],p[1]);
   });
-
   ctx.closePath();
   ctx.fillStyle=f.c;
   ctx.fill();
-  ctx.strokeStyle="white";
-  ctx.lineWidth=3;
+  ctx.strokeStyle="#ffffff";
+  ctx.lineWidth=2;
   ctx.stroke();
  });
 }
 
-function updateInputs(){
- var map={
-  px:["x","vx"],py:["y","vy"],pz:["z","vz"],
-  rx:["rx","rxv"],ry:["ry","ryv"],
-  rz:["rz","rzv"],scale:["s","sv"]
- };
-
- Object.keys(map).forEach(function(id){
-  var p=map[id];
-  document.getElementById(id).value=pose[p[0]];
-  document.getElementById(p[1]).textContent=
-   Number(pose[p[0]]).toFixed(2);
- });
-
- document.getElementById("frameText").textContent=
-  "Frame "+Math.round(frame);
-
- document.getElementById("timeline").value=frame;
-}
-
 function findKey(f){
- for(var i=0;i<keys.length;i++){
+ for(var i=0;i<keys.length;i++)
   if(keys[i].frame===f)return i;
- }
  return -1;
 }
 
 function getPose(f){
- if(keys.length===0)return pose;
-
- var before=keys[0];
- var after=keys[keys.length-1];
-
+ if(!keys.length)return pose;
+ var before=keys[0],after=keys[keys.length-1];
  for(var i=0;i<keys.length;i++){
   if(keys[i].frame<=f)before=keys[i];
-  if(keys[i].frame>=f){
-   after=keys[i];
-   break;
-  }
+  if(keys[i].frame>=f){after=keys[i];break;}
  }
-
  if(before===after)return Object.assign({},before.pose);
-
  var t=(f-before.frame)/(after.frame-before.frame);
- var result={};
-
+ var p={};
  Object.keys(before.pose).forEach(function(k){
-  var a=before.pose[k];
-  var b=after.pose[k];
-  result[k]=a+(b-a)*t;
+  p[k]=before.pose[k]+(after.pose[k]-before.pose[k])*t;
  });
-
- return result;
+ return p;
 }
 
-function sortKeys(){
- keys.sort(function(a,b){return a.frame-b.frame});
+function updateUI(){
+ var map={
+  x:"x",y:"y",z:"z",rx:"rx",ry:"ry",rz:"rz",size:"size"
+ };
+ Object.keys(map).forEach(function(id){
+  var v=pose[map[id]];
+  document.getElementById(id).value=v;
+  document.getElementById(id+"val").textContent=
+   (id==="rx"||id==="ry"||id==="rz")?Math.round(v)+"°":Number(v).toFixed(2);
+ });
+ document.getElementById("timeline").value=frame;
+ document.getElementById("frameval").textContent=Math.round(frame);
+ document.getElementById("zoom").value=camera.zoom;
+ document.getElementById("zoomval").textContent=camera.zoom.toFixed(2)+"x";
+ document.getElementById("fpsval").textContent=fps;
+ document.getElementById("lengthval").textContent=length;
+ document.getElementById("length").value=length;
 }
 
-function showKeys(){
- var el=document.getElementById("keys");
- el.textContent="";
-
- if(keys.length===0){
-  el.textContent="No keyframes";
-  return;
- }
-
+function renderTrack(){
+ var track=document.getElementById("track");
+ track.innerHTML="";
  keys.forEach(function(k){
-  var b=document.createElement("button");
-  b.textContent="Frame "+k.frame;
-  b.onclick=function(){
-   playing=false;
-   frame=k.frame;
-   pose=Object.assign({},k.pose);
-   updateInputs();
-   draw();
-  };
-  el.appendChild(b);
+  var m=document.createElement("div");
+  m.className="marker";
+  if(Math.round(frame)===k.frame)m.className+=" current";
+  m.style.left=(k.frame/length*100)+"%";
+  m.title="Frame "+k.frame;
+  m.onclick=function(){setFrame(k.frame);playing=false;};
+  track.appendChild(m);
  });
+}
+
+function setFrame(f){
+ frame=Math.max(0,Math.min(length,Math.round(f)));
+ pose=getPose(frame);
+ updateUI();
+ renderTrack();
+ draw();
 }
 
 function addKey(){
- var f=Math.round(frame);
- var i=findKey(f);
-
- if(i>=0){
-  keys[i].pose=Object.assign({},pose);
- }else{
-  keys.push({
-   frame:f,
-   pose:Object.assign({},pose)
-  });
- }
-
- sortKeys();
- showKeys();
- document.getElementById("status").textContent=
-  "Saved keyframe at frame "+f;
+ var f=Math.round(frame),i=findKey(f);
+ if(i>=0)keys[i].pose=Object.assign({},pose);
+ else keys.push({frame:f,pose:Object.assign({},pose)});
+ keys.sort(function(a,b){return a.frame-b.frame});
+ renderTrack();
+ document.getElementById("status").textContent="Keyframe saved at "+f;
 }
 
 function deleteKey(){
  var i=findKey(Math.round(frame));
-
- if(i<0){
-  document.getElementById("status").textContent=
-   "No keyframe at this frame";
-  return;
- }
-
- if(keys.length===1){
-  document.getElementById("status").textContent=
-   "Keep at least one keyframe";
-  return;
- }
-
+ if(i<0){document.getElementById("status").textContent="No keyframe here";return;}
+ if(keys.length===1){document.getElementById("status").textContent="Keep one keyframe";return;}
  keys.splice(i,1);
- pose=getPose(frame);
- updateInputs();
- showKeys();
- draw();
-
- document.getElementById("status").textContent=
-  "Keyframe deleted";
+ setFrame(frame);
+ document.getElementById("status").textContent="Keyframe deleted";
 }
 
-function setFrame(f){
- frame=Math.max(0,Math.min(120,Number(f)));
- pose=getPose(frame);
- updateInputs();
- draw();
-}
+["x","y","z","rx","ry","rz","size"].forEach(function(id){
+ document.getElementById(id).oninput=function(){
+  pose[id]=Number(this.value);
+  updateUI();
+  draw();
+ };
+});
 
 document.getElementById("timeline").oninput=function(){
  playing=false;
  setFrame(this.value);
 };
 
-var mapping={
- px:"x",py:"y",pz:"z",
- rx:"rx",ry:"ry",rz:"rz",
- scale:"s"
-};
-
-Object.keys(mapping).forEach(function(id){
- document.getElementById(id).oninput=function(){
-  pose[mapping[id]]=Number(this.value);
-
-  updateInputs();
-
-  var i=findKey(Math.round(frame));
-  if(i>=0){
-   keys[i].pose=Object.assign({},pose);
-   showKeys();
-  }
-
-  draw();
- };
-});
-
 document.getElementById("add").onclick=addKey;
 document.getElementById("delete").onclick=deleteKey;
 
-document.getElementById("play").onclick=function(){
- playing=true;
- document.getElementById("status").textContent=
-  "Animation playing";
+document.getElementById("clear").onclick=function(){
+ keys=[{frame:Math.round(frame),pose:Object.assign({},pose)}];
+ renderTrack();
+ document.getElementById("status").textContent="Timeline cleared";
 };
 
-document.getElementById("stop").onclick=function(){
+document.getElementById("play").onclick=function(){
+ playing=true;lastTime=0;
+ document.getElementById("status").textContent="Playing animation";
+};
+
+document.getElementById("pause").onclick=function(){
  playing=false;
- document.getElementById("status").textContent=
-  "Animation paused";
+ document.getElementById("status").textContent="Paused";
+};
+
+document.getElementById("back").onclick=function(){playing=false;setFrame(frame-1);};
+document.getElementById("forward").onclick=function(){playing=false;setFrame(frame+1);};
+document.getElementById("start").onclick=function(){playing=false;setFrame(0);};
+document.getElementById("end").onclick=function(){playing=false;setFrame(length);};
+
+document.getElementById("fps").oninput=function(){
+ fps=Number(this.value);updateUI();
+};
+
+document.getElementById("length").oninput=function(){
+ length=Number(this.value);
+ keys=keys.filter(function(k){return k.frame<=length});
+ setFrame(Math.min(frame,length));
+ renderTrack();
+};
+
+document.getElementById("zoom").oninput=function(){
+ camera.zoom=Number(this.value);updateUI();draw();
+};
+
+function cameraMove(id,change){
+ document.getElementById(id).onclick=function(){
+  change();draw();
+ };
+}
+cameraMove("zoomin",function(){camera.zoom=Math.min(2.5,camera.zoom+.15);updateUI();});
+cameraMove("zoomout",function(){camera.zoom=Math.max(.5,camera.zoom-.15);updateUI();});
+cameraMove("camleft",function(){camera.yaw-=.15;});
+cameraMove("camright",function(){camera.yaw+=.15;});
+cameraMove("camup",function(){camera.pitch=Math.min(1.3,camera.pitch+.12);});
+cameraMove("camdown",function(){camera.pitch=Math.max(-1.3,camera.pitch-.12);});
+cameraMove("camreset",function(){camera={yaw:.65,pitch:.3,zoom:1};updateUI();});
+
+document.getElementById("save").onclick=function(){
+ try{
+  localStorage.setItem("cubeStudioProject",JSON.stringify({
+   keys:keys,length:length,fps:fps
+  }));
+  document.getElementById("status").textContent="Project saved!";
+ }catch(e){
+  document.getElementById("status").textContent="Could not save project";
+ }
+};
+
+document.getElementById("load").onclick=function(){
+ try{
+  var data=JSON.parse(localStorage.getItem("cubeStudioProject"));
+  if(!data||!data.keys)throw Error();
+  keys=data.keys;
+  length=data.length;
+  fps=data.fps;
+  playing=false;
+  setFrame(0);
+  renderTrack();
+  document.getElementById("status").textContent="Project loaded!";
+ }catch(e){
+  document.getElementById("status").textContent="No saved project found";
+ }
 };
 
 document.getElementById("reset").onclick=function(){
  playing=false;
- frame=0;
- pose={
-  x:0,y:0,z:0,
-  rx:0,ry:0,rz:0,s:1
- };
- keys=[{
-  frame:0,
-  pose:Object.assign({},pose)
- }];
- updateInputs();
- showKeys();
- draw();
- document.getElementById("status").textContent=
-  "Animation reset";
+ pose={x:0,y:0,z:0,rx:0,ry:0,rz:0,size:1};
+ keys=[{frame:0,pose:Object.assign({},pose)}];
+ camera={yaw:.65,pitch:.3,zoom:1};
+ length=120;fps=24;
+ setFrame(0);
+ renderTrack();
+ document.getElementById("status").textContent="Project reset";
 };
 
 function loop(time){
  if(playing){
   if(!lastTime)lastTime=time;
-  var delta=Math.min((time-lastTime)/1000,.1);
-  frame+=delta*speed;
-
-  if(frame>120){
-   frame=0;
+  var dt=Math.min((time-lastTime)/1000,.1);
+  frame+=dt*fps;
+  if(frame>=length){
+   frame=length;
+   playing=false;
+   document.getElementById("status").textContent="Animation finished";
   }
-
   pose=getPose(frame);
-  updateInputs();
+  updateUI();
+  renderTrack();
   draw();
  }
  lastTime=time;
@@ -459,12 +469,10 @@ function loop(time){
 }
 
 window.onresize=resize;
-
 resize();
-updateInputs();
-showKeys();
+updateUI();
+renderTrack();
 requestAnimationFrame(loop);
 </script>
-
 </body>
 </html>
