@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Cube Studio X 7.4 Red Edition</title>
+<title>Cube Studio X 7.5 Red Edition</title>
 <style>
 *{box-sizing:border-box}
 :root{--bg:#100708;--red:#ff354d;--red2:#c91532;--red3:#ff6678;--text:#fff0f1;--muted:#b58b91;--green:#62e6a3}
@@ -78,6 +78,8 @@ select{width:100%;margin-top:6px;padding:8px;color:#fff0f1;background:#32151e;bo
 #ceoUnlock{width:100%;margin:14px 0 0;padding:14px;font-size:12px}
 #ceoError{min-height:18px;margin-top:12px;color:#ff91a0;font-size:11px}
 .gate-footer{margin-top:20px;color:#a16e77;font-size:9px;letter-spacing:2px}
+textarea{width:100%;padding:8px;color:#fff0f1;background:#10090b;border:1px solid #79303e;border-radius:6px;font-size:11px;font-family:monospace;resize:none}
+input[type=file]{width:100%;font-size:10px;color:#f0cbd0;margin-top:6px}
 @media(max-width:850px){
  #stage{flex-direction:column}
  #vp{flex:1 1 auto;min-height:160px}
@@ -97,7 +99,7 @@ select{width:100%;margin-top:6px;padding:8px;color:#fff0f1;background:#32151e;bo
  <div id="ceoError"></div><div class="gate-footer">AUTHORIZED ACCESS ONLY</div>
 </div></div>
 <header><div class="brand"><div class="logo">C</div><div class="brandname">CUBE <span>STUDIO</span></div></div>
-<div class="topright"><span class="dot">● READY</span><span class="version">X EDITION 7.4</span></div></header>
+<div class="topright"><span class="dot">● READY</span><span class="version">X EDITION 7.5</span></div></header>
 
 <div id="bar">
  <button class="tab" data-sec="shape">SHAPE</button>
@@ -117,8 +119,13 @@ select{width:100%;margin-top:6px;padding:8px;color:#fff0f1;background:#32151e;bo
   <!-- SHAPE -->
   <div class="sec" id="sec-shape">
    <div class="panelhead"><span class="heading">◈ SELECT OBJECT</span><span class="tag" id="activeLabel">CUBE SELECTED</span></div>
-   <div class="shape-picker"><button class="shape-button selected" data-shape="cube"><span class="shape-icon">⬡</span><span class="shape-name">CUBE</span></button><button class="shape-button" data-shape="circle"><span class="shape-icon">●</span><span class="shape-name">SPHERE</span></button><button class="shape-button" data-shape="triangle"><span class="shape-icon">▲</span><span class="shape-name">TRIANGULAR PRISM</span></button></div>
+   <div class="shape-picker"><button class="shape-button selected" data-shape="cube"><span class="shape-icon">⬡</span><span class="shape-name">CUBE</span></button><button class="shape-button" data-shape="circle"><span class="shape-icon">●</span><span class="shape-name">SPHERE</span></button><button class="shape-button" data-shape="triangle"><span class="shape-icon">▲</span><span class="shape-name">TRIANGULAR PRISM</span></button><button class="shape-button" data-shape="custom"><span class="shape-icon">◆</span><span class="shape-name">OBJ MODEL</span></button></div>
    <p class="small">Each object has separate transforms and animation.</p>
+   <div class="panelhead"><span class="heading">◈ IMPORT OBJ</span><span class="tag">PASTE OR FILE</span></div>
+   <textarea id="objText" rows="4" spellcheck="false" placeholder="Paste OBJ text here (v and f lines)"></textarea>
+   <div class="row"><button id="objImport" class="primary">IMPORT PASTED OBJ</button><button id="objClear" class="danger">REMOVE MODEL</button></div>
+   <div class="control"><label>OR CHOOSE .OBJ FILE</label><input type="file" id="objFile" accept=".obj,.txt"></div>
+   <p class="small">Max 2500 faces. The model is centered and scaled to fit. Colors and textures are ignored. The PS4 browser may not have a file picker, so use paste there.</p>
   </div>
 
   <!-- TRANSFORM -->
@@ -164,7 +171,7 @@ select{width:100%;margin-top:6px;padding:8px;color:#fff0f1;background:#32151e;bo
  </div>
 </div>
 
-<div id="statusbar"><div id="status" class="status">● SYSTEM READY</div><div class="footer">CUBE STUDIO X · 7.4 · PS4 OPTIMIZED</div></div>
+<div id="statusbar"><div id="status" class="status">● SYSTEM READY</div><div class="footer">CUBE STUDIO X · 7.5 · PS4 OPTIMIZED</div></div>
 
 <script>
 "use strict";
@@ -188,7 +195,7 @@ var renderLimit=15,maxRenderWidth=640,maxRenderHeight=420;
 var cachedPlayhead=null,previousRoundedFrame=-1;
 function newPose(){return{x:0,y:0,z:0,rx:0,ry:0,rz:0,size:1,scaleX:1,scaleY:1,scaleZ:1};}
 function newObject(){var p=newPose();return{pose:p,keys:[{frame:0,pose:Object.assign({},p)}]};}
-var objects={cube:newObject(),circle:newObject(),triangle:newObject()},pose=objects.cube.pose,keys=objects.cube.keys;
+var objects={cube:newObject(),circle:newObject(),triangle:newObject(),custom:newObject()},pose=objects.cube.pose,keys=objects.cube.keys;
 function newCamera(){return{yaw:.65,pitch:.3,zoom:1,targetX:0,targetY:0,targetZ:0};}
 function copyCamera(c){return Object.assign(newCamera(),c);}
 var camera=newCamera(),cameraKeys=[{frame:0,camera:copyCamera(camera)}],cameraDraft=null,cameraDraftFrame=-1;
@@ -207,7 +214,7 @@ function createSphere(){
  return{vertices:vertices,faces:faces};
 }
 var prismMesh={vertices:[[0,1.025,.65],[-1.1,-1.025,.65],[1.1,-1.025,.65],[0,1.025,-.65],[-1.1,-1.025,-.65],[1.1,-1.025,-.65]],faces:[{v:[0,1,2],c:"#ff6678"},{v:[3,5,4],c:"#922039"},{v:[0,3,4,1],c:"#d93650"},{v:[1,4,5,2],c:"#a8223c"},{v:[2,5,3,0],c:"#ff8795"}]};
-var meshes={cube:{vertices:cubeVertices,faces:cubeFaces},circle:createSphere(),triangle:prismMesh};
+var meshes={cube:{vertices:cubeVertices,faces:cubeFaces},circle:createSphere(),triangle:prismMesh,custom:{vertices:[],faces:[]}};
 
 /* CANVAS */
 function resize(){
@@ -355,7 +362,7 @@ document.getElementById("back").onclick=function(){stopPlayback();setFrame(frame
 document.getElementById("fps").oninput=function(){fps=Number(this.value);document.getElementById("fpsval").textContent=fps;};
 document.getElementById("length").oninput=function(){
  length=Number(this.value);
- ["cube","circle","triangle"].forEach(function(name){objects[name].keys=objects[name].keys.filter(function(k){return k.frame<=length;});if(!objects[name].keys.length)objects[name].keys=[{frame:0,pose:Object.assign(newPose(),objects[name].pose)}];});
+ ["cube","circle","triangle","custom"].forEach(function(name){objects[name].keys=objects[name].keys.filter(function(k){return k.frame<=length;});if(!objects[name].keys.length)objects[name].keys=[{frame:0,pose:Object.assign(newPose(),objects[name].pose)}];});
  keys=objects[activeShape].keys;cameraKeys=cameraKeys.filter(function(k){return k.frame<=length;});if(!cameraKeys.length)cameraKeys=[{frame:0,camera:copyCamera(camera)}];
  cameraDraft=null;cameraDraftFrame=-1;document.getElementById("timeline").max=length;setFrame(Math.min(frame,length));
 };
@@ -377,23 +384,23 @@ function animationLoop(time){
 
 /* PROJECT SAVE / LOAD */
 document.getElementById("save").onclick=function(){
- try{objects[activeShape].pose=pose;objects[activeShape].keys=keys;var data={objects:objects,camera:camera,cameraKeys:cameraKeys,length:length,fps:fps,interpolation:interpolation,loop:document.getElementById("loop").checked};localStorage.setItem("cubeStudioProject70",JSON.stringify(data));document.getElementById("status").textContent="● PROJECT SAVED";}
+ try{objects[activeShape].pose=pose;objects[activeShape].keys=keys;var data={objects:objects,customMesh:exportCustom(),camera:camera,cameraKeys:cameraKeys,length:length,fps:fps,interpolation:interpolation,loop:document.getElementById("loop").checked};localStorage.setItem("cubeStudioProject75",JSON.stringify(data));document.getElementById("status").textContent="● PROJECT SAVED";}
  catch(e){document.getElementById("status").textContent="● SAVE FAILED";}
 };
 document.getElementById("load").onclick=function(){
  try{
-  var raw=localStorage.getItem("cubeStudioProject70")||localStorage.getItem("cubeStudioProject62")||localStorage.getItem("cubeStudioProject61")||localStorage.getItem("cubeStudioProject60")||localStorage.getItem("cubeStudioProject50")||localStorage.getItem("cubeStudioProject43");
+  var raw=localStorage.getItem("cubeStudioProject75")||localStorage.getItem("cubeStudioProject70")||localStorage.getItem("cubeStudioProject62")||localStorage.getItem("cubeStudioProject61")||localStorage.getItem("cubeStudioProject60")||localStorage.getItem("cubeStudioProject50")||localStorage.getItem("cubeStudioProject43");
   if(!raw)throw Error("No project");var data=JSON.parse(raw);if(!data||!data.objects)throw Error("Invalid project");
-  ["cube","circle","triangle"].forEach(function(name){var saved=data.objects[name];if(saved&&saved.pose&&Array.isArray(saved.keys)){saved.pose=Object.assign(newPose(),saved.pose);saved.keys=saved.keys.map(function(k){return{frame:Number(k.frame)||0,pose:Object.assign(newPose(),k.pose)};});objects[name]=saved;}});
+  ["cube","circle","triangle","custom"].forEach(function(name){var saved=data.objects[name];if(saved&&saved.pose&&Array.isArray(saved.keys)){saved.pose=Object.assign(newPose(),saved.pose);saved.keys=saved.keys.map(function(k){return{frame:Number(k.frame)||0,pose:Object.assign(newPose(),k.pose)};});objects[name]=saved;}});
   length=Math.max(30,Math.min(1200,Number(data.length)||120));fps=Math.max(1,Math.min(60,Number(data.fps)||24));interpolation=data.interpolation==="linear"?"linear":"smooth";
   camera=Object.assign(newCamera(),data.camera||{});cameraKeys=Array.isArray(data.cameraKeys)?data.cameraKeys.map(function(k){return{frame:Number(k.frame)||0,camera:Object.assign(newCamera(),k.camera)};}):[{frame:0,camera:copyCamera(camera)}];
-  cameraKeys.sort(function(a,b){return a.frame-b.frame;});cameraDraft=null;cameraDraftFrame=-1;document.getElementById("interpolation").value=interpolation;document.getElementById("loop").checked=!!data.loop;document.getElementById("timeline").max=length;selectShape(activeShape);setTrackMode("object");document.getElementById("status").textContent="● PROJECT LOADED";
+  cameraKeys.sort(function(a,b){return a.frame-b.frame;});cameraDraft=null;cameraDraftFrame=-1;document.getElementById("interpolation").value=interpolation;document.getElementById("loop").checked=!!data.loop;importSavedMesh(data.customMesh);document.getElementById("timeline").max=length;selectShape(activeShape);setTrackMode("object");document.getElementById("status").textContent="● PROJECT LOADED";
  }catch(e){document.getElementById("status").textContent="● NO SAVED PROJECT FOUND";}
 };
 
 /* RESET */
 document.getElementById("reset").onclick=function(){
- stopPlayback();objects={cube:newObject(),circle:newObject(),triangle:newObject()};camera=newCamera();cameraKeys=[{frame:0,camera:copyCamera(camera)}];cameraDraft=null;cameraDraftFrame=-1;length=120;fps=24;interpolation="smooth";frame=0;previousRoundedFrame=-1;
+ stopPlayback();meshes.custom=emptyMesh();objects={cube:newObject(),circle:newObject(),triangle:newObject(),custom:newObject()};camera=newCamera();cameraKeys=[{frame:0,camera:copyCamera(camera)}];cameraDraft=null;cameraDraftFrame=-1;length=120;fps=24;interpolation="smooth";frame=0;previousRoundedFrame=-1;
  document.getElementById("interpolation").value="smooth";document.getElementById("loop").checked=false;document.getElementById("autokey").checked=false;document.getElementById("timeline").max=length;trackMode="object";selectShape("cube");
  document.getElementById("objectTrack").className="selected";document.getElementById("cameraTrack").className="";document.getElementById("trackDescription").textContent="Animate the selected object's position, rotation and size.";document.getElementById("status").textContent="● PROJECT RESET";
 };
@@ -408,6 +415,70 @@ function toggleSection(name){
  resize();setTimeout(resize,50);
 }
 for(var ti=0;ti<tabEls.length;ti++){tabEls[ti].onclick=function(){toggleSection(this.getAttribute("data-sec"));};}
+
+/* OBJ IMPORT (7.5) */
+var MAX_OBJ_FACES=2500;
+function emptyMesh(){return{vertices:[],faces:[]};}
+function parseOBJ(text){
+ var verts=[],faces=[],lines=String(text).split(/\r?\n/);
+ for(var i=0;i<lines.length;i++){
+  var line=lines[i].replace(/^\s+|\s+$/g,"");
+  var c0=line.charAt(0);if(c0!=="v"&&c0!=="f")continue;
+  var p=line.split(/\s+/);
+  if(p[0]==="v"&&p.length>=4){var x=parseFloat(p[1]),y=parseFloat(p[2]),z=parseFloat(p[3]);verts.push(isFinite(x)&&isFinite(y)&&isFinite(z)?[x,y,z]:[0,0,0]);}
+  else if(p[0]==="f"&&p.length>=4){
+   var idx=[];for(var j=1;j<p.length;j++){var n=parseInt(p[j].split("/")[0],10);if(!n)continue;n=n<0?verts.length+n:n-1;if(n>=0)idx.push(n);}
+   if(idx.length>=3)faces.push(idx);
+  }
+ }
+ return{verts:verts,faces:faces};
+}
+function buildMesh(src){
+ var v=src.verts,f=[],i,j;
+ for(i=0;i<src.faces.length;i++){var ok=true;for(j=0;j<src.faces[i].length;j++)if(src.faces[i][j]>=v.length){ok=false;break;}if(ok)f.push(src.faces[i]);}
+ if(!v.length||!f.length)return null;
+ var mn=[1e9,1e9,1e9],mx=[-1e9,-1e9,-1e9];
+ for(i=0;i<v.length;i++)for(j=0;j<3;j++){if(v[i][j]<mn[j])mn[j]=v[i][j];if(v[i][j]>mx[j])mx[j]=v[i][j];}
+ var size=Math.max(mx[0]-mn[0],mx[1]-mn[1],mx[2]-mn[2])||1,k=2/size,out=[];
+ for(i=0;i<v.length;i++)out.push([(v[i][0]-(mn[0]+mx[0])/2)*k,(v[i][1]-(mn[1]+mx[1])/2)*k,(v[i][2]-(mn[2]+mx[2])/2)*k]);
+ var faces=[];
+ for(i=0;i<f.length;i++){
+  var a=out[f[i][0]],b=out[f[i][1]],c=out[f[i][2]];
+  var ux=b[0]-a[0],uy=b[1]-a[1],uz=b[2]-a[2],wx=c[0]-a[0],wy=c[1]-a[1],wz=c[2]-a[2];
+  var nx=uy*wz-uz*wy,ny=uz*wx-ux*wz,nz=ux*wy-uy*wx,nl=Math.sqrt(nx*nx+ny*ny+nz*nz)||1;
+  var d=Math.abs((nx*.35+ny*.65+nz*.55)/nl/.92),sh=.4+.6*Math.min(1,d);
+  faces.push({v:f[i],c:"rgb("+Math.round(232*sh)+","+Math.round(75*sh)+","+Math.round(96*sh)+")"});
+ }
+ return{vertices:out,faces:faces};
+}
+function importOBJText(text){
+ var st=document.getElementById("status");
+ try{
+  var parsed=parseOBJ(text);
+  if(parsed.faces.length>MAX_OBJ_FACES){st.textContent="● TOO BIG · "+parsed.faces.length+" FACES · MAX "+MAX_OBJ_FACES;return false;}
+  var mesh=buildMesh(parsed);
+  if(!mesh){st.textContent="● NO MODEL FOUND IN OBJ TEXT";return false;}
+  meshes.custom=mesh;selectShape("custom");
+  st.textContent="● OBJ LOADED · "+mesh.vertices.length+" VERTS · "+mesh.faces.length+" FACES";return true;
+ }catch(e){st.textContent="● OBJ IMPORT FAILED";return false;}
+}
+function exportCustom(){var m=meshes.custom;return m.faces.length?{vertices:m.vertices,faces:m.faces.map(function(f){return{v:f.v,c:f.c};})}:null;}
+function importSavedMesh(m){
+ if(m&&Array.isArray(m.vertices)&&Array.isArray(m.faces)&&m.faces.length)meshes.custom={vertices:m.vertices,faces:m.faces.map(function(f){return{v:f.v,c:String(f.c)};})};
+ else meshes.custom=emptyMesh();
+}
+document.getElementById("objImport").onclick=function(){importOBJText(document.getElementById("objText").value);};
+document.getElementById("objClear").onclick=function(){
+ meshes.custom=emptyMesh();if(activeShape==="custom")selectShape("cube");else draw();
+ document.getElementById("status").textContent="● OBJ MODEL REMOVED";
+};
+document.getElementById("objFile").onchange=function(){
+ var file=this.files&&this.files[0],input=this;if(!file)return;
+ if(!window.FileReader){document.getElementById("status").textContent="● FILE PICKER NOT SUPPORTED · PASTE TEXT";return;}
+ var reader=new FileReader();reader.onload=function(){importOBJText(reader.result);input.value="";};
+ reader.onerror=function(){document.getElementById("status").textContent="● FILE READ FAILED";};
+ reader.readAsText(file);
+};
 
 /* STARTUP */
 window.addEventListener("resize",resize);resize();updateUI();renderTrack();draw();
