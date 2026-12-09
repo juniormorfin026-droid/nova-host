@@ -1,183 +1,214 @@
 
 <!DOCTYPE html>
-<html lang="en">
+<html>
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Cube Studio 3D</title>
-
 <style>
-* {
-  box-sizing: border-box;
-}
-
+* { box-sizing:border-box }
 body {
-  margin: 0;
-  background: #10121c;
-  color: white;
-  font-family: Arial, sans-serif;
-  overflow: hidden;
+  margin:0;
+  background:#10121c;
+  color:white;
+  font-family:Arial;
+  text-align:center;
 }
-
 header {
-  padding: 18px;
-  background: #191c2a;
-  font-size: 22px;
-  font-weight: bold;
+  padding:18px;
+  background:#191c2a;
+  font-size:22px;
+  font-weight:bold;
 }
-
-main {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  height: 75vh;
+canvas {
+  display:block;
+  width:100%;
+  height:65vh;
+  outline:none;
 }
-
-.scene {
-  width: 200px;
-  height: 200px;
-  perspective: 700px;
-}
-
-.cube {
-  width: 100%;
-  height: 100%;
-  position: relative;
-  transform-style: preserve-3d;
-  transform: rotateX(-25deg) rotateY(35deg);
-}
-
-.face {
-  position: absolute;
-  width: 200px;
-  height: 200px;
-  border: 2px solid white;
-  background: rgba(70, 130, 255, 0.8);
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  font-size: 25px;
-  font-weight: bold;
-}
-
-.front  { transform: translateZ(100px); }
-.back   { transform: rotateY(180deg) translateZ(100px); }
-.right  { transform: rotateY(90deg) translateZ(100px); }
-.left   { transform: rotateY(-90deg) translateZ(100px); }
-.top    { transform: rotateX(90deg) translateZ(100px); }
-.bottom { transform: rotateX(-90deg) translateZ(100px); }
-
 .controls {
-  display: flex;
-  gap: 12px;
-  margin-top: 65px;
-  flex-wrap: wrap;
-  justify-content: center;
+  display:flex;
+  flex-wrap:wrap;
+  justify-content:center;
+  gap:10px;
+  padding:15px;
 }
-
 button {
-  padding: 13px 24px;
-  border: none;
-  border-radius: 8px;
-  background: #3978ff;
-  color: white;
-  font-size: 16px;
-  cursor: pointer;
+  padding:14px 22px;
+  background:#3978ff;
+  color:white;
+  border:0;
+  border-radius:8px;
+  font-size:16px;
 }
-
-button:focus {
-  outline: 3px solid white;
-}
-
-button:hover {
-  background: #6091ff;
-}
-
-p {
-  color: #aaa;
-  margin-top: 25px;
-}
+button:focus { outline:3px solid white }
 </style>
 </head>
-
 <body>
-
 <header>Cube Studio 3D</header>
 
-<main>
-
-<div class="scene">
-  <div class="cube" id="cube">
-    <div class="face front">FRONT</div>
-    <div class="face back">BACK</div>
-    <div class="face right">RIGHT</div>
-    <div class="face left">LEFT</div>
-    <div class="face top">TOP</div>
-    <div class="face bottom">BOTTOM</div>
-  </div>
-</div>
+<canvas id="screen"></canvas>
 
 <div class="controls">
-  <button id="play">Pause</button>
-  <button id="reset">Reset</button>
-  <button id="slower">Slower</button>
-  <button id="faster">Faster</button>
+<button id="play">Pause</button>
+<button id="reset">Reset</button>
+<button id="slower">Slower</button>
+<button id="faster">Faster</button>
 </div>
-
-<p id="status">Animation playing</p>
-
-</main>
+<p id="status">3D animation running</p>
 
 <script>
-const cube = document.getElementById("cube");
-const play = document.getElementById("play");
-const status = document.getElementById("status");
+const canvas=document.getElementById("screen");
+const gl=canvas.getContext("webgl",{antialias:true});
 
-let x = -25;
-let y = 35;
-let running = true;
-let speed = 0.5;
-
-function update() {
-  cube.style.transform =
-    `rotateX(${x}deg) rotateY(${y}deg)`;
+if(!gl){
+ document.getElementById("status").textContent="WebGL unavailable";
+ throw new Error("WebGL unavailable");
 }
 
-function animate() {
-  if (running) {
-    x += speed * 0.5;
-    y += speed;
-    update();
-  }
+const vertex=`
+attribute vec3 position;
+attribute vec3 color;
+uniform mat4 matrix;
+varying vec3 vColor;
+void main(){
+ gl_Position=matrix*vec4(position,1.0);
+ vColor=color;
+}
+`;
 
-  requestAnimationFrame(animate);
+const fragment=`
+precision mediump float;
+varying vec3 vColor;
+void main(){
+ gl_FragColor=vec4(vColor,1.0);
+}
+`;
+
+function shader(type,source){
+ const s=gl.createShader(type);
+ gl.shaderSource(s,source);
+ gl.compileShader(s);
+ if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))
+  throw new Error(gl.getShaderInfoLog(s));
+ return s;
 }
 
-play.onclick = () => {
-  running = !running;
-  play.textContent = running ? "Pause" : "Play";
-  status.textContent = running ?
-    "Animation playing" : "Animation paused";
-};
+const program=gl.createProgram();
+gl.attachShader(program,shader(gl.VERTEX_SHADER,vertex));
+gl.attachShader(program,shader(gl.FRAGMENT_SHADER,fragment));
+gl.linkProgram(program);
+if(!gl.getProgramParameter(program,gl.LINK_STATUS))
+ throw new Error(gl.getProgramInfoLog(program));
+gl.useProgram(program);
 
-document.getElementById("reset").onclick = () => {
-  x = -25;
-  y = 35;
-  speed = 0.5;
-  update();
-};
+const positions=[
+-1,-1,1, 1,-1,1, 1,1,1, -1,1,1,
+1,-1,-1, -1,-1,-1, -1,1,-1, 1,1,-1,
+-1,1,1, 1,1,1, 1,1,-1, -1,1,-1,
+-1,-1,-1, 1,-1,-1, 1,-1,1, -1,-1,1,
+1,-1,1, 1,-1,-1, 1,1,-1, 1,1,1,
+-1,-1,-1, -1,-1,1, -1,1,1, -1,1,-1
+];
 
-document.getElementById("slower").onclick = () => {
-  speed = Math.max(0.1, speed - 0.2);
-};
+const colors=[
+1,0.2,0.3, 1,0.2,0.3, 1,0.2,0.3, 1,0.2,0.3,
+0.2,0.5,1, 0.2,0.5,1, 0.2,0.5,1, 0.2,0.5,1,
+0.2,1,0.5, 0.2,1,0.5, 0.2,1,0.5, 0.2,1,0.5,
+1,0.8,0.2, 1,0.8,0.2, 1,0.8,0.2, 1,0.8,0.2,
+0.7,0.3,1, 0.7,0.3,1, 0.7,0.3,1, 0.7,0.3,1,
+0.2,0.9,0.9, 0.2,0.9,0.9, 0.2,0.9,0.9, 0.2,0.9,0.9
+];
 
-document.getElementById("faster").onclick = () => {
-  speed = Math.min(4, speed + 0.2);
-};
+const indices=[];
+for(let i=0;i<6;i++){
+ let n=i*4;
+ indices.push(n,n+1,n+2,n,n+2,n+3);
+}
 
-animate();
+function buffer(data,size,name){
+ const b=gl.createBuffer();
+ gl.bindBuffer(gl.ARRAY_BUFFER,b);
+ gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(data),gl.STATIC_DRAW);
+ const loc=gl.getAttribLocation(program,name);
+ gl.enableVertexAttribArray(loc);
+ gl.vertexAttribPointer(loc,size,gl.FLOAT,false,0,0);
+}
+buffer(positions,3,"position");
+buffer(colors,3,"color");
+
+const ib=gl.createBuffer();
+gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,ib);
+gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,new Uint16Array(indices),gl.STATIC_DRAW);
+
+function perspective(fov,aspect,near,far){
+ const f=1/Math.tan(fov/2);
+ const nf=1/(near-far);
+ return [
+ f/aspect,0,0,0,
+ 0,f,0,0,
+ 0,0,(far+near)*nf,-1,
+ 0,0,2*far*near*nf,0
+ ];
+}
+
+function multiply(a,b){
+ let o=new Array(16);
+ for(let c=0;c<4;c++)
+ for(let r=0;r<4;r++){
+ o[c*4+r]=0;
+ for(let k=0;k<4;k++)
+ o[c*4+r]+=a[k*4+r]*b[c*4+k];
+ }
+ return o;
+}
+
+function rotateX(a){
+ let c=Math.cos(a),s=Math.sin(a);
+ return [1,0,0,0, 0,c,s,0, 0,-s,c,0, 0,0,0,1];
+}
+function rotateY(a){
+ let c=Math.cos(a),s=Math.sin(a);
+ return [c,0,-s,0, 0,1,0,0, s,0,c,0, 0,0,0,1];
+}
+function translate(z){
+ return [1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,z,1];
+}
+
+let x=0.5,y=0.5,speed=0.01,playing=true;
+
+function render(){
+ const w=canvas.clientWidth;
+ const h=canvas.clientHeight;
+ const dpr=Math.min(window.devicePixelRatio||1,2);
+ canvas.width=Math.floor(w*dpr);
+ canvas.height=Math.floor(h*dpr);
+ gl.viewport(0,0,canvas.width,canvas.height);
+ gl.enable(gl.DEPTH_TEST);
+ gl.clearColor(0.06,0.07,0.12,1);
+ gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+
+ if(playing){x+=speed;y+=speed*1.4;}
+
+ let p=perspective(Math.PI/4,canvas.width/canvas.height,0.1,100);
+ let m=multiply(p,translate(-4));
+ m=multiply(m,rotateY(y));
+ m=multiply(m,rotateX(x));
+
+ gl.uniformMatrix4fv(gl.getUniformLocation(program,"matrix"),false,new Float32Array(m));
+ gl.drawElements(gl.TRIANGLES,36,gl.UNSIGNED_SHORT,0);
+ requestAnimationFrame(render);
+}
+
+document.getElementById("play").onclick=function(){
+ playing=!playing;
+ this.textContent=playing?"Pause":"Play";
+};
+document.getElementById("reset").onclick=function(){x=.5;y=.5;};
+document.getElementById("slower").onclick=function(){speed=Math.max(.002,speed-.003);};
+document.getElementById("faster").onclick=function(){speed=Math.min(.06,speed+.003);};
+
+render();
 </script>
-
 </body>
 </html>
