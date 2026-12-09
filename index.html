@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Cube Studio X 7.8 Red Edition</title>
+<title>Cube Studio X 7.9 Red Edition</title>
 <style>
 *{box-sizing:border-box}
 :root{--bg:#100708;--red:#ff354d;--red2:#c91532;--red3:#ff6678;--text:#fff0f1;--muted:#b58b91;--green:#62e6a3}
@@ -99,7 +99,7 @@ input[type=file]{width:100%;font-size:10px;color:#f0cbd0;margin-top:6px}
  <div id="ceoError"></div><div class="gate-footer">AUTHORIZED ACCESS ONLY</div>
 </div></div>
 <header><div class="brand"><div class="logo">C</div><div class="brandname">CUBE <span>STUDIO</span></div></div>
-<div class="topright"><span class="dot">● READY</span><span class="version">X EDITION 7.8</span></div></header>
+<div class="topright"><span class="dot">● READY</span><span class="version">X EDITION 7.9</span></div></header>
 
 <div id="bar">
  <button class="tab" data-sec="shape">SHAPE</button>
@@ -137,7 +137,7 @@ input[type=file]{width:100%;font-size:10px;color:#f0cbd0;margin-top:6px}
    <div class="control"><div class="axis-top"><span>Z AXIS</span><span id="rzval" class="value">0°</span></div><div class="axis-buttons"><button class="mini" data-rotate="rz" data-step="-15">−15°</button><button class="mini" data-rotate="rz" data-step="15">+15°</button></div><input id="rz" type="range" min="0" max="360" value="0"></div><button id="resetrotation" class="mini">RESET ROTATION</button>
    <div class="panelhead"><span class="heading">◈ OBJECT TRANSFORM</span><span class="tag">POSITION & SIZE</span></div>
    <div class="grid"><div class="control"><label>X POSITION <span id="xval" class="value">0</span></label><input id="x" type="range" min="-5" max="5" step=".05" value="0"></div><div class="control"><label>Y POSITION <span id="yval" class="value">0</span></label><input id="y" type="range" min="-5" max="5" step=".05" value="0"></div><div class="control"><label>Z POSITION <span id="zval" class="value">0</span></label><input id="z" type="range" min="-5" max="5" step=".05" value="0"></div><div class="control"><label>UNIFORM SIZE <span id="sizeval" class="value">1</span></label><input id="size" type="range" min=".1" max="4" step=".05" value="1"></div></div>
-   <div class="control"><div class="axis-top"><span>STRETCH / SCALE X</span><span id="scaleXval" class="value">1.00</span></div><input id="scaleX" type="range" min=".1" max="4" step=".05" value="1"><div class="axis-top"><span>STRETCH / SCALE Y</span><span id="scaleYval" class="value">1.00</span></div><input id="scaleY" type="range" min=".1" max="4" step=".05" value="1"><div class="axis-top"><span>STRETCH / SCALE Z</span><span id="scaleZval" class="value">1.00</span></div><input id="scaleZ" type="range" min=".1" max="4" step=".05" value="1"></div><button id="resetScale" class="mini">RESET STRETCH</button>
+   <div class="control"><div class="axis-top"><span>STRETCH / SCALE X</span><span id="scaleXval" class="value">1.00</span></div><input id="scaleX" type="range" min=".1" max="4" step=".05" value="1"><div class="axis-top"><span>STRETCH / SCALE Y</span><span id="scaleYval" class="value">1.00</span></div><input id="scaleY" type="range" min=".1" max="4" step=".05" value="1"><div class="axis-top"><span>STRETCH / SCALE Z</span><span id="scaleZval" class="value">1.00</span></div><input id="scaleZ" type="range" min=".1" max="4" step=".05" value="1"></div><button id="resetScale" class="mini">RESET STRETCH</button><button id="stretchMode" class="mini">STRETCH: WORLD AXES</button><p class="small">WORLD AXES = stretch follows the screen/world directions even after rotating. LOCAL = stretch follows the shape's own rotated sides.</p>
   </div>
 
   <!-- BUILD -->
@@ -187,7 +187,7 @@ input[type=file]{width:100%;font-size:10px;color:#f0cbd0;margin-top:6px}
  </div>
 </div>
 
-<div id="statusbar"><div id="status" class="status">● SYSTEM READY</div><div class="footer">CUBE STUDIO X · 7.8 · PS4 OPTIMIZED</div></div>
+<div id="statusbar"><div id="status" class="status">● SYSTEM READY</div><div class="footer">CUBE STUDIO X · 7.9 · PS4 OPTIMIZED</div></div>
 
 <script>
 "use strict";
@@ -207,7 +207,7 @@ input[type=file]{width:100%;font-size:10px;color:#f0cbd0;margin-top:6px}
 var canvas=document.getElementById("screen"),ctx=canvas.getContext("2d",{alpha:false});
 var activeShape="cube",trackMode="object",frame=0,length=120,fps=24;
 var playing=false,lastTime=0,lastRender=0,interpolation="smooth";
-var renderLimit=15,maxRenderWidth=640,maxRenderHeight=420;
+var stretchWorld=true,renderLimit=15,maxRenderWidth=640,maxRenderHeight=420;
 var cachedPlayhead=null,previousRoundedFrame=-1;
 function newPose(){var p={x:0,y:0,z:0,rx:0,ry:0,rz:0,size:1,scaleX:1,scaleY:1,scaleZ:1};for(var i=0;i<8;i++){p["q"+i+"x"]=0;p["q"+i+"y"]=0;p["q"+i+"z"]=0;}return p;}
 function newObject(){var p=newPose();return{pose:p,keys:[{frame:0,pose:Object.assign({},p)}]};}
@@ -240,14 +240,14 @@ function resize(){
 }
 function makeTransform(){
  var a=pose.rx*Math.PI/180,b=pose.ry*Math.PI/180,c=pose.rz*Math.PI/180;
- return{size:pose.size,sx:pose.scaleX,sy:pose.scaleY,sz:pose.scaleZ,x:pose.x-camera.targetX,y:pose.y-camera.targetY,z:pose.z-camera.targetZ,ca:Math.cos(a),sa:Math.sin(a),cb:Math.cos(b),sb:Math.sin(b),cc:Math.cos(c),sc:Math.sin(c),cy:Math.cos(camera.yaw),syaw:Math.sin(camera.yaw),cx:Math.cos(camera.pitch),sp:Math.sin(camera.pitch),distance:9/camera.zoom,focal:Math.min(canvas.width,canvas.height)*.38};
+ return{size:pose.size,sx:pose.scaleX,sy:pose.scaleY,sz:pose.scaleZ,x:pose.x-camera.targetX,y:pose.y-camera.targetY,z:pose.z-camera.targetZ,ca:Math.cos(a),sa:Math.sin(a),cb:Math.cos(b),sb:Math.sin(b),cc:Math.cos(c),sc:Math.sin(c),cy:Math.cos(camera.yaw),syaw:Math.sin(camera.yaw),cx:Math.cos(camera.pitch),sp:Math.sin(camera.pitch),world:stretchWorld,distance:9/camera.zoom,focal:Math.min(canvas.width,canvas.height)*.38};
 }
 function project(v,t){
- var x=v[0]*t.size*t.sx,y=v[1]*t.size*t.sy,z=v[2]*t.size*t.sz;
+ var x=v[0]*t.size,y=v[1]*t.size,z=v[2]*t.size;if(!t.world){x*=t.sx;y*=t.sy;z*=t.sz;}
  var yy=y*t.ca-z*t.sa,zz=y*t.sa+z*t.ca;y=yy;z=zz;
  var xx=x*t.cb+z*t.sb;zz=-x*t.sb+z*t.cb;x=xx;z=zz;
  xx=x*t.cc-y*t.sc;yy=x*t.sc+y*t.cc;x=xx;y=yy;
- x+=t.x;y+=t.y;z+=t.z;
+ if(t.world){x*=t.sx;y*=t.sy;z*=t.sz;}x+=t.x;y+=t.y;z+=t.z;
  xx=x*t.cy-z*t.syaw;zz=x*t.syaw+z*t.cy;
  yy=y*t.cx-zz*t.sp;zz=y*t.sp+zz*t.cx;
  var denominator=Math.max(.65,t.distance-zz),scale=t.focal/denominator;
@@ -401,7 +401,7 @@ function animationLoop(time){
 
 /* PROJECT SAVE / LOAD */
 document.getElementById("save").onclick=function(){
- try{objects[activeShape].pose=pose;objects[activeShape].keys=keys;var data={objects:objects,customMesh:exportCustom(),model:model,camera:camera,cameraKeys:cameraKeys,length:length,fps:fps,interpolation:interpolation,loop:document.getElementById("loop").checked};localStorage.setItem("cubeStudioProject75",JSON.stringify(data));document.getElementById("status").textContent="● PROJECT SAVED";}
+ try{objects[activeShape].pose=pose;objects[activeShape].keys=keys;var data={objects:objects,customMesh:exportCustom(),stretchWorld:stretchWorld,model:model,camera:camera,cameraKeys:cameraKeys,length:length,fps:fps,interpolation:interpolation,loop:document.getElementById("loop").checked};localStorage.setItem("cubeStudioProject75",JSON.stringify(data));document.getElementById("status").textContent="● PROJECT SAVED";}
  catch(e){document.getElementById("status").textContent="● SAVE FAILED";}
 };
 document.getElementById("load").onclick=function(){
@@ -411,13 +411,13 @@ document.getElementById("load").onclick=function(){
   ["cube","circle","triangle","custom","model"].forEach(function(name){var saved=data.objects[name];if(saved&&saved.pose&&Array.isArray(saved.keys)){saved.pose=Object.assign(newPose(),saved.pose);saved.keys=saved.keys.map(function(k){return{frame:Number(k.frame)||0,pose:Object.assign(newPose(),k.pose)};});objects[name]=saved;}});
   length=Math.max(30,Math.min(1200,Number(data.length)||120));fps=Math.max(1,Math.min(60,Number(data.fps)||24));interpolation=data.interpolation==="linear"?"linear":"smooth";
   camera=Object.assign(newCamera(),data.camera||{});cameraKeys=Array.isArray(data.cameraKeys)?data.cameraKeys.map(function(k){return{frame:Number(k.frame)||0,camera:Object.assign(newCamera(),k.camera)};}):[{frame:0,camera:copyCamera(camera)}];
-  cameraKeys.sort(function(a,b){return a.frame-b.frame;});cameraDraft=null;cameraDraftFrame=-1;document.getElementById("interpolation").value=interpolation;document.getElementById("loop").checked=!!data.loop;importSavedMesh(data.customMesh);importSavedModel(data.model);document.getElementById("timeline").max=length;selectShape(activeShape);setTrackMode("object");document.getElementById("status").textContent="● PROJECT LOADED";
+  cameraKeys.sort(function(a,b){return a.frame-b.frame;});cameraDraft=null;cameraDraftFrame=-1;document.getElementById("interpolation").value=interpolation;document.getElementById("loop").checked=!!data.loop;importSavedMesh(data.customMesh);importSavedModel(data.model);setStretch(data.stretchWorld!==false);document.getElementById("timeline").max=length;selectShape(activeShape);setTrackMode("object");document.getElementById("status").textContent="● PROJECT LOADED";
  }catch(e){document.getElementById("status").textContent="● NO SAVED PROJECT FOUND";}
 };
 
 /* RESET */
 document.getElementById("reset").onclick=function(){
- stopPlayback();meshes.custom=emptyMesh();model={parts:[],bones:[]};selPart=-1;selBone=-1;refreshBuild();objects={cube:newObject(),circle:newObject(),triangle:newObject(),custom:newObject(),model:newObject()};camera=newCamera();cameraKeys=[{frame:0,camera:copyCamera(camera)}];cameraDraft=null;cameraDraftFrame=-1;length=120;fps=24;interpolation="smooth";frame=0;previousRoundedFrame=-1;
+ stopPlayback();setStretch(true);meshes.custom=emptyMesh();model={parts:[],bones:[]};selPart=-1;selBone=-1;refreshBuild();objects={cube:newObject(),circle:newObject(),triangle:newObject(),custom:newObject(),model:newObject()};camera=newCamera();cameraKeys=[{frame:0,camera:copyCamera(camera)}];cameraDraft=null;cameraDraftFrame=-1;length=120;fps=24;interpolation="smooth";frame=0;previousRoundedFrame=-1;
  document.getElementById("interpolation").value="smooth";document.getElementById("loop").checked=false;document.getElementById("autokey").checked=true;document.getElementById("timeline").max=length;trackMode="object";selectShape("cube");
  document.getElementById("objectTrack").className="selected";document.getElementById("cameraTrack").className="";document.getElementById("trackDescription").textContent="Animate the selected object's position, rotation and size.";document.getElementById("status").textContent="● PROJECT RESET";
 };
@@ -601,6 +601,9 @@ function importSavedModel(m){
  if(m&&Array.isArray(m.parts)&&Array.isArray(m.bones))model={parts:m.parts,bones:m.bones};else model={parts:[],bones:[]};
  selPart=model.parts.length?0:-1;selBone=model.bones.length?0:-1;refreshBuild();
 }
+
+function setStretch(v){stretchWorld=!!v;document.getElementById("stretchMode").textContent="STRETCH: "+(stretchWorld?"WORLD AXES":"LOCAL AXES");draw();}
+document.getElementById("stretchMode").onclick=function(){setStretch(!stretchWorld);document.getElementById("status").textContent="● STRETCH MODE · "+(stretchWorld?"WORLD AXES":"LOCAL AXES");};
 
 /* STARTUP */
 window.addEventListener("resize",resize);resize();updateUI();renderTrack();draw();
