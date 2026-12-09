@@ -4,7 +4,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Cube Studio X 6.1</title>
+<title>Cube Studio X 6.2</title>
 <style>
 *{box-sizing:border-box}
 :root{--bg:#070914;--blue:#55aaff;--purple:#9a72ff;--text:#eaf1ff;--muted:#8394b5;--green:#59e6b2}
@@ -65,12 +65,84 @@ select{width:100%;margin-top:9px;padding:10px;color:#e4edff;background:#192744;b
 .track-tabs button.selected{background:linear-gradient(135deg,#287ce9,#7557e7);border-color:#8aa9ff}
 @media(max-width:850px){main{padding:12px}.workspace{grid-template-columns:1fr}#screen{height:42vh;min-height:250px}header{padding:0 13px}.brandname{font-size:16px}}
 @media(max-width:430px){.version{display:none}.panel{padding:12px}button{padding:9px 10px}}
+
+/* CEO ACCESS SCREEN */
+#ceoGate{
+ position:fixed;
+ inset:0;
+ z-index:99999;
+ display:flex;
+ align-items:center;
+ justify-content:center;
+ padding:20px;
+ background:radial-gradient(ellipse at 20% 10%,#172653 0%,transparent 45%),radial-gradient(ellipse at 90% 80%,#241443 0%,transparent 45%),#070914;
+}
+.gate-card{
+ width:100%;
+ max-width:390px;
+ padding:30px 24px;
+ text-align:center;
+ background:linear-gradient(145deg,#141d33,#0c1222);
+ border:1px solid #40577f;
+ border-radius:18px;
+ box-shadow:0 20px 70px #0009;
+}
+.gate-logo{
+ width:58px;
+ height:58px;
+ margin:0 auto 18px;
+ border-radius:17px;
+ display:flex;
+ align-items:center;
+ justify-content:center;
+ font-size:28px;
+ font-weight:bold;
+ color:white;
+ background:linear-gradient(135deg,#43b5ff,#7658ff);
+}
+.gate-title{font-size:21px;font-weight:bold;letter-spacing:2px}
+.gate-subtitle{margin:10px 0 23px;color:#91a5c9;font-size:12px;line-height:1.6}
+#ceoPassword{
+ width:100%;
+ padding:15px;
+ border-radius:9px;
+ border:1px solid #40577f;
+ background:#080f20;
+ color:#fff;
+ font-size:22px;
+ text-align:center;
+ letter-spacing:9px;
+ text-transform:lowercase;
+ outline:none;
+}
+#ceoPassword:focus{border-color:#75aaff;box-shadow:0 0 0 2px #75aaff33}
+#ceoUnlock{
+ width:100%;
+ margin:14px 0 0;
+ padding:14px;
+ font-size:12px;
+}
+#ceoError{min-height:18px;margin-top:12px;color:#ff91aa;font-size:11px}
+.gate-footer{margin-top:20px;color:#61769c;font-size:9px;letter-spacing:2px}
 </style>
 </head>
 <body>
+
+<div id="ceoGate">
+ <div class="gate-card">
+  <div class="gate-logo">C</div>
+  <div class="gate-title">CEO ACCESS</div>
+  <div class="gate-subtitle">CUBE STUDIO X<br>ENTER YOUR 4-CHARACTER ACCESS CODE</div>
+  <input id="ceoPassword" type="password" maxlength="4" minlength="4" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="••••">
+  <button id="ceoUnlock" class="primary">UNLOCK EDITOR</button>
+  <div id="ceoError"></div>
+  <div class="gate-footer">AUTHORIZED ACCESS ONLY</div>
+ </div>
+</div>
+
 <header>
  <div class="brand"><div class="logo">C</div><div class="brandname">CUBE <span>STUDIO</span></div></div>
- <div class="topright"><span class="dot">● READY</span><span class="version">X EDITION 6.1</span></div>
+ <div class="topright"><span class="dot">● READY</span><span class="version">X EDITION 6.2</span></div>
 </header>
 
 <main>
@@ -180,11 +252,36 @@ select{width:100%;margin-top:9px;padding:10px;color:#e4edff;background:#192744;b
  <div id="status" class="status">● SYSTEM READY</div>
  <p class="small">Your object and camera keyframes are saved together in this browser.</p>
 </section>
-<div class="footer">CUBE STUDIO X · 6.1 · PS4 FRIENDLY SOFTWARE 3D</div>
+<div class="footer">CUBE STUDIO X · 6.2 · PS4 FRIENDLY SOFTWARE 3D</div>
 </main>
 
 <script>
 "use strict";
+
+/* CEO PASSWORD GATE */
+(function(){
+ var correctCode="5j7w";
+ var gate=document.getElementById("ceoGate");
+ var input=document.getElementById("ceoPassword");
+ var error=document.getElementById("ceoError");
+
+ function unlock(){
+  if(input.value.toLowerCase()===correctCode){
+   gate.style.display="none";
+   input.value="";
+   error.textContent="";
+  }else{
+   error.textContent="INCORRECT CODE · TRY AGAIN";
+   input.value="";
+   input.focus();
+  }
+ }
+ document.getElementById("ceoUnlock").onclick=unlock;
+ input.addEventListener("keydown",function(e){
+  if(e.key==="Enter")unlock();
+ });
+ window.addEventListener("load",function(){input.focus();});
+})();
 
 /* CORE STATE */
 var canvas=document.getElementById("screen");
@@ -195,9 +292,8 @@ var frame=0,length=120,fps=24;
 var playing=false,lastTime=0,lastRender=0;
 var interpolation="smooth";
 var renderLimit=20;
+var previousRoundedFrame=-1;
 
-/* RENDERING SIZE LIMIT
-   Keeps the PS4 from drawing a huge canvas on large screens. */
 var maxRenderWidth=800;
 var maxRenderHeight=520;
 
@@ -220,9 +316,6 @@ function copyCamera(c){
 }
 var camera=newCamera();
 var cameraKeys=[{frame:0,camera:copyCamera(camera)}];
-
-/* Stores the last camera edited while CAMERA TRACK is active.
-   Free camera movement in OBJECT TRACK will not overwrite this. */
 var cameraDraft=null;
 var cameraDraftFrame=-1;
 
@@ -267,7 +360,6 @@ function createSphere(){
  return {vertices:vertices,faces:faces};
 }
 
-/* Prism is centered around its own actual midpoint. */
 var prismMesh={
  vertices:[[0,1.025,.65],[-1.1,-1.025,.65],[1.1,-1.025,.65],[0,1.025,-.65],[-1.1,-1.025,-.65],[1.1,-1.025,-.65]],
  faces:[
@@ -309,26 +401,20 @@ function project(v,t){
  var x=v[0]*t.size*t.sx;
  var y=v[1]*t.size*t.sy;
  var z=v[2]*t.size*t.sz;
-
  var yy=y*t.ca-z*t.sa;
  var zz=y*t.sa+z*t.ca;
  y=yy;z=zz;
-
  var xx=x*t.cb+z*t.sb;
  zz=-x*t.sb+z*t.cb;
  x=xx;z=zz;
-
  xx=x*t.cc-y*t.sc;
  yy=x*t.sc+y*t.cc;
  x=xx;y=yy;
-
  x+=t.x;y+=t.y;z+=t.z;
-
  xx=x*t.cy-z*t.syaw;
  zz=x*t.syaw+z*t.cy;
  yy=y*t.cx-zz*t.sp;
  zz=y*t.sp+zz*t.cx;
-
  var denominator=Math.max(.65,t.distance-zz);
  var scale=t.focal/denominator;
  return [canvas.width*.5+xx*scale,canvas.height*.5-yy*scale,zz];
@@ -366,7 +452,6 @@ function drawPolygon(points,color){
 function drawMesh(mesh,t){
  var projected=new Array(mesh.vertices.length);
  for(var i=0;i<mesh.vertices.length;i++)projected[i]=project(mesh.vertices[i],t);
-
  var sorted=new Array(mesh.faces.length);
  for(var f=0;f<mesh.faces.length;f++){
   var face=mesh.faces[f],depth=0;
@@ -374,7 +459,6 @@ function drawMesh(mesh,t){
   sorted[f]={face:face,depth:depth/face.v.length};
  }
  sorted.sort(function(a,b){return a.depth-b.depth;});
-
  for(var k=0;k<sorted.length;k++){
   var face=sorted[k].face;
   var points=new Array(face.v.length);
@@ -500,21 +584,15 @@ function renderTrack(){
   track.appendChild(m);
  });
 }
-
-/* FRAME CHANGES
-   In object mode, timeline scrubbing keeps the free camera untouched.
-   In camera mode, it previews the saved camera animation. */
 function setFrame(f){
  frame=Math.max(0,Math.min(length,Math.round(f)));
  pose=getObjectPose(frame);
  objects[activeShape].pose=pose;
-
  if(trackMode==="camera"){
   camera=getCameraPose(frame);
   cameraDraft=copyCamera(camera);
   cameraDraftFrame=frame;
  }
-
  updateUI();
  renderTrack();
  draw();
@@ -542,7 +620,6 @@ function restoreCameraTrackView(){
 /* KEYFRAME ACTIONS */
 function saveKey(){
  var f=Math.round(frame);
-
  if(trackMode==="camera"){
   var i=findKey(cameraKeys,f);
   if(i>=0)cameraKeys[i].camera=copyCamera(camera);
@@ -608,9 +685,6 @@ function objectChanged(){
 function cameraChanged(){
  updateUI();
  draw();
-
- /* Only camera-track edits update the saved camera draft.
-    Free camera movement in object mode stays separate. */
  if(trackMode==="camera"){
   rememberCameraDraft();
   if(document.getElementById("autokey").checked){
@@ -632,30 +706,25 @@ function stopPlayback(){
 function selectShape(name){
  if(!objects[name])return;
  stopPlayback();
-
  objects[activeShape].pose=pose;
  objects[activeShape].keys=keys;
-
  activeShape=name;
  pose=objects[name].pose;
  keys=objects[name].keys;
  frame=0;
  pose=getObjectPose(0);
  objects[activeShape].pose=pose;
-
  if(trackMode==="camera"){
   camera=getCameraPose(0);
   cameraDraft=copyCamera(camera);
   cameraDraftFrame=0;
  }
-
  document.querySelectorAll("[data-shape]").forEach(function(b){
   b.className="shape-button"+(b.getAttribute("data-shape")===name?" selected":"");
  });
  document.getElementById("activeLabel").textContent=name.toUpperCase()+" SELECTED";
  document.getElementById("timelineLabel").textContent=
   trackMode==="camera"?"CAMERA KEYFRAMES":activeShape.toUpperCase()+" KEYFRAMES";
-
  updateUI();
  renderTrack();
  draw();
@@ -664,32 +733,20 @@ document.querySelectorAll("[data-shape]").forEach(function(b){
  b.onclick=function(){selectShape(b.getAttribute("data-shape"));};
 });
 
-/* TRACK SWITCHING
-   This is the main camera fix. Entering camera track restores the last
-   camera-track edit, not the free camera position from object mode. */
+/* TRACK SWITCHING */
 function setTrackMode(mode){
  stopPlayback();
  if(mode===trackMode)return;
-
- if(trackMode==="camera"){
-  rememberCameraDraft();
- }
-
+ if(trackMode==="camera")rememberCameraDraft();
  trackMode=mode;
-
- document.getElementById("objectTrack").className=
-  mode==="object"?"selected":"";
- document.getElementById("cameraTrack").className=
-  mode==="camera"?"selected":"";
-
+ document.getElementById("objectTrack").className=mode==="object"?"selected":"";
+ document.getElementById("cameraTrack").className=mode==="camera"?"selected":"";
  document.getElementById("timelineLabel").textContent=
   mode==="camera"?"CAMERA KEYFRAMES":activeShape.toUpperCase()+" KEYFRAMES";
-
  document.getElementById("trackDescription").textContent=
   mode==="camera"
    ?"Animate camera orbit, zoom and target position."
    :"Animate the selected object's position, rotation and size.";
-
  if(mode==="camera"){
   restoreCameraTrackView();
   document.getElementById("status").textContent="● CAMERA TRACK RESTORED";
@@ -698,7 +755,6 @@ function setTrackMode(mode){
   draw();
   document.getElementById("status").textContent="● OBJECT TRACK SELECTED · FREE CAMERA";
  }
-
  renderTrack();
 }
 document.getElementById("objectTrack").onclick=function(){setTrackMode("object");};
@@ -736,7 +792,6 @@ function cameraInput(id){
  };
 }
 ["targetX","targetY","targetZ","zoom"].forEach(cameraInput);
-
 document.getElementById("zoomin").onclick=function(){
  camera.zoom=Math.min(8,camera.zoom+.25);
  cameraChanged();
@@ -774,7 +829,6 @@ document.getElementById("timeline").oninput=function(){
 document.getElementById("add").onclick=saveKey;
 document.getElementById("delete").onclick=deleteKey;
 document.getElementById("clear").onclick=clearKeys;
-
 document.getElementById("start").onclick=function(){
  stopPlayback();
  setFrame(0);
@@ -796,11 +850,9 @@ document.getElementById("fps").oninput=function(){
  updateUI();
 };
 
-/* LENGTH CHANGE
-   Trims every object's keys, not just the currently selected object. */
+/* LENGTH CHANGE */
 document.getElementById("length").oninput=function(){
  length=Number(this.value);
-
  ["cube","circle","triangle"].forEach(function(name){
   objects[name].keys=objects[name].keys.filter(function(k){
    return k.frame<=length;
@@ -812,14 +864,11 @@ document.getElementById("length").oninput=function(){
    }];
   }
  });
-
  keys=objects[activeShape].keys;
  cameraKeys=cameraKeys.filter(function(k){return k.frame<=length;});
-
  if(!cameraKeys.length){
   cameraKeys=[{frame:0,camera:copyCamera(camera)}];
  }
-
  cameraDraft=null;
  cameraDraftFrame=-1;
  document.getElementById("timeline").max=length;
@@ -834,11 +883,10 @@ document.getElementById("interpolation").onchange=function(){
 document.getElementById("play").onclick=function(){
  if(playing)return;
  if(frame>=length)frame=0;
-
  playing=true;
  lastTime=0;
  lastRender=0;
-
+ previousRoundedFrame=-1;
  document.getElementById("status").textContent="● PLAYING ANIMATION";
  requestAnimationFrame(animationLoop);
 };
@@ -849,13 +897,10 @@ document.getElementById("pause").onclick=function(){
 
 function animationLoop(time){
  if(!playing)return;
-
  if(!lastTime)lastTime=time;
  var dt=Math.min((time-lastTime)/1000,.1);
  lastTime=time;
-
  frame+=dt*fps;
-
  if(frame>=length){
   if(document.getElementById("loop").checked){
    frame=0;
@@ -865,32 +910,24 @@ function animationLoop(time){
    document.getElementById("status").textContent="● ANIMATION FINISHED";
   }
  }
-
  var interval=1000/renderLimit;
-
  if(!lastRender||time-lastRender>=interval||!playing){
   lastRender=time;
-
   pose=getObjectPose(frame);
   camera=getCameraPose(frame);
   objects[activeShape].pose=pose;
-
   if(trackMode==="camera"){
    cameraDraft=copyCamera(camera);
    cameraDraftFrame=Math.round(frame);
   }
-
   updateUI();
-
   var rounded=Math.round(frame);
-  if(rounded!==Math.round(previousRoundedFrame)){
+  if(rounded!==previousRoundedFrame){
    renderTrack();
    previousRoundedFrame=rounded;
   }
-
   draw();
  }
-
  if(playing)requestAnimationFrame(animationLoop);
 }
 
@@ -899,7 +936,6 @@ document.getElementById("save").onclick=function(){
  try{
   objects[activeShape].pose=pose;
   objects[activeShape].keys=keys;
-
   var data={
    objects:objects,
    camera:camera,
@@ -909,8 +945,7 @@ document.getElementById("save").onclick=function(){
    interpolation:interpolation,
    loop:document.getElementById("loop").checked
   };
-
-  localStorage.setItem("cubeStudioProject61",JSON.stringify(data));
+  localStorage.setItem("cubeStudioProject62",JSON.stringify(data));
   document.getElementById("status").textContent="● PROJECT SAVED";
  }catch(e){
   document.getElementById("status").textContent="● SAVE FAILED";
@@ -921,40 +956,32 @@ document.getElementById("save").onclick=function(){
 document.getElementById("load").onclick=function(){
  try{
   var raw=
+   localStorage.getItem("cubeStudioProject62")||
    localStorage.getItem("cubeStudioProject61")||
    localStorage.getItem("cubeStudioProject60")||
    localStorage.getItem("cubeStudioProject50")||
    localStorage.getItem("cubeStudioProject43");
-
   if(!raw)throw Error("No project");
-
   var data=JSON.parse(raw);
   if(!data||!data.objects)throw Error("Invalid project");
-
   ["cube","circle","triangle"].forEach(function(name){
    var saved=data.objects[name];
-
    if(saved&&saved.pose&&Array.isArray(saved.keys)){
     var p=Object.assign(newPose(),saved.pose);
     saved.pose=p;
-
     saved.keys=saved.keys.map(function(k){
      return {
       frame:Number(k.frame)||0,
       pose:Object.assign(newPose(),k.pose)
      };
     });
-
     objects[name]=saved;
    }
   });
-
   length=Math.max(30,Math.min(1200,Number(data.length)||120));
   fps=Math.max(1,Math.min(60,Number(data.fps)||24));
   interpolation=data.interpolation==="linear"?"linear":"smooth";
-
   camera=Object.assign(newCamera(),data.camera||{});
-
   cameraKeys=Array.isArray(data.cameraKeys)
    ?data.cameraKeys.map(function(k){
      return {
@@ -963,19 +990,14 @@ document.getElementById("load").onclick=function(){
      };
     })
    :[{frame:0,camera:copyCamera(camera)}];
-
   cameraKeys.sort(function(a,b){return a.frame-b.frame;});
-
   cameraDraft=null;
   cameraDraftFrame=-1;
-
   document.getElementById("interpolation").value=interpolation;
   document.getElementById("loop").checked=!!data.loop;
   document.getElementById("timeline").max=length;
-
   selectShape(activeShape);
   setTrackMode("object");
-
   document.getElementById("status").textContent="● PROJECT LOADED";
  }catch(e){
   document.getElementById("status").textContent="● NO SAVED PROJECT FOUND";
@@ -985,33 +1007,29 @@ document.getElementById("load").onclick=function(){
 /* RESET */
 document.getElementById("reset").onclick=function(){
  stopPlayback();
-
  objects={
   cube:newObject(),
   circle:newObject(),
   triangle:newObject()
  };
-
  camera=newCamera();
  cameraKeys=[{frame:0,camera:copyCamera(camera)}];
  cameraDraft=null;
  cameraDraftFrame=-1;
-
  length=120;
  fps=24;
  interpolation="smooth";
  frame=0;
-
+ previousRoundedFrame=-1;
  document.getElementById("interpolation").value="smooth";
  document.getElementById("loop").checked=false;
  document.getElementById("autokey").checked=false;
  document.getElementById("timeline").max=length;
-
  trackMode="object";
  selectShape("cube");
- setTrackMode("camera");
- setTrackMode("object");
-
+ document.getElementById("objectTrack").className="selected";
+ document.getElementById("cameraTrack").className="";
+ document.getElementById("trackDescription").textContent="Animate the selected object's position, rotation and size.";
  document.getElementById("status").textContent="● PROJECT RESET";
 };
 
