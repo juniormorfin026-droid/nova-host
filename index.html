@@ -3,127 +3,225 @@
 <html>
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Cube Studio 3D</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cube Studio 2.0</title>
 <style>
-body {
- margin:0;
+*{box-sizing:border-box}
+body{
+ margin:0;background:#10121c;color:white;
+ font-family:Arial,sans-serif;
+}
+header{
+ background:#191c2a;padding:16px;
+ font-size:23px;font-weight:bold;
+}
+#screen{
+ display:block;width:100%;height:38vh;
  background:#10121c;
- color:white;
- font-family:Arial;
- text-align:center;
 }
-header {
+.panel{padding:14px}
+h3{margin:10px 0;color:#83aaff}
+button{
+ background:#3978ff;color:white;
+ border:0;border-radius:7px;
+ padding:12px 16px;font-size:15px;
+ margin:4px;
+}
+button:focus,input:focus{
+ outline:3px solid white;
+}
+button:active{background:#1744a9}
+input[type=range]{width:100%;margin:9px 0 15px}
+.control{
  background:#191c2a;
- padding:18px;
- font-size:23px;
-}
-canvas {
- display:block;
- width:100%;
- height:65vh;
-}
-.controls {
- display:flex;
- flex-wrap:wrap;
- justify-content:center;
- gap:12px;
- padding:15px;
-}
-button {
- background:#3978ff;
- color:white;
- border:0;
+ padding:10px;margin:7px 0;
  border-radius:8px;
- padding:14px 22px;
- font-size:17px;
 }
-button:focus {outline:3px solid white}
+.control label{
+ display:flex;justify-content:space-between;
+ font-size:14px;
+}
+.controls{
+ display:grid;
+ grid-template-columns:repeat(2,minmax(0,1fr));
+ gap:5px;
+}
+#timeline{width:100%}
+#keys{
+ background:#191c2a;
+ padding:12px;border-radius:8px;
+ min-height:45px;
+ overflow-wrap:anywhere;
+}
+#status{color:#a9b5d0;font-size:14px}
 </style>
 </head>
 <body>
 
-<header>Cube Studio 3D</header>
+<header>Cube Studio 2.0</header>
+
 <canvas id="screen"></canvas>
 
-<div class="controls">
-<button id="play">Pause</button>
-<button id="reset">Reset</button>
-<button id="slower">Slower</button>
-<button id="faster">Faster</button>
+<div class="panel">
+
+<h3>Animation controls</h3>
+<button id="play">Play</button>
+<button id="stop">Pause</button>
+<button id="add">+ Add keyframe</button>
+<button id="delete">Delete keyframe</button>
+
+<div class="control">
+<label>
+<span>Timeline</span>
+<span id="frameText">Frame 0</span>
+</label>
+<input id="timeline" type="range" min="0" max="120" value="0">
+<div>0 frames &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp; 120 frames</div>
 </div>
-<p id="status">Animation playing</p>
+
+<h3>Object movement</h3>
+
+<div class="controls">
+
+<div class="control">
+<label>X Position <span id="vx">0</span></label>
+<input id="px" type="range" min="-2" max="2" step=".05" value="0">
+</div>
+
+<div class="control">
+<label>Y Position <span id="vy">0</span></label>
+<input id="py" type="range" min="-2" max="2" step=".05" value="0">
+</div>
+
+<div class="control">
+<label>Z Position <span id="vz">0</span></label>
+<input id="pz" type="range" min="-2" max="2" step=".05" value="0">
+</div>
+
+</div>
+
+<h3>Object rotation</h3>
+
+<div class="controls">
+
+<div class="control">
+<label>Rotate X <span id="rxv">0</span></label>
+<input id="rx" type="range" min="0" max="360" value="0">
+</div>
+
+<div class="control">
+<label>Rotate Y <span id="ryv">0</span></label>
+<input id="ry" type="range" min="0" max="360" value="0">
+</div>
+
+<div class="control">
+<label>Rotate Z <span id="rzv">0</span></label>
+<input id="rz" type="range" min="0" max="360" value="0">
+</div>
+
+<div class="control">
+<label>Size <span id="sv">1</span></label>
+<input id="scale" type="range" min=".3" max="1.8" step=".05" value="1">
+</div>
+
+</div>
+
+<h3>Saved keyframes</h3>
+<div id="keys">Frame 0</div>
+
+<p id="status">Ready to animate</p>
+
+<button id="reset">Reset animation</button>
+
+</div>
 
 <script>
 var canvas=document.getElementById("screen");
 var ctx=canvas.getContext("2d");
 
-var angleX=.5;
-var angleY=.5;
-var speed=.015;
-var playing=true;
+var pose={
+ x:0,y:0,z:0,
+ rx:0,ry:0,rz:0,s:1
+};
+
+var keys=[{
+ frame:0,
+ pose:Object.assign({},pose)
+}];
+
+var frame=0;
+var playing=false;
+var lastTime=0;
+var speed=24;
 
 var vertices=[
-[-1,-1,-1],[1,-1,-1],
-[1,1,-1],[-1,1,-1],
-[-1,-1,1],[1,-1,1],
-[1,1,1],[-1,1,1]
+ [-1,-1,-1],[1,-1,-1],
+ [1,1,-1],[-1,1,-1],
+ [-1,-1,1],[1,-1,1],
+ [1,1,1],[-1,1,1]
 ];
 
 var faces=[
-{v:[4,5,6,7],c:"#e74c3c"},
-{v:[1,0,3,2],c:"#3498db"},
-{v:[5,1,2,6],c:"#2ecc71"},
-{v:[0,4,7,3],c:"#9b59b6"},
-{v:[7,6,2,3],c:"#f1c40f"},
-{v:[0,1,5,4],c:"#e67e22"}
+ {v:[4,5,6,7],c:"#e74c3c"},
+ {v:[1,0,3,2],c:"#3498db"},
+ {v:[5,1,2,6],c:"#2ecc71"},
+ {v:[0,4,7,3],c:"#9b59b6"},
+ {v:[7,6,2,3],c:"#f1c40f"},
+ {v:[0,1,5,4],c:"#e67e22"}
 ];
 
+function resize(){
+ var d=Math.min(window.devicePixelRatio||1,2);
+ canvas.width=canvas.clientWidth*d;
+ canvas.height=canvas.clientHeight*d;
+ draw();
+}
+
 function project(v){
- var x=v[0],y=v[1],z=v[2];
+ var x=v[0]*pose.s;
+ var y=v[1]*pose.s;
+ var z=v[2]*pose.s;
 
- var cy=Math.cos(angleY);
- var sy=Math.sin(angleY);
- var cx=Math.cos(angleX);
- var sx=Math.sin(angleX);
+ var a=pose.rx*Math.PI/180;
+ var b=pose.ry*Math.PI/180;
+ var c=pose.rz*Math.PI/180;
 
- var x1=x*cy-z*sy;
- var z1=x*sy+z*cy;
- var y1=y*cx-z1*sx;
- var z2=y*sx+z1*cx;
+ var yy=y*Math.cos(a)-z*Math.sin(a);
+ var zz=y*Math.sin(a)+z*Math.cos(a);
+ y=yy;z=zz;
 
- var distance=4.5;
- var scale=300/(distance-z2);
+ var xx=x*Math.cos(b)+z*Math.sin(b);
+ zz=-x*Math.sin(b)+z*Math.cos(b);
+ x=xx;z=zz;
+
+ xx=x*Math.cos(c)-y*Math.sin(c);
+ yy=x*Math.sin(c)+y*Math.cos(c);
+ x=xx;y=yy;
+
+ x+=pose.x;
+ y+=pose.y;
+ z+=pose.z;
+
+ var distance=5;
+ var scale=canvas.width*.42/(distance-z);
 
  return [
- canvas.width/2+x1*scale,
- canvas.height/2-y1*scale,
- z2
+ canvas.width/2+x*scale,
+ canvas.height/2-y*scale,
+ z
  ];
 }
 
-function resize(){
- var w=canvas.clientWidth;
- var h=canvas.clientHeight;
- var d=Math.min(window.devicePixelRatio||1,2);
- canvas.width=w*d;
- canvas.height=h*d;
-}
-
 function draw(){
- ctx.clearRect(0,0,canvas.width,canvas.height);
-
  ctx.fillStyle="#10121c";
  ctx.fillRect(0,0,canvas.width,canvas.height);
 
- var projected=vertices.map(project);
+ var points=vertices.map(project);
 
- var sorted=faces.map(function(face){
+ var sorted=faces.map(function(f){
   var depth=0;
-  face.v.forEach(function(i){
-   depth+=projected[i][2];
-  });
-  return {face:face,depth:depth/4};
+  f.v.forEach(function(i){depth+=points[i][2]});
+  return {face:f,depth:depth/4};
  });
 
  sorted.sort(function(a,b){
@@ -131,57 +229,242 @@ function draw(){
  });
 
  sorted.forEach(function(item){
-  var face=item.face;
+  var f=item.face;
   ctx.beginPath();
 
-  face.v.forEach(function(i,j){
-   var p=projected[i];
+  f.v.forEach(function(i,j){
+   var p=points[i];
    if(j===0)ctx.moveTo(p[0],p[1]);
    else ctx.lineTo(p[0],p[1]);
   });
 
   ctx.closePath();
-  ctx.fillStyle=face.c;
+  ctx.fillStyle=f.c;
   ctx.fill();
-
   ctx.strokeStyle="white";
   ctx.lineWidth=3;
   ctx.stroke();
  });
 }
 
-function loop(){
- if(playing){
-  angleX+=speed*.7;
-  angleY+=speed;
- }
- draw();
- requestAnimationFrame(loop);
+function updateInputs(){
+ var map={
+  px:["x","vx"],py:["y","vy"],pz:["z","vz"],
+  rx:["rx","rxv"],ry:["ry","ryv"],
+  rz:["rz","rzv"],scale:["s","sv"]
+ };
+
+ Object.keys(map).forEach(function(id){
+  var p=map[id];
+  document.getElementById(id).value=pose[p[0]];
+  document.getElementById(p[1]).textContent=
+   Number(pose[p[0]]).toFixed(2);
+ });
+
+ document.getElementById("frameText").textContent=
+  "Frame "+Math.round(frame);
+
+ document.getElementById("timeline").value=frame;
 }
 
-document.getElementById("play").onclick=function(){
- playing=!playing;
- this.textContent=playing?"Pause":"Play";
+function findKey(f){
+ for(var i=0;i<keys.length;i++){
+  if(keys[i].frame===f)return i;
+ }
+ return -1;
+}
+
+function getPose(f){
+ if(keys.length===0)return pose;
+
+ var before=keys[0];
+ var after=keys[keys.length-1];
+
+ for(var i=0;i<keys.length;i++){
+  if(keys[i].frame<=f)before=keys[i];
+  if(keys[i].frame>=f){
+   after=keys[i];
+   break;
+  }
+ }
+
+ if(before===after)return Object.assign({},before.pose);
+
+ var t=(f-before.frame)/(after.frame-before.frame);
+ var result={};
+
+ Object.keys(before.pose).forEach(function(k){
+  var a=before.pose[k];
+  var b=after.pose[k];
+  result[k]=a+(b-a)*t;
+ });
+
+ return result;
+}
+
+function sortKeys(){
+ keys.sort(function(a,b){return a.frame-b.frame});
+}
+
+function showKeys(){
+ var el=document.getElementById("keys");
+ el.textContent="";
+
+ if(keys.length===0){
+  el.textContent="No keyframes";
+  return;
+ }
+
+ keys.forEach(function(k){
+  var b=document.createElement("button");
+  b.textContent="Frame "+k.frame;
+  b.onclick=function(){
+   playing=false;
+   frame=k.frame;
+   pose=Object.assign({},k.pose);
+   updateInputs();
+   draw();
+  };
+  el.appendChild(b);
+ });
+}
+
+function addKey(){
+ var f=Math.round(frame);
+ var i=findKey(f);
+
+ if(i>=0){
+  keys[i].pose=Object.assign({},pose);
+ }else{
+  keys.push({
+   frame:f,
+   pose:Object.assign({},pose)
+  });
+ }
+
+ sortKeys();
+ showKeys();
  document.getElementById("status").textContent=
- playing?"Animation playing":"Animation paused";
+  "Saved keyframe at frame "+f;
+}
+
+function deleteKey(){
+ var i=findKey(Math.round(frame));
+
+ if(i<0){
+  document.getElementById("status").textContent=
+   "No keyframe at this frame";
+  return;
+ }
+
+ if(keys.length===1){
+  document.getElementById("status").textContent=
+   "Keep at least one keyframe";
+  return;
+ }
+
+ keys.splice(i,1);
+ pose=getPose(frame);
+ updateInputs();
+ showKeys();
+ draw();
+
+ document.getElementById("status").textContent=
+  "Keyframe deleted";
+}
+
+function setFrame(f){
+ frame=Math.max(0,Math.min(120,Number(f)));
+ pose=getPose(frame);
+ updateInputs();
+ draw();
+}
+
+document.getElementById("timeline").oninput=function(){
+ playing=false;
+ setFrame(this.value);
+};
+
+var mapping={
+ px:"x",py:"y",pz:"z",
+ rx:"rx",ry:"ry",rz:"rz",
+ scale:"s"
+};
+
+Object.keys(mapping).forEach(function(id){
+ document.getElementById(id).oninput=function(){
+  pose[mapping[id]]=Number(this.value);
+
+  updateInputs();
+
+  var i=findKey(Math.round(frame));
+  if(i>=0){
+   keys[i].pose=Object.assign({},pose);
+   showKeys();
+  }
+
+  draw();
+ };
+});
+
+document.getElementById("add").onclick=addKey;
+document.getElementById("delete").onclick=deleteKey;
+
+document.getElementById("play").onclick=function(){
+ playing=true;
+ document.getElementById("status").textContent=
+  "Animation playing";
+};
+
+document.getElementById("stop").onclick=function(){
+ playing=false;
+ document.getElementById("status").textContent=
+  "Animation paused";
 };
 
 document.getElementById("reset").onclick=function(){
- angleX=.5;
- angleY=.5;
+ playing=false;
+ frame=0;
+ pose={
+  x:0,y:0,z:0,
+  rx:0,ry:0,rz:0,s:1
+ };
+ keys=[{
+  frame:0,
+  pose:Object.assign({},pose)
+ }];
+ updateInputs();
+ showKeys();
+ draw();
+ document.getElementById("status").textContent=
+  "Animation reset";
 };
 
-document.getElementById("slower").onclick=function(){
- speed=Math.max(.002,speed-.005);
-};
+function loop(time){
+ if(playing){
+  if(!lastTime)lastTime=time;
+  var delta=Math.min((time-lastTime)/1000,.1);
+  frame+=delta*speed;
 
-document.getElementById("faster").onclick=function(){
- speed=Math.min(.1,speed+.005);
-};
+  if(frame>120){
+   frame=0;
+  }
+
+  pose=getPose(frame);
+  updateInputs();
+  draw();
+ }
+ lastTime=time;
+ requestAnimationFrame(loop);
+}
+
+window.onresize=resize;
 
 resize();
-window.onresize=resize;
-loop();
+updateInputs();
+showKeys();
+requestAnimationFrame(loop);
 </script>
+
 </body>
 </html>
