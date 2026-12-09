@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Cube Studio X 7.7 Red Edition</title>
+<title>Cube Studio X 7.8 Red Edition</title>
 <style>
 *{box-sizing:border-box}
 :root{--bg:#100708;--red:#ff354d;--red2:#c91532;--red3:#ff6678;--text:#fff0f1;--muted:#b58b91;--green:#62e6a3}
@@ -99,7 +99,7 @@ input[type=file]{width:100%;font-size:10px;color:#f0cbd0;margin-top:6px}
  <div id="ceoError"></div><div class="gate-footer">AUTHORIZED ACCESS ONLY</div>
 </div></div>
 <header><div class="brand"><div class="logo">C</div><div class="brandname">CUBE <span>STUDIO</span></div></div>
-<div class="topright"><span class="dot">● READY</span><span class="version">X EDITION 7.7</span></div></header>
+<div class="topright"><span class="dot">● READY</span><span class="version">X EDITION 7.8</span></div></header>
 
 <div id="bar">
  <button class="tab" data-sec="shape">SHAPE</button>
@@ -165,7 +165,7 @@ input[type=file]{width:100%;font-size:10px;color:#f0cbd0;margin-top:6px}
    <div class="row"><button id="add" class="primary">+ ADD / UPDATE KEY</button><button id="delete" class="danger">DELETE KEY</button><button id="clear">CLEAR KEYS</button></div>
    <p class="small">Yellow = saved keyframes · Red = current frame.</p></div>
    <div class="grid"><div class="control"><label>PLAYBACK FPS <span id="fpsval" class="value">24</span></label><input id="fps" type="range" min="1" max="60" value="24"></div><div class="control"><label>ANIMATION LENGTH <span id="lengthval" class="value">120</span></label><input id="length" type="range" min="30" max="1200" step="30" value="120"></div></div>
-   <div class="row"><label class="checkbox"><input type="checkbox" id="autokey"> AUTO-KEY</label><label class="checkbox"><input type="checkbox" id="loop"> LOOP PLAYBACK</label></div>
+   <div class="row"><label class="checkbox"><input type="checkbox" id="autokey" checked> AUTO-KEY</label><label class="checkbox"><input type="checkbox" id="loop"> LOOP PLAYBACK</label></div>
    <div class="control"><label>INTERPOLATION</label><select id="interpolation"><option value="smooth">Smooth</option><option value="linear">Linear</option></select></div>
   </div>
 
@@ -187,7 +187,7 @@ input[type=file]{width:100%;font-size:10px;color:#f0cbd0;margin-top:6px}
  </div>
 </div>
 
-<div id="statusbar"><div id="status" class="status">● SYSTEM READY</div><div class="footer">CUBE STUDIO X · 7.7 · PS4 OPTIMIZED</div></div>
+<div id="statusbar"><div id="status" class="status">● SYSTEM READY</div><div class="footer">CUBE STUDIO X · 7.8 · PS4 OPTIMIZED</div></div>
 
 <script>
 "use strict";
@@ -335,7 +335,8 @@ function saveKey(){
 }
 function deleteKey(){var list=activeKeys(),i=findKey(list,Math.round(frame));if(i<0){document.getElementById("status").textContent="● NO KEYFRAME HERE";return;}if(list.length===1){document.getElementById("status").textContent="● KEEP AT LEAST ONE KEY";return;}list.splice(i,1);if(trackMode==="object")objects[activeShape].keys=keys;else{cameraDraft=null;cameraDraftFrame=-1;}setFrame(frame);document.getElementById("status").textContent="● KEYFRAME DELETED";}
 function clearKeys(){var f=Math.round(frame);if(trackMode==="camera"){cameraKeys=[{frame:f,camera:copyCamera(camera)}];rememberCameraDraft();}else{keys=[{frame:f,pose:Object.assign({},pose)}];objects[activeShape].keys=keys;}renderTrack();document.getElementById("status").textContent="● TRACK CLEARED";}
-function objectChanged(){objects[activeShape].pose=pose;if(keys.length===1)keys[0].pose=Object.assign({},pose);updateUI();draw();if(document.getElementById("autokey").checked&&trackMode==="object")saveKey();else document.getElementById("status").textContent="● OBJECT UPDATED · SAVE A KEYFRAME";}
+function objectChanged(){objects[activeShape].pose=pose;if(keys.length===1&&keys[0].frame===Math.round(frame)&&!document.getElementById("autokey").checked)keys[0].pose=Object.assign({},pose);updateUI();draw();if(document.getElementById("autokey").checked){if(trackMode==="object")saveKey();else saveObjectKey();}else document.getElementById("status").textContent="● OBJECT UPDATED · SAVE A KEYFRAME";}
+function saveObjectKey(){var f=Math.round(frame),i=findKey(keys,f);if(i>=0)keys[i].pose=Object.assign({},pose);else{keys.push({frame:f,pose:Object.assign({},pose)});keys.sort(function(a,b){return a.frame-b.frame;});}objects[activeShape].keys=keys;renderTrack();document.getElementById("status").textContent="● "+activeShape.toUpperCase()+" KEYFRAME SAVED · "+f;}
 function cameraChanged(){updateUI();draw();if(trackMode==="camera"){rememberCameraDraft();if(document.getElementById("autokey").checked)saveKey();else document.getElementById("status").textContent="● CAMERA UPDATED · SAVE A KEY";}else document.getElementById("status").textContent="● FREE CAMERA MOVED";}
 function stopPlayback(){playing=false;lastTime=0;lastRender=0;}
 
@@ -417,7 +418,7 @@ document.getElementById("load").onclick=function(){
 /* RESET */
 document.getElementById("reset").onclick=function(){
  stopPlayback();meshes.custom=emptyMesh();model={parts:[],bones:[]};selPart=-1;selBone=-1;refreshBuild();objects={cube:newObject(),circle:newObject(),triangle:newObject(),custom:newObject(),model:newObject()};camera=newCamera();cameraKeys=[{frame:0,camera:copyCamera(camera)}];cameraDraft=null;cameraDraftFrame=-1;length=120;fps=24;interpolation="smooth";frame=0;previousRoundedFrame=-1;
- document.getElementById("interpolation").value="smooth";document.getElementById("loop").checked=false;document.getElementById("autokey").checked=false;document.getElementById("timeline").max=length;trackMode="object";selectShape("cube");
+ document.getElementById("interpolation").value="smooth";document.getElementById("loop").checked=false;document.getElementById("autokey").checked=true;document.getElementById("timeline").max=length;trackMode="object";selectShape("cube");
  document.getElementById("objectTrack").className="selected";document.getElementById("cameraTrack").className="";document.getElementById("trackDescription").textContent="Animate the selected object's position, rotation and size.";document.getElementById("status").textContent="● PROJECT RESET";
 };
 
