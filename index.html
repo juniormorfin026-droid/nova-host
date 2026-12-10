@@ -293,19 +293,22 @@ function copyCamera(c){return Object.assign(newCamera(),c);}
 var camera=newCamera(),cameraKeys=[{frame:0,camera:copyCamera(camera)}],cameraDraft=null,cameraDraftFrame=-1;
 
 /* UNDO / REDO HISTORY */
-var undoStack=[],redoStack=[],MAX_UNDO=40,recordingHistory=false;
+var undoStack=[],redoStack=[],MAX_UNDO=40,recordingHistory=false,sliderGestureSaved=false;
+function cloneModelData(m){
+ var pts=[],bns=[],i;
+ for(i=0;i<m.parts.length;i++){var pt=m.parts[i];pts.push({type:pt.type,p:pt.p.slice(),s:pt.s.slice(),r:pt.r.slice(),color:pt.color,bone:pt.bone});}
+ for(i=0;i<m.bones.length;i++){var bn=m.bones[i];bns.push({name:bn.name,p:bn.p.slice(),parent:bn.parent});}
+ return{parts:pts,bones:bns};
+}
 function captureSnapshot(){
  var ob={},names=["cube","circle","triangle","custom","model"],i,n,o;
  for(i=0;i<names.length;i++){n=names[i];o=objects[n];ob[n]={pose:Object.assign({},o.pose),keys:o.keys.map(function(k){return{frame:k.frame,pose:Object.assign({},k.pose)};})};}
- var pts=[],bns=[];
- for(i=0;i<model.parts.length;i++){var pt=model.parts[i];pts.push({type:pt.type,p:pt.p.slice(),s:pt.s.slice(),r:pt.r.slice(),color:pt.color,bone:pt.bone});}
- for(i=0;i<model.bones.length;i++){var bn=model.bones[i];bns.push({name:bn.name,p:bn.p.slice(),parent:bn.parent});}
  return{
   activeShape:activeShape,trackMode:trackMode,frame:frame,length:length,fps:fps,interpolation:interpolation,
   objects:ob,
   camera:copyCamera(camera),
   cameraKeys:cameraKeys.map(function(k){return{frame:k.frame,camera:copyCamera(k.camera)};}),
-  model:{parts:pts,bones:bns},selPart:selPart,selBone:selBone
+  model:cloneModelData(model),selPart:selPart,selBone:selBone
  };
 }
 function applySnapshot(s){
@@ -318,7 +321,7 @@ function applySnapshot(s){
  trackMode=s.trackMode||"object";length=s.length||120;fps=s.fps||24;interpolation=s.interpolation||"smooth";frame=Math.min(length,s.frame||0);
  camera=copyCamera(s.camera);cameraKeys=s.cameraKeys.map(function(k){return{frame:k.frame,camera:copyCamera(k.camera)};});
  cameraDraft=null;cameraDraftFrame=-1;
- model={parts:s.model.parts,bones:s.model.bones};selPart=s.selPart;selBone=s.selBone;
+ model=cloneModelData(s.model);selPart=s.selPart;selBone=s.selBone;
  document.getElementById("timeline").max=length;document.getElementById("interpolation").value=interpolation;
  var shapeBtns=document.querySelectorAll("[data-shape]");
  for(i=0;i<shapeBtns.length;i++)shapeBtns[i].className="shape-button"+(shapeBtns[i].getAttribute("data-shape")===activeShape?" selected":"");
@@ -335,6 +338,14 @@ function pushUndo(){
  if(undoStack.length>MAX_UNDO)undoStack.shift();
  redoStack.length=0;
 }
+function beginSliderUndo(){
+ if(recordingHistory||sliderGestureSaved)return;
+ sliderGestureSaved=true;
+ pushUndo();
+}
+function endSliderUndo(){
+ sliderGestureSaved=false;
+}
 function goRedo(){
  if(!redoStack.length){say("● NOTHING TO REDO");return;}
  undoStack.push(captureSnapshot());
@@ -344,9 +355,15 @@ function goRedo(){
 }
 function markSliderUndo(el){
  if(!el||el._undoBound)return;el._undoBound=true;
- el.addEventListener("pointerdown",pushUndo,true);
- el.addEventListener("mousedown",pushUndo,true);
- el.addEventListener("touchstart",pushUndo,true);
+ el.addEventListener("pointerdown",beginSliderUndo,true);
+ el.addEventListener("mousedown",beginSliderUndo,true);
+ el.addEventListener("touchstart",beginSliderUndo,true);
+ el.addEventListener("input",beginSliderUndo,true);
+ el.addEventListener("change",endSliderUndo,true);
+ el.addEventListener("pointerup",endSliderUndo,true);
+ el.addEventListener("mouseup",endSliderUndo,true);
+ el.addEventListener("touchend",endSliderUndo,true);
+ el.addEventListener("touchcancel",endSliderUndo,true);
 }
 
 /* MESHES */
@@ -521,7 +538,7 @@ document.getElementById("objectTrack").onclick=function(){setTrackMode("object")
 
 /* OBJECT CONTROLS */
 var objectIds=["x","y","z","rx","ry","rz","size","scaleX","scaleY","scaleZ"];
-for(var oi=0;oi<objectIds.length;oi++){(function(id){document.getElementById(id).oninput=function(){pose[id]=Number(this.value);objectChanged();};})(objectIds[oi]);}
+for(var oi=0;oi<objectIds.length;oi++){(function(id){var el=document.getElementById(id);markSliderUndo(el);el.oninput=function(){pose[id]=Number(this.value);objectChanged();};})(objectIds[oi]);}
 var rotateButtons=document.querySelectorAll("[data-rotate]");for(var ri=0;ri<rotateButtons.length;ri++){rotateButtons[ri].onclick=function(){pushUndo();var id=this.getAttribute("data-rotate"),step=Number(this.getAttribute("data-step"));pose[id]=(pose[id]+step+360)%360;objectChanged();};}
 var nudgeButtons=document.querySelectorAll("[data-nudge]");for(var ni=0;ni<nudgeButtons.length;ni++){nudgeButtons[ni].onclick=function(){pushUndo();var id=this.getAttribute("data-nudge"),step=Number(this.getAttribute("data-step"))*(finePos?0.2:1);pose[id]=Math.round((pose[id]+step)*100)/100;objectChanged();};}
 document.getElementById("finePosMode").onclick=function(){finePos=!finePos;this.textContent="FINE: "+(finePos?"0.01":"0.05");syncPan();document.getElementById("status").textContent="● POSITION STEP · "+(finePos?"0.01":"0.05");};
@@ -533,22 +550,26 @@ document.getElementById("redoPose").onclick=goRedo;
 document.getElementById("redoAnim").onclick=goRedo;
 
 /* CAMERA */
-function cameraInput(id){document.getElementById(id).oninput=function(){camera[id]=Number(this.value);cameraChanged();};}
-["targetX","targetY","targetZ"].forEach(cameraInput);document.getElementById("zoom").oninput=function(){camera.zoom=Math.pow(2,Number(this.value));cameraChanged();};
+function cameraInput(id){var el=document.getElementById(id);markSliderUndo(el);el.oninput=function(){camera[id]=Number(this.value);cameraChanged();};}
+["targetX","targetY","targetZ"].forEach(cameraInput);
+var zoomSlider=document.getElementById("zoom");markSliderUndo(zoomSlider);
+zoomSlider.oninput=function(){camera.zoom=Math.pow(2,Number(this.value));cameraChanged();};
 document.getElementById("zoomin").onclick=function(){pushUndo();camera.zoom=Math.min(1e6,camera.zoom*1.25);cameraChanged();};document.getElementById("zoomout").onclick=function(){pushUndo();camera.zoom=Math.max(1e-4,camera.zoom/1.25);cameraChanged();};
 document.getElementById("camleft").onclick=function(){pushUndo();camera.yaw-=.15;cameraChanged();};document.getElementById("camright").onclick=function(){pushUndo();camera.yaw+=.15;cameraChanged();};
 document.getElementById("camup").onclick=function(){pushUndo();camera.pitch=Math.min(1.3,camera.pitch+.12);cameraChanged();};document.getElementById("camdown").onclick=function(){pushUndo();camera.pitch=Math.max(-1.3,camera.pitch-.12);cameraChanged();};
 document.getElementById("camreset").onclick=function(){pushUndo();camera=newCamera();cameraChanged();};
 
 /* TIMELINE */
-document.getElementById("timeline").oninput=function(){stopPlayback();setFrame(this.value);};
+var timelineSlider=document.getElementById("timeline");markSliderUndo(timelineSlider);
+timelineSlider.oninput=function(){stopPlayback();setFrame(this.value);};
 document.getElementById("add").onclick=saveKey;document.getElementById("delete").onclick=deleteKey;document.getElementById("clear").onclick=clearKeys;
 document.getElementById("start").onclick=function(){stopPlayback();setFrame(0);};document.getElementById("end").onclick=function(){stopPlayback();setFrame(length);};
 document.getElementById("back").onclick=function(){stopPlayback();setFrame(frame-1);};document.getElementById("forward").onclick=function(){stopPlayback();setFrame(frame+1);};
 document.getElementById("back10").onclick=function(){stopPlayback();setFrame(frame-10);};document.getElementById("fwd10").onclick=function(){stopPlayback();setFrame(frame+10);};
-document.getElementById("fps").oninput=function(){fps=Number(this.value);document.getElementById("fpsval").textContent=fps;};
-document.getElementById("length").oninput=function(){
- pushUndo();
+var fpsSlider=document.getElementById("fps");markSliderUndo(fpsSlider);
+fpsSlider.oninput=function(){fps=Number(this.value);document.getElementById("fpsval").textContent=fps;};
+var lengthSlider=document.getElementById("length");markSliderUndo(lengthSlider);
+lengthSlider.oninput=function(){
  length=Number(this.value);
  ["cube","circle","triangle","custom","model"].forEach(function(name){objects[name].keys=objects[name].keys.filter(function(k){return k.frame<=length;});if(!objects[name].keys.length)objects[name].keys=[{frame:0,pose:Object.assign(newPose(),objects[name].pose)}];});
  keys=objects[activeShape].keys;cameraKeys=cameraKeys.filter(function(k){return k.frame<=length;});if(!cameraKeys.length)cameraKeys=[{frame:0,camera:copyCamera(camera)}];
