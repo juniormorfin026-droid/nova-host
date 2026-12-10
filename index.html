@@ -115,7 +115,8 @@ button{background:#545454;color:#e6e6e6;border:1px solid #1d1d1d;border-radius:4
 button:active,button.active{background:#656565;border-color:#1d1d1d}
 button.primary{background:#4772b3;border-color:#1d1d1d;color:#fff}
 button.danger{background:#545454;color:#e8a0a0;border-color:#1d1d1d}
-button:focus,input:focus,select:focus{outline:1px solid #4772b3;outline-offset:1px}
+button.mini{padding:6px 8px;font-size:9px}
+.camera-row{display:flex;flex-wrap:wrap;gap:3px;margin-top:5px}.camera-row button{flex:1 1 auto;min-height:30px}
 .control{background:transparent;border:0;padding:2px 0;margin:3px 0}
 label,.axis-top{color:#bdbdbd;font-weight:normal;letter-spacing:0;font-size:11px}
 .value{color:#e6e6e6;font-weight:normal;font-size:11px}
@@ -157,7 +158,7 @@ input[type=range]::-moz-range-thumb,input.center::-moz-range-thumb{width:20px;he
  <div id="ceoError"></div><div class="gate-footer">AUTHORIZED ACCESS ONLY</div>
 </div></div>
 <header><div class="brand"><div class="logo">C</div><div class="brandname">CUBE <span>STUDIO</span></div></div>
-<div class="topright"><span class="dot">● READY</span><span class="version">X EDITION 8.6</span></div></header>
+<div class="topright"><button id="topRedo" class="mini" type="button">▶ REDO</button><span class="dot">● READY</span><span class="version">X EDITION 8.6</span></div></header>
 
 <div id="bar">
  <button class="tab" data-sec="shape">SHAPE</button>
@@ -191,9 +192,9 @@ input[type=range]::-moz-range-thumb,input.center::-moz-range-thumb{width:20px;he
   <!-- TRANSFORM -->
   <div class="sec" id="sec-transform">
    <div class="panelhead"><span class="heading">◈ ROTATION</span><span class="tag">CENTER PIVOT</span></div><p class="small">Objects rotate around their own center point.</p>
-   <div class="control"><div class="axis-top"><span>X AXIS</span><span id="rxval" class="value">0°</span></div><div class="axis-buttons"><button class="mini" data-rotate="rx" data-step="-15">−15°</button><button class="mini" data-rotate="rx" data-step="15">+15°</button></div><input id="rx" type="range" min="0" max="360" value="0"></div>
-   <div class="control"><div class="axis-top"><span>Y AXIS</span><span id="ryval" class="value">0°</span></div><div class="axis-buttons"><button class="mini" data-rotate="ry" data-step="-15">−15°</button><button class="mini" data-rotate="ry" data-step="15">+15°</button></div><input id="ry" type="range" min="0" max="360" value="0"></div>
-   <div class="control"><div class="axis-top"><span>Z AXIS</span><span id="rzval" class="value">0°</span></div><div class="axis-buttons"><button class="mini" data-rotate="rz" data-step="-15">−15°</button><button class="mini" data-rotate="rz" data-step="15">+15°</button></div><input id="rz" type="range" min="0" max="360" value="0"></div><button id="resetrotation" class="mini">RESET ROTATION</button>
+   <div class="control"><div class="axis-top"><span>X AXIS</span><span id="rxval" class="value">0°</span></div><div class="axis-buttons"><button class="mini" data-rotate="rx" data-step="-15">−15°</button><button class="mini" data-rotate="rx" data-step="15">+15°</button></div><input id="rx" type="range" min="0" max="360" step=".05" value="0"></div>
+   <div class="control"><div class="axis-top"><span>Y AXIS</span><span id="ryval" class="value">0°</span></div><div class="axis-buttons"><button class="mini" data-rotate="ry" data-step="-15">−15°</button><button class="mini" data-rotate="ry" data-step="15">+15°</button></div><input id="ry" type="range" min="0" max="360" step=".05" value="0"></div>
+   <div class="control"><div class="axis-top"><span>Z AXIS</span><span id="rzval" class="value">0°</span></div><div class="axis-buttons"><button class="mini" data-rotate="rz" data-step="-15">−15°</button><button class="mini" data-rotate="rz" data-step="15">+15°</button></div><input id="rz" type="range" min="0" max="360" step=".05" value="0"></div><button id="resetrotation" class="mini">RESET ROTATION</button><button id="redoTransform" class="mini">▶ REDO</button>
    <div class="panelhead"><span class="heading">◈ OBJECT TRANSFORM</span><span class="tag">POSITION & SIZE</span></div>
    <div class="grid">
     <div class="control"><label>X POSITION <span id="xval" class="value">0</span></label><input id="x" type="range" min="-5" max="5" step=".05" value="0"><div class="axis-buttons"><button class="mini" data-nudge="x" data-step="-0.05">−0.05</button><button class="mini" data-nudge="x" data-step="0.05">+0.05</button></div></div>
@@ -206,16 +207,21 @@ input[type=range]::-moz-range-thumb,input.center::-moz-range-thumb{width:20px;he
 
   <!-- BUILD -->
   <div class="sec" id="sec-build">
-   <div class="panelhead"><span class="heading">◈ MODEL BUILDER</span><span class="tag">PARTS & BONES</span></div>
-   <div class="row"><button id="addCube" class="primary">+ CUBE</button><button id="addSphere" class="primary">+ SPHERE</button><button id="addPrism" class="primary">+ PRISM</button><button id="addCyl" class="primary">+ CYLINDER</button><button id="addCone" class="primary">+ CONE</button><button id="loadExample">EXAMPLE FIGURE</button></div>
-   <div class="control"><label>SELECTED PART</label><select id="partSel"></select><div class="grid"><select id="partColor"></select><select id="partBone"></select></div><div class="row"><button id="delPart" class="danger mini">DELETE PART</button><button id="dupPart" class="mini">DUPLICATE</button><button id="mirrorPart" class="mini">MIRROR X</button></div></div>
+   <div class="panelhead"><span class="heading">◈ 1. MESH PARTS</span><span class="tag">BODY PIECES</span></div>
+   <p class="small">Add shapes to build your character or prop, then attach each part to a bone below.</p>
+   <div class="row"><button id="addCube" class="primary">+ CUBE</button><button id="addSphere" class="primary">+ SPHERE</button><button id="addPrism" class="primary">+ PRISM</button><button id="addCyl" class="primary">+ CYLINDER</button><button id="addCone" class="primary">+ CONE</button><button id="loadExample">EXAMPLE RIG</button><button id="redoBuild" class="mini">▶ REDO</button></div>
+   <div class="control"><label>ACTIVE PART (SHAPE)</label><select id="partSel"></select><div class="grid"><select id="partColor"></select><select id="partBone"></select></div><p class="small">Left dropdown = color · Right dropdown = which bone carries this part when posed.</p><div class="row"><button id="delPart" class="danger mini">DELETE PART</button><button id="dupPart" class="mini">DUPLICATE</button><button id="mirrorPart" class="mini">MIRROR X</button></div></div>
    <div id="partSliders" class="grid"></div>
-   <div class="panelhead"><span class="heading">◈ BONES</span><span class="tag">BEND + KEYFRAME</span></div>
-   <div class="row"><button id="addBone" class="primary">+ BONE</button><button id="delBone" class="danger">DELETE LAST BONE</button><button id="pivotPart" class="mini">PIVOT = PART</button><button id="resetBone" class="mini">RESET BONE</button><button id="resetPose" class="mini">RESET ALL BONES</button></div>
-   <div class="control"><label>SELECTED BONE · PARENT</label><select id="boneSel"></select><select id="boneParent"></select></div>
-   <p class="small">PIVOT = where the bone bends (yellow dots in the viewport). Attach parts to a bone with the BONE dropdown above.</p>
+
+   <div class="panelhead"><span class="heading">◈ 2. BONE RIG & HIERARCHY</span><span class="tag">JOINTS + PARENT</span></div>
+   <p class="small">Bones are joints (yellow/green dots). Setting a Parent makes a child bone move/bend with its parent bone.</p>
+   <div class="row"><button id="addBone" class="primary">+ ADD BONE</button><button id="delBone" class="danger">DEL LAST BONE</button><button id="pivotPart" class="mini">JOINT = PART POS</button><button id="resetBone" class="mini">RESET BONE POSE</button><button id="resetPose" class="mini">RESET ALL POSES</button><button id="redoPose" class="mini">▶ REDO</button></div>
+   <div class="control"><label>ACTIVE BONE · PARENT BONE</label><select id="boneSel"></select><select id="boneParent"></select></div>
+   <div class="panelhead"><span class="heading">◈ BONE JOINT POSITION (EDIT)</span><span class="tag">PIVOT POINT</span></div>
+   <p class="small">Moves where the selected bone joint sits in 3D space (like moving a joint in Blender Edit Mode).</p>
    <div id="boneSliders" class="grid"></div>
-   <p class="small">POSE = bend the selected bone. Then open Animation and press + ADD KEY (or turn on AUTO-KEY) to animate it.</p>
+   <div class="panelhead"><span class="heading">◈ BONE POSE ROTATION (ANIMATE)</span><span class="tag">BEND JOINT</span></div>
+   <p class="small">Bends the selected bone and any parts/child bones attached to it. Use + ADD KEY in Animation to keyframe poses.</p>
    <div id="poseSliders" class="grid"></div>
   </div>
 
@@ -225,10 +231,10 @@ input[type=range]::-moz-range-thumb,input.center::-moz-range-thumb{width:20px;he
    <div class="track-tabs"><button id="objectTrack" class="selected">OBJECT TRACK</button><button id="cameraTrack">CAMERA TRACK</button></div>
    <p class="small" id="trackDescription">Animate the selected object's position, rotation and size.</p>
    <div class="row"><button id="play" class="primary">▶ PLAY</button><button id="pause">Ⅱ PAUSE</button><button id="start" class="mini">|◀</button><button id="back10" class="mini">◀◀ −10</button><button id="back" class="mini">◀ FRAME</button><button id="forward" class="mini">FRAME ▶</button><button id="fwd10" class="mini">+10 ▶▶</button><button id="end" class="mini">▶|</button></div>
-   <div class="control"><label>CURRENT FRAME <span id="frameval" class="value">0</span></label><input id="timeline" type="range" min="0" max="120" value="0"><div id="track"></div>
-   <div class="row"><button id="add" class="primary">+ ADD / UPDATE KEY</button><button id="delete" class="danger">DELETE KEY</button><button id="clear">CLEAR KEYS</button></div>
+   <div class="control"><label>CURRENT FRAME <span id="frameval" class="value">0</span></label><input id="timeline" type="range" min="0" max="120" step=".05" value="0"><div id="track"></div>
+   <div class="row"><button id="add" class="primary">+ ADD / UPDATE KEY</button><button id="delete" class="danger">DELETE KEY</button><button id="clear">CLEAR KEYS</button><button id="redoAnim" class="mini">▶ REDO</button></div>
    <p class="small">Yellow = saved keyframes · Red = current frame.</p></div>
-   <div class="grid"><div class="control"><label>PLAYBACK FPS <span id="fpsval" class="value">24</span></label><input id="fps" type="range" min="1" max="60" value="24"></div><div class="control"><label>ANIMATION LENGTH <span id="lengthval" class="value">120</span></label><input id="length" type="range" min="30" max="3600" step="30" value="120"></div></div>
+   <div class="grid"><div class="control"><label>PLAYBACK FPS <span id="fpsval" class="value">24</span></label><input id="fps" type="range" min="1" max="60" step=".05" value="24"></div><div class="control"><label>ANIMATION LENGTH <span id="lengthval" class="value">120</span></label><input id="length" type="range" min="30" max="3600" step=".05" value="120"></div></div>
    <div class="row"><label class="checkbox"><input type="checkbox" id="autokey" checked> AUTO-KEY</label><label class="checkbox"><input type="checkbox" id="loop"> LOOP PLAYBACK</label></div>
    <div class="control"><label>INTERPOLATION</label><select id="interpolation"><option value="smooth">Smooth</option><option value="linear">Linear</option></select></div>
   </div>
@@ -239,7 +245,7 @@ input[type=range]::-moz-range-thumb,input.center::-moz-range-thumb{width:20px;he
    <div class="camera-row"><button id="camleft">◀ LEFT</button><button id="camright">RIGHT ▶</button><button id="camup">▲ UP</button><button id="camdown">▼ DOWN</button><button id="camreset">RESET VIEW</button><button id="camfront">FRONT VIEW</button></div>
    <div class="camera-row"><button id="panL">◀ PAN</button><button id="panR">PAN ▶</button><button id="panU">▲ PAN</button><button id="panD">▼ PAN</button></div>
    <div class="control"><label>CAMERA ZOOM <span id="zoomval" class="value">1.00x</span></label><div class="row"><button id="zoomout" class="mini">− ZOOM</button><button id="zoomin" class="mini">+ ZOOM</button></div><input id="zoom" type="range" min="-16" max="16" step=".05" value="0"></div>
-   <div class="control"><label>CAMERA TARGET X <span id="targetXval" class="value">0</span></label><input id="targetX" type="range" min="-5" max="5" step=".1" value="0"><label>CAMERA TARGET Y <span id="targetYval" class="value">0</span></label><input id="targetY" type="range" min="-5" max="5" step=".1" value="0"><label>CAMERA TARGET Z <span id="targetZval" class="value">0</span></label><input id="targetZ" type="range" min="-5" max="5" step=".1" value="0"></div>
+   <div class="control"><label>CAMERA TARGET X <span id="targetXval" class="value">0</span></label><input id="targetX" type="range" min="-5" max="5" step=".05" value="0"><label>CAMERA TARGET Y <span id="targetYval" class="value">0</span></label><input id="targetY" type="range" min="-5" max="5" step=".05" value="0"><label>CAMERA TARGET Z <span id="targetZval" class="value">0</span></label><input id="targetZ" type="range" min="-5" max="5" step=".05" value="0"></div>
    <p class="small">In object track these controls move your free view. In camera track they edit the animated camera.</p>
   </div>
 
@@ -286,6 +292,63 @@ function newCamera(){return{yaw:0,pitch:.3,zoom:1,targetX:0,targetY:0,targetZ:0}
 function copyCamera(c){return Object.assign(newCamera(),c);}
 var camera=newCamera(),cameraKeys=[{frame:0,camera:copyCamera(camera)}],cameraDraft=null,cameraDraftFrame=-1;
 
+/* UNDO / REDO HISTORY */
+var undoStack=[],redoStack=[],MAX_UNDO=40,recordingHistory=false;
+function captureSnapshot(){
+ var ob={},names=["cube","circle","triangle","custom","model"],i,n,o;
+ for(i=0;i<names.length;i++){n=names[i];o=objects[n];ob[n]={pose:Object.assign({},o.pose),keys:o.keys.map(function(k){return{frame:k.frame,pose:Object.assign({},k.pose)};})};}
+ var pts=[],bns=[];
+ for(i=0;i<model.parts.length;i++){var pt=model.parts[i];pts.push({type:pt.type,p:pt.p.slice(),s:pt.s.slice(),r:pt.r.slice(),color:pt.color,bone:pt.bone});}
+ for(i=0;i<model.bones.length;i++){var bn=model.bones[i];bns.push({name:bn.name,p:bn.p.slice(),parent:bn.parent});}
+ return{
+  activeShape:activeShape,trackMode:trackMode,frame:frame,length:length,fps:fps,interpolation:interpolation,
+  objects:ob,
+  camera:copyCamera(camera),
+  cameraKeys:cameraKeys.map(function(k){return{frame:k.frame,camera:copyCamera(k.camera)};}),
+  model:{parts:pts,bones:bns},selPart:selPart,selBone:selBone
+ };
+}
+function applySnapshot(s){
+ stopPlayback();
+ recordingHistory=true;
+ var names=["cube","circle","triangle","custom","model"],i,n;
+ for(i=0;i<names.length;i++){n=names[i];if(s.objects[n])objects[n]={pose:Object.assign(newPose(),s.objects[n].pose),keys:s.objects[n].keys.map(function(k){return{frame:k.frame,pose:Object.assign(newPose(),k.pose)};})};}
+ activeShape=s.activeShape||"cube";
+ pose=objects[activeShape].pose;keys=objects[activeShape].keys;
+ trackMode=s.trackMode||"object";length=s.length||120;fps=s.fps||24;interpolation=s.interpolation||"smooth";frame=Math.min(length,s.frame||0);
+ camera=copyCamera(s.camera);cameraKeys=s.cameraKeys.map(function(k){return{frame:k.frame,camera:copyCamera(k.camera)};});
+ cameraDraft=null;cameraDraftFrame=-1;
+ model={parts:s.model.parts,bones:s.model.bones};selPart=s.selPart;selBone=s.selBone;
+ document.getElementById("timeline").max=length;document.getElementById("interpolation").value=interpolation;
+ var shapeBtns=document.querySelectorAll("[data-shape]");
+ for(i=0;i<shapeBtns.length;i++)shapeBtns[i].className="shape-button"+(shapeBtns[i].getAttribute("data-shape")===activeShape?" selected":"");
+ document.getElementById("activeLabel").textContent=activeShape.toUpperCase()+" SELECTED";
+ document.getElementById("objectTrack").className=trackMode==="object"?"selected":"";
+ document.getElementById("cameraTrack").className=trackMode==="camera"?"selected":"";
+ document.getElementById("timelineLabel").textContent=trackMode==="camera"?"CAMERA KEYFRAMES":activeShape.toUpperCase()+" KEYFRAMES";
+ refreshBuild();updateUI();renderTrack();draw();
+ recordingHistory=false;
+}
+function pushUndo(){
+ if(recordingHistory)return;
+ undoStack.push(captureSnapshot());
+ if(undoStack.length>MAX_UNDO)undoStack.shift();
+ redoStack.length=0;
+}
+function goRedo(){
+ if(!redoStack.length){say("● NOTHING TO REDO");return;}
+ undoStack.push(captureSnapshot());
+ if(undoStack.length>MAX_UNDO)undoStack.shift();
+ applySnapshot(redoStack.pop());
+ say("● REDID ONE STEP");
+}
+function markSliderUndo(el){
+ if(!el||el._undoBound)return;el._undoBound=true;
+ el.addEventListener("pointerdown",pushUndo,true);
+ el.addEventListener("mousedown",pushUndo,true);
+ el.addEventListener("touchstart",pushUndo,true);
+}
+
 /* MESHES */
 var cubeVertices=[[-1,-1,-1],[1,-1,-1],[1,1,-1],[-1,1,-1],[-1,-1,1],[1,-1,1],[1,1,1],[-1,1,1]];
 var cubeFaces=[{v:[4,5,6,7],c:"#e74c3c"},{v:[1,0,3,2],c:"#3498db"},{v:[5,1,2,6],c:"#2ecc71"},{v:[0,4,7,3],c:"#9b59b6"},{v:[7,6,2,3],c:"#f1c40f"},{v:[0,1,5,4],c:"#e67e22"}];
@@ -299,7 +362,7 @@ function orientMesh(m){
  m.cull=true;return m;
 }
 function createSphere(seg,rings){
- var V=[[0,1,0]],F=[],r,s,i,j;
+ var V=[[0,1,0]],F=[],r,s,i;
  for(r=1;r<rings;r++){var lat=Math.PI/2-r/rings*Math.PI;for(s=0;s<seg;s++){var lon=s/seg*Math.PI*2;V.push([Math.cos(lat)*Math.cos(lon),Math.sin(lat),Math.cos(lat)*Math.sin(lon)]);}}
  var bot=V.length;V.push([0,-1,0]);
  for(s=0;s<seg;s++)F.push({v:[0,1+s,1+(s+1)%seg]});
@@ -401,11 +464,12 @@ function activeKeys(){return trackMode==="camera"?cameraKeys:keys;}
 /* UI */
 function updateUI(){if(typeof syncBoneRot==="function")syncBoneRot();
  var ids=["x","y","z","rx","ry","rz","size","scaleX","scaleY","scaleZ"];
- for(var i=0;i<ids.length;i++){var id=ids[i],v=pose[id];document.getElementById(id).value=v;document.getElementById(id+"val").textContent=(id==="rx"||id==="ry"||id==="rz")?Math.round(v)+"°":Number(v).toFixed(2);}
+ for(var i=0;i<ids.length;i++){var id=ids[i],v=pose[id],el=document.getElementById(id);markSliderUndo(el);el.value=v;document.getElementById(id+"val").textContent=(id==="rx"||id==="ry"||id==="rz")?Math.round(v)+"°":Number(v).toFixed(2);}
  var targets=["targetX","targetY","targetZ"];
- for(var j=0;j<targets.length;j++){var tid=targets[j];document.getElementById(tid).value=camera[tid];document.getElementById(tid+"val").textContent=Number(camera[tid]).toFixed(1);}
+ for(var j=0;j<targets.length;j++){var tid=targets[j],tel=document.getElementById(tid);markSliderUndo(tel);tel.value=camera[tid];document.getElementById(tid+"val").textContent=Number(camera[tid]).toFixed(1);}
+ var zEl=document.getElementById("zoom");markSliderUndo(zEl);
  document.getElementById("timeline").value=Math.round(frame);document.getElementById("frameval").textContent=Math.round(frame);
- document.getElementById("zoom").value=Math.log(camera.zoom)/Math.LN2;document.getElementById("zoomval").textContent=fmtZ(camera.zoom)+"x";
+ zEl.value=Math.log(camera.zoom)/Math.LN2;document.getElementById("zoomval").textContent=fmtZ(camera.zoom)+"x";
  document.getElementById("fps").value=fps;document.getElementById("fpsval").textContent=fps;document.getElementById("lengthval").textContent=length;document.getElementById("length").value=length;
  document.getElementById("cameraModeLabel").textContent=trackMode==="camera"?"ANIMATED CAMERA":"FREE VIEW";if(typeof syncPan==="function")syncPan();if(typeof paintCenters==="function")paintCenters();
 }
@@ -425,13 +489,14 @@ function setFrame(f){
 function rememberCameraDraft(){if(trackMode==="camera"){cameraDraft=copyCamera(camera);cameraDraftFrame=Math.round(frame);}}
 function restoreCameraTrackView(){var f=Math.round(frame);if(cameraDraft&&cameraDraftFrame===f)camera=copyCamera(cameraDraft);else{camera=getCameraPose(f);cameraDraft=copyCamera(camera);cameraDraftFrame=f;}updateUI();draw();}
 function saveKey(){
+ pushUndo();
  var f=Math.round(frame);
  if(trackMode==="camera"){var i=findKey(cameraKeys,f);if(i>=0)cameraKeys[i].camera=copyCamera(camera);else cameraKeys.push({frame:f,camera:copyCamera(camera)});cameraKeys.sort(function(a,b){return a.frame-b.frame;});rememberCameraDraft();document.getElementById("status").textContent="● CAMERA KEYFRAME SAVED · "+f;}
  else{var i=findKey(keys,f);if(i>=0)keys[i].pose=Object.assign({},pose);else keys.push({frame:f,pose:Object.assign({},pose)});keys.sort(function(a,b){return a.frame-b.frame;});objects[activeShape].keys=keys;document.getElementById("status").textContent="● "+activeShape.toUpperCase()+" KEYFRAME SAVED · "+f;}
  renderTrack();
 }
-function deleteKey(){var list=activeKeys(),i=findKey(list,Math.round(frame));if(i<0){document.getElementById("status").textContent="● NO KEYFRAME HERE";return;}if(list.length===1){document.getElementById("status").textContent="● KEEP AT LEAST ONE KEY";return;}list.splice(i,1);if(trackMode==="object")objects[activeShape].keys=keys;else{cameraDraft=null;cameraDraftFrame=-1;}setFrame(frame);document.getElementById("status").textContent="● KEYFRAME DELETED";}
-function clearKeys(){var f=Math.round(frame);if(trackMode==="camera"){cameraKeys=[{frame:f,camera:copyCamera(camera)}];rememberCameraDraft();}else{keys=[{frame:f,pose:Object.assign({},pose)}];objects[activeShape].keys=keys;}renderTrack();document.getElementById("status").textContent="● TRACK CLEARED";}
+function deleteKey(){var list=activeKeys(),i=findKey(list,Math.round(frame));if(i<0){document.getElementById("status").textContent="● NO KEYFRAME HERE";return;}if(list.length===1){document.getElementById("status").textContent="● KEEP AT LEAST ONE KEY";return;}pushUndo();list.splice(i,1);if(trackMode==="object")objects[activeShape].keys=keys;else{cameraDraft=null;cameraDraftFrame=-1;}setFrame(frame);document.getElementById("status").textContent="● KEYFRAME DELETED";}
+function clearKeys(){pushUndo();var f=Math.round(frame);if(trackMode==="camera"){cameraKeys=[{frame:f,camera:copyCamera(camera)}];rememberCameraDraft();}else{keys=[{frame:f,pose:Object.assign({},pose)}];objects[activeShape].keys=keys;}renderTrack();document.getElementById("status").textContent="● TRACK CLEARED";}
 function objectChanged(){objects[activeShape].pose=pose;if(keys.length===1&&keys[0].frame===Math.round(frame)&&!document.getElementById("autokey").checked)keys[0].pose=Object.assign({},pose);updateUI();requestDraw();if(document.getElementById("autokey").checked){if(trackMode==="object")saveKey();else saveObjectKey();}else document.getElementById("status").textContent="● OBJECT UPDATED · SAVE A KEYFRAME";}
 function saveObjectKey(){var f=Math.round(frame),i=findKey(keys,f);if(i>=0)keys[i].pose=Object.assign({},pose);else{keys.push({frame:f,pose:Object.assign({},pose)});keys.sort(function(a,b){return a.frame-b.frame;});}objects[activeShape].keys=keys;renderTrack();document.getElementById("status").textContent="● "+activeShape.toUpperCase()+" KEYFRAME SAVED · "+f;}
 function cameraChanged(){updateUI();requestDraw();if(trackMode==="camera"){rememberCameraDraft();if(document.getElementById("autokey").checked)saveKey();else document.getElementById("status").textContent="● CAMERA UPDATED · SAVE A KEY";}else document.getElementById("status").textContent="● FREE CAMERA MOVED";}
@@ -457,18 +522,23 @@ document.getElementById("objectTrack").onclick=function(){setTrackMode("object")
 /* OBJECT CONTROLS */
 var objectIds=["x","y","z","rx","ry","rz","size","scaleX","scaleY","scaleZ"];
 for(var oi=0;oi<objectIds.length;oi++){(function(id){document.getElementById(id).oninput=function(){pose[id]=Number(this.value);objectChanged();};})(objectIds[oi]);}
-var rotateButtons=document.querySelectorAll("[data-rotate]");for(var ri=0;ri<rotateButtons.length;ri++){rotateButtons[ri].onclick=function(){var id=this.getAttribute("data-rotate"),step=Number(this.getAttribute("data-step"));pose[id]=(pose[id]+step+360)%360;objectChanged();};}
-var nudgeButtons=document.querySelectorAll("[data-nudge]");for(var ni=0;ni<nudgeButtons.length;ni++){nudgeButtons[ni].onclick=function(){var id=this.getAttribute("data-nudge"),step=Number(this.getAttribute("data-step"))*(finePos?0.2:1);pose[id]=Math.round((pose[id]+step)*100)/100;objectChanged();};}
+var rotateButtons=document.querySelectorAll("[data-rotate]");for(var ri=0;ri<rotateButtons.length;ri++){rotateButtons[ri].onclick=function(){pushUndo();var id=this.getAttribute("data-rotate"),step=Number(this.getAttribute("data-step"));pose[id]=(pose[id]+step+360)%360;objectChanged();};}
+var nudgeButtons=document.querySelectorAll("[data-nudge]");for(var ni=0;ni<nudgeButtons.length;ni++){nudgeButtons[ni].onclick=function(){pushUndo();var id=this.getAttribute("data-nudge"),step=Number(this.getAttribute("data-step"))*(finePos?0.2:1);pose[id]=Math.round((pose[id]+step)*100)/100;objectChanged();};}
 document.getElementById("finePosMode").onclick=function(){finePos=!finePos;this.textContent="FINE: "+(finePos?"0.01":"0.05");syncPan();document.getElementById("status").textContent="● POSITION STEP · "+(finePos?"0.01":"0.05");};
-document.getElementById("resetrotation").onclick=function(){pose.rx=pose.ry=pose.rz=0;objectChanged();};document.getElementById("resetScale").onclick=function(){pose.scaleX=pose.scaleY=pose.scaleZ=1;objectChanged();};
+document.getElementById("resetrotation").onclick=function(){pushUndo();pose.rx=pose.ry=pose.rz=0;objectChanged();};document.getElementById("resetScale").onclick=function(){pushUndo();pose.scaleX=pose.scaleY=pose.scaleZ=1;objectChanged();};
+document.getElementById("topRedo").onclick=goRedo;
+document.getElementById("redoTransform").onclick=goRedo;
+document.getElementById("redoBuild").onclick=goRedo;
+document.getElementById("redoPose").onclick=goRedo;
+document.getElementById("redoAnim").onclick=goRedo;
 
 /* CAMERA */
 function cameraInput(id){document.getElementById(id).oninput=function(){camera[id]=Number(this.value);cameraChanged();};}
 ["targetX","targetY","targetZ"].forEach(cameraInput);document.getElementById("zoom").oninput=function(){camera.zoom=Math.pow(2,Number(this.value));cameraChanged();};
-document.getElementById("zoomin").onclick=function(){camera.zoom=Math.min(1e6,camera.zoom*1.25);cameraChanged();};document.getElementById("zoomout").onclick=function(){camera.zoom=Math.max(1e-4,camera.zoom/1.25);cameraChanged();};
-document.getElementById("camleft").onclick=function(){camera.yaw-=.15;cameraChanged();};document.getElementById("camright").onclick=function(){camera.yaw+=.15;cameraChanged();};
-document.getElementById("camup").onclick=function(){camera.pitch=Math.min(1.3,camera.pitch+.12);cameraChanged();};document.getElementById("camdown").onclick=function(){camera.pitch=Math.max(-1.3,camera.pitch-.12);cameraChanged();};
-document.getElementById("camreset").onclick=function(){camera=newCamera();cameraChanged();};
+document.getElementById("zoomin").onclick=function(){pushUndo();camera.zoom=Math.min(1e6,camera.zoom*1.25);cameraChanged();};document.getElementById("zoomout").onclick=function(){pushUndo();camera.zoom=Math.max(1e-4,camera.zoom/1.25);cameraChanged();};
+document.getElementById("camleft").onclick=function(){pushUndo();camera.yaw-=.15;cameraChanged();};document.getElementById("camright").onclick=function(){pushUndo();camera.yaw+=.15;cameraChanged();};
+document.getElementById("camup").onclick=function(){pushUndo();camera.pitch=Math.min(1.3,camera.pitch+.12);cameraChanged();};document.getElementById("camdown").onclick=function(){pushUndo();camera.pitch=Math.max(-1.3,camera.pitch-.12);cameraChanged();};
+document.getElementById("camreset").onclick=function(){pushUndo();camera=newCamera();cameraChanged();};
 
 /* TIMELINE */
 document.getElementById("timeline").oninput=function(){stopPlayback();setFrame(this.value);};
@@ -478,12 +548,13 @@ document.getElementById("back").onclick=function(){stopPlayback();setFrame(frame
 document.getElementById("back10").onclick=function(){stopPlayback();setFrame(frame-10);};document.getElementById("fwd10").onclick=function(){stopPlayback();setFrame(frame+10);};
 document.getElementById("fps").oninput=function(){fps=Number(this.value);document.getElementById("fpsval").textContent=fps;};
 document.getElementById("length").oninput=function(){
+ pushUndo();
  length=Number(this.value);
  ["cube","circle","triangle","custom","model"].forEach(function(name){objects[name].keys=objects[name].keys.filter(function(k){return k.frame<=length;});if(!objects[name].keys.length)objects[name].keys=[{frame:0,pose:Object.assign(newPose(),objects[name].pose)}];});
  keys=objects[activeShape].keys;cameraKeys=cameraKeys.filter(function(k){return k.frame<=length;});if(!cameraKeys.length)cameraKeys=[{frame:0,camera:copyCamera(camera)}];
  cameraDraft=null;cameraDraftFrame=-1;document.getElementById("timeline").max=length;setFrame(Math.min(frame,length));
 };
-document.getElementById("interpolation").onchange=function(){interpolation=this.value;setFrame(frame);};
+document.getElementById("interpolation").onchange=function(){pushUndo();interpolation=this.value;setFrame(frame);};
 
 /* PLAYBACK: NO FULL UI OR TIMELINE REBUILD EACH TICK */
 document.getElementById("play").onclick=function(){if(playing)return;if(frame>=length)frame=0;playing=true;lastTime=0;lastRender=0;previousRoundedFrame=-1;document.getElementById("status").textContent="● PLAYING ANIMATION";raf(animationLoop);};
@@ -508,6 +579,7 @@ document.getElementById("load").onclick=function(){
  try{
   var raw=localStorage.getItem("cubeStudioProject75")||localStorage.getItem("cubeStudioProject70")||localStorage.getItem("cubeStudioProject62")||localStorage.getItem("cubeStudioProject61")||localStorage.getItem("cubeStudioProject60")||localStorage.getItem("cubeStudioProject50")||localStorage.getItem("cubeStudioProject43");
   if(!raw)throw Error("No project");var data=JSON.parse(raw);if(!data||!data.objects)throw Error("Invalid project");
+  pushUndo();
   ["cube","circle","triangle","custom","model"].forEach(function(name){var saved=data.objects[name];if(saved&&saved.pose&&Array.isArray(saved.keys)){saved.pose=Object.assign(newPose(),saved.pose);saved.keys=saved.keys.map(function(k){return{frame:Number(k.frame)||0,pose:Object.assign(newPose(),k.pose)};});objects[name]=saved;}});
   length=Math.max(30,Math.min(3600,Number(data.length)||120));fps=Math.max(1,Math.min(60,Number(data.fps)||24));interpolation=data.interpolation==="linear"?"linear":"smooth";
   camera=Object.assign(newCamera(),data.camera||{});cameraKeys=Array.isArray(data.cameraKeys)?data.cameraKeys.map(function(k){return{frame:Number(k.frame)||0,camera:Object.assign(newCamera(),k.camera)};}):[{frame:0,camera:copyCamera(camera)}];
@@ -517,7 +589,7 @@ document.getElementById("load").onclick=function(){
 
 /* RESET */
 document.getElementById("reset").onclick=function(){
- stopPlayback();setStretch(true);setMove(false);meshes.custom=emptyMesh();model={parts:[],bones:[]};selPart=-1;selBone=-1;refreshBuild();objects={cube:newObject(),circle:newObject(),triangle:newObject(),custom:newObject(),model:newObject()};camera=newCamera();cameraKeys=[{frame:0,camera:copyCamera(camera)}];cameraDraft=null;cameraDraftFrame=-1;length=120;fps=24;interpolation="smooth";frame=0;previousRoundedFrame=-1;
+ stopPlayback();pushUndo();setStretch(true);setMove(false);meshes.custom=emptyMesh();model={parts:[],bones:[]};selPart=-1;selBone=-1;refreshBuild();objects={cube:newObject(),circle:newObject(),triangle:newObject(),custom:newObject(),model:newObject()};camera=newCamera();cameraKeys=[{frame:0,camera:copyCamera(camera)}];cameraDraft=null;cameraDraftFrame=-1;length=120;fps=24;interpolation="smooth";frame=0;previousRoundedFrame=-1;
  document.getElementById("interpolation").value="smooth";document.getElementById("loop").checked=false;document.getElementById("autokey").checked=true;document.getElementById("timeline").max=length;trackMode="object";selectShape("cube");
  document.getElementById("objectTrack").className="selected";document.getElementById("cameraTrack").className="";document.getElementById("trackDescription").textContent="Animate the selected object's position, rotation and size.";document.getElementById("status").textContent="● PROJECT RESET";
 };
@@ -575,6 +647,7 @@ function importOBJText(text){
   if(parsed.faces.length>MAX_OBJ_FACES){st.textContent="● TOO BIG · "+parsed.faces.length+" FACES · MAX "+MAX_OBJ_FACES;return false;}
   var mesh=buildMesh(parsed);
   if(!mesh){st.textContent="● NO MODEL FOUND IN OBJ TEXT";return false;}
+  pushUndo();
   meshes.custom=mesh;selectShape("custom");
   st.textContent="● OBJ LOADED · "+mesh.vertices.length+" VERTS · "+mesh.faces.length+" FACES";return true;
  }catch(e){st.textContent="● OBJ IMPORT FAILED";return false;}
@@ -586,6 +659,7 @@ function importSavedMesh(m){
 }
 document.getElementById("objImport").onclick=function(){importOBJText(document.getElementById("objText").value);};
 document.getElementById("objClear").onclick=function(){
+ pushUndo();
  meshes.custom=emptyMesh();if(activeShape==="custom")selectShape("cube");else draw();
  document.getElementById("status").textContent="● OBJ MODEL REMOVED";
 };
@@ -603,13 +677,21 @@ var PCOL={red:[232,75,96],blue:[52,152,219],green:[46,204,113],yellow:[241,196,1
 var PGROUP=["p","p","p","s","s","s","r","r","r"];
 function rot3(v,a,b,c){
  a*=Math.PI/180;b*=Math.PI/180;c*=Math.PI/180;
- var x=v[0],y=v[1],z=v[2],yy=y*Math.cos(a)-z*Math.sin(a),zz=y*Math.sin(a)+z*Math.cos(a);y=yy;z=zz;
- var xx=x*Math.cos(b)+z*Math.sin(b);zz=-x*Math.sin(b)+z*Math.cos(b);x=xx;z=zz;
- xx=x*Math.cos(c)-y*Math.sin(c);yy=x*Math.sin(c)+y*Math.cos(c);
+ var ca=Math.cos(a),sa=Math.sin(a),cb=Math.cos(b),sb=Math.sin(b),cc=Math.cos(c),sc=Math.sin(c);
+ var x=v[0],y=v[1],z=v[2],yy=y*ca-z*sa,zz=y*sa+z*ca;y=yy;z=zz;
+ var xx=x*cb+z*sb;zz=-x*sb+z*cb;x=xx;z=zz;
+ xx=x*cc-y*sc;yy=x*sc+y*cc;
  return[xx,yy,zz];
 }
 function boneXf(v,b){
- while(b>=0){var bn=model.bones[b],d=[v[0]-bn.p[0],v[1]-bn.p[1],v[2]-bn.p[2]],r=rot3(d,pose["q"+b+"x"]||0,pose["q"+b+"y"]||0,pose["q"+b+"z"]||0);v=[bn.p[0]+r[0],bn.p[1]+r[1],bn.p[2]+r[2]];b=bn.parent;}
+ var guard=0;
+ while(b>=0&&guard<MAXB+2){
+  var bn=model.bones[b];if(!bn)break;
+  var d=[v[0]-bn.p[0],v[1]-bn.p[1],v[2]-bn.p[2]];
+  var r=rot3(d,pose["q"+b+"x"]||0,pose["q"+b+"y"]||0,pose["q"+b+"z"]||0);
+  v=[bn.p[0]+r[0],bn.p[1]+r[1],bn.p[2]+r[2]];
+  b=bn.parent;guard++;
+ }
  return v;
 }
 var rigMesh={vertices:[],faces:[]};
@@ -631,21 +713,21 @@ function buildRig(){
 function drawBones(t){
  for(var i=0;i<model.bones.length;i++){
   var b=model.bones[i],c=project(boneXf(b.p,b.parent),t);
-  if(b.parent>=0){var par=model.bones[b.parent],q=project(boneXf(par.p,par.parent),t);ctx.strokeStyle="#ffbd69";ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(q[0],q[1]);ctx.lineTo(c[0],c[1]);ctx.stroke();}
+  if(b.parent>=0){var par=model.bones[b.parent];if(par){var q=project(boneXf(par.p,par.parent),t);ctx.strokeStyle="#ffbd69";ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(q[0],q[1]);ctx.lineTo(c[0],c[1]);ctx.stroke();}}
   ctx.fillStyle=i===selBone?"#62e6a3":"#ffbd69";ctx.fillRect(c[0]-3,c[1]-3,6,6);
  }
 }
 function mkSliders(boxId,pre,spec,fn){
  var box=document.getElementById(boxId),h="",i;
- for(i=0;i<spec.length;i++)h+='<div class="control"><label>'+spec[i][0]+' <span id="'+pre+i+'v" class="value">0</span></label><input id="'+pre+i+'" type="range" min="'+spec[i][1]+'" max="'+spec[i][2]+'" step="'+spec[i][3]+'" value="0"></div>';
+ for(i=0;i<spec.length;i++)h+='<div class="control"><label>'+spec[i][0]+' <span id="'+pre+i+'v" class="value">0</span></label><input id="'+pre+i+'" type="range" min="'+spec[i][1]+'" max="'+spec[i][2]+'" step=".05" value="0"></div>';
  box.innerHTML=h;
- for(i=0;i<spec.length;i++)(function(n){document.getElementById(pre+n).oninput=function(){var v=Number(this.value);document.getElementById(pre+n+"v").textContent=v.toFixed(2);fn(n,v);};})(i);
+ for(i=0;i<spec.length;i++)(function(n){var el=document.getElementById(pre+n);markSliderUndo(el);el.oninput=function(){var v=Number(this.value);document.getElementById(pre+n+"v").textContent=v.toFixed(2);fn(n,v);};})(i);
 }
 function setSl(pre,n,val){var e=document.getElementById(pre+n);if(!e)return;e.value=val;paintC(e);document.getElementById(pre+n+"v").textContent=Number(val).toFixed(2);}
 var SPOS=["POS X","POS Y","POS Z"],SSCL=["SCALE X","SCALE Y","SCALE Z"],SROT=["ROT X","ROT Y","ROT Z"],AX="xyz";
-mkSliders("partSliders","pt",[[SPOS[0],-3,3,.05],[SPOS[1],-3,3,.05],[SPOS[2],-3,3,.05],[SSCL[0],.1,3,.05],[SSCL[1],.1,3,.05],[SSCL[2],.1,3,.05],[SROT[0],-180,180,1],[SROT[1],-180,180,1],[SROT[2],-180,180,1]],function(n,v){if(selPart<0)return;model.parts[selPart][PGROUP[n]][n%3]=v;requestDraw();});
-mkSliders("boneSliders","bp",[["PIVOT X",-3,3,.05],["PIVOT Y",-3,3,.05],["PIVOT Z",-3,3,.05]],function(n,v){if(selBone<0)return;model.bones[selBone].p[n]=v;requestDraw();});
-mkSliders("poseSliders","bq",[["POSE X",-180,180,1],["POSE Y",-180,180,1],["POSE Z",-180,180,1]],function(n,v){if(selBone<0)return;pose["q"+selBone+AX.charAt(n)]=v;objectChanged();});
+mkSliders("partSliders","pt",[[SPOS[0],-3,3,.05],[SPOS[1],-3,3,.05],[SPOS[2],-3,3,.05],[SSCL[0],.1,3,.05],[SSCL[1],.1,3,.05],[SSCL[2],.1,3,.05],[SROT[0],-180,180,.05],[SROT[1],-180,180,.05],[SROT[2],-180,180,.05]],function(n,v){if(selPart<0)return;model.parts[selPart][PGROUP[n]][n%3]=v;requestDraw();});
+mkSliders("boneSliders","bp",[["JOINT X",-3,3,.05],["JOINT Y",-3,3,.05],["JOINT Z",-3,3,.05]],function(n,v){if(selBone<0)return;model.bones[selBone].p[n]=v;requestDraw();});
+mkSliders("poseSliders","bq",[["BEND X",-180,180,.05],["BEND Y",-180,180,.05],["BEND Z",-180,180,.05]],function(n,v){if(selBone<0)return;pose["q"+selBone+AX.charAt(n)]=v;objectChanged();});
 function syncBoneRot(){if(selBone<0)return;for(var n=0;n<3;n++)setSl("bq",n,pose["q"+selBone+AX.charAt(n)]||0);}
 function fillSel(id,names,first){var el=document.getElementById(id);el.innerHTML="";var o=0;if(first){el.options[o++]=new Option(tcase(first),-1);}for(var i=0;i<names.length;i++)el.options[o++]=new Option(tcase(names[i][0]),names[i][1]);return el;}
 function refreshBuild(){
@@ -654,7 +736,7 @@ function refreshBuild(){
  if(selBone>=model.bones.length)selBone=model.bones.length-1;if(selBone<0&&model.bones.length)selBone=0;
  for(i=0;i<model.parts.length;i++)pn.push([(i+1)+" · "+model.parts[i].type.toUpperCase(),i]);
  for(i=0;i<model.bones.length;i++)bn.push([model.bones[i].name,i]);
- for(i=0;i<selBone;i++)pr.push([model.bones[i].name,i]);
+ for(i=0;i<model.bones.length;i++)if(i!==selBone)pr.push([model.bones[i].name,i]);
  fillSel("partSel",pn).value=selPart;fillSel("boneSel",bn).value=selBone;
  var pb=fillSel("partBone",bn,"NO BONE"),bp=fillSel("boneParent",pr,"NO PARENT");
  if(selPart>=0){var p=model.parts[selPart];for(i=0;i<9;i++)setSl("pt",i,p[PGROUP[i]][i%3]);document.getElementById("partColor").value=p.color;pb.value=p.bone;}
@@ -665,38 +747,42 @@ function refreshBuild(){
 function say(t){document.getElementById("status").textContent=t;}
 function addPart(type){
  if(model.parts.length>=MAXP){say("● MAX "+MAXP+" PARTS");return;}
+ pushUndo();
  var cols=Object.keys(PCOL);model.parts.push({type:type,p:[0,0,0],s:[.5,.5,.5],r:[0,0,0],color:cols[model.parts.length%cols.length],bone:selBone});
  selPart=model.parts.length-1;if(activeShape!=="model")selectShape("model");refreshBuild();say("● "+type.toUpperCase()+" ADDED");
 }
 document.getElementById("addCube").onclick=function(){addPart("cube");};
 document.getElementById("addSphere").onclick=function(){addPart("circle");};
 document.getElementById("addPrism").onclick=function(){addPart("triangle");};
-document.getElementById("delPart").onclick=function(){if(selPart<0)return;model.parts.splice(selPart,1);refreshBuild();say("● PART DELETED");};
+document.getElementById("delPart").onclick=function(){if(selPart<0)return;pushUndo();model.parts.splice(selPart,1);refreshBuild();say("● PART DELETED");};
 document.getElementById("partSel").onchange=function(){selPart=Number(this.value);refreshBuild();};
-document.getElementById("partColor").onchange=function(){if(selPart>=0){model.parts[selPart].color=this.value;draw();}};
-document.getElementById("partBone").onchange=function(){if(selPart>=0){model.parts[selPart].bone=Number(this.value);draw();}};
+document.getElementById("partColor").onchange=function(){if(selPart>=0){pushUndo();model.parts[selPart].color=this.value;draw();}};
+document.getElementById("partBone").onchange=function(){if(selPart>=0){pushUndo();model.parts[selPart].bone=Number(this.value);draw();}};
 document.getElementById("boneSel").onchange=function(){selBone=Number(this.value);refreshBuild();};
-document.getElementById("boneParent").onchange=function(){if(selBone>=0){model.bones[selBone].parent=Number(this.value);draw();}};
+document.getElementById("boneParent").onchange=function(){if(selBone>=0){pushUndo();model.bones[selBone].parent=Number(this.value);draw();}};
 document.getElementById("addBone").onclick=function(){
  if(model.bones.length>=MAXB){say("● MAX "+MAXB+" BONES");return;}
+ pushUndo();
  var pv=selPart>=0?model.parts[selPart].p.slice():[0,0,0];
  model.bones.push({name:"BONE "+(model.bones.length+1),p:pv,parent:selBone});selBone=model.bones.length-1;
- if(activeShape!=="model")selectShape("model");refreshBuild();say("● BONE ADDED · MOVE ITS PIVOT");
+ if(activeShape!=="model")selectShape("model");refreshBuild();say("● BONE ADDED · MOVE JOINT OR BEND POSE");
 };
 document.getElementById("delBone").onclick=function(){
  if(selBone<0)return;if(selBone!==model.bones.length-1){say("● DELETE THE LAST BONE FIRST");return;}
+ pushUndo();
  for(var i=0;i<model.parts.length;i++)if(model.parts[i].bone===selBone)model.parts[i].bone=-1;
  model.bones.pop();selBone=model.bones.length-1;refreshBuild();say("● BONE DELETED");
 };
 document.getElementById("addCyl").onclick=function(){addPart("cylinder");};
 document.getElementById("addCone").onclick=function(){addPart("cone");};
 function clonePart(p){return{type:p.type,p:p.p.slice(),s:p.s.slice(),r:p.r.slice(),color:p.color,bone:p.bone};}
-document.getElementById("dupPart").onclick=function(){if(selPart<0)return;if(model.parts.length>=MAXP){say("● MAX "+MAXP+" PARTS");return;}var c=clonePart(model.parts[selPart]);c.p[0]+=.3;model.parts.push(c);selPart=model.parts.length-1;refreshBuild();say("● PART DUPLICATED");};
-document.getElementById("mirrorPart").onclick=function(){if(selPart<0)return;if(model.parts.length>=MAXP){say("● MAX "+MAXP+" PARTS");return;}var c=clonePart(model.parts[selPart]);c.p[0]=-c.p[0];c.r[1]=-c.r[1];c.r[2]=-c.r[2];model.parts.push(c);selPart=model.parts.length-1;refreshBuild();say("● PART MIRRORED ON X");};
-document.getElementById("pivotPart").onclick=function(){if(selBone<0||selPart<0){say("● SELECT A PART AND A BONE");return;}model.bones[selBone].p=model.parts[selPart].p.slice();refreshBuild();say("● BONE PIVOT MOVED TO PART");};
-document.getElementById("resetBone").onclick=function(){if(selBone<0)return;for(var n=0;n<3;n++)pose["q"+selBone+AX.charAt(n)]=0;objectChanged();syncBoneRot();};
-document.getElementById("resetPose").onclick=function(){for(var b=0;b<MAXB;b++)for(var n=0;n<3;n++)pose["q"+b+AX.charAt(n)]=0;objectChanged();syncBoneRot();};
+document.getElementById("dupPart").onclick=function(){if(selPart<0)return;if(model.parts.length>=MAXP){say("● MAX "+MAXP+" PARTS");return;}pushUndo();var c=clonePart(model.parts[selPart]);c.p[0]+=.3;model.parts.push(c);selPart=model.parts.length-1;refreshBuild();say("● PART DUPLICATED");};
+document.getElementById("mirrorPart").onclick=function(){if(selPart<0)return;if(model.parts.length>=MAXP){say("● MAX "+MAXP+" PARTS");return;}pushUndo();var c=clonePart(model.parts[selPart]);c.p[0]=-c.p[0];c.r[1]=-c.r[1];c.r[2]=-c.r[2];model.parts.push(c);selPart=model.parts.length-1;refreshBuild();say("● PART MIRRORED ON X");};
+document.getElementById("pivotPart").onclick=function(){if(selBone<0||selPart<0){say("● SELECT A PART AND A BONE");return;}pushUndo();model.bones[selBone].p=model.parts[selPart].p.slice();refreshBuild();say("● BONE JOINT MOVED TO PART");};
+document.getElementById("resetBone").onclick=function(){if(selBone<0)return;pushUndo();for(var n=0;n<3;n++)pose["q"+selBone+AX.charAt(n)]=0;objectChanged();syncBoneRot();};
+document.getElementById("resetPose").onclick=function(){pushUndo();for(var b=0;b<MAXB;b++)for(var n=0;n<3;n++)pose["q"+b+AX.charAt(n)]=0;objectChanged();syncBoneRot();};
 document.getElementById("loadExample").onclick=function(){
+ pushUndo();
  var K=.6;function V(a){return[a[0]*K,a[1]*K,a[2]*K];}
  function P(t,p,sc,c,b){return{type:t,p:V(p),s:V(sc),r:[0,0,0],color:c,bone:b};}
  function B(n,p,par){return{name:n,p:V(p),parent:par};}
@@ -706,7 +792,7 @@ document.getElementById("loadExample").onclick=function(){
   P("cylinder",[-.3,-1.2,0],[.17,.4,.17],"purple",6),P("cylinder",[-.3,-2,0],[.14,.4,.14],"purple",7),
   P("cylinder",[.3,-1.2,0],[.17,.4,.17],"purple",8),P("cylinder",[.3,-2,0],[.14,.4,.14],"purple",9)],
   bones:[B("BODY",[0,0,0],-1),B("HEAD",[0,1,0],0),B("ARM L",[-.75,.8,0],0),B("ELBOW L",[-.75,.2,0],2),B("ARM R",[.75,.8,0],0),B("ELBOW R",[.75,.2,0],4),B("LEG L",[-.3,-.8,0],0),B("KNEE L",[-.3,-1.6,0],6),B("LEG R",[.3,-.8,0],0),B("KNEE R",[.3,-1.6,0],8)]};
- selPart=0;selBone=2;selectShape("model");refreshBuild();say("● EXAMPLE LOADED · PICK A BONE, USE POSE");
+ selPart=0;selBone=2;selectShape("model");refreshBuild();say("● EXAMPLE RIG LOADED · PICK A BONE, USE BEND SLIDERS");
 };
 function importSavedModel(m){
  if(m&&Array.isArray(m.parts)&&Array.isArray(m.bones))model={parts:m.parts,bones:m.bones};else model={parts:[],bones:[]};
@@ -716,7 +802,7 @@ function importSavedModel(m){
 function movePos(){if(!moveView)return{x:pose.x,z:pose.z};var c=Math.cos(camera.yaw),s=Math.sin(camera.yaw);return{x:pose.x*c+pose.z*s,z:-pose.x*s+pose.z*c};}
 function setMove(v){moveView=!!v;document.getElementById("moveMode").textContent="MOVE+ROTATE: "+(moveView?"VIEW AXES":"WORLD AXES");draw();}
 document.getElementById("moveMode").onclick=function(){setMove(!moveView);document.getElementById("status").textContent="● MOVE MODE · "+(moveView?"VIEW AXES":"WORLD AXES");};
-document.getElementById("camfront").onclick=function(){camera.yaw=0;camera.pitch=0;cameraChanged();};
+document.getElementById("camfront").onclick=function(){pushUndo();camera.yaw=0;camera.pitch=0;cameraChanged();};
 function setStretch(v){stretchWorld=!!v;document.getElementById("stretchMode").textContent="STRETCH: "+(stretchWorld?"WORLD AXES":"LOCAL AXES");draw();}
 document.getElementById("stretchMode").onclick=function(){setStretch(!stretchWorld);document.getElementById("status").textContent="● STRETCH MODE · "+(stretchWorld?"WORLD AXES":"LOCAL AXES");};
 
@@ -725,10 +811,10 @@ var dragEl=null,panIds=["x","y","z"],tgtIds=["targetX","targetY","targetZ"],info
 function fmtZ(z){return z>=1000||z<.01?z.toExponential(1):z>=100?Math.round(z)+"":z>=10?z.toFixed(1):z.toFixed(2);}
 function recenter(id,val,span,label,forceStep){
  var el=document.getElementById(id),dg=Math.max(2,Math.min(6,Math.ceil(-Math.log(span/100)/Math.LN10)));
- if(dragEl!==el){el.min=val-span;el.max=val+span;el.step=forceStep||span/100;}
+ if(dragEl!==el){el.min=val-span;el.max=val+span;el.step=forceStep||.05;}
  el.value=val;document.getElementById(label).textContent=Number(val).toFixed(dg);
 }
-function syncPan(){var sp=(finePos?1:5)/Math.min(1000,Math.max(.01,camera.zoom));for(var i=0;i<3;i++){recenter(panIds[i],pose[panIds[i]],sp,panIds[i]+"val",finePos?0.01:0);recenter(tgtIds[i],camera[tgtIds[i]],5/Math.min(1000,Math.max(.01,camera.zoom)),tgtIds[i]+"val",0);}}
+function syncPan(){var sp=(finePos?1:5)/Math.min(1000,Math.max(.01,camera.zoom));for(var i=0;i<3;i++){recenter(panIds[i],pose[panIds[i]],sp,panIds[i]+"val",finePos?0.01:0.05);recenter(tgtIds[i],camera[tgtIds[i]],5/Math.min(1000,Math.max(.01,camera.zoom)),tgtIds[i]+"val",0.05);}}
 function isPanSlider(t){return t&&(t.id==="x"||t.id==="y"||t.id==="z"||t.id==="targetX"||t.id==="targetY"||t.id==="targetZ");}
 ["mousedown","touchstart","pointerdown"].forEach(function(n){document.addEventListener(n,function(e){if(isPanSlider(e.target))dragEl=e.target;},true);});
 ["mouseup","touchend","touchcancel","pointerup","change"].forEach(function(n){document.addEventListener(n,function(){if(dragEl){dragEl=null;syncPan();}},true);});
@@ -738,10 +824,10 @@ function updateInfo(){
  var txt="Zoom "+fmtZ(z)+"x<br>"+rel+"<br>Distance "+fmtZ(24/z)+" units · Grid "+fmtZ(gridUnit);
  if(txt!==lastInfo){lastInfo=txt;infoEl.innerHTML=txt;}
 }
-function panBy(dx,dy){var d=4/Math.max(camera.zoom,1e-4),c=Math.cos(camera.yaw),sn=Math.sin(camera.yaw);camera.targetX+=dx*d*c;camera.targetZ-=dx*d*sn;camera.targetY+=dy*d;cameraChanged();}
+function panBy(dx,dy){pushUndo();var d=4/Math.max(camera.zoom,1e-4),c=Math.cos(camera.yaw),sn=Math.sin(camera.yaw);camera.targetX+=dx*d*c;camera.targetZ-=dx*d*sn;camera.targetY+=dy*d;cameraChanged();}
 document.getElementById("panL").onclick=function(){panBy(-1,0);};document.getElementById("panR").onclick=function(){panBy(1,0);};
 document.getElementById("panU").onclick=function(){panBy(0,1);};document.getElementById("panD").onclick=function(){panBy(0,-1);};
-canvas.addEventListener("wheel",function(e){e.preventDefault();camera.zoom=Math.min(1e6,Math.max(1e-4,camera.zoom*(e.deltaY<0?1.15:1/1.15)));cameraChanged();},false);
+canvas.addEventListener("wheel",function(e){e.preventDefault();pushUndo();camera.zoom=Math.min(1e6,Math.max(1e-4,camera.zoom*(e.deltaY<0?1.15:1/1.15)));cameraChanged();},false);
 
 /* CENTER-ORIGIN POSITION SLIDERS (8.3): thumb starts in the middle, fill grows from the middle, snaps to 0 */
 var centerIds=["x","y","z","targetX","targetY","targetZ","zoom","pt0","pt1","pt2","pt6","pt7","pt8","bp0","bp1","bp2","bq0","bq1","bq2"],NOSNAP=["x","y","z","targetX","targetY","targetZ","zoom"];
@@ -765,6 +851,15 @@ function tcase(v){return String(v).replace(/[A-Z][A-Z']+/g,function(w){return ke
  });
  var roots=[document.querySelector("header"),document.getElementById("bar"),document.getElementById("side"),document.getElementById("statusbar"),document.getElementById("vp")];
  for(var i=0;i<roots.length;i++){var w=document.createTreeWalker(roots[i],NodeFilter.SHOW_TEXT,null,false),n;while((n=w.nextNode())){n.nodeValue=tcase(n.nodeValue).replace(/◈\s*/g,"").replace(/^● (?=System)/,"");}}
+})();
+
+/* PS4 BROWSER FINAL OPTIMIZATION PASS */
+(function ps4FinalOptimize(){
+ var ranges=document.querySelectorAll("input[type=range]");
+ for(var i=0;i<ranges.length;i++){ranges[i].step=".05";markSliderUndo(ranges[i]);}
+ if(typeof canvas.getContext==="function"){canvas.style.imageRendering="optimizeSpeed";}
+ if(undoStack.length>MAX_UNDO)undoStack.length=MAX_UNDO;
+ if(redoStack.length>MAX_UNDO)redoStack.length=MAX_UNDO;
 })();
 
 /* STARTUP */
