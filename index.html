@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Cube Studio X 9.9 · Blender UI & Tools</title>
+<title>Cube Studio X 9.95 · Blender UI & Tools</title>
 <style>
 *{box-sizing:border-box}
 html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#181818;color:#e2e2e2;font-family:"Inter","Segoe UI",Roboto,Helvetica,Arial,sans-serif;font-size:12px}
@@ -173,7 +173,7 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:3px;bac
   <button id="topRedo" class="mini" type="button">▶ Redo</button>
   <span id="padBadge" class="version">PS4 Pad: Waiting</span>
   <span class="dot">● Ready</span>
-  <span class="version">X Edition 9.9</span>
+  <span class="version">X Edition 9.95</span>
  </div>
 </header>
 
@@ -413,7 +413,7 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:3px;bac
     <button id="lightReset" class="danger mini" type="button">Turn All Off</button>
    </div>
    <div id="outlinerListLight" class="outliner-list"></div>
-   <p class="small">Starts brightly lit on entry (ambient 1.00, 0 lights). Adding a light darkens ambient base to 0.12 so lights and shadows stand out; Turn All Off restores entry light.</p>
+   <p class="small">Starts brightly lit on entry (0 lights). Adding a light darkens ambient base to 0.08 so lights and shadows stand out; Turn All Off restores entry light.</p>
 
    <div class="panelhead"><span class="heading">Selected Light</span><span class="tag" id="selLightNameTag">None</span></div>
    <div class="control">
@@ -570,7 +570,7 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:3px;bac
 
 <div id="statusbar">
  <div id="status" class="status">System Ready · Entry Lit · Blender UI</div>
- <div class="footer">Cube Studio X · 9.9 · Blender UI &amp; Tools</div>
+ <div class="footer">Cube Studio X · 9.95 · Blender UI &amp; Tools</div>
 </div>
 
 <script>
@@ -615,7 +615,7 @@ function say(msg) {
    gate.style.display = "none";
    input.value = "";
    error.textContent = "";
-   resize();
+   resize(true);
   } else {
    error.textContent = "Incorrect code · Try again";
    input.value = "";
@@ -639,7 +639,7 @@ var renderLimit = 15, maxRenderWidth = 800, maxRenderHeight = 460;
 var cachedPlayhead = null;
 var model = { parts: [], bones: [] }, selPart = -1, selBone = -1, MAXB = 12, MAXP = 32;
 
-/* Lit on entry (ambient: 1.0) with 0 lights added; drops to dark ambient (0.12) once a light is added */
+/* Bright on entry (ambient: 1.0) with 0 lights added; drops to dark ambient (0.08) once a light is added */
 function defaultLightingSettings() {
  return { ambient: 1.0, specular: 0.55, shininess: 28, castShadows: true };
 }
@@ -675,11 +675,11 @@ function hexToRgb(hex) {
  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
 }
 function parseBaseColor(c) {
- if (!c) return [220, 80, 95];
+ if (!c) return [231, 76, 60];
  if (c.charAt(0) === "#") return hexToRgb(c);
  var m = c.match(/(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/);
  if (m) return [Number(m[1]), Number(m[2]), Number(m[3])];
- return [210, 210, 210];
+ return [220, 220, 220];
 }
 
 function newPose() {
@@ -967,7 +967,7 @@ function renderOutliner() {
    lHtml += '<button type="button" class="mini danger" data-odel="' + it.id + '">Del</button>';
    lHtml += '</div></div>';
   }
-  lightBox.innerHTML = lHtml || '<div class="small" style="padding:6px">Entry lit (ambient 1.00, 0 lights). Add + Dir Light or + Point Light to darken ambient base to 0.12 and light with directional/point lights &amp; shadows.</div>';
+  lightBox.innerHTML = lHtml || '<div class="small" style="padding:6px">Entry lit (0 lights). Add + Dir Light or + Point Light to darken ambient base to 0.08 and light with directional/point lights &amp; shadows.</div>';
   bindOutlinerEvents(lightBox);
  }
  document.getElementById("lightCountTag").textContent = lightCount + (lightCount === 1 ? " Light" : " Lights");
@@ -1037,12 +1037,12 @@ function addSceneLight(type, customName, cfg) {
  var it = makeLightItem(type, customName, cfg);
  sceneItems.push(it);
  activeSceneId = it.id;
- lightingSettings.ambient = 0.12;
+ lightingSettings.ambient = 0.08;
  syncShapeButtons();
  syncLightUI();
  renderOutliner();
  draw();
- say("Added " + it.name + " · Ambient darkened to 0.12");
+ say("Added " + it.name + " · Ambient darkened to 0.08");
 }
 
 function toggleSceneVis(id) {
@@ -1338,13 +1338,13 @@ var meshes = {
 };
 
 /* VIEWPORT & PRISMA MULTI-LIGHT + SHADOWS */
-function resize() {
+function resize(forceDraw) {
  var w = Math.max(1, Math.floor(canvas.clientWidth));
  var h = Math.max(1, Math.floor(canvas.clientHeight));
  var scale = Math.min(1, maxRenderWidth / w, maxRenderHeight / h);
  var rw = Math.max(1, Math.floor(w * scale));
  var rh = Math.max(1, Math.floor(h * scale));
- if (canvas.width !== rw || canvas.height !== rh) {
+ if (canvas.width !== rw || canvas.height !== rh || forceDraw) {
   canvas.width = rw;
   canvas.height = rh;
   draw();
@@ -1478,25 +1478,27 @@ function isOccludedByHollowRooms(pt, lObj) {
 }
 
 function shadeFacePrisma(face, worldPt, t, lights) {
- var base = face.baseRgb || [220, 80, 95];
+ var base = face.baseRgb || [231, 76, 60];
  if (shadeMode === "unlit") {
-  return "rgb(" + Math.min(255, Math.round(base[0] * 0.92)) + "," +
-   Math.min(255, Math.round(base[1] * 0.92)) + "," +
-   Math.min(255, Math.round(base[2] * 0.92)) + ")";
+  return "rgb(" + Math.min(255, Math.round(base[0])) + "," +
+   Math.min(255, Math.round(base[1])) + "," +
+   Math.min(255, Math.round(base[2])) + ")";
  }
  var n = transformNormalWorld(face.n, t);
- var amb = lightingSettings.ambient;
+ var hasUserLights = !!(lights && lights.length);
+ var amb = hasUserLights ? lightingSettings.ambient : Math.max(0.85, lightingSettings.ambient);
  if (lightingSettings.castShadows && isOccludedByHollowRooms(worldPt, null)) {
-  amb = Math.min(amb, 0.12);
+  amb = Math.min(amb, 0.08);
  }
  var r = base[0] * amb;
  var g = base[1] * amb;
  var b = base[2] * amb;
 
- if (!lights || !lights.length) {
-  return "rgb(" + Math.min(255, Math.max(0, Math.round(r))) + "," +
-   Math.min(255, Math.max(0, Math.round(g))) + "," +
-   Math.min(255, Math.max(0, Math.round(b))) + ")";
+ if (!hasUserLights) {
+  var entryShade = 0.78 + 0.22 * Math.max(0, n[0] * 0.35 + n[1] * 0.75 + n[2] * 0.55);
+  return "rgb(" + Math.min(255, Math.max(0, Math.round(r * entryShade))) + "," +
+   Math.min(255, Math.max(0, Math.round(g * entryShade))) + "," +
+   Math.min(255, Math.max(0, Math.round(b * entryShade))) + ")";
  }
 
  var camPosX = camera.targetX + Math.sin(camera.yaw) * Math.cos(camera.pitch) * 14;
@@ -2035,10 +2037,10 @@ document.getElementById("lightPresetStudio").onclick = function() {
  var rL = makeLightItem("point", "Rim Light", { type: "point", color: "#ff9e5e", intensity: 1.5, falloff: 0.03, x: 0, y: 4, z: -6, gizmo: true });
  sceneItems = keptModels.concat([kL, fL, rL]);
  activeSceneId = kL.id;
- lightingSettings = { ambient: 0.12, specular: 0.65, shininess: 32, castShadows: lightingSettings.castShadows !== false };
+ lightingSettings = { ambient: 0.08, specular: 0.65, shininess: 32, castShadows: lightingSettings.castShadows !== false };
  syncLightUI();
  requestDraw();
- say("Loaded 3-point Prisma lighting rig · Ambient darkened to 0.12");
+ say("Loaded 3-point Prisma lighting rig · Ambient darkened to 0.08");
 };
 document.getElementById("lightReset").onclick = function() {
  pushUndo();
@@ -3522,15 +3524,15 @@ function padTickLoop(now) {
 var lastPadTick = 0;
 
 /* STARTUP */
-window.addEventListener("resize", resize);
+window.addEventListener("resize", function() { resize(false); });
 syncModifierUI();
 syncLightUI();
-resize();
+resize(true);
 updateUI();
 renderTrack();
 renderOutliner();
 draw();
-setTimeout(resize, 100);
+setTimeout(function() { resize(true); }, 100);
 raf(padTickLoop);
 </script>
 </body>
