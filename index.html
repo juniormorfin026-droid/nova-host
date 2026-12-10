@@ -415,7 +415,7 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:3px;bac
     <button id="lightReset" class="danger mini" type="button">Turn All Off</button>
    </div>
    <div id="outlinerListLight" class="outliner-list"></div>
-   <p class="small">Lights: On/Off mutes or restores added lights without deleting them. Adding a light sets ambient to 0.08; Turn All Off removes added lights.</p>
+   <p class="small">Lights: On/Off mutes or restores added lights without deleting them. Adding a light sets ambient to 0.08 with a minimum floor boost so blocks stay readable; Turn All Off removes added lights.</p>
 
    <div class="panelhead"><span class="heading">Selected Light</span><span class="tag" id="selLightNameTag">None</span></div>
    <div class="control">
@@ -970,7 +970,7 @@ function renderOutliner() {
    lHtml += '<button type="button" class="mini danger" data-odel="' + it.id + '">Del</button>';
    lHtml += '</div></div>';
   }
-  lightBox.innerHTML = lHtml || '<div class="small" style="padding:6px">Entry lit (0 lights). Add + Dir Light or + Point Light to darken ambient base to 0.08 and light with directional/point lights &amp; shadows.</div>';
+  lightBox.innerHTML = lHtml || '<div class="small" style="padding:6px">Entry lit (0 lights). Add + Dir Light or + Point Light to light with directional/point lights &amp; shadows.</div>';
   bindOutlinerEvents(lightBox);
  }
  document.getElementById("lightCountTag").textContent = lightCount + (lightCount === 1 ? " Light" : " Lights");
@@ -1046,7 +1046,7 @@ function addSceneLight(type, customName, cfg) {
  syncLightUI();
  renderOutliner();
  draw();
- say("Added " + it.name + " · Ambient darkened to 0.08");
+ say("Added " + it.name + " · Lights On (floor fill active)");
 }
 
 function toggleSceneVis(id) {
@@ -1456,9 +1456,9 @@ function collectActiveLights() {
  var badge = document.getElementById("vpLightBadge");
  if (badge) {
   if (activeLightCache.length) {
-   badge.textContent = "● Prisma " + activeLightCache.length + (activeLightCache.length === 1 ? " Light" : " Lights") + " (Dark Base)";
+   badge.textContent = "● Lights: On · " + activeLightCache.length + (activeLightCache.length === 1 ? " Light" : " Lights");
   } else if (totalAdded > 0 && !lightsEnabled) {
-   badge.textContent = "● Lights Muted (" + totalAdded + ") · Entry Lit";
+   badge.textContent = "● Lights: Off (" + totalAdded + ") · Entry Lit";
   } else {
    badge.textContent = "● Entry Lit · 0 Lights Added";
   }
@@ -1499,9 +1499,10 @@ function shadeFacePrisma(face, worldPt, t, lights) {
  }
  var n = transformNormalWorld(face.n, t);
  var hasUserLights = !!(lights && lights.length);
- var amb = hasUserLights ? lightingSettings.ambient : Math.max(0.85, lightingSettings.ambient);
+ /* Keep shadow/back faces readable (min 0.28 floor when user lights are on) so blocks never crush to pure black */
+ var amb = hasUserLights ? Math.max(0.28, lightingSettings.ambient) : Math.max(0.85, lightingSettings.ambient);
  if (lightingSettings.castShadows && isOccludedByHollowRooms(worldPt, null)) {
-  amb = Math.min(amb, 0.08);
+  amb = Math.max(0.24, Math.min(amb, 0.26));
  }
  var r = base[0] * amb;
  var g = base[1] * amb;
@@ -1523,7 +1524,7 @@ function shadeFacePrisma(face, worldPt, t, lights) {
 
  for (var i = 0; i < lights.length; i++) {
   var lObj = lights[i].l, lRgb = lights[i].rgb;
-  if (lightingSettings.castShadows && isOccludedByHollowRooms(worldPt, lObj)) continue;
+  var occluded = lightingSettings.castShadows && isOccludedByHollowRooms(worldPt, lObj);
   var lx = lObj.x, ly = lObj.y, lz = lObj.z;
   var att = 1;
   if (lObj.type === "point") {
@@ -1531,24 +1532,27 @@ function shadeFacePrisma(face, worldPt, t, lights) {
    var dist = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1;
    lx = dx / dist; ly = dy / dist; lz = dz / dist;
    var fo = typeof lObj.falloff === "number" ? lObj.falloff : 0.03;
-   att = 1 / (1 + fo * dist * dist);
+   att = 1 / (1 + fo * 0.45 * dist * dist);
   } else {
    var llen = Math.sqrt(lx * lx + ly * ly + lz * lz) || 1;
    lx /= llen; ly /= llen; lz /= llen;
   }
-  var ndotl = Math.max(0, n[0] * lx + n[1] * ly + n[2] * lz);
+  var rawDot = n[0] * lx + n[1] * ly + n[2] * lz;
+  var ndotl = occluded ? 0.05 : Math.max(0.14, rawDot * 0.78 + 0.22);
   var hx = lx + vx, hy = ly + vy, hz = lz + vz;
   var hlen = Math.sqrt(hx * hx + hy * hy + hz * hz) || 1;
   hx /= hlen; hy /= hlen; hz /= hlen;
   var specPow = Math.max(4, lightingSettings.shininess || 28);
-  var spec = Math.pow(Math.max(0, n[0] * hx + n[1] * hy + n[2] * hz), specPow) * lightingSettings.specular * lObj.intensity * att * 220;
-  var diff = ndotl * lObj.intensity * att;
+  var spec = occluded ? 0 : Math.pow(Math.max(0, n[0] * hx + n[1] * hy + n[2] * hz), specPow) * lightingSettings.specular * lObj.intensity * att * 160;
+  var diff = ndotl * Math.max(0.35, lObj.intensity) * att;
   r += base[0] * diff * (lRgb[0] / 255) + spec * (lRgb[0] / 255);
   g += base[1] * diff * (lRgb[1] / 255) + spec * (lRgb[1] / 255);
   b += base[2] * diff * (lRgb[2] / 255) + spec * (lRgb[2] / 255);
  }
 
- return "rgb(" + Math.min(255, Math.round(r)) + "," + Math.min(255, Math.round(g)) + "," + Math.min(255, Math.round(b)) + ")";
+ return "rgb(" + Math.min(255, Math.max(24, Math.round(r))) + "," +
+  Math.min(255, Math.max(24, Math.round(g))) + "," +
+  Math.min(255, Math.max(24, Math.round(b))) + ")";
 }
 
 function drawFloorShadows(mainT, lights) {
@@ -2073,10 +2077,10 @@ document.getElementById("lightPresetStudio").onclick = function() {
  sceneItems = keptModels.concat([kL, fL, rL]);
  activeSceneId = kL.id;
  lightsEnabled = true;
- lightingSettings = { ambient: 0.08, specular: 0.65, shininess: 32, castShadows: lightingSettings.castShadows !== false };
+ lightingSettings = { ambient: 0.28, specular: 0.65, shininess: 32, castShadows: lightingSettings.castShadows !== false };
  syncLightUI();
  requestDraw();
- say("Loaded 3-point Prisma lighting rig · Ambient darkened to 0.08");
+ say("Loaded 3-point Prisma lighting rig · Lights On");
 };
 document.getElementById("lightReset").onclick = function() {
  pushUndo();
