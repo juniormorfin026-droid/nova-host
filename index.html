@@ -629,13 +629,8 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:3px;bac
 
    <div class="panelhead"><span class="heading">PS4 DualShock 4</span><span class="tag" id="padStateTag">Press Any Button</span></div>
    <p class="small">
-    • <b>Left Stick:</b> Move selected model/light (X/Z); hold <b>L1</b> to Pan camera<br>
-    • <b>Right Stick:</b> Orbit camera (Yaw / Pitch)<br>
-    • <b>L2 / R2:</b> Zoom Out / Zoom In<br>
-    • <b>R1:</b> Rotate active model around Y<br>
-    • <b>D-Pad L/R:</b> Step frame −1 / +1 · <b>U/D:</b> Cycle scene item<br>
-    • <b>✕ (Cross):</b> Save keyframe · <b>○ (Circle):</b> Play/Pause<br>
-    • <b>□ (Square):</b> Next tab · <b>△ (Triangle):</b> Reset view
+    • <b>Side Button (L1/R1/L2/R2) + X (Cross):</b> Arms/confirms movement mode without auto-moving on side-button press (or press <b>X</b> alone to toggle Left-Stick move)<br>
+    • <b>Left Stick:</b> Move the selected object/light around the viewport once <b>X</b> is pressed (never moves your real OS mouse cursor)
    </p>
   </div>
 
@@ -1308,7 +1303,7 @@ function goBack() {
 function goRedo() {
  if (!redoStack.length) { say("Nothing to redo"); return; }
  undoStack.push(captureSnapshot());
- if (undoStack.length > MAX_UNDO) redoStack.shift();
+ if (undoStack.length > MAX_UNDO) undoStack.shift();
  applySnapshot(redoStack.pop());
  say("Redid action");
 }
@@ -2463,15 +2458,20 @@ function getCameraPose(f) { return getInterpolated(cameraKeys, f, "camera", copy
 function activeKeys() { return trackMode === "camera" ? cameraKeys : keys; }
 
 /* UI & TIMELINE */
+function readCurrentCoords() {
+ var cur = getActiveSceneItem();
+ if (isLightItem(cur)) return { x: cur.light.x, y: cur.light.y, z: cur.light.z };
+ return { x: pose.x, y: pose.y, z: pose.z };
+}
 function updateUI() {
  if (typeof syncBoneRot === "function") syncBoneRot();
  var cur = getActiveSceneItem();
- var srcPose = isLightItem(cur)
-  ? Object.assign(newPose(), { x: cur.light.x, y: cur.light.y, z: cur.light.z })
-  : pose;
+ var coords = readCurrentCoords();
  var ids = ["x", "y", "z", "rx", "ry", "rz", "size", "scaleX", "scaleY", "scaleZ"];
  for (var i = 0; i < ids.length; i++) {
-  var id = ids[i], v = srcPose[id], el = document.getElementById(id);
+  var id = ids[i];
+  var v = (id === "x" || id === "y" || id === "z") ? coords[id] : (isLightItem(cur) ? 0 : pose[id]);
+  var el = document.getElementById(id);
   markSliderUndo(el);
   el.value = v;
   document.getElementById(id + "val").textContent = (id === "rx" || id === "ry" || id === "rz") ? Math.round(v) + "°" : Number(v).toFixed(2);
@@ -3712,14 +3712,13 @@ function recenter(id, val, span, label, forceStep) {
  document.getElementById(label).textContent = Number(val).toFixed(dg);
 }
 function syncPan() {
- var cur = getActiveSceneItem();
- var srcPose = isLightItem(cur)
-  ? Object.assign(newPose(), { x: cur.light.x, y: cur.light.y, z: cur.light.z })
-  : pose;
+ var coords = readCurrentCoords();
  var sp = (finePos ? 1 : 5) / Math.min(1000, Math.max(0.01, camera.zoom));
+ var tSpan = 5 / Math.min(1000, Math.max(0.01, camera.zoom));
+ var step = finePos ? 0.01 : 0.05;
  for (var i = 0; i < 3; i++) {
-  recenter(panIds[i], srcPose[panIds[i]], sp, panIds[i] + "val", finePos ? 0.01 : 0.05);
-  recenter(tgtIds[i], camera[tgtIds[i]], 5 / Math.min(1000, Math.max(0.01, camera.zoom)), tgtIds[i] + "val", 0.05);
+  recenter(panIds[i], coords[panIds[i]], sp, panIds[i] + "val", step);
+  recenter(tgtIds[i], camera[tgtIds[i]], tSpan, tgtIds[i] + "val", 0.05);
  }
 }
 function isPanSlider(t) {
@@ -3739,18 +3738,18 @@ function updateInfo() {
  var txt = "Zoom " + fmtZ(z) + "x<br>" + rel + "<br>Distance " + fmtZ(24 / z) + " units · Grid " + fmtZ(gridUnit);
  if (txt !== lastInfo) { lastInfo = txt; infoEl.innerHTML = txt; }
 }
-function panBy(dx, dy) {
- pushUndo();
+function panBy(dx, dy, recordUndo) {
+ if (recordUndo !== false) pushUndo();
  var d = 4 / Math.max(camera.zoom, 1e-4), c = Math.cos(camera.yaw), sn = Math.sin(camera.yaw);
  camera.targetX += dx * d * c;
  camera.targetZ -= dx * d * sn;
  camera.targetY += dy * d;
  cameraChanged();
 }
-document.getElementById("panL").onclick = function() { panBy(-1, 0); };
-document.getElementById("panR").onclick = function() { panBy(1, 0); };
-document.getElementById("panU").onclick = function() { panBy(0, 1); };
-document.getElementById("panD").onclick = function() { panBy(0, -1); };
+document.getElementById("panL").onclick = function() { panBy(-1, 0, true); };
+document.getElementById("panR").onclick = function() { panBy(1, 0, true); };
+document.getElementById("panU").onclick = function() { panBy(0, 1, true); };
+document.getElementById("panD").onclick = function() { panBy(0, -1, true); };
 canvas.addEventListener("wheel", function(e) {
  e.preventDefault();
  pushUndo();
@@ -3758,25 +3757,32 @@ canvas.addEventListener("wheel", function(e) {
  cameraChanged();
 }, false);
 
-/* PS4 DUALSHOCK 4 GAMEPAD INTEGRATION */
+/* PS4 DUALSHOCK 4 GAMEPAD INTEGRATION (SIDE BUTTON + X -> LEFT STICK ONLY) */
 var prevPadButtons = [];
+var armedSideButton = null; /* null | 'L1' | 'R1' | 'L2' | 'R2' */
+var stickMoveArmed = false;
+var padStrokeUndoSaved = false;
+var lastPadPoll = 0;
 var padBadgeEl = document.getElementById("padBadge");
 var padStateTagEl = document.getElementById("padStateTag");
 
 window.addEventListener("gamepadconnected", function(e) {
  var label = (e.gamepad && e.gamepad.id) ? String(e.gamepad.id).slice(0, 18) : "Connected";
  if (padBadgeEl) { padBadgeEl.textContent = "Pad: " + label; padBadgeEl.className = "version pad-ok"; }
- if (padStateTagEl) padStateTagEl.textContent = "Connected";
- say("PS4 Controller connected");
+ if (padStateTagEl) padStateTagEl.textContent = "Side + X -> Stick";
+ say("PS4 Controller connected · Press Side button + X, then move Left Stick");
 });
 window.addEventListener("gamepaddisconnected", function() {
+ armedSideButton = null;
+ stickMoveArmed = false;
+ padStrokeUndoSaved = false;
  if (padBadgeEl) { padBadgeEl.textContent = "PS4 Pad: Waiting"; padBadgeEl.className = "version"; }
  if (padStateTagEl) padStateTagEl.textContent = "Disconnected";
  say("PS4 Controller disconnected");
 });
 
 function deadzoneAxis(v) {
- return Math.abs(v) < 0.15 ? 0 : v;
+ return Math.abs(v) < 0.16 ? 0 : v;
 }
 function padJustPressed(btns, idx) {
  return !!(btns[idx] && btns[idx].pressed) && !prevPadButtons[idx];
@@ -3794,88 +3800,84 @@ function pollPS4Gamepad(dt) {
  if (padBadgeEl && padBadgeEl.className.indexOf("pad-ok") < 0) {
   padBadgeEl.textContent = "Pad: " + String(gp.id || "DualShock 4").slice(0, 18);
   padBadgeEl.className = "version pad-ok";
-  if (padStateTagEl) padStateTagEl.textContent = "Connected";
+ }
+
+ var btns = gp.buttons || [];
+ /* Side buttons: L1=4, R1=5, L2=6, R2=7. Pressing a side button ONLY arms it (never auto-moves). */
+ var sidePressed = null;
+ if (padJustPressed(btns, 4)) sidePressed = "L1";
+ else if (padJustPressed(btns, 5)) sidePressed = "R1";
+ else if (padJustPressed(btns, 6) || (btns[6] && btns[6].value > 0.5 && !prevPadButtons[6])) sidePressed = "L2";
+ else if (padJustPressed(btns, 7) || (btns[7] && btns[7].value > 0.5 && !prevPadButtons[7])) sidePressed = "R2";
+
+ if (sidePressed) {
+  armedSideButton = sidePressed;
+  stickMoveArmed = false;
+  padStrokeUndoSaved = false;
+  if (padStateTagEl) padStateTagEl.textContent = sidePressed + " Armed · Press X";
+  say(sidePressed + " armed · Now press X (Cross), then move Left Stick");
+ }
+
+ /* X (Cross) = button 0: confirms side button to enable Left-Stick movement, or toggles Left-Stick movement directly. */
+ if (padJustPressed(btns, 0)) {
+  if (armedSideButton) {
+   stickMoveArmed = true;
+   padStrokeUndoSaved = false;
+   if (padStateTagEl) padStateTagEl.textContent = "Stick Move Active (" + armedSideButton + "+X)";
+   say("Confirmed with X · Move Left Stick to move object");
+   armedSideButton = null;
+  } else {
+   stickMoveArmed = !stickMoveArmed;
+   padStrokeUndoSaved = false;
+   if (padStateTagEl) padStateTagEl.textContent = stickMoveArmed ? "Stick Move Active" : "Side + X -> Stick";
+   say(stickMoveArmed ? "Left Stick movement active · Move Left Stick to move object" : "Left Stick movement paused");
+  }
  }
 
  var ax = gp.axes || [];
- var lx = deadzoneAxis(ax[0] || 0), ly = deadzoneAxis(ax[1] || 0);
- var rx = deadzoneAxis(ax[2] || 0), ry = deadzoneAxis(ax[3] || 0);
- var btns = gp.buttons || [];
- var l1 = !!(btns[4] && btns[4].pressed), r1 = !!(btns[5] && btns[5].pressed);
- var l2v = btns[6] ? btns[6].value : 0, r2v = btns[7] ? btns[7].value : 0;
+ var lx = deadzoneAxis(ax[0] || 0);
+ var ly = deadzoneAxis(ax[1] || 0);
  var cur = getActiveSceneItem();
  var needsDraw = false, needsUI = false;
 
- if (lx || ly) {
-  if (l1) {
-   panBy(lx * dt * 2.5, -ly * dt * 2.5);
-   needsDraw = true; needsUI = true;
-  } else if (isLightItem(cur)) {
-   cur.light.x = Number((cur.light.x + lx * dt * 5).toFixed(2));
-   cur.light.z = Number((cur.light.z + ly * dt * 5).toFixed(2));
-   syncLightUI(); needsDraw = true; needsUI = true;
-  } else if (cur) {
-   var mv = movePosFor({ x: lx * dt * 3.5, z: ly * dt * 3.5 });
-   pose.x = Number((pose.x + mv.x).toFixed(3));
-   pose.z = Number((pose.z + mv.z).toFixed(3));
+ if (stickMoveArmed && (lx || ly) && cur) {
+  if (!padStrokeUndoSaved) { pushUndo(); padStrokeUndoSaved = true; }
+  var speed = (finePos ? 1.2 : 3.5) * dt;
+  var dx = lx * speed;
+  var dz = ly * speed;
+  if (isLightItem(cur)) {
+   cur.light.x = Number(maybeSnapValue(cur.light.x + dx).toFixed(2));
+   cur.light.z = Number(maybeSnapValue(cur.light.z + dz).toFixed(2));
+   syncLightUI();
+  } else {
+   var mv = movePosFor({ x: dx, z: dz });
+   pose.x = Number(maybeSnapValue(pose.x + mv.x).toFixed(3));
+   pose.z = Number(maybeSnapValue(pose.z + mv.z).toFixed(3));
    objects[activeShape].pose = pose;
    syncSceneFromActive();
-   needsDraw = true; needsUI = true;
   }
- }
- if (rx || ry) {
-  camera.yaw += rx * dt * 2.0;
-  camera.pitch = Math.max(-1.3, Math.min(1.3, camera.pitch - ry * dt * 1.6));
-  needsDraw = true; needsUI = true;
- }
- if (l2v > 0.05 || r2v > 0.05) {
-  var zDelta = (r2v - l2v) * dt * 1.4;
-  camera.zoom = Math.max(1e-4, Math.min(1e6, camera.zoom * Math.pow(2.71828, zDelta)));
-  needsDraw = true; needsUI = true;
- }
- if (r1 && cur && !isLightItem(cur)) {
-  pose.ry = (pose.ry + dt * 90) % 360;
-  objects[activeShape].pose = pose;
-  syncSceneFromActive();
-  needsDraw = true; needsUI = true;
- }
-
- if (padJustPressed(btns, 0)) saveKey();
- if (padJustPressed(btns, 1)) {
-  if (playing) { stopPlayback(); say("Paused"); }
-  else { if (frame >= length) frame = 0; playing = true; lastTime = 0; lastRender = 0; say("Playing animation"); raf(animationLoop); }
- }
- if (padJustPressed(btns, 2)) {
-  var idxTab = openSection ? secNames.indexOf(openSection) : -1;
-  openTabSection(secNames[(idxTab + 1) % secNames.length]);
- }
- if (padJustPressed(btns, 3)) {
-  pushUndo();
-  camera = newCamera();
-  cameraChanged();
- }
- if (padJustPressed(btns, 14)) { stopPlayback(); setFrame(frame - 1); }
- if (padJustPressed(btns, 15)) { stopPlayback(); setFrame(frame + 1); }
- if (padJustPressed(btns, 12) || padJustPressed(btns, 13)) {
-  var curIdx = 0, i;
-  for (i = 0; i < sceneItems.length; i++) if (sceneItems[i].id === activeSceneId) { curIdx = i; break; }
-  var step = padJustPressed(btns, 12) ? -1 : 1;
-  selectSceneItem(sceneItems[(curIdx + step + sceneItems.length) % sceneItems.length].id);
+  needsDraw = true;
+  needsUI = true;
+ } else if (!lx && !ly) {
+  padStrokeUndoSaved = false;
  }
 
  prevPadButtons.length = btns.length;
- for (var b = 0; b < btns.length; b++) prevPadButtons[b] = !!(btns[b] && btns[b].pressed);
+ for (var b = 0; b < btns.length; b++) {
+  prevPadButtons[b] = !!(btns[b] && btns[b].pressed) || !!(btns[b] && btns[b].value > 0.5);
+ }
  if (needsUI) updateUI();
  if (needsDraw) requestDraw();
 }
 
 function padTickLoop(now) {
- var dt = lastPadTick ? Math.min(0.1, (now - lastPadTick) / 1000) : 0.016;
- lastPadTick = now;
- pollPS4Gamepad(dt);
+ if (!lastPadPoll || now - lastPadPoll >= 32) {
+  var dt = lastPadPoll ? Math.min(0.1, (now - lastPadPoll) / 1000) : 0.032;
+  lastPadPoll = now;
+  pollPS4Gamepad(dt);
+ }
  raf(padTickLoop);
 }
-var lastPadTick = 0;
 
 /* STARTUP */
 window.addEventListener("resize", function() { resize(false); });
