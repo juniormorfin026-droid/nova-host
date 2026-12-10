@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Cube Studio X 9.8 · Blender UI & Tools</title>
+<title>Cube Studio X 9.9 · Blender UI & Tools</title>
 <style>
 *{box-sizing:border-box}
 html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#181818;color:#e2e2e2;font-family:"Inter","Segoe UI",Roboto,Helvetica,Arial,sans-serif;font-size:12px}
@@ -173,7 +173,7 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:3px;bac
   <button id="topRedo" class="mini" type="button">▶ Redo</button>
   <span id="padBadge" class="version">PS4 Pad: Waiting</span>
   <span class="dot">● Ready</span>
-  <span class="version">X Edition 9.8</span>
+  <span class="version">X Edition 9.9</span>
  </div>
 </header>
 
@@ -205,7 +205,7 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:3px;bac
     <button type="button" id="cursorToSelBtn">Cursor→Sel</button>
    </div>
   </div>
-  <div class="vptag">User Perspective<br><span class="live" id="vpLightBadge">● Bright Entry · 0 Lights Added</span></div>
+  <div class="vptag">User Perspective<br><span class="live" id="vpLightBadge">● Entry Lit · 0 Lights Added</span></div>
   <div id="opHud"></div>
   <div class="vptag" id="vpInfo" style="top:auto;bottom:8px"></div>
  </div>
@@ -413,7 +413,7 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:3px;bac
     <button id="lightReset" class="danger mini" type="button">Turn All Off</button>
    </div>
    <div id="outlinerListLight" class="outliner-list"></div>
-   <p class="small">Starts bright with 0 extra lights so you can see clearly right away. Add lights manually for directional/point shading &amp; shadows; hollow rooms stay dark inside unless a light is placed inside.</p>
+   <p class="small">Starts brightly lit on entry (ambient 1.00, 0 lights). Adding a light darkens ambient base to 0.12 so lights and shadows stand out; Turn All Off restores entry light.</p>
 
    <div class="panelhead"><span class="heading">Selected Light</span><span class="tag" id="selLightNameTag">None</span></div>
    <div class="control">
@@ -454,8 +454,8 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:3px;bac
     <label class="checkbox" style="width:100%;margin:4px 0 0"><input id="castShadowsChk" type="checkbox" checked> Enable Light Shadows</label>
    </div>
    <div class="control">
-    <label>Ambient Fill <span id="ambientVal" class="value">0.72</span></label>
-    <input id="ambientInt" type="range" min="0" max="1" step=".02" value="0.72">
+    <label>Ambient Fill <span id="ambientVal" class="value">1.00</span></label>
+    <input id="ambientInt" type="range" min="0" max="1" step=".02" value="1">
    </div>
    <div class="control">
     <label>Specular Gloss <span id="specVal" class="value">0.55</span></label>
@@ -569,8 +569,8 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:3px;bac
 </div>
 
 <div id="statusbar">
- <div id="status" class="status">System Ready · Bright Entry · Blender UI</div>
- <div class="footer">Cube Studio X · 9.8 · Blender UI &amp; Tools</div>
+ <div id="status" class="status">System Ready · Entry Lit · Blender UI</div>
+ <div class="footer">Cube Studio X · 9.9 · Blender UI &amp; Tools</div>
 </div>
 
 <script>
@@ -639,9 +639,9 @@ var renderLimit = 15, maxRenderWidth = 800, maxRenderHeight = 460;
 var cachedPlayhead = null;
 var model = { parts: [], bones: [] }, selPart = -1, selBone = -1, MAXB = 12, MAXP = 32;
 
-/* Bright on entry (ambient: 0.72) with 0 extra lights until manually added */
+/* Lit on entry (ambient: 1.0) with 0 lights added; drops to dark ambient (0.12) once a light is added */
 function defaultLightingSettings() {
- return { ambient: 0.72, specular: 0.55, shininess: 28, castShadows: true };
+ return { ambient: 1.0, specular: 0.55, shininess: 28, castShadows: true };
 }
 var lightingSettings = defaultLightingSettings();
 
@@ -967,7 +967,7 @@ function renderOutliner() {
    lHtml += '<button type="button" class="mini danger" data-odel="' + it.id + '">Del</button>';
    lHtml += '</div></div>';
   }
-  lightBox.innerHTML = lHtml || '<div class="small" style="padding:6px">Bright entry mode (0 extra lights). Add + Dir Light or + Point Light for directional/point shading &amp; shadows.</div>';
+  lightBox.innerHTML = lHtml || '<div class="small" style="padding:6px">Entry lit (ambient 1.00, 0 lights). Add + Dir Light or + Point Light to darken ambient base to 0.12 and light with directional/point lights &amp; shadows.</div>';
   bindOutlinerEvents(lightBox);
  }
  document.getElementById("lightCountTag").textContent = lightCount + (lightCount === 1 ? " Light" : " Lights");
@@ -1037,11 +1037,12 @@ function addSceneLight(type, customName, cfg) {
  var it = makeLightItem(type, customName, cfg);
  sceneItems.push(it);
  activeSceneId = it.id;
+ lightingSettings.ambient = 0.12;
  syncShapeButtons();
  syncLightUI();
  renderOutliner();
  draw();
- say("Added " + it.name);
+ say("Added " + it.name + " · Ambient darkened to 0.12");
 }
 
 function toggleSceneVis(id) {
@@ -1446,8 +1447,8 @@ function collectActiveLights() {
  var badge = document.getElementById("vpLightBadge");
  if (badge) {
   badge.textContent = activeLightCache.length
-   ? "● Prisma " + activeLightCache.length + (activeLightCache.length === 1 ? " Light" : " Lights")
-   : "● Bright Entry · 0 Lights Added";
+   ? "● Prisma " + activeLightCache.length + (activeLightCache.length === 1 ? " Light" : " Lights") + " (Dark Base)"
+   : "● Entry Lit · 0 Lights Added";
  }
  return activeLightCache;
 }
@@ -1486,7 +1487,7 @@ function shadeFacePrisma(face, worldPt, t, lights) {
  var n = transformNormalWorld(face.n, t);
  var amb = lightingSettings.ambient;
  if (lightingSettings.castShadows && isOccludedByHollowRooms(worldPt, null)) {
-  amb = Math.min(amb, 0.14);
+  amb = Math.min(amb, 0.12);
  }
  var r = base[0] * amb;
  var g = base[1] * amb;
@@ -2034,10 +2035,10 @@ document.getElementById("lightPresetStudio").onclick = function() {
  var rL = makeLightItem("point", "Rim Light", { type: "point", color: "#ff9e5e", intensity: 1.5, falloff: 0.03, x: 0, y: 4, z: -6, gizmo: true });
  sceneItems = keptModels.concat([kL, fL, rL]);
  activeSceneId = kL.id;
- lightingSettings = { ambient: 0.55, specular: 0.65, shininess: 32, castShadows: lightingSettings.castShadows !== false };
+ lightingSettings = { ambient: 0.12, specular: 0.65, shininess: 32, castShadows: lightingSettings.castShadows !== false };
  syncLightUI();
  requestDraw();
- say("Loaded 3-point Prisma lighting rig");
+ say("Loaded 3-point Prisma lighting rig · Ambient darkened to 0.12");
 };
 document.getElementById("lightReset").onclick = function() {
  pushUndo();
@@ -2050,7 +2051,7 @@ document.getElementById("lightReset").onclick = function() {
  lightingSettings = defaultLightingSettings();
  syncLightUI();
  requestDraw();
- say("Cleared extra lights · Bright entry ambient active");
+ say("Cleared extra lights · Entry lit ambient (1.00) restored");
 };
 
 document.getElementById("lightType").onchange = function() {
@@ -2938,7 +2939,7 @@ document.getElementById("reset").onclick = function() {
  document.getElementById("trackDescription").textContent = "Animate the selected object's position, rotation and size.";
  syncLightUI();
  selectShape("cube");
- say("Project reset · Bright entry active");
+ say("Project reset · Entry lit ambient (1.00) active");
 };
 
 /* COLLAPSIBLE SECTIONS */
