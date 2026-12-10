@@ -197,6 +197,7 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:3px;bac
     <button type="button" data-shade="xray">X-Ray</button>
     <button type="button" data-shade="unlit">Flat</button>
     <span class="vp-sep"></span>
+    <button type="button" id="vpLightsToggleBtn" class="active">Lights: On</button>
     <button type="button" id="snapGridBtn">Snap: Off</button>
    </div>
    <div class="vp-pill" id="cursorBar">
@@ -407,13 +408,14 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:3px;bac
   <div class="sec" id="sec-lighting">
    <div class="panelhead"><span class="heading">Scene Lights</span><span class="tag" id="lightCountTag">0 Lights</span></div>
    <div class="row">
+    <button id="lightsMasterToggle" class="mini active" type="button">Lights: On</button>
     <button id="addDirLightBtn" class="primary mini" type="button">+ Dir Light</button>
     <button id="addPointLightBtn" class="mini" type="button">+ Point Light</button>
     <button id="lightPresetStudio" class="mini" type="button">3-Point Rig</button>
     <button id="lightReset" class="danger mini" type="button">Turn All Off</button>
    </div>
    <div id="outlinerListLight" class="outliner-list"></div>
-   <p class="small">Starts brightly lit on entry (0 lights). Adding a light darkens ambient base to 0.08 so lights and shadows stand out; Turn All Off restores entry light.</p>
+   <p class="small">Lights: On/Off mutes or restores added lights without deleting them. Adding a light sets ambient to 0.08; Turn All Off removes added lights.</p>
 
    <div class="panelhead"><span class="heading">Selected Light</span><span class="tag" id="selLightNameTag">None</span></div>
    <div class="control">
@@ -633,6 +635,7 @@ var activeShape = "cube", trackMode = "object", frame = 0, length = 120, fps = 2
 var playing = false, lastTime = 0, lastRender = 0, interpolation = "smooth";
 var moveView = false, stretchWorld = true, finePos = false;
 var shadeMode = "solid", snapGrid = false;
+var lightsEnabled = true;
 var cursor3D = { x: 0, y: 0, z: 0 };
 var modifiers = { arrayCount: 1, arrayStep: 1.6, mirrorX: false };
 var renderLimit = 15, maxRenderWidth = 800, maxRenderHeight = 460;
@@ -1037,6 +1040,7 @@ function addSceneLight(type, customName, cfg) {
  var it = makeLightItem(type, customName, cfg);
  sceneItems.push(it);
  activeSceneId = it.id;
+ lightsEnabled = true;
  lightingSettings.ambient = 0.08;
  syncShapeButtons();
  syncLightUI();
@@ -1140,6 +1144,7 @@ function captureSnapshot() {
   selPart: selPart,
   selBone: selBone,
   lightingSettings: Object.assign(defaultLightingSettings(), lightingSettings),
+  lightsEnabled: lightsEnabled,
   modifiers: Object.assign({}, modifiers),
   cursor3D: Object.assign({}, cursor3D)
  };
@@ -1178,6 +1183,7 @@ function applySnapshot(s) {
  selPart = typeof s.selPart === "number" ? s.selPart : -1;
  selBone = typeof s.selBone === "number" ? s.selBone : -1;
  lightingSettings = Object.assign(defaultLightingSettings(), s.lightingSettings || {});
+ lightsEnabled = s.lightsEnabled !== false;
  modifiers = Object.assign({ arrayCount: 1, arrayStep: 1.6, mirrorX: false }, s.modifiers || {});
  cursor3D = Object.assign({ x: 0, y: 0, z: 0 }, s.cursor3D || {});
  syncModifierUI();
@@ -1434,9 +1440,12 @@ function transformNormalWorld(nVec, t) {
 var activeLightCache = [];
 function collectActiveLights() {
  activeLightCache.length = 0;
+ var totalAdded = 0;
  for (var i = 0; i < sceneItems.length; i++) {
   var it = sceneItems[i];
-  if (!isLightItem(it) || it.visible === false) continue;
+  if (!isLightItem(it)) continue;
+  totalAdded++;
+  if (!lightsEnabled || it.visible === false) continue;
   var l = it.light;
   activeLightCache.push({
    item: it,
@@ -1446,9 +1455,13 @@ function collectActiveLights() {
  }
  var badge = document.getElementById("vpLightBadge");
  if (badge) {
-  badge.textContent = activeLightCache.length
-   ? "● Prisma " + activeLightCache.length + (activeLightCache.length === 1 ? " Light" : " Lights") + " (Dark Base)"
-   : "● Entry Lit · 0 Lights Added";
+  if (activeLightCache.length) {
+   badge.textContent = "● Prisma " + activeLightCache.length + (activeLightCache.length === 1 ? " Light" : " Lights") + " (Dark Base)";
+  } else if (totalAdded > 0 && !lightsEnabled) {
+   badge.textContent = "● Lights Muted (" + totalAdded + ") · Entry Lit";
+  } else {
+   badge.textContent = "● Entry Lit · 0 Lights Added";
+  }
  }
  return activeLightCache;
 }
@@ -1539,7 +1552,7 @@ function shadeFacePrisma(face, worldPt, t, lights) {
 }
 
 function drawFloorShadows(mainT, lights) {
- if (!lightingSettings.castShadows || !lights || !lights.length || shadeMode === "wireframe") return;
+ if (!lightsEnabled || !lightingSettings.castShadows || !lights || !lights.length || shadeMode === "wireframe") return;
  ctx.save();
  ctx.fillStyle = "rgba(10, 10, 12, 0.36)";
  for (var li = 0; li < lights.length; li++) {
@@ -1653,6 +1666,7 @@ function drawGrid(t) {
 }
 
 function drawLightGizmos(t, lights) {
+ if (!lightsEnabled) return;
  var cp = project([0, 0, 0], t);
  for (var i = 0; i < lights.length; i++) {
   var it = lights[i].item, l = lights[i].l;
@@ -1978,7 +1992,25 @@ document.getElementById("poseCrouch").onclick = function() {
 };
 
 /* LIGHTING CONTROLS */
+function toggleAddedLightsMaster() {
+ pushUndo();
+ lightsEnabled = !lightsEnabled;
+ syncLightUI();
+ requestDraw();
+ say(lightsEnabled ? "Added lights turned On" : "Added lights turned Off (kept in scene)");
+}
+
 function syncLightUI() {
+ var vpBtn = document.getElementById("vpLightsToggleBtn");
+ var tabBtn = document.getElementById("lightsMasterToggle");
+ if (vpBtn) {
+  vpBtn.textContent = "Lights: " + (lightsEnabled ? "On" : "Off");
+  vpBtn.className = lightsEnabled ? "active" : "";
+ }
+ if (tabBtn) {
+  tabBtn.textContent = "Lights: " + (lightsEnabled ? "On" : "Off");
+  tabBtn.className = lightsEnabled ? "mini active" : "mini";
+ }
  var lItem = getSelectedLightItem();
  var l = lItem ? lItem.light : null;
  document.getElementById("selLightNameTag").textContent = lItem ? lItem.name : "None";
@@ -2016,6 +2048,9 @@ function syncLightUI() {
  renderOutliner();
 }
 
+document.getElementById("vpLightsToggleBtn").onclick = toggleAddedLightsMaster;
+document.getElementById("lightsMasterToggle").onclick = toggleAddedLightsMaster;
+
 document.getElementById("addSceneDirLight").onclick = function() {
  addSceneLight("directional", null, { type: "directional", color: "#fff0dc", intensity: 1.35, x: 5, y: 8, z: 6, gizmo: true });
 };
@@ -2037,6 +2072,7 @@ document.getElementById("lightPresetStudio").onclick = function() {
  var rL = makeLightItem("point", "Rim Light", { type: "point", color: "#ff9e5e", intensity: 1.5, falloff: 0.03, x: 0, y: 4, z: -6, gizmo: true });
  sceneItems = keptModels.concat([kL, fL, rL]);
  activeSceneId = kL.id;
+ lightsEnabled = true;
  lightingSettings = { ambient: 0.08, specular: 0.65, shininess: 32, castShadows: lightingSettings.castShadows !== false };
  syncLightUI();
  requestDraw();
@@ -2050,6 +2086,7 @@ document.getElementById("lightReset").onclick = function() {
  var mItem = getFirstModelItem();
  activeSceneId = mItem ? mItem.id : "";
  syncActiveFromScene();
+ lightsEnabled = true;
  lightingSettings = defaultLightingSettings();
  syncLightUI();
  requestDraw();
@@ -2835,6 +2872,7 @@ document.getElementById("save").onclick = function() {
    interpolation: interpolation,
    loop: document.getElementById("loop").checked,
    lightingSettings: lightingSettings,
+   lightsEnabled: lightsEnabled,
    modifiers: modifiers,
    cursor3D: cursor3D,
    shadeMode: shadeMode,
@@ -2882,6 +2920,7 @@ document.getElementById("load").onclick = function() {
   cameraDraft = null;
   cameraDraftFrame = -1;
   lightingSettings = Object.assign(defaultLightingSettings(), data.lightingSettings || {});
+  lightsEnabled = data.lightsEnabled !== false;
   modifiers = Object.assign({ arrayCount: 1, arrayStep: 1.6, mirrorX: false }, data.modifiers || {});
   cursor3D = Object.assign({ x: 0, y: 0, z: 0 }, data.cursor3D || {});
   if (data.shadeMode) shadeMode = data.shadeMode;
@@ -2912,6 +2951,7 @@ document.getElementById("reset").onclick = function() {
  meshes.custom = emptyMesh();
  model = { parts: [], bones: [] };
  selPart = -1; selBone = -1;
+ lightsEnabled = true;
  lightingSettings = defaultLightingSettings();
  modifiers = { arrayCount: 1, arrayStep: 1.6, mirrorX: false };
  cursor3D = { x: 0, y: 0, z: 0 };
