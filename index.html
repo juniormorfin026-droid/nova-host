@@ -583,11 +583,18 @@ function drawGrid(t){
  gridUnit=u;
  var cx=camera.targetX,cz=camera.targetZ,i0=Math.floor((cx-R)/u),i1=Math.ceil((cx+R)/u),j0=Math.floor((cz-R*2)/u),j1=Math.ceil((cz+R*2)/u);
  if(i1-i0>130||j1-j0>260)return;
+ /* Subtle floor plane wash so ground height (Y=0) is unmistakable */
+ var f0=project([i0*u,0,j0*u],g),f1=project([i1*u,0,j0*u],g),f2=project([i1*u,0,j1*u],g),f3=project([i0*u,0,j1*u],g);
+ ctx.fillStyle="rgba(255,255,255,0.025)";
+ ctx.beginPath();ctx.moveTo(f0[0],f0[1]);ctx.lineTo(f1[0],f1[1]);ctx.lineTo(f2[0],f2[1]);ctx.lineTo(f3[0],f3[1]);ctx.closePath();ctx.fill();
  var sets={m:[],M:[],X:[],Z:[]};
  for(i=i0;i<=i1;i++)(i===0?sets.Z:i%10===0?sets.M:sets.m).push([i*u,j0*u,i*u,j1*u]);
  for(j=j0;j<=j1;j++)(j===0?sets.X:j%10===0?sets.M:sets.m).push([i0*u,j*u,i1*u,j*u]);
- var cols=[["m","#474747",1],["M","#5c5c5c",1],["Z","#4a6fb5",1.5],["X","#b5504a",1.5]];
+ var cols=[["m","#4a4a4a",1],["M","#646464",1.15],["Z","#4f79c7",1.6],["X","#c75852",1.6]];
  for(k=0;k<4;k++){var L=sets[cols[k][0]];if(!L.length)continue;ctx.strokeStyle=cols[k][1];ctx.lineWidth=cols[k][2];ctx.beginPath();for(i=0;i<L.length;i++){p=project([L[i][0],0,L[i][1]],g);q=project([L[i][2],0,L[i][3]],g);ctx.moveTo(p[0],p[1]);ctx.lineTo(q[0],q[1]);}ctx.stroke();}
+ /* World origin floor dot */
+ var orig=project([0,0,0],g);
+ ctx.fillStyle="#9dd29d";ctx.beginPath();ctx.arc(orig[0],orig[1],3,0,Math.PI*2);ctx.fill();
 }
 function drawPivot(t){
  var c=project([0,0,0],t),s=11;ctx.lineWidth=2;ctx.strokeStyle="#ff6478";ctx.beginPath();ctx.moveTo(c[0]-s,c[1]);ctx.lineTo(c[0]+s,c[1]);ctx.stroke();
@@ -598,14 +605,29 @@ function drawActiveRing(t){
  ctx.strokeStyle="#62e6a3";ctx.lineWidth=1.5;
  ctx.beginPath();ctx.arc(c[0],c[1],7,0,Math.PI*2);ctx.stroke();
 }
-var sceneSorted=[];
+var sceneSorted=[],polyPool=[];
+function allocPoly(n){
+ var arr=polyPool[n];
+ if(!arr){arr=polyPool[n]=new Array(n);for(var i=0;i<n;i++)arr[i]=[0,0,0];}
+ return arr;
+}
+function copyPoly(src,n){
+ var dst=allocPoly(n);
+ for(var i=0;i<n;i++){var p=src[i],d=dst[i];d[0]=p[0];d[1]=p[1];d[2]=p[2];}
+ return dst;
+}
+function isOffscreen(pts,n,w,h){
+ var minX=1e9,maxX=-1e9,minY=1e9,maxY=-1e9,i,p;
+ for(i=0;i<n;i++){p=pts[i];if(p[0]<minX)minX=p[0];if(p[0]>maxX)maxX=p[0];if(p[1]<minY)minY=p[1];if(p[1]>maxY)maxY=p[1];}
+ return maxX<-24||minX>w+24||maxY<-24||minY>h+24;
+}
 function addSplitQuad(pts2d,color,isSelected,countStart){
- var sumZ=0,minZ=1e9,i,p;
- for(i=0;i<pts2d.length;i++){p=pts2d[i];sumZ+=p[2];if(p[2]<minZ)minZ=p[2];}
- var avgZ=sumZ/pts2d.length;
+ var n=pts2d.length,sumZ=0,minZ=1e9,i,p;
+ for(i=0;i<n;i++){p=pts2d[i];sumZ+=p[2];if(p[2]<minZ)minZ=p[2];}
+ var avgZ=sumZ/n;
  var depth=minZ*0.65+avgZ*0.35;
  var item=sceneSorted[countStart];if(!item)item=sceneSorted[countStart]={};
- item.pts=pts2d;item.color=color;item.depth=depth;item.sel=isSelected;
+ item.pts=copyPoly(pts2d,n);item.n=n;item.color=color;item.depth=depth;item.sel=isSelected;
  return countStart+1;
 }
 function emitSubdividedPoly(polyPts,color,isSelected,count,depthStep){
@@ -640,8 +662,8 @@ function emitSubdividedPoly(polyPts,color,isSelected,count,depthStep){
  return addSplitQuad(polyPts,color,isSelected,count);
 }
 function drawSceneItems(){
- var mainT=makeTransform(),count=0,boneMdl=null,bonePose=null,boneT=null;
- var splitLevel=sceneItems.length<=6?2:1;
+ var mainT=makeTransform(),count=0,boneMdl=null,bonePose=null,boneT=null,w=canvas.width,h=canvas.height;
+ var splitLevel=sceneItems.length<=4?1:0;
  for(var i=0;i<sceneItems.length;i++){
   var it=sceneItems[i];if(it.visible===false)continue;
   var isAct=(it.id===activeSceneId);
@@ -659,8 +681,9 @@ function drawSceneItems(){
     var c1=proj[face.v[1]],c2=proj[face.v[2]];
     if((c1[0]-first[0])*(c2[1]-first[1])-(c1[1]-first[1])*(c2[0]-first[0])>=0)continue;
    }
-   var poly=[];
-   for(var j=0;j<face.v.length;j++)poly.push(proj[face.v[j]]);
+   var poly=[],fn=face.v.length;
+   for(var j=0;j<fn;j++)poly.push(proj[face.v[j]]);
+   if(isOffscreen(poly,fn,w,h))continue;
    count=emitSubdividedPoly(poly,face.c,isAct,count,splitLevel);
   }
  }
@@ -669,7 +692,7 @@ function drawSceneItems(){
  for(var k=0;k<count;k++){
   var sItem=sceneSorted[k],pts=sItem.pts,p0=pts[0];
   ctx.beginPath();ctx.moveTo(p0[0],p0[1]);
-  for(var n=1;n<pts.length;n++){var pn=pts[n];ctx.lineTo(pn[0],pn[1]);}
+  for(var n=1;n<sItem.n;n++){var pn=pts[n];ctx.lineTo(pn[0],pn[1]);}
   ctx.closePath();ctx.fillStyle=sItem.color;ctx.fill();
   ctx.strokeStyle=sItem.sel?"rgba(255,255,255,.18)":"rgba(0,0,0,.35)";
   ctx.lineWidth=.55;ctx.stroke();
