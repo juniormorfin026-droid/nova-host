@@ -34,8 +34,9 @@ header{flex:0 0 36px;min-height:36px;display:flex;align-items:center;justify-con
 /* Blender left T-panel Toolbar */
 #toolshelf{flex:0 0 42px;width:42px;display:flex;flex-direction:column;align-items:center;gap:4px;padding:6px 3px;background:#222222;border-right:1px solid #121212;z-index:4}
 #toolshelf.hidden{display:none}
-.tool-btn{width:34px;height:34px;margin:0;padding:0;display:flex;align-items:center;justify-content:center;font-size:12px;font-weight:600;background:#303030;color:#cfcfcf;border:1px solid #151515;border-radius:4px;position:relative}
+.tool-btn{width:34px;height:34px;margin:0;padding:0;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;background:#303030;color:#cfcfcf;border:1px solid #151515;border-radius:4px;position:relative}
 .tool-btn:hover{background:#3e3e3e;color:#fff}
+.tool-btn.armed{background:#5a4622;color:#ffd98e;border-color:#c9963b}
 .tool-btn.active{background:#4772b3;color:#fff;border-color:#6491d4}
 .tool-divider{width:24px;height:1px;background:#3a3a3a;margin:2px 0}
 
@@ -220,12 +221,12 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:3px;bac
 <div id="stage">
  <!-- Blender T-Panel Left Toolbar -->
  <div id="toolshelf" title="Blender Tool Shelf (T)">
-  <button id="toolSelect" class="tool-btn active" type="button" title="Select / Orbit (Q)">⌖</button>
-  <button id="toolMove" class="tool-btn" type="button" title="Move / Grab (G)">✥</button>
-  <button id="toolRotate" class="tool-btn" type="button" title="Rotate (R)">↻</button>
-  <button id="toolScale" class="tool-btn" type="button" title="Scale (S)">⤢</button>
+  <button id="toolSelect" class="tool-btn active" type="button" title="Select / Orbit">SEL</button>
+  <button id="toolMove" class="tool-btn" type="button" title="Arm Move -> Press X to start/stop mouse move">MOV</button>
+  <button id="toolRotate" class="tool-btn" type="button" title="Arm Rotate -> Press X to start/stop mouse rotate">ROT</button>
+  <button id="toolScale" class="tool-btn" type="button" title="Arm Scale -> Press X to start/stop mouse scale">SCL</button>
   <div class="tool-divider"></div>
-  <button id="toolCursor" class="tool-btn" type="button" title="Set 3D Cursor at Target">⊕</button>
+  <button id="toolCursor" class="tool-btn" type="button" title="Set 3D Cursor at Target">3D</button>
   <button id="toolShelfToggle" class="tool-btn" type="button" title="Toggle Tool Shelf (T)">T</button>
   <button id="toolSideToggle" class="tool-btn" type="button" title="Toggle Properties Panel (N)">N</button>
  </div>
@@ -362,7 +363,7 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:3px;bac
   <!-- TRANSFORM -->
   <div class="sec" id="sec-transform">
    <div class="panelhead"><span class="heading">Rotation</span><span class="tag">Center Pivot</span></div>
-   <p class="small">Models rotate around their center point. Hotkeys: <b>G</b> Grab, <b>R</b> Rotate, <b>S</b> Scale (+ <b>X/Y/Z</b>), <b>Alt+G/R/S</b> Clear.</p>
+   <p class="small">Click <b>MOV / ROT / SCL</b> on left shelf, press <b>X</b> to start/stop mouse transform (+ <b>X/Y/Z</b> axis), or use <b>Alt+G/R/S</b> to clear.</p>
    <div class="control">
     <div class="axis-top"><span>X Axis</span><span id="rxval" class="value">0°</span></div>
     <div class="axis-buttons"><button class="mini" data-rotate="rx" data-step="-15" type="button">−15°</button><button class="mini" data-rotate="rx" data-step="15" type="button">+15°</button></div>
@@ -598,7 +599,7 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:3px;bac
   <!-- CAMERA & PS4 PAD -->
   <div class="sec" id="sec-camera">
    <div class="panelhead"><span class="heading">Blender Perspective</span><span class="tag" id="cameraModeLabel">Free View</span></div>
-   <p class="small"><b>Drag:</b> Orbit · <b>Shift+Drag:</b> Pan · <b>Wheel:</b> Zoom · <b>G/R/S + X/Y/Z:</b> Move/Rot/Scale · <b>1/2/3/5/6/7/0/.:</b> Views &amp; Focus</p>
+   <p class="small"><b>Drag:</b> Orbit · <b>Shift+Drag:</b> Pan · <b>Wheel:</b> Zoom · <b>Side Button (MOV/ROT/SCL) -&gt; X (start/stop mouse)</b> · <b>1/2/3/5/6/7/0/.:</b> Views</p>
    <div class="camera-row">
     <button id="camleft" type="button">◀ Left (6)</button>
     <button id="camright" type="button">Right (3) ▶</button>
@@ -712,7 +713,9 @@ var activeShape = "cube", trackMode = "object", frame = 0, length = 120, fps = 2
 var playing = false, lastTime = 0, lastRender = 0, interpolation = "smooth";
 var moveView = false, stretchWorld = true, finePos = false;
 var shadeMode = "solid", snapGrid = false, orthoView = false;
-var blenderMode = "object", activeTool = "select";
+var blenderMode = "object";
+var armedShelfOp = null; /* 'grab' | 'rotate' | 'scale' | null */
+var liveTransformActive = false;
 var overlays = { grid: true, axes: true, cursor: true, bones: true };
 var lightsEnabled = true;
 var cursor3D = { x: 0, y: 0, z: 0 };
@@ -809,7 +812,6 @@ function makeSceneItem(shape, name, offsetX, customModelData) {
  };
 }
 
-/* Built-in preset builders */
 function createHollowRoomModel() {
  return {
   parts: [
@@ -822,7 +824,6 @@ function createHollowRoomModel() {
   bones: []
  };
 }
-
 function createHouseModel() {
  return {
   parts: [
@@ -835,7 +836,6 @@ function createHouseModel() {
   bones: []
  };
 }
-
 function createBonePersonModel() {
  var K = 0.6;
  function V(a) { return [a[0] * K, a[1] * K, a[2] * K]; }
@@ -863,7 +863,6 @@ function createBonePersonModel() {
   ]
  };
 }
-
 function createCrateItemModel() {
  return {
   parts: [
@@ -874,7 +873,6 @@ function createCrateItemModel() {
   bones: []
  };
 }
-
 function createLampItemModel() {
  return {
   parts: [
@@ -885,7 +883,6 @@ function createLampItemModel() {
   bones: []
  };
 }
-
 function createSwordItemModel() {
  return {
   parts: [
@@ -937,20 +934,12 @@ function cloneSceneItems(list) {
   it = list[i];
   if (isLightItem(it)) {
    out.push({
-    id: it.id,
-    kind: "light",
-    name: it.name,
-    shape: "light",
-    visible: it.visible !== false,
-    light: Object.assign({}, it.light)
+    id: it.id, kind: "light", name: it.name, shape: "light",
+    visible: it.visible !== false, light: Object.assign({}, it.light)
    });
   } else {
    out.push({
-    id: it.id,
-    kind: "model",
-    name: it.name,
-    shape: it.shape,
-    visible: it.visible !== false,
+    id: it.id, kind: "model", name: it.name, shape: it.shape, visible: it.visible !== false,
     pose: clonePose(it.pose),
     keys: it.keys.map(function(k) { return { frame: k.frame, pose: clonePose(k.pose) }; }),
     model: cloneModelData(it.model)
@@ -1206,26 +1195,14 @@ function captureSnapshot() {
   };
  }
  return {
-  activeShape: activeShape,
-  trackMode: trackMode,
-  frame: frame,
-  length: length,
-  fps: fps,
-  interpolation: interpolation,
-  objects: ob,
-  sceneItems: cloneSceneItems(sceneItems),
-  activeSceneId: activeSceneId,
-  sceneSeq: sceneSeq,
+  activeShape: activeShape, trackMode: trackMode, frame: frame, length: length, fps: fps, interpolation: interpolation,
+  objects: ob, sceneItems: cloneSceneItems(sceneItems), activeSceneId: activeSceneId, sceneSeq: sceneSeq,
   camera: copyCamera(camera),
   cameraKeys: cameraKeys.map(function(k) { return { frame: k.frame, camera: copyCamera(k.camera) }; }),
-  model: cloneModelData(model),
-  selPart: selPart,
-  selBone: selBone,
+  model: cloneModelData(model), selPart: selPart, selBone: selBone,
   lightingSettings: Object.assign(defaultLightingSettings(), lightingSettings),
-  lightsEnabled: lightsEnabled,
-  modifiers: Object.assign({}, modifiers),
-  cursor3D: Object.assign({}, cursor3D),
-  orthoView: orthoView
+  lightsEnabled: lightsEnabled, modifiers: Object.assign({}, modifiers),
+  cursor3D: Object.assign({}, cursor3D), orthoView: orthoView
  };
 }
 function applySnapshot(s) {
@@ -1256,8 +1233,7 @@ function applySnapshot(s) {
  cameraKeys = (s.cameraKeys || [{ frame: 0, camera: copyCamera(camera) }]).map(function(k) {
   return { frame: k.frame, camera: copyCamera(k.camera) };
  });
- cameraDraft = null;
- cameraDraftFrame = -1;
+ cameraDraft = null; cameraDraftFrame = -1;
  model = cloneModelData(s.model || { parts: [], bones: [] });
  selPart = typeof s.selPart === "number" ? s.selPart : -1;
  selBone = typeof s.selBone === "number" ? s.selBone : -1;
@@ -1266,19 +1242,12 @@ function applySnapshot(s) {
  modifiers = Object.assign({ arrayCount: 1, arrayStep: 1.6, mirrorX: false, subdiv: 0, bevel: 0, solidify: 0, wave: 0 }, s.modifiers || {});
  cursor3D = Object.assign({ x: 0, y: 0, z: 0 }, s.cursor3D || {});
  orthoView = !!s.orthoView;
- syncOverlayUI();
- syncModifierUI();
- syncActiveFromScene();
+ syncOverlayUI(); syncModifierUI(); syncActiveFromScene();
  document.getElementById("timeline").max = length;
  document.getElementById("interpolation").value = interpolation;
  document.getElementById("objectTrack").className = trackMode === "object" ? "selected" : "";
  document.getElementById("cameraTrack").className = trackMode === "camera" ? "selected" : "";
- syncShapeButtons();
- syncLightUI();
- refreshBuild();
- updateUI();
- renderTrack();
- draw();
+ syncShapeButtons(); syncLightUI(); refreshBuild(); updateUI(); renderTrack(); draw();
  recordingHistory = false;
 }
 function pushUndo() {
@@ -1450,26 +1419,15 @@ function makeTransformForPose(p) {
  var c = p.rz * Math.PI / 180;
  var mv = movePosFor(p);
  return {
-  size: p.size,
-  sx: p.scaleX,
-  sy: p.scaleY,
-  sz: p.scaleZ,
+  size: p.size, sx: p.scaleX, sy: p.scaleY, sz: p.scaleZ,
   px: mv.x, py: p.y, pz: mv.z,
-  x: mv.x - camera.targetX,
-  y: p.y - camera.targetY,
-  z: mv.z - camera.targetZ,
-  ca: Math.cos(a), sa: Math.sin(a),
-  cb: Math.cos(b), sb: Math.sin(b),
-  cc: Math.cos(c), sc: Math.sin(c),
-  cy: Math.cos(camera.yaw), syaw: Math.sin(camera.yaw),
-  cx: Math.cos(camera.pitch), sp: Math.sin(camera.pitch),
-  world: stretchWorld,
-  view: moveView,
-  distance: 24,
+  x: mv.x - camera.targetX, y: p.y - camera.targetY, z: mv.z - camera.targetZ,
+  ca: Math.cos(a), sa: Math.sin(a), cb: Math.cos(b), sb: Math.sin(b), cc: Math.cos(c), sc: Math.sin(c),
+  cy: Math.cos(camera.yaw), syaw: Math.sin(camera.yaw), cx: Math.cos(camera.pitch), sp: Math.sin(camera.pitch),
+  world: stretchWorld, view: moveView, distance: 24,
   focal: Math.min(canvas.width, canvas.height) * 0.85 * (24 / 9) * camera.zoom
  };
 }
-
 function makeTransform() { return makeTransformForPose(pose); }
 
 function project(v, t) {
@@ -1509,19 +1467,11 @@ function projectWorldPoint(wx, wy, wz, t) {
 function transformNormalWorld(nVec, t) {
  if (!nVec) return [0, 1, 0];
  var x = nVec[0], y = nVec[1], z = nVec[2];
- if (!t.world) {
-  x /= Math.max(0.1, t.sx);
-  y /= Math.max(0.1, t.sy);
-  z /= Math.max(0.1, t.sz);
- }
+ if (!t.world) { x /= Math.max(0.1, t.sx); y /= Math.max(0.1, t.sy); z /= Math.max(0.1, t.sz); }
  var yy = y * t.ca - z * t.sa, zz = y * t.sa + z * t.ca; y = yy; z = zz;
  var xx = x * t.cb + z * t.sb; zz = -x * t.sb + z * t.cb; x = xx; z = zz;
  xx = x * t.cc - y * t.sc; yy = x * t.sc + y * t.cc; x = xx; y = yy;
- if (t.world) {
-  x /= Math.max(0.1, t.sx);
-  y /= Math.max(0.1, t.sy);
-  z /= Math.max(0.1, t.sz);
- }
+ if (t.world) { x /= Math.max(0.1, t.sx); y /= Math.max(0.1, t.sy); z /= Math.max(0.1, t.sz); }
  var len = Math.sqrt(x * x + y * y + z * z) || 1;
  return [x / len, y / len, z / len];
 }
@@ -1536,11 +1486,7 @@ function collectActiveLights() {
   totalAdded++;
   if (!lightsEnabled || it.visible === false) continue;
   var l = it.light;
-  activeLightCache.push({
-   item: it,
-   l: l,
-   rgb: hexToRgb(l.color)
-  });
+  activeLightCache.push({ item: it, l: l, rgb: hexToRgb(l.color) });
  }
  var badge = document.getElementById("vpLightBadge");
  if (badge) {
@@ -1592,9 +1538,7 @@ function shadeFacePrisma(face, worldPt, t, lights) {
  if (lightingSettings.castShadows && isOccludedByHollowRooms(worldPt, null)) {
   amb = Math.max(0.32, Math.min(amb, 0.34));
  }
- var r = base[0] * amb;
- var g = base[1] * amb;
- var b = base[2] * amb;
+ var r = base[0] * amb, g = base[1] * amb, b = base[2] * amb;
 
  if (!hasUserLights) {
   var entryShade = 0.85 + 0.15 * Math.max(0, n[0] * 0.35 + n[1] * 0.75 + n[2] * 0.55);
@@ -1613,8 +1557,7 @@ function shadeFacePrisma(face, worldPt, t, lights) {
  for (var i = 0; i < lights.length; i++) {
   var lObj = lights[i].l, lRgb = lights[i].rgb;
   var occluded = lightingSettings.castShadows && isOccludedByHollowRooms(worldPt, lObj);
-  var lx = lObj.x, ly = lObj.y, lz = lObj.z;
-  var att = 1;
+  var lx = lObj.x, ly = lObj.y, lz = lObj.z, att = 1;
   if (lObj.type === "point") {
    var dx = lx - worldPt[0], dy = ly - worldPt[1], dz = lz - worldPt[2];
    var dist = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1;
@@ -1661,7 +1604,6 @@ function drawFloorShadows(mainT, lights) {
    for (var f = 0; f < m.faces.length; f++) {
     var face = m.faces[f];
     ctx.beginPath();
-    var firstPt = true;
     for (var j = 0; j < face.v.length; j++) {
      var sv = m.vertices[face.v[j]];
      var wx = t.px + sv[0] * t.size * (t.world ? t.sx : 1);
@@ -1671,17 +1613,15 @@ function drawFloorShadows(mainT, lights) {
      if (lObj.type === "point") {
       dx = lObj.x - wx; dy = Math.max(0.5, lObj.y - wy); dz = lObj.z - wz;
       ratio = wy / dy;
-      sx = wx - dx * ratio;
-      sz = wz - dz * ratio;
+      sx = wx - dx * ratio; sz = wz - dz * ratio;
      } else {
       var llen = Math.sqrt(lObj.x * lObj.x + lObj.y * lObj.y + lObj.z * lObj.z) || 1;
       var lx = lObj.x / llen, ly = Math.max(0.18, lObj.y / llen), lz = lObj.z / llen;
       ratio = wy / ly;
-      sx = wx - lx * ratio;
-      sz = wz - lz * ratio;
+      sx = wx - lx * ratio; sz = wz - lz * ratio;
      }
      var sp2 = projectWorldPoint(sx, 0.005, sz, mainT);
-     if (firstPt) { ctx.moveTo(sp2[0], sp2[1]); firstPt = false; }
+     if (j === 0) ctx.moveTo(sp2[0], sp2[1]);
      else ctx.lineTo(sp2[0], sp2[1]);
     }
     ctx.closePath();
@@ -1696,8 +1636,7 @@ var gridUnit = 1;
 var gridTransform = {
  size: 1, sx: 1, sy: 1, sz: 1, world: false, view: false,
  ca: 1, sa: 0, cb: 1, sb: 0, cc: 1, sc: 0,
- cy: 1, syaw: 0, cx: 1, sp: 0,
- x: 0, y: 0, z: 0, distance: 2000, focal: 1
+ cy: 1, syaw: 0, cx: 1, sp: 0, x: 0, y: 0, z: 0, distance: 2000, focal: 1
 };
 
 function drawGrid(t) {
@@ -1754,7 +1693,6 @@ function drawGrid(t) {
   ctx.fill();
  }
 
- /* Draw Blender 3D Cursor */
  if (overlays.cursor) {
   var curPt = projectWorldPoint(cursor3D.x, cursor3D.y, cursor3D.z, t);
   ctx.save();
@@ -1780,9 +1718,7 @@ function drawLightGizmos(t, lights) {
    size: 1, sx: 1, sy: 1, sz: 1, world: false, view: false,
    ca: 1, sa: 0, cb: 1, sb: 0, cc: 1, sc: 0,
    cy: t.cy, syaw: t.syaw, cx: t.cx, sp: t.sp,
-   x: l.x - camera.targetX,
-   y: l.y - camera.targetY,
-   z: l.z - camera.targetZ,
+   x: l.x - camera.targetX, y: l.y - camera.targetY, z: l.z - camera.targetZ,
    distance: 24, focal: t.focal
   });
   ctx.save();
@@ -1828,9 +1764,17 @@ function drawActiveRing(t) {
 
 var sceneSorted = [];
 var projScratch = [];
+var flatPtsScratch = [];
 function getProjBuffer(len) {
  if (projScratch.length < len) projScratch.length = len;
  return projScratch;
+}
+function getFlatPts(len) {
+ if (flatPtsScratch.length < len) flatPtsScratch.length = len;
+ for (var i = 0; i < len; i++) {
+  if (!flatPtsScratch[i]) flatPtsScratch[i] = [0, 0];
+ }
+ return flatPtsScratch;
 }
 function isFaceOffscreen(proj, vIdx, w, h) {
  var minX = 1e9, maxX = -1e9, minY = 1e9, maxY = -1e9, i, p;
@@ -1875,8 +1819,7 @@ function deformVertexByModifiers(sv, isAct) {
   var ca = Math.cos(ang), sa = Math.sin(ang);
   var nx = x * ca - z * sa;
   var nz = x * sa + z * ca;
-  x = nx;
-  z = nz;
+  x = nx; z = nz;
  }
  return [x, y, z];
 }
@@ -1910,12 +1853,14 @@ function drawSingleInstance(it, p, sh, m, t, lights, isAct, w, h, offsetX, mirro
    t.pz + v0[2] * t.size * t.sz
   ];
   var item = sceneSorted[sceneSorted._count];
-  if (!item) item = sceneSorted[sceneSorted._count] = {};
+  if (!item) item = sceneSorted[sceneSorted._count] = { pts: [] };
   item.color = shadeFacePrisma(face, worldPt, t, lights);
-  item.pts = [];
+  item.pts.length = face.v.length;
   for (var n = 0; n < face.v.length; n++) {
    var pt2 = proj[face.v[n]];
-   item.pts.push([pt2[0], pt2[1]]);
+   if (!item.pts[n]) item.pts[n] = [0, 0];
+   item.pts[n][0] = pt2[0];
+   item.pts[n][1] = pt2[1];
   }
   item.depth = minZ * 0.65 + avgZ * 0.35;
   item.sel = isAct;
@@ -2019,13 +1964,28 @@ function setShadeMode(mode) {
  say("Viewport shading: " + shadeMode);
 }
 
-function setActiveTool(tool) {
- activeTool = tool;
- var map = { select: "toolSelect", move: "toolMove", rotate: "toolRotate", scale: "toolScale" };
- for (var k in map) {
-  var el = document.getElementById(map[k]);
-  if (el) el.className = "tool-btn" + (k === tool ? " active" : "");
- }
+var hudEl = document.getElementById("opHud");
+function showHud(txt) {
+ if (!hudEl) return;
+ hudEl.textContent = txt;
+ hudEl.className = "show";
+}
+function hideHud() {
+ if (!hudEl) return;
+ hudEl.className = "";
+ hudEl.textContent = "";
+}
+
+function syncShelfButtons() {
+ var selEl = document.getElementById("toolSelect");
+ var movEl = document.getElementById("toolMove");
+ var rotEl = document.getElementById("toolRotate");
+ var sclEl = document.getElementById("toolScale");
+ if (!selEl || !movEl || !rotEl || !sclEl) return;
+ selEl.className = "tool-btn" + (!armedShelfOp && !liveTransformActive ? " active" : "");
+ movEl.className = "tool-btn" + (armedShelfOp === "grab" ? (liveTransformActive ? " active" : " armed") : "");
+ rotEl.className = "tool-btn" + (armedShelfOp === "rotate" ? (liveTransformActive ? " active" : " armed") : "");
+ sclEl.className = "tool-btn" + (armedShelfOp === "scale" ? (liveTransformActive ? " active" : " armed") : "");
 }
 
 function syncOverlayUI() {
@@ -2040,116 +2000,6 @@ function syncOverlayUI() {
  if (bEl) bEl.checked = !!overlays.bones;
  if (oEl) oEl.checked = !!orthoView;
 }
-
-(function() {
- var shadeBtns = document.querySelectorAll("#shadeBar [data-shade]");
- for (var i = 0; i < shadeBtns.length; i++) {
-  shadeBtns[i].onclick = function() { setShadeMode(this.getAttribute("data-shade")); };
- }
-
- var modeSel = document.getElementById("blenderModeSel");
- modeSel.onchange = function() {
-  blenderMode = this.value;
-  if (blenderMode === "edit") openTabSection("shape");
-  else if (blenderMode === "pose") openTabSection("build");
-  syncOverlayUI();
-  draw();
-  say("Switched to " + modeSel.options[modeSel.selectedIndex].text);
- };
-
- document.getElementById("toolSelect").onclick = function() { setActiveTool("select"); say("Tool: Select / Orbit"); };
- document.getElementById("toolMove").onclick = function() { setActiveTool("move"); document.dispatchEvent(new KeyboardEvent("keydown", { key: "g" })); };
- document.getElementById("toolRotate").onclick = function() { setActiveTool("rotate"); document.dispatchEvent(new KeyboardEvent("keydown", { key: "r" })); };
- document.getElementById("toolScale").onclick = function() { setActiveTool("scale"); document.dispatchEvent(new KeyboardEvent("keydown", { key: "s" })); };
- document.getElementById("toolCursor").onclick = function() { document.getElementById("setCursorBtn").click(); };
- document.getElementById("toolShelfToggle").onclick = function() {
-  var shelf = document.getElementById("toolshelf");
-  shelf.className = shelf.className === "hidden" ? "" : "hidden";
-  resize(true);
- };
- document.getElementById("toolSideToggle").onclick = function() {
-  if (openSection) toggleSection(openSection);
-  else openTabSection("shape");
- };
-
- var ovBtn = document.getElementById("overlayBtn"), ovPop = document.getElementById("overlayPopover");
- var qaBtn = document.getElementById("quickAddBtn"), qaPop = document.getElementById("quickAddPopover");
- ovBtn.onclick = function(e) {
-  e.stopPropagation();
-  qaPop.className = "vp-popover left";
-  ovPop.className = ovPop.className.indexOf("open") >= 0 ? "vp-popover" : "vp-popover open";
- };
- qaBtn.onclick = function(e) {
-  e.stopPropagation();
-  ovPop.className = "vp-popover";
-  qaPop.className = qaPop.className.indexOf("open") >= 0 ? "vp-popover left" : "vp-popover left open";
- };
- document.addEventListener("click", function() {
-  ovPop.className = "vp-popover";
-  qaPop.className = "vp-popover left";
- });
- ovPop.onclick = function(e) { e.stopPropagation(); };
- qaPop.onclick = function(e) { e.stopPropagation(); };
-
- document.getElementById("ovGrid").onchange = function() { overlays.grid = !!this.checked; draw(); };
- document.getElementById("ovAxes").onchange = function() { overlays.axes = !!this.checked; draw(); };
- document.getElementById("ovCursor").onchange = function() { overlays.cursor = !!this.checked; draw(); };
- document.getElementById("ovBones").onchange = function() { overlays.bones = !!this.checked; draw(); };
- document.getElementById("ovOrtho").onchange = function() { orthoView = !!this.checked; syncOverlayUI(); draw(); say(orthoView ? "Orthographic view" : "Perspective view"); };
-
- document.getElementById("qaCube").onclick = function() { qaPop.className = "vp-popover left"; addSceneModel("cube"); };
- document.getElementById("qaSphere").onclick = function() { qaPop.className = "vp-popover left"; addSceneModel("circle"); };
- document.getElementById("qaPrism").onclick = function() { qaPop.className = "vp-popover left"; addSceneModel("triangle"); };
- document.getElementById("qaCyl").onclick = function() { qaPop.className = "vp-popover left"; addSceneModel("cylinder"); };
- document.getElementById("qaCone").onclick = function() { qaPop.className = "vp-popover left"; addSceneModel("cone"); };
- document.getElementById("qaDir").onclick = function() { qaPop.className = "vp-popover left"; addSceneLight("directional"); };
- document.getElementById("qaPoint").onclick = function() { qaPop.className = "vp-popover left"; addSceneLight("point"); };
-
- var snapBtn = document.getElementById("snapGridBtn");
- snapBtn.onclick = function() {
-  snapGrid = !snapGrid;
-  this.textContent = "Snap: " + (snapGrid ? "On (0.5)" : "Off");
-  this.className = snapGrid ? "active" : "";
-  say("Grid snapping " + (snapGrid ? "enabled (0.5)" : "disabled"));
- };
- document.getElementById("setCursorBtn").onclick = function() {
-  pushUndo();
-  cursor3D = {
-   x: Number(camera.targetX.toFixed(2)),
-   y: Number(camera.targetY.toFixed(2)),
-   z: Number(camera.targetZ.toFixed(2))
-  };
-  draw();
-  say("3D Cursor placed at view target (" + cursor3D.x + ", " + cursor3D.y + ", " + cursor3D.z + ")");
- };
- document.getElementById("snapToCursorBtn").onclick = function() {
-  var cur = getActiveSceneItem();
-  if (!cur) return;
-  pushUndo();
-  if (isLightItem(cur)) {
-   cur.light.x = cursor3D.x; cur.light.y = cursor3D.y; cur.light.z = cursor3D.z;
-   syncLightUI();
-  } else {
-   pose.x = cursor3D.x; pose.y = cursor3D.y; pose.z = cursor3D.z;
-   objectChanged();
-  }
-  updateUI();
-  draw();
-  say("Snapped " + cur.name + " to 3D Cursor");
- };
- document.getElementById("cursorToSelBtn").onclick = function() {
-  var cur = getActiveSceneItem();
-  if (!cur) return;
-  pushUndo();
-  if (isLightItem(cur)) {
-   cursor3D = { x: cur.light.x, y: cur.light.y, z: cur.light.z };
-  } else {
-   cursor3D = { x: pose.x, y: pose.y, z: pose.z };
-  }
-  draw();
-  say("3D Cursor moved to " + cur.name);
- };
-})();
 
 function maybeSnapValue(v) {
  return snapGrid ? Math.round(v / 0.5) * 0.5 : v;
@@ -2213,12 +2063,8 @@ document.getElementById("modMirrorToggle").onclick = function() {
 };
 document.getElementById("modApplyBtn").onclick = function() {
  pushUndo();
- if (modifiers.bevel > 0) {
-  pose.size = Number((pose.size * (1 - modifiers.bevel * 0.15)).toFixed(2));
- }
- if (modifiers.solidify > 0) {
-  pose.size = Number((pose.size * (1 + modifiers.solidify * 0.12)).toFixed(2));
- }
+ if (modifiers.bevel > 0) pose.size = Number((pose.size * (1 - modifiers.bevel * 0.15)).toFixed(2));
+ if (modifiers.solidify > 0) pose.size = Number((pose.size * (1 + modifiers.solidify * 0.12)).toFixed(2));
  modifiers = { arrayCount: 1, arrayStep: 1.6, mirrorX: false, subdiv: 0, bevel: 0, solidify: 0, wave: 0 };
  syncModifierUI();
  objectChanged();
@@ -2248,18 +2094,10 @@ function applyRigPosePreset(name, map) {
  syncBoneRot();
  say("Applied pose: " + name);
 }
-document.getElementById("poseTPose").onclick = function() {
- applyRigPosePreset("T-Pose", { q2z: 75, q4z: -75 });
-};
-document.getElementById("poseWave").onclick = function() {
- applyRigPosePreset("Wave", { q4z: -135, q5z: -45, q2z: 25 });
-};
-document.getElementById("poseWalk").onclick = function() {
- applyRigPosePreset("Walk", { q2x: -35, q4x: 35, q6x: 35, q7x: -25, q8x: -35, q9x: -15 });
-};
-document.getElementById("poseCrouch").onclick = function() {
- applyRigPosePreset("Crouch", { y: -0.25, q0x: 18, q6x: -45, q7x: 75, q8x: -45, q9x: 75 });
-};
+document.getElementById("poseTPose").onclick = function() { applyRigPosePreset("T-Pose", { q2z: 75, q4z: -75 }); };
+document.getElementById("poseWave").onclick = function() { applyRigPosePreset("Wave", { q4z: -135, q5z: -45, q2z: 25 }); };
+document.getElementById("poseWalk").onclick = function() { applyRigPosePreset("Walk", { q2x: -35, q4x: 35, q6x: 35, q7x: -25, q8x: -35, q9x: -15 }); };
+document.getElementById("poseCrouch").onclick = function() { applyRigPosePreset("Crouch", { y: -0.25, q0x: 18, q6x: -45, q7x: 75, q8x: -45, q9x: 75 }); };
 
 /* LIGHTING CONTROLS */
 function toggleAddedLightsMaster() {
@@ -2532,9 +2370,7 @@ function setFrame(f) {
   cameraDraft = copyCamera(camera);
   cameraDraftFrame = frame;
  }
- updateUI();
- renderTrack();
- draw();
+ updateUI(); renderTrack(); draw();
 }
 
 function rememberCameraDraft() {
@@ -2547,8 +2383,7 @@ function restoreCameraTrackView() {
  var f = Math.round(frame);
  if (cameraDraft && cameraDraftFrame === f) camera = copyCamera(cameraDraft);
  else { camera = getCameraPose(f); cameraDraft = copyCamera(camera); cameraDraftFrame = f; }
- updateUI();
- draw();
+ updateUI(); draw();
 }
 
 function saveKey() {
@@ -2665,12 +2500,7 @@ function selectShape(name) {
   cameraDraft = copyCamera(camera);
   cameraDraftFrame = 0;
  }
- syncShapeButtons();
- syncLightUI();
- refreshBuild();
- updateUI();
- renderTrack();
- draw();
+ syncShapeButtons(); syncLightUI(); refreshBuild(); updateUI(); renderTrack(); draw();
 }
 
 var shapeButtons = document.querySelectorAll("[data-shape]");
@@ -2688,17 +2518,11 @@ function applyPresetToActiveOrScene(presetName, builderFn, defaultBoneIdx) {
  var cur = getActiveSceneItem();
  if (cur && !isLightItem(cur)) {
   pushUndo();
-  cur.name = presetName;
-  cur.shape = "model";
-  model = cloneModelData(mdl);
-  activeShape = "model";
+  cur.name = presetName; cur.shape = "model";
+  model = cloneModelData(mdl); activeShape = "model";
   selPart = model.parts.length ? 0 : -1;
   selBone = typeof defaultBoneIdx === "number" ? defaultBoneIdx : (model.bones.length ? 0 : -1);
-  syncSceneFromActive();
-  syncShapeButtons();
-  refreshBuild();
-  updateUI();
-  draw();
+  syncSceneFromActive(); syncShapeButtons(); refreshBuild(); updateUI(); draw();
   say(presetName + " loaded");
  } else {
   addSceneModel("model", presetName, mdl);
@@ -2751,10 +2575,7 @@ for (var oi = 0; oi < objectIds.length; oi++) {
    var cur = getActiveSceneItem();
    if (isLightItem(cur)) {
     if (id === "x" || id === "y" || id === "z") {
-     cur.light[id] = v;
-     syncLightUI();
-     updateUI();
-     requestDraw();
+     cur.light[id] = v; syncLightUI(); updateUI(); requestDraw();
     }
     return;
    }
@@ -2781,9 +2602,7 @@ for (var ni = 0; ni < nudgeButtons.length; ni++) {
   var cur = getActiveSceneItem();
   if (isLightItem(cur)) {
    cur.light[id] = Math.round((cur.light[id] + step) * 100) / 100;
-   syncLightUI();
-   updateUI();
-   requestDraw();
+   syncLightUI(); updateUI(); requestDraw();
    return;
   }
   pose[id] = Math.round((pose[id] + step) * 100) / 100;
@@ -2797,7 +2616,7 @@ document.getElementById("finePosMode").onclick = function() {
  say("Position step set to " + (finePos ? "0.01" : "0.05"));
 };
 document.getElementById("resetrotation").onclick = function() { pushUndo(); pose.rx = pose.ry = pose.rz = 0; objectChanged(); };
-document.getElementById("resetScale").onclick = function() { pushUndo(); pose.scaleX = pose.scaleY = pose.scaleZ = 1; objectChanged(); };
+document.getElementById("resetScale").onclick = function() { pushUndo(); pose.scaleX = pose.scaleY = pose.scaleZ = 1; pose.size = 1; objectChanged(); };
 
 document.getElementById("topBack").onclick = goBack;
 document.getElementById("topRedo").onclick = goRedo;
@@ -2810,7 +2629,7 @@ document.getElementById("redoPose").onclick = goRedo;
 document.getElementById("undoAnim").onclick = goBack;
 document.getElementById("redoAnim").onclick = goRedo;
 
-/* CAMERA CONTROLS, BLENDER ORBIT/PAN/ZOOM & HOTKEYS */
+/* CAMERA CONTROLS, SIDE-BUTTON + X TOGGLE TRANSFORM & HOTKEYS */
 ["targetX", "targetY", "targetZ"].forEach(function(id) {
  var el = document.getElementById(id);
  markSliderUndo(el);
@@ -2844,44 +2663,90 @@ document.getElementById("stretchMode").onclick = function() { setStretch(!stretc
 
 (function() {
  var dragging = false, panMode = false, lastX = 0, lastY = 0, undoPushed = false;
- var modalOp = null; /* 'grab' | 'rotate' | 'scale' */
  var modalAxis = null; /* 'x' | 'y' | 'z' */
- var modalStartX = 0, modalSnap = null, modalLightSnap = null;
- var hudEl = document.getElementById("opHud");
+ var modalStartX = null, modalSnap = null, modalLightSnap = null;
 
- function showHud(txt) {
-  if (!hudEl) return;
-  hudEl.textContent = txt;
-  hudEl.className = "show";
- }
- function hideHud() {
-  if (!hudEl) return;
-  hudEl.className = "";
-  hudEl.textContent = "";
-  canvas.className = "";
-  setActiveTool("select");
+ function opLabel(op) {
+  return op === "grab" ? "Move" : op === "rotate" ? "Rotate" : "Scale";
  }
 
- function beginModal(op) {
+ function armSideOperation(op) {
+  if (liveTransformActive) {
+   exitLiveTransform(true);
+  }
+  armedShelfOp = op;
+  modalAxis = null;
+  modalStartX = null;
+  syncShelfButtons();
+  showHud(opLabel(op) + " armed · Press X to start mouse transform, press X again to stop");
+  say(opLabel(op) + " armed · Press X to move mouse, press X again to stop");
+ }
+
+ function disarmSideOperation() {
+  if (liveTransformActive) {
+   exitLiveTransform(true);
+  }
+  armedShelfOp = null;
+  modalAxis = null;
+  modalStartX = null;
+  syncShelfButtons();
+  hideHud();
+ }
+
+ function enterLiveTransform() {
+  var op = armedShelfOp || "grab";
   var cur = getActiveSceneItem();
   if (!cur) return;
+  armedShelfOp = op;
   pushUndo();
-  modalOp = op;
-  modalAxis = null;
-  modalStartX = 0;
+  liveTransformActive = true;
+  modalStartX = null;
   modalSnap = clonePose(pose);
   modalLightSnap = isLightItem(cur) ? Object.assign({}, cur.light) : null;
   canvas.className = "transforming";
-  setActiveTool(op === "grab" ? "move" : op);
-  showHud((op === "grab" ? "Grab (Move)" : op === "rotate" ? "Rotate" : "Scale") + " · X/Y/Z Axis · Click/Enter Confirm · Esc Cancel");
+  syncShelfButtons();
+  var axLabel = modalAxis ? modalAxis.toUpperCase() : (op === "rotate" ? "Y" : "X");
+  showHud(opLabel(op) + " ON (" + axLabel + ") · Move mouse · Press X again to stop");
+  say(opLabel(op) + " started · Move mouse, then press X again to stop");
+ }
+
+ function exitLiveTransform(keepChanges) {
+  if (!liveTransformActive) return;
+  var cur = getActiveSceneItem();
+  if (!keepChanges) {
+   if (modalLightSnap && isLightItem(cur)) {
+    Object.assign(cur.light, modalLightSnap);
+    syncLightUI();
+   } else if (modalSnap) {
+    pose = clonePose(modalSnap);
+    objects[activeShape].pose = pose;
+    syncSceneFromActive();
+   }
+  } else if (document.getElementById("autokey").checked) {
+   if (trackMode === "object") saveKey();
+   else saveObjectKey();
+  }
+  liveTransformActive = false;
+  modalStartX = null;
+  modalSnap = null;
+  modalLightSnap = null;
+  canvas.className = "";
+  syncShelfButtons();
+  if (armedShelfOp) {
+   showHud(opLabel(armedShelfOp) + " stopped · Press X to move again");
+   say("Stopped " + opLabel(armedShelfOp).toLowerCase() + " · Press X to move again");
+  } else {
+   hideHud();
+   say("Transform stopped");
+  }
  }
 
  function applyModalDelta(dx) {
-  if (!modalOp) return;
+  if (!liveTransformActive || !armedShelfOp) return;
   var cur = getActiveSceneItem();
-  var ax = modalAxis || (modalOp === "rotate" ? "y" : "x");
+  var ax = modalAxis || (armedShelfOp === "rotate" ? "y" : "x");
   var axLabel = modalAxis ? modalAxis.toUpperCase() : "Default(" + ax.toUpperCase() + ")";
-  if (modalOp === "grab") {
+  if (armedShelfOp === "grab") {
    var delta = maybeSnapValue(dx * 0.02);
    if (modalLightSnap && isLightItem(cur)) {
     cur.light[ax] = Number((modalLightSnap[ax] + delta).toFixed(2));
@@ -2891,16 +2756,16 @@ document.getElementById("stretchMode").onclick = function() { setStretch(!stretc
     objects[activeShape].pose = pose;
     syncSceneFromActive();
    }
-   showHud("Grab " + axLabel + ": " + delta.toFixed(2) + " · Enter/Click Confirm · Esc Cancel");
-  } else if (modalOp === "rotate") {
+   showHud("Move " + axLabel + ": " + delta.toFixed(2) + " · Press X again to stop");
+  } else if (armedShelfOp === "rotate") {
    if (isLightItem(cur)) return;
    var rotKey = "r" + ax;
    var deg = Math.round(dx * 0.75);
    pose[rotKey] = ((modalSnap[rotKey] + deg) % 360 + 360) % 360;
    objects[activeShape].pose = pose;
    syncSceneFromActive();
-   showHud("Rotate " + axLabel + ": " + (deg >= 0 ? "+" : "") + deg + "° · Enter/Click Confirm · Esc Cancel");
-  } else if (modalOp === "scale") {
+   showHud("Rotate " + axLabel + ": " + (deg >= 0 ? "+" : "") + deg + "° · Press X again to stop");
+  } else if (armedShelfOp === "scale") {
    if (isLightItem(cur)) return;
    var factor = Math.max(0.1, Number((1 + dx * 0.01).toFixed(2)));
    if (modalAxis) {
@@ -2911,65 +2776,57 @@ document.getElementById("stretchMode").onclick = function() { setStretch(!stretc
    }
    objects[activeShape].pose = pose;
    syncSceneFromActive();
-   showHud("Scale " + axLabel + ": " + factor.toFixed(2) + "x · Enter/Click Confirm · Esc Cancel");
+   showHud("Scale " + axLabel + ": " + factor.toFixed(2) + "x · Press X again to stop");
   }
   updateUI();
   requestDraw();
  }
 
- function cancelModal() {
-  if (!modalOp) return;
-  var cur = getActiveSceneItem();
-  if (modalLightSnap && isLightItem(cur)) {
-   Object.assign(cur.light, modalLightSnap);
-   syncLightUI();
-  } else if (modalSnap) {
-   pose = clonePose(modalSnap);
-   objects[activeShape].pose = pose;
-   syncSceneFromActive();
-  }
-  modalOp = null; modalAxis = null; modalSnap = null; modalLightSnap = null;
-  hideHud();
-  updateUI();
-  requestDraw();
-  say("Transform cancelled");
- }
-
- function confirmModal() {
-  if (!modalOp) return;
-  modalOp = null; modalAxis = null; modalSnap = null; modalLightSnap = null;
-  hideHud();
-  if (document.getElementById("autokey").checked) {
-   if (trackMode === "object") saveKey();
-   else saveObjectKey();
-  }
-  say("Transform confirmed");
- }
+ document.getElementById("toolSelect").onclick = function() {
+  disarmSideOperation();
+  say("Select / Orbit ready");
+ };
+ document.getElementById("toolMove").onclick = function() {
+  armSideOperation("grab");
+ };
+ document.getElementById("toolRotate").onclick = function() {
+  armSideOperation("rotate");
+ };
+ document.getElementById("toolScale").onclick = function() {
+  armSideOperation("scale");
+ };
+ document.getElementById("toolCursor").onclick = function() {
+  document.getElementById("setCursorBtn").click();
+ };
+ document.getElementById("toolShelfToggle").onclick = function() {
+  var shelf = document.getElementById("toolshelf");
+  shelf.className = shelf.className === "hidden" ? "" : "hidden";
+  resize(true);
+ };
+ document.getElementById("toolSideToggle").onclick = function() {
+  if (openSection) toggleSection(openSection);
+  else openTabSection("shape");
+ };
 
  canvas.addEventListener("contextmenu", function(e) {
   e.preventDefault();
-  if (modalOp) cancelModal();
+  if (liveTransformActive) exitLiveTransform(false);
  });
  canvas.addEventListener("pointerdown", function(e) {
-  if (modalOp) {
-   confirmModal();
-   return;
-  }
   dragging = true;
   panMode = !!(e.shiftKey || e.button === 2);
   lastX = e.clientX;
   lastY = e.clientY;
   undoPushed = false;
-  canvas.className = "dragging";
+  canvas.className = liveTransformActive ? "transforming" : "dragging";
   if (canvas.setPointerCapture) {
    try { canvas.setPointerCapture(e.pointerId); } catch (err) {}
   }
  });
  window.addEventListener("pointermove", function(e) {
-  if (modalOp) {
-   if (!modalStartX) modalStartX = e.clientX;
+  if (liveTransformActive) {
+   if (modalStartX === null) modalStartX = e.clientX;
    applyModalDelta(e.clientX - modalStartX);
-   return;
   }
   if (!dragging) return;
   var dx = e.clientX - lastX, dy = e.clientY - lastY;
@@ -2996,7 +2853,7 @@ document.getElementById("stretchMode").onclick = function() { setStretch(!stretc
   if (!dragging) return;
   dragging = false;
   panMode = false;
-  canvas.className = "";
+  canvas.className = liveTransformActive ? "transforming" : "";
   if (undoPushed) {
    rememberCameraDraft();
    if (trackMode === "camera" && document.getElementById("autokey").checked) saveKey();
@@ -3013,11 +2870,23 @@ document.getElementById("stretchMode").onclick = function() { setStretch(!stretc
   if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
   var k = e.key.toLowerCase();
 
-  if (modalOp) {
-   if (k === "escape") { cancelModal(); return; }
-   if (k === "enter") { confirmModal(); return; }
+  if (k === "x" && !e.shiftKey && !e.altKey && !e.ctrlKey) {
+   if (liveTransformActive) {
+    exitLiveTransform(true);
+    return;
+   }
+   if (armedShelfOp) {
+    enterLiveTransform();
+    return;
+   }
+  }
+
+  if (liveTransformActive) {
+   if (k === "escape") { exitLiveTransform(false); return; }
+   if (k === "enter") { exitLiveTransform(true); return; }
    if (k === "x" || k === "y" || k === "z") {
     modalAxis = k;
+    modalStartX = null;
     applyModalDelta(0);
     return;
    }
@@ -3036,11 +2905,7 @@ document.getElementById("stretchMode").onclick = function() { setStretch(!stretc
    return;
   }
 
-  if (k === "g") { beginModal("grab"); }
-  else if (k === "r") { beginModal("rotate"); }
-  else if (k === "s") { beginModal("scale"); }
-  else if (k === "q") { setActiveTool("select"); say("Select tool"); }
-  else if (k === "t") { document.getElementById("toolShelfToggle").click(); }
+  if (k === "t") { document.getElementById("toolShelfToggle").click(); }
   else if (k === "n") { document.getElementById("toolSideToggle").click(); }
   else if (k === "z") {
    var order = ["solid", "wireframe", "xray", "unlit"];
@@ -3054,9 +2919,8 @@ document.getElementById("stretchMode").onclick = function() { setStretch(!stretc
    var curDup = getActiveSceneItem();
    if (curDup) dupSceneItem(curDup.id);
   }
-  else if (k === "x") {
-   var curDel = getActiveSceneItem();
-   if (curDel) delSceneItem(curDel.id);
+  else if (k === "escape") {
+   disarmSideOperation();
   }
   else if (e.key === "1") { pushUndo(); camera.yaw = 0; camera.pitch = 0; cameraChanged(); say("Front View (1)"); }
   else if (e.key === "2") { pushUndo(); camera.yaw = 0; camera.pitch = -Math.PI * 0.48; cameraChanged(); say("Bottom View (2)"); }
@@ -3109,8 +2973,7 @@ lengthSlider.oninput = function() {
  keys = objects[activeShape].keys;
  cameraKeys = cameraKeys.filter(function(k) { return k.frame <= length; });
  if (!cameraKeys.length) cameraKeys = [{ frame: 0, camera: copyCamera(camera) }];
- cameraDraft = null;
- cameraDraftFrame = -1;
+ cameraDraft = null; cameraDraftFrame = -1;
  document.getElementById("timeline").max = length;
  setFrame(Math.min(frame, length));
 };
@@ -3124,9 +2987,7 @@ document.getElementById("interpolation").onchange = function() {
 document.getElementById("play").onclick = function() {
  if (playing) return;
  if (frame >= length) frame = 0;
- playing = true;
- lastTime = 0;
- lastRender = 0;
+ playing = true; lastTime = 0; lastRender = 0;
  say("Playing animation");
  raf(animationLoop);
 };
@@ -3164,27 +3025,13 @@ document.getElementById("save").onclick = function() {
   objects[activeShape].keys = keys;
   syncSceneFromActive();
   var data = {
-   objects: objects,
-   sceneItems: sceneItems,
-   activeSceneId: activeSceneId,
-   customMesh: exportCustom(),
-   axesView: moveView,
-   stretchWorld: stretchWorld,
-   model: model,
-   camera: camera,
-   cameraKeys: cameraKeys,
-   length: length,
-   fps: fps,
-   interpolation: interpolation,
-   loop: document.getElementById("loop").checked,
-   lightingSettings: lightingSettings,
-   lightsEnabled: lightsEnabled,
-   modifiers: modifiers,
-   cursor3D: cursor3D,
-   shadeMode: shadeMode,
-   snapGrid: snapGrid,
-   orthoView: orthoView,
-   overlays: overlays
+   objects: objects, sceneItems: sceneItems, activeSceneId: activeSceneId,
+   customMesh: exportCustom(), axesView: moveView, stretchWorld: stretchWorld,
+   model: model, camera: camera, cameraKeys: cameraKeys, length: length, fps: fps,
+   interpolation: interpolation, loop: document.getElementById("loop").checked,
+   lightingSettings: lightingSettings, lightsEnabled: lightsEnabled,
+   modifiers: modifiers, cursor3D: cursor3D, shadeMode: shadeMode,
+   snapGrid: snapGrid, orthoView: orthoView, overlays: overlays
   };
   localStorage.setItem("cubeStudioProject75", JSON.stringify(data));
   say("Project saved");
@@ -3225,29 +3072,21 @@ document.getElementById("load").onclick = function() {
    ? data.cameraKeys.map(function(k) { return { frame: Number(k.frame) || 0, camera: copyCamera(k.camera) }; })
    : [{ frame: 0, camera: copyCamera(camera) }];
   cameraKeys.sort(function(a, b) { return a.frame - b.frame; });
-  cameraDraft = null;
-  cameraDraftFrame = -1;
+  cameraDraft = null; cameraDraftFrame = -1;
   lightingSettings = Object.assign(defaultLightingSettings(), data.lightingSettings || {});
   lightsEnabled = data.lightsEnabled !== false;
   modifiers = Object.assign({ arrayCount: 1, arrayStep: 1.6, mirrorX: false, subdiv: 0, bevel: 0, solidify: 0, wave: 0 }, data.modifiers || {});
   cursor3D = Object.assign({ x: 0, y: 0, z: 0 }, data.cursor3D || {});
   if (data.shadeMode) shadeMode = data.shadeMode;
-  snapGrid = !!data.snapGrid;
-  orthoView = !!data.orthoView;
+  snapGrid = !!data.snapGrid; orthoView = !!data.orthoView;
   overlays = Object.assign({ grid: true, axes: true, cursor: true, bones: true }, data.overlays || {});
-  syncOverlayUI();
-  syncModifierUI();
+  syncOverlayUI(); syncModifierUI();
   document.getElementById("interpolation").value = interpolation;
   document.getElementById("loop").checked = !!data.loop;
-  importSavedMesh(data.customMesh);
-  importSavedModel(data.model);
-  setStretch(data.stretchWorld !== false);
-  setMove(data.axesView === true);
-  syncLightUI();
-  document.getElementById("timeline").max = length;
-  syncActiveFromScene();
-  selectShape(activeShape);
-  setTrackMode("object");
+  importSavedMesh(data.customMesh); importSavedModel(data.model);
+  setStretch(data.stretchWorld !== false); setMove(data.axesView === true);
+  syncLightUI(); document.getElementById("timeline").max = length;
+  syncActiveFromScene(); selectShape(activeShape); setTrackMode("object");
   say("Project loaded");
  } catch (e) {
   say("No saved project found");
@@ -3255,35 +3094,23 @@ document.getElementById("load").onclick = function() {
 };
 
 document.getElementById("reset").onclick = function() {
- stopPlayback();
- pushUndo();
- setStretch(true);
- setMove(false);
- meshes.custom = emptyMesh();
- model = { parts: [], bones: [] };
- selPart = -1; selBone = -1;
- lightsEnabled = true;
- lightingSettings = defaultLightingSettings();
+ stopPlayback(); pushUndo(); setStretch(true); setMove(false);
+ meshes.custom = emptyMesh(); model = { parts: [], bones: [] };
+ selPart = -1; selBone = -1; lightsEnabled = true; lightingSettings = defaultLightingSettings();
  modifiers = { arrayCount: 1, arrayStep: 1.6, mirrorX: false, subdiv: 0, bevel: 0, solidify: 0, wave: 0 };
  cursor3D = { x: 0, y: 0, z: 0 };
- shadeMode = "solid";
- snapGrid = false;
- orthoView = false;
+ shadeMode = "solid"; snapGrid = false; orthoView = false;
  overlays = { grid: true, axes: true, cursor: true, bones: true };
- syncOverlayUI();
- syncModifierUI();
+ syncOverlayUI(); syncModifierUI();
  objects = {
   cube: newObject(), circle: newObject(), triangle: newObject(),
   custom: newObject(), model: newObject()
  };
  var cItem = makeSceneItem("cube", "Cube 1", 0);
- sceneItems = [cItem];
- activeSceneId = cItem.id;
+ sceneItems = [cItem]; activeSceneId = cItem.id;
  syncActiveFromScene();
- camera = newCamera();
- cameraKeys = [{ frame: 0, camera: copyCamera(camera) }];
- cameraDraft = null;
- cameraDraftFrame = -1;
+ camera = newCamera(); cameraKeys = [{ frame: 0, camera: copyCamera(camera) }];
+ cameraDraft = null; cameraDraftFrame = -1;
  length = 120; fps = 24; interpolation = "smooth"; frame = 0;
  document.getElementById("interpolation").value = "smooth";
  document.getElementById("loop").checked = false;
@@ -3293,8 +3120,7 @@ document.getElementById("reset").onclick = function() {
  document.getElementById("objectTrack").className = "selected";
  document.getElementById("cameraTrack").className = "";
  document.getElementById("trackDescription").textContent = "Animate the selected object's position, rotation and size.";
- syncLightUI();
- selectShape("cube");
+ syncLightUI(); selectShape("cube");
  say("Project reset · Entry lit ambient (1.00) active");
 };
 
@@ -3306,8 +3132,7 @@ function openTabSection(name) {
  for (var i = 0; i < tabEls.length; i++) tabEls[i].className = "tab" + (tabEls[i].getAttribute("data-sec") === openSection ? " open" : "");
  for (var j = 0; j < secNames.length; j++) document.getElementById("sec-" + secNames[j]).className = "sec" + (secNames[j] === openSection ? " open" : "");
  sideEl.className = "open";
- renderOutliner();
- resize();
+ renderOutliner(); resize();
  setTimeout(resize, 50);
 }
 function toggleSection(name) {
@@ -3316,8 +3141,7 @@ function toggleSection(name) {
   for (var i = 0; i < tabEls.length; i++) tabEls[i].className = "tab";
   for (var j = 0; j < secNames.length; j++) document.getElementById("sec-" + secNames[j]).className = "sec";
   sideEl.className = "";
-  resize();
-  setTimeout(resize, 50);
+  resize(); setTimeout(resize, 50);
  } else {
   openTabSection(name);
  }
@@ -3383,9 +3207,7 @@ function importOBJText(text) {
   if (parsed.faces.length > MAX_OBJ_FACES) { say("Too many faces (" + parsed.faces.length + ", max " + MAX_OBJ_FACES + ")"); return false; }
   var mesh = buildMesh(parsed);
   if (!mesh) { say("No valid faces found in OBJ text"); return false; }
-  pushUndo();
-  meshes.custom = mesh;
-  selectShape("custom");
+  pushUndo(); meshes.custom = mesh; selectShape("custom");
   say("OBJ loaded (" + mesh.faces.length + " faces)");
   return true;
  } catch (e) {
@@ -3399,18 +3221,14 @@ function exportCustom() {
 }
 function importSavedMesh(m) {
  if (m && Array.isArray(m.vertices) && Array.isArray(m.faces) && m.faces.length) {
-  meshes.custom = orientMesh({
-   vertices: m.vertices,
-   faces: m.faces.map(function(f) { return { v: f.v, c: String(f.c) }; })
-  });
+  meshes.custom = orientMesh({ vertices: m.vertices, faces: m.faces.map(function(f) { return { v: f.v, c: String(f.c) }; }) });
  } else {
   meshes.custom = emptyMesh();
  }
 }
 document.getElementById("objImport").onclick = function() { importOBJText(document.getElementById("objText").value); };
 document.getElementById("objClear").onclick = function() {
- pushUndo();
- meshes.custom = emptyMesh();
+ pushUndo(); meshes.custom = emptyMesh();
  if (activeShape === "custom") selectShape("cube");
  else draw();
  say("OBJ model removed");
@@ -3448,8 +3266,7 @@ function boneXfFor(v, b, mdl, p) {
   var d = [v[0] - bn.p[0], v[1] - bn.p[1], v[2] - bn.p[2]];
   var r = rot3(d, p["q" + b + "x"] || 0, p["q" + b + "y"] || 0, p["q" + b + "z"] || 0);
   v = [bn.p[0] + r[0], bn.p[1] + r[1], bn.p[2] + r[2]];
-  b = bn.parent;
-  guard++;
+  b = bn.parent; guard++;
  }
  return v;
 }
@@ -3472,13 +3289,11 @@ function buildRigFor(mdl, p) {
    F.push({
     v: idx,
     c: "rgb(" + Math.round(col[0] * sh) + "," + Math.round(col[1] * sh) + "," + Math.round(col[2] * sh) + ")",
-    baseRgb: [col[0], col[1], col[2]],
-    n: partN
+    baseRgb: [col[0], col[1], col[2]], n: partN
    });
   }
  }
- rigMesh.vertices = V;
- rigMesh.faces = F;
+ rigMesh.vertices = V; rigMesh.faces = F;
  return rigMesh;
 }
 function drawBonesFor(mdl, p, t) {
@@ -3489,8 +3304,7 @@ function drawBonesFor(mdl, p, t) {
    var par = bones[b.parent];
    if (par) {
     var q = project(boneXfFor(par.p, par.parent, mdl, p), t);
-    ctx.strokeStyle = "#ffcf5c";
-    ctx.lineWidth = 2;
+    ctx.strokeStyle = "#ffcf5c"; ctx.lineWidth = 2;
     ctx.beginPath(); ctx.moveTo(q[0], q[1]); ctx.lineTo(c[0], c[1]); ctx.stroke();
    }
   }
@@ -3566,16 +3380,13 @@ function refreshBuild() {
  if (selPart >= 0) {
   var p = model.parts[selPart];
   for (i = 0; i < 9; i++) setSl("pt", i, p[PGROUP[i]][i % 3]);
-  document.getElementById("partColor").value = p.color;
-  pb.value = p.bone;
+  document.getElementById("partColor").value = p.color; pb.value = p.bone;
  }
  if (selBone >= 0) {
   for (i = 0; i < 3; i++) setSl("bp", i, model.bones[selBone].p[i]);
-  bp.value = model.bones[selBone].parent;
-  syncBoneRot();
+  bp.value = model.bones[selBone].parent; syncBoneRot();
  }
- renderOutliner();
- draw();
+ renderOutliner(); draw();
 }
 (function() {
  var el = document.getElementById("partColor");
@@ -3589,8 +3400,7 @@ function addPart(type) {
  model.parts.push({ type: type, p: [0, 0, 0], s: [0.5, 0.5, 0.5], r: [0, 0, 0], color: cols[model.parts.length % cols.length], bone: selBone });
  selPart = model.parts.length - 1;
  if (activeShape !== "model") selectShape("model");
- syncSceneFromActive();
- refreshBuild();
+ syncSceneFromActive(); refreshBuild();
  say(type + " part added");
 }
 document.getElementById("addCube").onclick = function() { addPart("cube"); };
@@ -3601,10 +3411,7 @@ document.getElementById("addCone").onclick = function() { addPart("cone"); };
 
 document.getElementById("delPart").onclick = function() {
  if (selPart < 0) return;
- pushUndo();
- model.parts.splice(selPart, 1);
- syncSceneFromActive();
- refreshBuild();
+ pushUndo(); model.parts.splice(selPart, 1); syncSceneFromActive(); refreshBuild();
  say("Part deleted");
 };
 document.getElementById("partSel").onchange = function() { selPart = Number(this.value); refreshBuild(); };
@@ -3625,8 +3432,7 @@ document.getElementById("addBone").onclick = function() {
  model.bones.push({ name: "Bone " + (model.bones.length + 1), p: pv, parent: selBone });
  selBone = model.bones.length - 1;
  if (activeShape !== "model") selectShape("model");
- syncSceneFromActive();
- refreshBuild();
+ syncSceneFromActive(); refreshBuild();
  say("Bone added");
 };
 document.getElementById("delBone").onclick = function() {
@@ -3634,68 +3440,44 @@ document.getElementById("delBone").onclick = function() {
  if (selBone !== model.bones.length - 1) { say("Delete the last bone first"); return; }
  pushUndo();
  for (var i = 0; i < model.parts.length; i++) if (model.parts[i].bone === selBone) model.parts[i].bone = -1;
- model.bones.pop();
- selBone = model.bones.length - 1;
- syncSceneFromActive();
- refreshBuild();
+ model.bones.pop(); selBone = model.bones.length - 1;
+ syncSceneFromActive(); refreshBuild();
  say("Bone deleted");
 };
 function clonePart(p) { return { type: p.type, p: p.p.slice(), s: p.s.slice(), r: p.r.slice(), color: p.color, bone: p.bone }; }
 document.getElementById("dupPart").onclick = function() {
  if (selPart < 0) return;
  if (model.parts.length >= MAXP) { say("Max " + MAXP + " parts"); return; }
- pushUndo();
- var c = clonePart(model.parts[selPart]);
- c.p[0] += 0.3;
- model.parts.push(c);
- selPart = model.parts.length - 1;
- syncSceneFromActive();
- refreshBuild();
- say("Part duplicated");
+ pushUndo(); var c = clonePart(model.parts[selPart]); c.p[0] += 0.3; model.parts.push(c); selPart = model.parts.length - 1;
+ syncSceneFromActive(); refreshBuild(); say("Part duplicated");
 };
 document.getElementById("mirrorPart").onclick = function() {
  if (selPart < 0) return;
  if (model.parts.length >= MAXP) { say("Max " + MAXP + " parts"); return; }
- pushUndo();
- var c = clonePart(model.parts[selPart]);
- c.p[0] = -c.p[0]; c.r[1] = -c.r[1]; c.r[2] = -c.r[2];
- model.parts.push(c);
- selPart = model.parts.length - 1;
- syncSceneFromActive();
- refreshBuild();
- say("Part mirrored on X");
+ pushUndo(); var c = clonePart(model.parts[selPart]); c.p[0] = -c.p[0]; c.r[1] = -c.r[1]; c.r[2] = -c.r[2];
+ model.parts.push(c); selPart = model.parts.length - 1;
+ syncSceneFromActive(); refreshBuild(); say("Part mirrored on X");
 };
 document.getElementById("pivotPart").onclick = function() {
  if (selBone < 0 || selPart < 0) { say("Select a part and a bone"); return; }
- pushUndo();
- model.bones[selBone].p = model.parts[selPart].p.slice();
- syncSceneFromActive();
- refreshBuild();
- say("Bone joint moved to part");
+ pushUndo(); model.bones[selBone].p = model.parts[selPart].p.slice();
+ syncSceneFromActive(); refreshBuild(); say("Bone joint moved to part");
 };
 document.getElementById("resetBone").onclick = function() {
  if (selBone < 0) return;
- pushUndo();
- for (var n = 0; n < 3; n++) pose["q" + selBone + AX.charAt(n)] = 0;
- objectChanged();
- syncBoneRot();
+ pushUndo(); for (var n = 0; n < 3; n++) pose["q" + selBone + AX.charAt(n)] = 0;
+ objectChanged(); syncBoneRot();
 };
 document.getElementById("resetPose").onclick = function() {
- pushUndo();
- for (var b = 0; b < MAXB; b++) for (var n = 0; n < 3; n++) pose["q" + b + AX.charAt(n)] = 0;
- objectChanged();
- syncBoneRot();
+ pushUndo(); for (var b = 0; b < MAXB; b++) for (var n = 0; n < 3; n++) pose["q" + b + AX.charAt(n)] = 0;
+ objectChanged(); syncBoneRot();
 };
-document.getElementById("loadExample").onclick = function() {
- applyPresetToActiveOrScene("Bone Person", createBonePersonModel, 2);
-};
+document.getElementById("loadExample").onclick = function() { applyPresetToActiveOrScene("Bone Person", createBonePersonModel, 2); };
 function importSavedModel(m) {
  if (m && Array.isArray(m.parts) && Array.isArray(m.bones)) model = { parts: m.parts, bones: m.bones };
  else model = { parts: [], bones: [] };
- selPart = model.parts.length ? 0 : -1;
- selBone = model.bones.length ? 0 : -1;
- syncSceneFromActive();
- refreshBuild();
+ selPart = model.parts.length ? 0 : -1; selBone = model.bones.length ? 0 : -1;
+ syncSceneFromActive(); refreshBuild();
 }
 
 /* SLIDERS, PAN & ZOOM INFO */
@@ -3741,9 +3523,7 @@ function updateInfo() {
 function panBy(dx, dy, recordUndo) {
  if (recordUndo !== false) pushUndo();
  var d = 4 / Math.max(camera.zoom, 1e-4), c = Math.cos(camera.yaw), sn = Math.sin(camera.yaw);
- camera.targetX += dx * d * c;
- camera.targetZ -= dx * d * sn;
- camera.targetY += dy * d;
+ camera.targetX += dx * d * c; camera.targetZ -= dx * d * sn; camera.targetY += dy * d;
  cameraChanged();
 }
 document.getElementById("panL").onclick = function() { panBy(-1, 0, true); };
@@ -3751,15 +3531,14 @@ document.getElementById("panR").onclick = function() { panBy(1, 0, true); };
 document.getElementById("panU").onclick = function() { panBy(0, 1, true); };
 document.getElementById("panD").onclick = function() { panBy(0, -1, true); };
 canvas.addEventListener("wheel", function(e) {
- e.preventDefault();
- pushUndo();
+ e.preventDefault(); pushUndo();
  camera.zoom = Math.min(1e6, Math.max(1e-4, camera.zoom * (e.deltaY < 0 ? 1.15 : 1 / 1.15)));
  cameraChanged();
 }, false);
 
 /* PS4 DUALSHOCK 4 GAMEPAD INTEGRATION (SIDE BUTTON + X -> LEFT STICK ONLY) */
 var prevPadButtons = [];
-var armedSideButton = null; /* null | 'L1' | 'R1' | 'L2' | 'R2' */
+var armedSideButton = null;
 var stickMoveArmed = false;
 var padStrokeUndoSaved = false;
 var lastPadPoll = 0;
@@ -3773,25 +3552,18 @@ window.addEventListener("gamepadconnected", function(e) {
  say("PS4 Controller connected · Press Side button + X, then move Left Stick");
 });
 window.addEventListener("gamepaddisconnected", function() {
- armedSideButton = null;
- stickMoveArmed = false;
- padStrokeUndoSaved = false;
+ armedSideButton = null; stickMoveArmed = false; padStrokeUndoSaved = false;
  if (padBadgeEl) { padBadgeEl.textContent = "PS4 Pad: Waiting"; padBadgeEl.className = "version"; }
  if (padStateTagEl) padStateTagEl.textContent = "Disconnected";
  say("PS4 Controller disconnected");
 });
 
-function deadzoneAxis(v) {
- return Math.abs(v) < 0.16 ? 0 : v;
-}
-function padJustPressed(btns, idx) {
- return !!(btns[idx] && btns[idx].pressed) && !prevPadButtons[idx];
-}
+function deadzoneAxis(v) { return Math.abs(v) < 0.16 ? 0 : v; }
+function padJustPressed(btns, idx) { return !!(btns[idx] && btns[idx].pressed) && !prevPadButtons[idx]; }
 
 function pollPS4Gamepad(dt) {
  if (!navigator.getGamepads) return;
- var pads = navigator.getGamepads();
- var gp = null;
+ var pads = navigator.getGamepads(), gp = null;
  for (var i = 0; i < pads.length; i++) {
   if (pads[i] && pads[i].connected) { gp = pads[i]; break; }
  }
@@ -3803,7 +3575,6 @@ function pollPS4Gamepad(dt) {
  }
 
  var btns = gp.buttons || [];
- /* Side buttons: L1=4, R1=5, L2=6, R2=7. Pressing a side button ONLY arms it (never auto-moves). */
  var sidePressed = null;
  if (padJustPressed(btns, 4)) sidePressed = "L1";
  else if (padJustPressed(btns, 5)) sidePressed = "R1";
@@ -3818,7 +3589,6 @@ function pollPS4Gamepad(dt) {
   say(sidePressed + " armed · Now press X (Cross), then move Left Stick");
  }
 
- /* X (Cross) = button 0: confirms side button to enable Left-Stick movement, or toggles Left-Stick movement directly. */
  if (padJustPressed(btns, 0)) {
   if (armedSideButton) {
    stickMoveArmed = true;
@@ -3843,8 +3613,7 @@ function pollPS4Gamepad(dt) {
  if (stickMoveArmed && (lx || ly) && cur) {
   if (!padStrokeUndoSaved) { pushUndo(); padStrokeUndoSaved = true; }
   var speed = (finePos ? 1.2 : 3.5) * dt;
-  var dx = lx * speed;
-  var dz = ly * speed;
+  var dx = lx * speed, dz = ly * speed;
   if (isLightItem(cur)) {
    cur.light.x = Number(maybeSnapValue(cur.light.x + dx).toFixed(2));
    cur.light.z = Number(maybeSnapValue(cur.light.z + dz).toFixed(2));
@@ -3884,6 +3653,7 @@ window.addEventListener("resize", function() { resize(false); });
 syncOverlayUI();
 syncModifierUI();
 syncLightUI();
+syncShelfButtons();
 resize(true);
 updateUI();
 renderTrack();
