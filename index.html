@@ -1764,17 +1764,9 @@ function drawActiveRing(t) {
 
 var sceneSorted = [];
 var projScratch = [];
-var flatPtsScratch = [];
 function getProjBuffer(len) {
  if (projScratch.length < len) projScratch.length = len;
  return projScratch;
-}
-function getFlatPts(len) {
- if (flatPtsScratch.length < len) flatPtsScratch.length = len;
- for (var i = 0; i < len; i++) {
-  if (!flatPtsScratch[i]) flatPtsScratch[i] = [0, 0];
- }
- return flatPtsScratch;
 }
 function isFaceOffscreen(proj, vIdx, w, h) {
  var minX = 1e9, maxX = -1e9, minY = 1e9, maxY = -1e9, i, p;
@@ -1961,7 +1953,7 @@ function setShadeMode(mode) {
   shadeBtns[j].className = shadeBtns[j].getAttribute("data-shade") === shadeMode ? "active" : "";
  }
  draw();
- say("Viewport shading: " + shadeMode);
+ say("Viewport shading: " + mode);
 }
 
 var hudEl = document.getElementById("opHud");
@@ -3548,18 +3540,22 @@ var padStateTagEl = document.getElementById("padStateTag");
 window.addEventListener("gamepadconnected", function(e) {
  var label = (e.gamepad && e.gamepad.id) ? String(e.gamepad.id).slice(0, 18) : "Connected";
  if (padBadgeEl) { padBadgeEl.textContent = "Pad: " + label; padBadgeEl.className = "version pad-ok"; }
- if (padStateTagEl) padStateTagEl.textContent = "Side + X -> Stick";
- say("PS4 Controller connected · Press Side button + X, then move Left Stick");
+ if (padStateTagEl) padStateTagEl.textContent = "Press X -> Left Stick";
+ say("PS4 Controller connected · Press X (Cross) to toggle Left Stick move");
 });
 window.addEventListener("gamepaddisconnected", function() {
  armedSideButton = null; stickMoveArmed = false; padStrokeUndoSaved = false;
+ hideHud();
  if (padBadgeEl) { padBadgeEl.textContent = "PS4 Pad: Waiting"; padBadgeEl.className = "version"; }
  if (padStateTagEl) padStateTagEl.textContent = "Disconnected";
  say("PS4 Controller disconnected");
 });
 
 function deadzoneAxis(v) { return Math.abs(v) < 0.16 ? 0 : v; }
-function padJustPressed(btns, idx) { return !!(btns[idx] && btns[idx].pressed) && !prevPadButtons[idx]; }
+function isBtnPressed(btn) {
+ if (!btn) return false;
+ return !!(btn.pressed) || (typeof btn.value === "number" && btn.value > 0.5);
+}
 
 function pollPS4Gamepad(dt) {
  if (!navigator.getGamepads) return;
@@ -3576,31 +3572,43 @@ function pollPS4Gamepad(dt) {
 
  var btns = gp.buttons || [];
  var sidePressed = null;
- if (padJustPressed(btns, 4)) sidePressed = "L1";
- else if (padJustPressed(btns, 5)) sidePressed = "R1";
- else if (padJustPressed(btns, 6) || (btns[6] && btns[6].value > 0.5 && !prevPadButtons[6])) sidePressed = "L2";
- else if (padJustPressed(btns, 7) || (btns[7] && btns[7].value > 0.5 && !prevPadButtons[7])) sidePressed = "R2";
+ if (isBtnPressed(btns[4]) && !prevPadButtons[4]) sidePressed = "L1";
+ else if (isBtnPressed(btns[5]) && !prevPadButtons[5]) sidePressed = "R1";
+ else if (isBtnPressed(btns[6]) && !prevPadButtons[6]) sidePressed = "L2";
+ else if (isBtnPressed(btns[7]) && !prevPadButtons[7]) sidePressed = "R2";
 
  if (sidePressed) {
   armedSideButton = sidePressed;
   stickMoveArmed = false;
   padStrokeUndoSaved = false;
   if (padStateTagEl) padStateTagEl.textContent = sidePressed + " Armed · Press X";
-  say(sidePressed + " armed · Now press X (Cross), then move Left Stick");
+  showHud("Pad " + sidePressed + " armed · Press X to start Left Stick move");
+  say(sidePressed + " armed · Press X (Cross), then move Left Stick");
  }
 
- if (padJustPressed(btns, 0)) {
+ /* Cross (X) is button 0 on DualShock 4; also check button 1 fallback if mapped differently */
+ var xPressedNow = isBtnPressed(btns[0]);
+ var xWasPressed = !!prevPadButtons[0];
+ if (xPressedNow && !xWasPressed) {
   if (armedSideButton) {
    stickMoveArmed = true;
    padStrokeUndoSaved = false;
-   if (padStateTagEl) padStateTagEl.textContent = "Stick Move Active (" + armedSideButton + "+X)";
-   say("Confirmed with X · Move Left Stick to move object");
+   if (padStateTagEl) padStateTagEl.textContent = "Stick Move ON (" + armedSideButton + "+X)";
+   showHud("PS4 Stick Move ON · Move Left Stick · Press X again to stop");
+   say("X pressed · Move Left Stick to move object");
    armedSideButton = null;
   } else {
    stickMoveArmed = !stickMoveArmed;
    padStrokeUndoSaved = false;
-   if (padStateTagEl) padStateTagEl.textContent = stickMoveArmed ? "Stick Move Active" : "Side + X -> Stick";
-   say(stickMoveArmed ? "Left Stick movement active · Move Left Stick to move object" : "Left Stick movement paused");
+   if (stickMoveArmed) {
+    if (padStateTagEl) padStateTagEl.textContent = "Stick Move ON";
+    showHud("PS4 Stick Move ON · Move Left Stick · Press X again to stop");
+    say("X pressed · Left Stick movement ON");
+   } else {
+    if (padStateTagEl) padStateTagEl.textContent = "Stick Move OFF";
+    hideHud();
+    say("X pressed · Left Stick movement OFF");
+   }
   }
  }
 
@@ -3612,7 +3620,7 @@ function pollPS4Gamepad(dt) {
 
  if (stickMoveArmed && (lx || ly) && cur) {
   if (!padStrokeUndoSaved) { pushUndo(); padStrokeUndoSaved = true; }
-  var speed = (finePos ? 1.2 : 3.5) * dt;
+  var speed = (finePos ? 1.5 : 4.2) * dt;
   var dx = lx * speed, dz = ly * speed;
   if (isLightItem(cur)) {
    cur.light.x = Number(maybeSnapValue(cur.light.x + dx).toFixed(2));
@@ -3633,15 +3641,15 @@ function pollPS4Gamepad(dt) {
 
  prevPadButtons.length = btns.length;
  for (var b = 0; b < btns.length; b++) {
-  prevPadButtons[b] = !!(btns[b] && btns[b].pressed) || !!(btns[b] && btns[b].value > 0.5);
+  prevPadButtons[b] = isBtnPressed(btns[b]);
  }
  if (needsUI) updateUI();
  if (needsDraw) requestDraw();
 }
 
 function padTickLoop(now) {
- if (!lastPadPoll || now - lastPadPoll >= 32) {
-  var dt = lastPadPoll ? Math.min(0.1, (now - lastPadPoll) / 1000) : 0.032;
+ if (!lastPadPoll || now - lastPadPoll >= 25) {
+  var dt = lastPadPoll ? Math.min(0.1, (now - lastPadPoll) / 1000) : 0.025;
   lastPadPoll = now;
   pollPS4Gamepad(dt);
  }
