@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Cube Studio X 9.95 · Blender UI & Tools</title>
+<title>Cube Studio X 9.96 · Blender UI & Tools</title>
 <style>
 *{box-sizing:border-box}
 html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#181818;color:#e2e2e2;font-family:"Inter","Segoe UI",Roboto,Helvetica,Arial,sans-serif;font-size:12px}
@@ -54,7 +54,7 @@ header{flex:0 0 36px;min-height:36px;display:flex;align-items:center;justify-con
 .vp-sep{width:1px;height:14px;background:#444;margin:0 2px}
 
 /* Overlays & Shift+A Add Popovers */
-.vp-popover{display:none;position:absolute;top:100%;right:0;margin-top:4px;min-width:176px;background:rgba(34,34,34,.96);border:1px solid #141414;border-radius:4px;padding:6px;z-index:20;box-shadow:0 6px 18px rgba(0,0,0,.45)}
+.vp-popover{display:none;position:absolute;top:100%;right:0;margin-top:4px;min-width:190px;background:rgba(34,34,34,.96);border:1px solid #141414;border-radius:4px;padding:6px;z-index:20;box-shadow:0 6px 18px rgba(0,0,0,.45)}
 .vp-popover.open{display:block}
 .vp-popover.left{right:auto;left:0}
 .pop-title{font-size:10px;font-weight:600;color:#9ea3ae;text-transform:uppercase;letter-spacing:.4px;margin:4px 0 2px}
@@ -134,7 +134,7 @@ label,.axis-top{font-size:11px;color:#c2c2c2;display:flex;justify-content:space-
 .small{font-size:10px;color:#939393;line-height:1.35;margin:4px 0}
 .checkbox{display:inline-flex;align-items:center;gap:6px;font-size:11px;color:#e6e6e6;padding:5px 8px;background:#353535;border:1px solid #151515;border-radius:3px;margin:2px}
 .checkbox input{accent-color:#4772b3;margin:0}
-select,textarea,input[type=color]{width:100%;margin-top:4px;padding:6px 7px;color:#e6e6e6;background:#3c3c3c;border:1px solid #151515;border-radius:3px;font-size:11px}
+select,textarea,input[type=color],input[type=text]{width:100%;margin-top:4px;padding:6px 7px;color:#e6e6e6;background:#3c3c3c;border:1px solid #151515;border-radius:3px;font-size:11px}
 input[type=color]{height:30px;padding:2px;cursor:pointer}
 textarea{font-family:monospace;resize:none}
 input[type=file]{width:100%;font-size:10px;color:#bdbdbd;margin-top:4px}
@@ -198,7 +198,7 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:3px;bac
   <button id="topRedo" class="mini" type="button">▶ Redo</button>
   <span id="padBadge" class="version">PS4 Pad: Waiting</span>
   <span class="dot">● Ready</span>
-  <span class="version">X Edition 9.95</span>
+  <span class="version">X Edition 9.96</span>
  </div>
 </header>
 
@@ -227,6 +227,7 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:3px;bac
   <button id="toolScale" class="tool-btn" type="button" title="Arm Scale -> Press X to start/stop mouse scale">SCL</button>
   <div class="tool-divider"></div>
   <button id="toolCursor" class="tool-btn" type="button" title="Set 3D Cursor at Target">3D</button>
+  <button id="toolNote" class="tool-btn" type="button" title="Drop 3D Annotation Pin at 3D Cursor">NOTE</button>
   <button id="toolShelfToggle" class="tool-btn" type="button" title="Toggle Tool Shelf (T)">T</button>
   <button id="toolSideToggle" class="tool-btn" type="button" title="Toggle Properties Panel (N)">N</button>
  </div>
@@ -249,6 +250,9 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:3px;bac
      <label class="pop-chk"><span>X / Z Axes</span><input id="ovAxes" type="checkbox" checked></label>
      <label class="pop-chk"><span>3D Cursor</span><input id="ovCursor" type="checkbox" checked></label>
      <label class="pop-chk"><span>Bones &amp; Gizmos</span><input id="ovBones" type="checkbox" checked></label>
+     <label class="pop-chk"><span>Bounds Box</span><input id="ovBounds" type="checkbox"></label>
+     <label class="pop-chk"><span>Wire Over Solid</span><input id="ovWire" type="checkbox"></label>
+     <label class="pop-chk"><span>3D Notes</span><input id="ovNotes" type="checkbox" checked></label>
      <label class="pop-chk"><span>Ortho View (Num 5)</span><input id="ovOrtho" type="checkbox"></label>
     </div>
    </div>
@@ -313,6 +317,26 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:3px;bac
     <button class="shape-button" data-shape="model" type="button"><span class="shape-icon">✚</span><span class="shape-name">My Model</span></button>
    </div>
    <p class="small">Each model has its own transforms, rig, and keyframes.</p>
+
+   <div class="panelhead"><span class="heading">Object Display &amp; 3D Notes</span><span class="tag">Blender Extras</span></div>
+   <div class="grid">
+    <div class="control">
+     <label>Object Tint</label>
+     <input id="objTintColor" type="color" value="#ffffff">
+    </div>
+    <div class="control">
+     <label>Note Text</label>
+     <input id="noteLabelInput" type="text" maxlength="32" placeholder="Note at 3D Cursor">
+    </div>
+   </div>
+   <div class="row">
+    <button id="objTintClear" class="mini" type="button">Clear Tint</button>
+    <button id="cursorToOriginBtn" class="mini" type="button">Cursor → (0,0,0) (Shift+C)</button>
+    <button id="cursorToObjOriginBtn" class="mini" type="button">Cursor → Origin</button>
+    <button id="objOriginToCursorBtn" class="mini" type="button">Origin → Cursor</button>
+    <button id="addNoteBtn" class="mini primary" type="button">+ Add 3D Note</button>
+    <button id="clearNotesBtn" class="mini danger" type="button">Clear Notes</button>
+   </div>
 
    <div class="panelhead"><span class="heading">Modifiers (Blender Stack)</span><span class="tag">Array, Mirror &amp; Deform</span></div>
    <div class="grid">
@@ -578,6 +602,9 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:3px;bac
      <button id="add" class="primary" type="button">+ Add / Update Key</button>
      <button id="delete" class="danger" type="button">Delete Key</button>
      <button id="clear" type="button">Clear Keys</button>
+     <button id="prevKeyBtn" class="mini" type="button">[ Prev Key</button>
+     <button id="nextKeyBtn" class="mini" type="button">Next Key ]</button>
+     <button id="copyKeyStepBtn" class="mini" type="button">Copy Key +10f</button>
      <button id="undoAnim" class="mini" type="button">◀ Back</button>
      <button id="redoAnim" class="mini" type="button">▶ Redo</button>
     </div>
@@ -599,7 +626,7 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:3px;bac
   <!-- CAMERA & PS4 PAD -->
   <div class="sec" id="sec-camera">
    <div class="panelhead"><span class="heading">Blender Perspective</span><span class="tag" id="cameraModeLabel">Free View</span></div>
-   <p class="small"><b>Drag:</b> Orbit · <b>Shift+Drag:</b> Pan · <b>Wheel:</b> Zoom · <b>Side Button (MOV/ROT/SCL) -&gt; X (start/stop mouse)</b> · <b>1/2/3/5/6/7/0/.:</b> Views</p>
+   <p class="small"><b>Drag:</b> Orbit · <b>Shift+Drag:</b> Pan · <b>Wheel:</b> Zoom · <b>Side Button (MOV/ROT/SCL) -&gt; X (start/stop mouse)</b> · <b>1/2/3/5/6/7/0/.:</b> Views · <b>Home:</b> Frame All</p>
    <div class="camera-row">
     <button id="camleft" type="button">◀ Left (6)</button>
     <button id="camright" type="button">Right (3) ▶</button>
@@ -607,6 +634,8 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:3px;bac
     <button id="camdown" type="button">▼ Down (2)</button>
     <button id="camreset" type="button">Reset View (0)</button>
     <button id="camfront" type="button">Front View (1)</button>
+    <button id="camframeAll" type="button">Frame All (Home)</button>
+    <button id="turntableBtn" type="button">Turntable: Off</button>
    </div>
    <div class="camera-row">
     <button id="panL" type="button">◀ Pan</button>
@@ -643,14 +672,14 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:3px;bac
     <button id="load" type="button">Load Project</button>
     <button id="reset" class="danger" type="button">Reset Everything</button>
    </div>
-   <p class="small">Saves scene models, optional lights, rigs, modifiers, and camera keyframes in local storage.</p>
+   <p class="small">Saves scene models, optional lights, rigs, modifiers, notes, and camera keyframes in local storage.</p>
   </div>
  </div>
 </div>
 
 <div id="statusbar">
  <div id="status" class="status">System Ready · Entry Lit · Blender UI</div>
- <div class="footer">Cube Studio X · 9.95 · Blender UI &amp; Tools</div>
+ <div class="footer">Cube Studio X · 9.96 · Blender UI &amp; Tools</div>
 </div>
 
 <script>
@@ -712,13 +741,14 @@ var ctx = canvas.getContext("2d", { alpha: false });
 var activeShape = "cube", trackMode = "object", frame = 0, length = 120, fps = 24;
 var playing = false, lastTime = 0, lastRender = 0, interpolation = "smooth";
 var moveView = false, stretchWorld = true, finePos = false;
-var shadeMode = "solid", snapGrid = false, orthoView = false;
+var shadeMode = "solid", snapGrid = false, orthoView = false, turntableActive = false;
 var blenderMode = "object";
 var armedShelfOp = null; /* 'grab' | 'rotate' | 'scale' | null */
 var liveTransformActive = false;
-var overlays = { grid: true, axes: true, cursor: true, bones: true };
+var overlays = { grid: true, axes: true, cursor: true, bones: true, bounds: false, wire: false, notes: true };
 var lightsEnabled = true;
 var cursor3D = { x: 0, y: 0, z: 0 };
+var annotations3D = [];
 var modifiers = { arrayCount: 1, arrayStep: 1.6, mirrorX: false, subdiv: 0, bevel: 0, solidify: 0, wave: 0 };
 var renderLimit = 15, maxRenderWidth = 800, maxRenderHeight = 460;
 var cachedPlayhead = null;
@@ -765,6 +795,15 @@ function parseBaseColor(c) {
  if (m) return [Number(m[1]), Number(m[2]), Number(m[3])];
  return [220, 220, 220];
 }
+function blendTint(baseRgb, tintHex) {
+ if (!tintHex || tintHex === "#ffffff") return baseRgb;
+ var tr = hexToRgb(tintHex);
+ return [
+  Math.round(baseRgb[0] * (tr[0] / 255)),
+  Math.round(baseRgb[1] * (tr[1] / 255)),
+  Math.round(baseRgb[2] * (tr[2] / 255))
+ ];
+}
 
 function newPose() {
  var p = { x: 0, y: 0, z: 0, rx: 0, ry: 0, rz: 0, size: 1, scaleX: 1, scaleY: 1, scaleZ: 1 };
@@ -806,6 +845,7 @@ function makeSceneItem(shape, name, offsetX, customModelData) {
   name: name || (shape.toUpperCase() + " " + sceneSeq),
   shape: SHAPE_NAMES.indexOf(shape) >= 0 ? shape : "cube",
   visible: true,
+  tint: "#ffffff",
   pose: p,
   keys: [{ frame: 0, pose: clonePose(p) }],
   model: customModelData ? cloneModelData(customModelData) : { parts: [], bones: [] }
@@ -928,6 +968,15 @@ function cloneModelData(m) {
  }
  return { parts: pts, bones: bns };
 }
+function cloneAnnotations(list) {
+ if (!Array.isArray(list)) return [];
+ var out = [];
+ for (var i = 0; i < list.length; i++) {
+  var a = list[i];
+  if (a) out.push({ x: Number(a.x) || 0, y: Number(a.y) || 0, z: Number(a.z) || 0, text: String(a.text || "Pin") });
+ }
+ return out;
+}
 function cloneSceneItems(list) {
  var out = [], i, it;
  for (i = 0; i < list.length; i++) {
@@ -940,6 +989,7 @@ function cloneSceneItems(list) {
   } else {
    out.push({
     id: it.id, kind: "model", name: it.name, shape: it.shape, visible: it.visible !== false,
+    tint: it.tint || "#ffffff",
     pose: clonePose(it.pose),
     keys: it.keys.map(function(k) { return { frame: k.frame, pose: clonePose(k.pose) }; }),
     model: cloneModelData(it.model)
@@ -964,6 +1014,7 @@ function syncActiveFromScene() {
  if (selPart < 0 && model.parts.length) selPart = 0;
  if (selBone >= model.bones.length) selBone = model.bones.length - 1;
  if (selBone < 0 && model.bones.length) selBone = 0;
+ syncObjectTintUI();
 }
 function syncSceneFromActive() {
  var it = getActiveSceneItem();
@@ -1202,7 +1253,9 @@ function captureSnapshot() {
   model: cloneModelData(model), selPart: selPart, selBone: selBone,
   lightingSettings: Object.assign(defaultLightingSettings(), lightingSettings),
   lightsEnabled: lightsEnabled, modifiers: Object.assign({}, modifiers),
-  cursor3D: Object.assign({}, cursor3D), orthoView: orthoView
+  cursor3D: Object.assign({}, cursor3D), orthoView: orthoView,
+  overlays: Object.assign({}, overlays), turntableActive: turntableActive,
+  annotations3D: cloneAnnotations(annotations3D)
  };
 }
 function applySnapshot(s) {
@@ -1242,7 +1295,10 @@ function applySnapshot(s) {
  modifiers = Object.assign({ arrayCount: 1, arrayStep: 1.6, mirrorX: false, subdiv: 0, bevel: 0, solidify: 0, wave: 0 }, s.modifiers || {});
  cursor3D = Object.assign({ x: 0, y: 0, z: 0 }, s.cursor3D || {});
  orthoView = !!s.orthoView;
- syncOverlayUI(); syncModifierUI(); syncActiveFromScene();
+ turntableActive = !!s.turntableActive;
+ overlays = Object.assign({ grid: true, axes: true, cursor: true, bones: true, bounds: false, wire: false, notes: true }, s.overlays || {});
+ annotations3D = cloneAnnotations(s.annotations3D);
+ syncOverlayUI(); syncModifierUI(); syncTurntableUI(); syncActiveFromScene();
  document.getElementById("timeline").max = length;
  document.getElementById("interpolation").value = interpolation;
  document.getElementById("objectTrack").className = trackMode === "object" ? "selected" : "";
@@ -1272,7 +1328,7 @@ function goBack() {
 function goRedo() {
  if (!redoStack.length) { say("Nothing to redo"); return; }
  undoStack.push(captureSnapshot());
- if (undoStack.length > MAX_UNDO) undoStack.shift();
+ if (redoStack.length > MAX_UNDO) redoStack.shift();
  applySnapshot(redoStack.pop());
  say("Redid action");
 }
@@ -1525,8 +1581,8 @@ function isOccludedByHollowRooms(pt, lObj) {
  return false;
 }
 
-function shadeFacePrisma(face, worldPt, t, lights) {
- var base = face.baseRgb || [231, 76, 60];
+function shadeFacePrisma(face, worldPt, t, lights, tintHex) {
+ var base = blendTint(face.baseRgb || [231, 76, 60], tintHex);
  if (shadeMode === "unlit") {
   return "rgb(" + Math.min(255, Math.round(base[0])) + "," +
    Math.min(255, Math.round(base[1])) + "," +
@@ -1707,6 +1763,58 @@ function drawGrid(t) {
  }
 }
 
+function drawAnnotations3D(t) {
+ if (!overlays.notes || !annotations3D.length) return;
+ var w = canvas.width, h = canvas.height;
+ ctx.save();
+ ctx.font = "11px sans-serif";
+ for (var i = 0; i < annotations3D.length; i++) {
+  var a = annotations3D[i];
+  var pt = projectWorldPoint(a.x, a.y, a.z, t);
+  if (pt[0] < -80 || pt[0] > w + 80 || pt[1] < -40 || pt[1] > h + 40) continue;
+  ctx.fillStyle = "#ffcf5c";
+  ctx.beginPath();
+  ctx.arc(pt[0], pt[1], 4, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = "rgba(24,24,24,0.88)";
+  ctx.fillRect(pt[0] + 6, pt[1] - 14, ctx.measureText(a.text).width + 10, 17);
+  ctx.strokeStyle = "#ffcf5c";
+  ctx.lineWidth = 1;
+  ctx.strokeRect(pt[0] + 6, pt[1] - 14, ctx.measureText(a.text).width + 10, 17);
+  ctx.fillStyle = "#fff3c4";
+  ctx.fillText(a.text, pt[0] + 11, pt[1] - 2);
+ }
+ ctx.restore();
+}
+
+function drawBoundsBox(p, t, isAct) {
+ if (!overlays.bounds && !isAct) return;
+ if (!overlays.bounds) return;
+ var rx = p.size * (t.world ? t.sx : 1);
+ var ry = p.size * (t.world ? t.sy : 1);
+ var rz = p.size * (t.world ? t.sz : 1);
+ var corners = [
+  [-rx, -ry, -rz], [rx, -ry, -rz], [rx, ry, -rz], [-rx, ry, -rz],
+  [-rx, -ry, rz], [rx, -ry, rz], [rx, ry, rz], [-rx, ry, rz]
+ ];
+ var pts = [];
+ for (var i = 0; i < 8; i++) {
+  pts.push(projectWorldPoint(t.px + corners[i][0], t.py + corners[i][1], t.pz + corners[i][2], t));
+ }
+ var edges = [[0,1],[1,2],[2,3],[3,0],[4,5],[5,6],[6,7],[7,4],[0,4],[1,5],[2,6],[3,7]];
+ ctx.save();
+ ctx.strokeStyle = isAct ? "#ffcf5c" : "rgba(255,207,92,0.45)";
+ ctx.lineWidth = isAct ? 1.2 : 0.8;
+ ctx.setLineDash([3, 3]);
+ ctx.beginPath();
+ for (var e = 0; e < edges.length; e++) {
+  var a = pts[edges[e][0]], b = pts[edges[e][1]];
+  ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]);
+ }
+ ctx.stroke();
+ ctx.restore();
+}
+
 function drawLightGizmos(t, lights) {
  if (!lightsEnabled || !overlays.bones) return;
  var cp = project([0, 0, 0], t);
@@ -1823,6 +1931,7 @@ function drawSingleInstance(it, p, sh, m, t, lights, isAct, w, h, offsetX, mirro
   var dv = deformVertexByModifiers(m.vertices[v], isAct);
   proj[v] = project([dv[0] * mirrorSign + offsetX, dv[1], dv[2]], t);
  }
+ var tintHex = (it && it.tint) || "#ffffff";
  for (var f = 0; f < m.faces.length; f++) {
   var face = m.faces[f], first = proj[face.v[0]];
   if (m.cull && shadeMode !== "xray") {
@@ -1846,7 +1955,7 @@ function drawSingleInstance(it, p, sh, m, t, lights, isAct, w, h, offsetX, mirro
   ];
   var item = sceneSorted[sceneSorted._count];
   if (!item) item = sceneSorted[sceneSorted._count] = { pts: [] };
-  item.color = shadeFacePrisma(face, worldPt, t, lights);
+  item.color = shadeFacePrisma(face, worldPt, t, lights, tintHex);
   item.pts.length = face.v.length;
   for (var n = 0; n < face.v.length; n++) {
    var pt2 = proj[face.v[n]];
@@ -1890,6 +1999,7 @@ function drawSceneItems() {
     drawSingleInstance(it, p, sh, m, t, lights, isAct, w, h, -(ai * arrStep + 1.8), -1);
    }
   }
+  drawBoundsBox(p, t, isAct);
  }
 
  var count = sceneSorted._count;
@@ -1922,13 +2032,20 @@ function drawSceneItems() {
   } else {
    ctx.fillStyle = sItem.color;
    ctx.fill();
-   ctx.strokeStyle = sItem.sel ? "rgba(255,255,255,.18)" : "rgba(0,0,0,.35)";
-   ctx.lineWidth = 0.55;
-   ctx.stroke();
+   if (overlays.wire) {
+    ctx.strokeStyle = sItem.sel ? "#9ec5ff" : "rgba(220,235,255,.42)";
+    ctx.lineWidth = sItem.sel ? 1.1 : 0.75;
+    ctx.stroke();
+   } else {
+    ctx.strokeStyle = sItem.sel ? "rgba(255,255,255,.18)" : "rgba(0,0,0,.35)";
+    ctx.lineWidth = 0.55;
+    ctx.stroke();
+   }
   }
  }
  if (boneMdl && overlays.bones) drawBonesFor(boneMdl, bonePose, boneT);
  drawLightGizmos(mainT, lights);
+ drawAnnotations3D(mainT);
  if (!isLightItem(getActiveSceneItem())) {
   drawActiveRing(mainT);
   drawPivot(mainT);
@@ -1945,7 +2062,7 @@ function draw() {
  updateInfo();
 }
 
-/* BLENDER MODE, TOOLBAR, OVERLAYS, QUICK ADD & 3D CURSOR */
+/* BLENDER MODE, TOOLBAR, OVERLAYS, QUICK ADD, 3D CURSOR & NOTES */
 function setShadeMode(mode) {
  shadeMode = mode;
  var shadeBtns = document.querySelectorAll("#shadeBar [data-shade]");
@@ -1985,16 +2102,53 @@ function syncOverlayUI() {
  var modeTag = blenderMode === "edit" ? " · Edit Mode" : blenderMode === "pose" ? " · Pose Mode" : "";
  if (pLbl) pLbl.textContent = (orthoView ? "Orthographic" : "User Perspective") + modeTag;
  var gEl = document.getElementById("ovGrid"), aEl = document.getElementById("ovAxes"),
-     cEl = document.getElementById("ovCursor"), bEl = document.getElementById("ovBones"), oEl = document.getElementById("ovOrtho");
+     cEl = document.getElementById("ovCursor"), bEl = document.getElementById("ovBones"),
+     bdEl = document.getElementById("ovBounds"), wEl = document.getElementById("ovWire"),
+     ntEl = document.getElementById("ovNotes"), oEl = document.getElementById("ovOrtho");
  if (gEl) gEl.checked = !!overlays.grid;
  if (aEl) aEl.checked = !!overlays.axes;
  if (cEl) cEl.checked = !!overlays.cursor;
  if (bEl) bEl.checked = !!overlays.bones;
+ if (bdEl) bdEl.checked = !!overlays.bounds;
+ if (wEl) wEl.checked = !!overlays.wire;
+ if (ntEl) ntEl.checked = overlays.notes !== false;
  if (oEl) oEl.checked = !!orthoView;
+}
+
+function syncObjectTintUI() {
+ var tintEl = document.getElementById("objTintColor");
+ if (!tintEl) return;
+ var cur = getActiveSceneItem();
+ tintEl.value = (cur && !isLightItem(cur) && cur.tint) ? cur.tint : "#ffffff";
+}
+
+function syncTurntableUI() {
+ var btn = document.getElementById("turntableBtn");
+ if (!btn) return;
+ btn.textContent = "Turntable: " + (turntableActive ? "On" : "Off");
+ btn.className = turntableActive ? "active" : "";
 }
 
 function maybeSnapValue(v) {
  return snapGrid ? Math.round(v / 0.5) * 0.5 : v;
+}
+
+function addAnnotationAtCursor(customText) {
+ pushUndo();
+ var inp = document.getElementById("noteLabelInput");
+ var txt = (typeof customText === "string" && customText.trim())
+  ? customText.trim()
+  : (inp && inp.value.trim() ? inp.value.trim() : ("Pin " + (annotations3D.length + 1)));
+ annotations3D.push({
+  x: Number(cursor3D.x.toFixed(2)),
+  y: Number(cursor3D.y.toFixed(2)),
+  z: Number(cursor3D.z.toFixed(2)),
+  text: txt
+ });
+ overlays.notes = true;
+ syncOverlayUI();
+ requestDraw();
+ say("Added 3D note: " + txt);
 }
 
 /* MODIFIERS & BONE POSE PRESETS */
@@ -2287,6 +2441,48 @@ function getObjectPose(f) { return getInterpolated(keys, f, "pose", clonePose(po
 function getCameraPose(f) { return getInterpolated(cameraKeys, f, "camera", copyCamera(camera)); }
 function activeKeys() { return trackMode === "camera" ? cameraKeys : keys; }
 
+function jumpToAdjacentKey(dir) {
+ var list = activeKeys();
+ if (!list || !list.length) return;
+ var curF = Math.round(frame);
+ if (dir < 0) {
+  for (var i = list.length - 1; i >= 0; i--) {
+   if (list[i].frame < curF) { stopPlayback(); setFrame(list[i].frame); say("Jumped to keyframe " + list[i].frame); return; }
+  }
+  say("At first keyframe");
+ } else {
+  for (var j = 0; j < list.length; j++) {
+   if (list[j].frame > curF) { stopPlayback(); setFrame(list[j].frame); say("Jumped to keyframe " + list[j].frame); return; }
+  }
+  say("At last keyframe");
+ }
+}
+
+function copyCurrentKeyToOffset(deltaFrames) {
+ var srcF = Math.round(frame);
+ var dstF = Math.max(0, Math.min(length, srcF + deltaFrames));
+ pushUndo();
+ if (trackMode === "camera") {
+  var cIdx = findKey(cameraKeys, srcF);
+  var cVal = cIdx >= 0 ? copyCamera(cameraKeys[cIdx].camera) : copyCamera(camera);
+  var dIdx = findKey(cameraKeys, dstF);
+  if (dIdx >= 0) cameraKeys[dIdx].camera = cVal;
+  else cameraKeys.push({ frame: dstF, camera: cVal });
+  cameraKeys.sort(function(a, b) { return a.frame - b.frame; });
+ } else {
+  var oIdx = findKey(keys, srcF);
+  var oVal = oIdx >= 0 ? clonePose(keys[oIdx].pose) : clonePose(pose);
+  var tIdx = findKey(keys, dstF);
+  if (tIdx >= 0) keys[tIdx].pose = oVal;
+  else keys.push({ frame: dstF, pose: oVal });
+  keys.sort(function(a, b) { return a.frame - b.frame; });
+  objects[activeShape].keys = keys;
+  syncSceneFromActive();
+ }
+ setFrame(dstF);
+ say("Copied keyframe from " + srcF + " to " + dstF);
+}
+
 /* UI & TIMELINE */
 function readCurrentCoords() {
  var cur = getActiveSceneItem();
@@ -2325,7 +2521,7 @@ function updateUI() {
  document.getElementById("length").value = length;
  document.getElementById("cameraModeLabel").textContent = trackMode === "camera"
   ? "Animated Camera"
-  : (orthoView ? "Ortho View" : "Free View");
+  : (orthoView ? "Ortho View" : turntableActive ? "Turntable View" : "Free View");
  syncPan();
 }
 
@@ -2534,6 +2730,63 @@ document.getElementById("loadCratePreset").onclick = function() { applyPresetToA
 document.getElementById("loadLampPreset").onclick = function() { applyPresetToActiveOrScene("Lamp", createLampItemModel, -1); };
 document.getElementById("loadSwordPreset").onclick = function() { applyPresetToActiveOrScene("Sword", createSwordItemModel, -1); };
 
+/* OBJECT TINT, CURSOR & 3D NOTES CONTROLS */
+document.getElementById("objTintColor").oninput = function() {
+ var cur = getActiveSceneItem();
+ if (!cur || isLightItem(cur)) return;
+ cur.tint = this.value;
+ requestDraw();
+};
+document.getElementById("objTintClear").onclick = function() {
+ var cur = getActiveSceneItem();
+ if (!cur || isLightItem(cur)) return;
+ pushUndo();
+ cur.tint = "#ffffff";
+ syncObjectTintUI();
+ requestDraw();
+ say("Cleared object tint");
+};
+document.getElementById("cursorToOriginBtn").onclick = function() {
+ pushUndo();
+ cursor3D = { x: 0, y: 0, z: 0 };
+ requestDraw();
+ say("3D Cursor snapped to World Origin (0, 0, 0)");
+};
+document.getElementById("cursorToObjOriginBtn").onclick = function() {
+ var cur = getActiveSceneItem();
+ if (!cur) return;
+ pushUndo();
+ if (isLightItem(cur)) cursor3D = { x: cur.light.x, y: cur.light.y, z: cur.light.z };
+ else { var mv = movePosFor(pose); cursor3D = { x: mv.x, y: pose.y, z: mv.z }; }
+ requestDraw();
+ say("3D Cursor snapped to " + cur.name + " origin");
+};
+document.getElementById("objOriginToCursorBtn").onclick = function() {
+ var cur = getActiveSceneItem();
+ if (!cur) return;
+ pushUndo();
+ if (isLightItem(cur)) {
+  cur.light.x = maybeSnapValue(cursor3D.x);
+  cur.light.y = maybeSnapValue(cursor3D.y);
+  cur.light.z = maybeSnapValue(cursor3D.z);
+  syncLightUI(); updateUI(); requestDraw();
+ } else {
+  pose.x = maybeSnapValue(cursor3D.x);
+  pose.y = maybeSnapValue(cursor3D.y);
+  pose.z = maybeSnapValue(cursor3D.z);
+  objectChanged();
+ }
+ say("Moved " + cur.name + " to 3D Cursor");
+};
+document.getElementById("addNoteBtn").onclick = function() { addAnnotationAtCursor(); };
+document.getElementById("clearNotesBtn").onclick = function() {
+ if (!annotations3D.length) { say("No 3D notes to clear"); return; }
+ pushUndo();
+ annotations3D.length = 0;
+ requestDraw();
+ say("Cleared all 3D notes");
+};
+
 function setTrackMode(mode) {
  stopPlayback();
  if (mode === trackMode) return;
@@ -2638,6 +2891,30 @@ document.getElementById("camup").onclick = function() { pushUndo(); camera.pitch
 document.getElementById("camdown").onclick = function() { pushUndo(); camera.pitch = Math.max(-1.3, camera.pitch - 0.12); cameraChanged(); };
 document.getElementById("camreset").onclick = function() { pushUndo(); camera = newCamera(); cameraChanged(); };
 document.getElementById("camfront").onclick = function() { pushUndo(); camera.yaw = 0; camera.pitch = 0; cameraChanged(); };
+document.getElementById("camframeAll").onclick = function() {
+ pushUndo();
+ var sx = 0, sy = 0, sz = 0, cnt = 0;
+ for (var i = 0; i < sceneItems.length; i++) {
+  var it = sceneItems[i];
+  if (it.visible === false || isLightItem(it)) continue;
+  var p = (it.id === activeSceneId) ? pose : it.pose;
+  sx += (Number(p.x) || 0); sy += (Number(p.y) || 0); sz += (Number(p.z) || 0); cnt++;
+ }
+ if (cnt > 0) {
+  camera.targetX = sx / cnt; camera.targetY = sy / cnt; camera.targetZ = sz / cnt;
+ } else {
+  camera.targetX = 0; camera.targetY = 0; camera.targetZ = 0;
+ }
+ camera.zoom = 1;
+ cameraChanged();
+ say("Framed all visible models");
+};
+document.getElementById("turntableBtn").onclick = function() {
+ turntableActive = !turntableActive;
+ syncTurntableUI();
+ updateUI();
+ say(turntableActive ? "Turntable orbit started" : "Turntable orbit stopped");
+};
 
 function setMove(v) {
  moveView = !!v;
@@ -2790,6 +3067,9 @@ document.getElementById("stretchMode").onclick = function() { setStretch(!stretc
  document.getElementById("toolCursor").onclick = function() {
   document.getElementById("setCursorBtn").click();
  };
+ document.getElementById("toolNote").onclick = function() {
+  addAnnotationAtCursor();
+ };
  document.getElementById("toolShelfToggle").onclick = function() {
   var shelf = document.getElementById("toolshelf");
   shelf.className = shelf.className === "hidden" ? "" : "hidden";
@@ -2890,12 +3170,18 @@ document.getElementById("stretchMode").onclick = function() { setStretch(!stretc
   if (e.altKey && k === "h") { e.preventDefault(); pushUndo(); for (var i = 0; i < sceneItems.length; i++) sceneItems[i].visible = true; renderOutliner(); draw(); say("Unhid all items (Alt+H)"); return; }
   if (e.altKey && k === "z") { e.preventDefault(); setShadeMode(shadeMode === "xray" ? "solid" : "xray"); return; }
   if (e.shiftKey && k === "z") { e.preventDefault(); setShadeMode(shadeMode === "wireframe" ? "solid" : "wireframe"); return; }
+  if (e.shiftKey && k === "c") { e.preventDefault(); document.getElementById("cursorToOriginBtn").click(); return; }
+  if (e.shiftKey && k === "k") { e.preventDefault(); copyCurrentKeyToOffset(10); return; }
   if (e.shiftKey && k === "a") {
    e.preventDefault();
    var qa = document.getElementById("quickAddPopover");
    qa.className = qa.className.indexOf("open") >= 0 ? "vp-popover left" : "vp-popover left open";
    return;
   }
+
+  if (e.key === "Home") { e.preventDefault(); document.getElementById("camframeAll").click(); return; }
+  if (e.key === "[") { jumpToAdjacentKey(-1); return; }
+  if (e.key === "]") { jumpToAdjacentKey(1); return; }
 
   if (k === "t") { document.getElementById("toolShelfToggle").click(); }
   else if (k === "n") { document.getElementById("toolSideToggle").click(); }
@@ -2943,6 +3229,9 @@ timelineSlider.oninput = function() { stopPlayback(); setFrame(this.value); };
 document.getElementById("add").onclick = saveKey;
 document.getElementById("delete").onclick = deleteKey;
 document.getElementById("clear").onclick = clearKeys;
+document.getElementById("prevKeyBtn").onclick = function() { jumpToAdjacentKey(-1); };
+document.getElementById("nextKeyBtn").onclick = function() { jumpToAdjacentKey(1); };
+document.getElementById("copyKeyStepBtn").onclick = function() { copyCurrentKeyToOffset(10); };
 document.getElementById("start").onclick = function() { stopPlayback(); setFrame(0); };
 document.getElementById("end").onclick = function() { stopPlayback(); setFrame(length); };
 document.getElementById("back").onclick = function() { stopPlayback(); setFrame(frame - 1); };
@@ -3023,7 +3312,8 @@ document.getElementById("save").onclick = function() {
    interpolation: interpolation, loop: document.getElementById("loop").checked,
    lightingSettings: lightingSettings, lightsEnabled: lightsEnabled,
    modifiers: modifiers, cursor3D: cursor3D, shadeMode: shadeMode,
-   snapGrid: snapGrid, orthoView: orthoView, overlays: overlays
+   snapGrid: snapGrid, orthoView: orthoView, turntableActive: turntableActive,
+   overlays: overlays, annotations3D: annotations3D
   };
   localStorage.setItem("cubeStudioProject75", JSON.stringify(data));
   say("Project saved");
@@ -3069,10 +3359,11 @@ document.getElementById("load").onclick = function() {
   lightsEnabled = data.lightsEnabled !== false;
   modifiers = Object.assign({ arrayCount: 1, arrayStep: 1.6, mirrorX: false, subdiv: 0, bevel: 0, solidify: 0, wave: 0 }, data.modifiers || {});
   cursor3D = Object.assign({ x: 0, y: 0, z: 0 }, data.cursor3D || {});
+  annotations3D = cloneAnnotations(data.annotations3D);
   if (data.shadeMode) shadeMode = data.shadeMode;
-  snapGrid = !!data.snapGrid; orthoView = !!data.orthoView;
-  overlays = Object.assign({ grid: true, axes: true, cursor: true, bones: true }, data.overlays || {});
-  syncOverlayUI(); syncModifierUI();
+  snapGrid = !!data.snapGrid; orthoView = !!data.orthoView; turntableActive = !!data.turntableActive;
+  overlays = Object.assign({ grid: true, axes: true, cursor: true, bones: true, bounds: false, wire: false, notes: true }, data.overlays || {});
+  syncOverlayUI(); syncModifierUI(); syncTurntableUI();
   document.getElementById("interpolation").value = interpolation;
   document.getElementById("loop").checked = !!data.loop;
   importSavedMesh(data.customMesh); importSavedModel(data.model);
@@ -3090,10 +3381,10 @@ document.getElementById("reset").onclick = function() {
  meshes.custom = emptyMesh(); model = { parts: [], bones: [] };
  selPart = -1; selBone = -1; lightsEnabled = true; lightingSettings = defaultLightingSettings();
  modifiers = { arrayCount: 1, arrayStep: 1.6, mirrorX: false, subdiv: 0, bevel: 0, solidify: 0, wave: 0 };
- cursor3D = { x: 0, y: 0, z: 0 };
- shadeMode = "solid"; snapGrid = false; orthoView = false;
- overlays = { grid: true, axes: true, cursor: true, bones: true };
- syncOverlayUI(); syncModifierUI();
+ cursor3D = { x: 0, y: 0, z: 0 }; annotations3D = [];
+ shadeMode = "solid"; snapGrid = false; orthoView = false; turntableActive = false;
+ overlays = { grid: true, axes: true, cursor: true, bones: true, bounds: false, wire: false, notes: true };
+ syncOverlayUI(); syncModifierUI(); syncTurntableUI();
  objects = {
   cube: newObject(), circle: newObject(), triangle: newObject(),
   custom: newObject(), model: newObject()
@@ -3141,6 +3432,103 @@ function toggleSection(name) {
 for (var ti = 0; ti < tabEls.length; ti++) {
  tabEls[ti].onclick = function() { toggleSection(this.getAttribute("data-sec")); };
 }
+
+/* VIEWPORT POPOVER & OVERLAY CONTROLS */
+(function() {
+ var ovBtn = document.getElementById("overlayBtn");
+ var ovPop = document.getElementById("overlayPopover");
+ var qaBtn = document.getElementById("quickAddBtn");
+ var qaPop = document.getElementById("quickAddPopover");
+ var snapBtn = document.getElementById("snapGridBtn");
+ var modeSel = document.getElementById("blenderModeSel");
+
+ if (ovBtn && ovPop) {
+  ovBtn.onclick = function(e) {
+   e.stopPropagation();
+   if (qaPop) qaPop.className = "vp-popover left";
+   ovPop.className = ovPop.className.indexOf("open") >= 0 ? "vp-popover" : "vp-popover open";
+  };
+ }
+ if (qaBtn && qaPop) {
+  qaBtn.onclick = function(e) {
+   e.stopPropagation();
+   if (ovPop) ovPop.className = "vp-popover";
+   qaPop.className = qaPop.className.indexOf("open") >= 0 ? "vp-popover left" : "vp-popover left open";
+  };
+ }
+ document.addEventListener("click", function() {
+  if (ovPop) ovPop.className = "vp-popover";
+  if (qaPop) qaPop.className = "vp-popover left";
+ });
+ if (ovPop) ovPop.onclick = function(e) { e.stopPropagation(); };
+ if (qaPop) qaPop.onclick = function(e) { e.stopPropagation(); };
+
+ var shadeBtns = document.querySelectorAll("#shadeBar [data-shade]");
+ for (var i = 0; i < shadeBtns.length; i++) {
+  shadeBtns[i].onclick = function() { setShadeMode(this.getAttribute("data-shade")); };
+ }
+
+ if (snapBtn) {
+  snapBtn.onclick = function() {
+   snapGrid = !snapGrid;
+   snapBtn.textContent = "Snap: " + (snapGrid ? "On" : "Off");
+   snapBtn.className = snapGrid ? "active" : "";
+   say(snapGrid ? "Grid snap enabled (0.5)" : "Grid snap disabled");
+  };
+ }
+ if (modeSel) {
+  modeSel.onchange = function() {
+   blenderMode = this.value;
+   syncOverlayUI();
+   draw();
+   say("Mode: " + modeSel.options[modeSel.selectedIndex].text);
+  };
+ }
+
+ function bindOverlayChk(id, key, isOrtho) {
+  var el = document.getElementById(id);
+  if (!el) return;
+  el.onchange = function() {
+   pushUndo();
+   if (isOrtho) orthoView = !!this.checked;
+   else overlays[key] = !!this.checked;
+   syncOverlayUI();
+   draw();
+  };
+ }
+ bindOverlayChk("ovGrid", "grid", false);
+ bindOverlayChk("ovAxes", "axes", false);
+ bindOverlayChk("ovCursor", "cursor", false);
+ bindOverlayChk("ovBones", "bones", false);
+ bindOverlayChk("ovBounds", "bounds", false);
+ bindOverlayChk("ovWire", "wire", false);
+ bindOverlayChk("ovNotes", "notes", false);
+ bindOverlayChk("ovOrtho", "ortho", true);
+
+ document.getElementById("setCursorBtn").onclick = function() {
+  var cur = getActiveSceneItem();
+  if (!cur) return;
+  pushUndo();
+  if (isLightItem(cur)) cursor3D = { x: cur.light.x, y: cur.light.y, z: cur.light.z };
+  else { var mv = movePosFor(pose); cursor3D = { x: mv.x, y: pose.y, z: mv.z }; }
+  draw();
+  say("3D Cursor placed at " + cur.name);
+ };
+ document.getElementById("snapToCursorBtn").onclick = function() {
+  document.getElementById("objOriginToCursorBtn").click();
+ };
+ document.getElementById("cursorToSelBtn").onclick = function() {
+  document.getElementById("cursorToObjOriginBtn").click();
+ };
+
+ document.getElementById("qaCube").onclick = function() { qaPop.className = "vp-popover left"; addSceneModel("cube"); };
+ document.getElementById("qaSphere").onclick = function() { qaPop.className = "vp-popover left"; addSceneModel("circle"); };
+ document.getElementById("qaPrism").onclick = function() { qaPop.className = "vp-popover left"; addSceneModel("triangle"); };
+ document.getElementById("qaCyl").onclick = function() { qaPop.className = "vp-popover left"; addSceneModel("cylinder"); };
+ document.getElementById("qaCone").onclick = function() { qaPop.className = "vp-popover left"; addSceneModel("cone"); };
+ document.getElementById("qaDir").onclick = function() { qaPop.className = "vp-popover left"; addSceneLight("directional"); };
+ document.getElementById("qaPoint").onclick = function() { qaPop.className = "vp-popover left"; addSceneLight("point"); };
+})();
 
 /* OBJ IMPORT */
 var MAX_OBJ_FACES = 2500;
@@ -3586,7 +3974,6 @@ function pollPS4Gamepad(dt) {
   say(sidePressed + " armed · Press X (Cross), then move Left Stick");
  }
 
- /* Cross (X) is button 0 on DualShock 4; also check button 1 fallback if mapped differently */
  var xPressedNow = isBtnPressed(btns[0]);
  var xWasPressed = !!prevPadButtons[0];
  if (xPressedNow && !xWasPressed) {
@@ -3627,48 +4014,48 @@ function pollPS4Gamepad(dt) {
    cur.light.z = Number(maybeSnapValue(cur.light.z + dz).toFixed(2));
    syncLightUI();
   } else {
-   var mv = movePosFor({ x: dx, z: dz });
-   pose.x = Number(maybeSnapValue(pose.x + mv.x).toFixed(3));
-   pose.z = Number(maybeSnapValue(pose.z + mv.z).toFixed(3));
+   pose.x = Number(maybeSnapValue(pose.x + dx).toFixed(2));
+   pose.z = Number(maybeSnapValue(pose.z + dz).toFixed(2));
    objects[activeShape].pose = pose;
    syncSceneFromActive();
   }
-  needsDraw = true;
-  needsUI = true;
+  needsDraw = true; needsUI = true;
  } else if (!lx && !ly) {
   padStrokeUndoSaved = false;
  }
 
- prevPadButtons.length = btns.length;
- for (var b = 0; b < btns.length; b++) {
-  prevPadButtons[b] = isBtnPressed(btns[b]);
- }
+ for (var b = 0; b < btns.length; b++) prevPadButtons[b] = isBtnPressed(btns[b]);
  if (needsUI) updateUI();
  if (needsDraw) requestDraw();
 }
 
-function padTickLoop(now) {
- if (!lastPadPoll || now - lastPadPoll >= 25) {
-  var dt = lastPadPoll ? Math.min(0.1, (now - lastPadPoll) / 1000) : 0.025;
-  lastPadPoll = now;
-  pollPS4Gamepad(dt);
- }
- raf(padTickLoop);
-}
+var lastTurntableTime = 0;
+setInterval(function() {
+ var now = Date.now();
+ var dt = lastPadPoll ? Math.min(0.1, (now - lastPadPoll) / 1000) : 0.05;
+ lastPadPoll = now;
+ pollPS4Gamepad(dt);
 
-/* STARTUP */
-window.addEventListener("resize", function() { resize(false); });
+ if (turntableActive && !playing) {
+  var tdt = lastTurntableTime ? Math.min(0.1, (now - lastTurntableTime) / 1000) : 0.05;
+  camera.yaw = (camera.yaw + tdt * 0.55) % (Math.PI * 2);
+  requestDraw();
+ }
+ lastTurntableTime = now;
+}, 50);
+
+/* INIT */
 syncOverlayUI();
 syncModifierUI();
+syncTurntableUI();
+syncShapeButtons();
 syncLightUI();
-syncShelfButtons();
-resize(true);
+refreshBuild();
 updateUI();
 renderTrack();
-renderOutliner();
-draw();
-setTimeout(function() { resize(true); }, 100);
-raf(padTickLoop);
+resize(true);
+window.addEventListener("resize", function() { resize(false); });
+say("System Ready · Entry Lit · Blender UI");
 </script>
 </body>
 </html>
