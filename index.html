@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Cube Studio X 8.6 Blender Edition</title>
+<title>Cube Studio X 8.7 Prisma Lighting Edition</title>
 <style>
 *{box-sizing:border-box}
 html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#1d1d1d;color:#e6e6e6;font-family:"Segoe UI",Roboto,Helvetica,Arial,sans-serif;font-size:12px}
@@ -20,7 +20,7 @@ header{flex:0 0 38px;min-height:38px;display:flex;align-items:center;justify-con
 .dot{color:#9dd29d;font-size:10px}
 
 #bar{flex:0 0 auto;display:flex;flex-wrap:wrap;gap:3px;padding:4px 6px;background:#303030;border-bottom:1px solid #1a1a1a}
-.tab{flex:0 1 auto;margin:0;padding:6px 12px;font-size:11px;background:#3d3d3d;color:#bdbdbd;border:1px solid #1d1d1d;border-radius:4px}
+.tab{flex:0 1 auto;margin:0;padding:6px 11px;font-size:11px;background:#3d3d3d;color:#bdbdbd;border:1px solid #1d1d1d;border-radius:4px}
 .tab:after{content:"  \203A";color:#8d8d8d}
 .tab.open{background:#4772b3;color:#fff}
 .tab.open:after{content:"  \2304";color:#fff}
@@ -90,7 +90,8 @@ label,.axis-top{font-size:11px;color:#bdbdbd;display:flex;justify-content:space-
 .small{font-size:10px;color:#8d8d8d;line-height:1.35;margin:4px 0}
 .checkbox{display:inline-flex;align-items:center;gap:6px;font-size:11px;color:#e6e6e6;padding:6px 8px;background:#3d3d3d;border:1px solid #1d1d1d;border-radius:4px;margin:2px}
 .checkbox input{accent-color:#4772b3;margin:0}
-select,textarea{width:100%;margin-top:4px;padding:7px;color:#e6e6e6;background:#545454;border:1px solid #1d1d1d;border-radius:4px;font-size:11px}
+select,textarea,input[type=color]{width:100%;margin-top:4px;padding:7px;color:#e6e6e6;background:#545454;border:1px solid #1d1d1d;border-radius:4px;font-size:11px}
+input[type=color]{height:32px;padding:2px;cursor:pointer}
 textarea{font-family:monospace;resize:none}
 input[type=file]{width:100%;font-size:10px;color:#bdbdbd;margin-top:4px}
 
@@ -122,7 +123,7 @@ input[type=range]::-moz-range-thumb{width:18px;height:18px;border-radius:4px;bac
 @media(max-width:850px){
  #stage{flex-direction:column}
  #vp{flex:1 1 auto;min-height:160px}
- #side{flex:0 0 auto;width:100%;max-height:36vh;border-left:0;border-top:1px solid #1a1a1a}
+ #side{flex:0 0 auto;width:100%;max-height:38vh;border-left:0;border-top:1px solid #1a1a1a}
  .grid>.control{width:100%}
  .footer,.version{display:none}
 }
@@ -150,7 +151,7 @@ input[type=range]::-moz-range-thumb{width:18px;height:18px;border-radius:4px;bac
   <button id="topBack" class="mini" type="button">◀ Back</button>
   <button id="topRedo" class="mini" type="button">▶ Redo</button>
   <span class="dot">● Ready</span>
-  <span class="version">X Edition 8.6</span>
+  <span class="version">X Edition 8.7</span>
  </div>
 </header>
 
@@ -158,6 +159,7 @@ input[type=range]::-moz-range-thumb{width:18px;height:18px;border-radius:4px;bac
  <button class="tab" data-sec="shape" type="button">Shape</button>
  <button class="tab" data-sec="transform" type="button">Transform</button>
  <button class="tab" data-sec="build" type="button">Build</button>
+ <button class="tab" data-sec="lighting" type="button">Lighting</button>
  <button class="tab" data-sec="animation" type="button">Animation</button>
  <button class="tab" data-sec="camera" type="button">Camera</button>
  <button class="tab" data-sec="project" type="button">Project</button>
@@ -166,7 +168,7 @@ input[type=range]::-moz-range-thumb{width:18px;height:18px;border-radius:4px;bac
 <div id="stage">
  <div id="vp">
   <canvas id="screen"></canvas>
-  <div class="vptag">User Perspective<br><span class="live">● Software 3D</span></div>
+  <div class="vptag">User Perspective<br><span class="live">● Prisma Lighting 3D</span></div>
   <div class="vptag" id="vpInfo" style="top:auto;bottom:8px"></div>
  </div>
 
@@ -323,6 +325,54 @@ input[type=range]::-moz-range-thumb{width:18px;height:18px;border-radius:4px;bac
    <div id="poseSliders" class="grid"></div>
   </div>
 
+  <!-- PRISMA 3D LIGHTING -->
+  <div class="sec" id="sec-lighting">
+   <div class="panelhead"><span class="heading">Prisma 3D Lighting</span><span class="tag" id="lightTypeTag">Directional</span></div>
+   <div class="row">
+    <button id="lightPresetStudio" class="primary mini" type="button">Studio Key</button>
+    <button id="lightPresetNeon" class="mini" type="button">Warm / Rim</button>
+    <button id="lightPresetMood" class="mini" type="button">Dramatic</button>
+    <button id="lightReset" class="mini" type="button">Reset Light</button>
+   </div>
+   <div class="control">
+    <label>Light Type</label>
+    <select id="lightType">
+     <option value="directional">Directional Light (Sun / Key)</option>
+     <option value="point">Point Light (Bulb + Falloff)</option>
+    </select>
+   </div>
+   <div class="grid">
+    <div class="control"><label>Light Color</label><input id="lightColor" type="color" value="#fff0dc"></div>
+    <div class="control"><label>Show Gizmo</label><label class="checkbox" style="width:100%;margin:4px 0 0"><input id="showLightGizmo" type="checkbox" checked> Light Marker</label></div>
+   </div>
+   <div class="control">
+    <label>Light Intensity <span id="lightIntVal" class="value">1.25</span></label>
+    <input id="lightInt" type="range" min="0" max="2.5" step=".05" value="1.25">
+   </div>
+   <div class="control">
+    <label>Ambient Fill <span id="ambientVal" class="value">0.32</span></label>
+    <input id="ambientInt" type="range" min="0.05" max="0.9" step=".05" value="0.32">
+   </div>
+   <div class="control">
+    <label>Specular Gloss <span id="specVal" class="value">0.45</span></label>
+    <input id="specInt" type="range" min="0" max="1" step=".05" value="0.45">
+   </div>
+   <div class="panelhead"><span class="heading">Light Position / Direction</span><span class="tag">3D Space</span></div>
+   <div class="control">
+    <label>Light X <span id="lightXval" class="value">5.00</span></label>
+    <input id="lightX" type="range" min="-12" max="12" step=".1" value="5">
+   </div>
+   <div class="control">
+    <label>Light Y <span id="lightYval" class="value">8.00</span></label>
+    <input id="lightY" type="range" min="-12" max="12" step=".1" value="8">
+   </div>
+   <div class="control">
+    <label>Light Z <span id="lightZval" class="value">6.00</span></label>
+    <input id="lightZ" type="range" min="-12" max="12" step=".1" value="6">
+   </div>
+   <p class="small">Prisma-style diffuse + specular shading updates in real time as you orbit or move the light.</p>
+  </div>
+
   <!-- ANIMATION -->
   <div class="sec" id="sec-animation">
    <div class="panelhead"><span class="heading">Animation Timeline</span><span class="tag" id="timelineLabel">Cube 1 Keyframes</span></div>
@@ -407,14 +457,14 @@ input[type=range]::-moz-range-thumb{width:18px;height:18px;border-radius:4px;bac
     <button id="load" type="button">Load Project</button>
     <button id="reset" class="danger" type="button">Reset Everything</button>
    </div>
-   <p class="small">Saves object, scene, rig, and camera keyframes in local storage.</p>
+   <p class="small">Saves object, scene, rig, lighting, and camera keyframes in local storage.</p>
   </div>
  </div>
 </div>
 
 <div id="statusbar">
  <div id="status" class="status">System Ready</div>
- <div class="footer">Cube Studio X · 8.6 · PS4 Optimized</div>
+ <div class="footer">Cube Studio X · 8.7 · Prisma Lighting</div>
 </div>
 
 <script>
@@ -479,6 +529,36 @@ var moveView = false, stretchWorld = true, finePos = false;
 var renderLimit = 15, maxRenderWidth = 800, maxRenderHeight = 460;
 var cachedPlayhead = null;
 var model = { parts: [], bones: [] }, selPart = -1, selBone = -1, MAXB = 12, MAXP = 32;
+
+function defaultLight() {
+ return {
+  type: "directional",
+  color: "#fff0dc",
+  intensity: 1.25,
+  ambient: 0.32,
+  specular: 0.45,
+  x: 5,
+  y: 8,
+  z: 6,
+  gizmo: true
+ };
+}
+var lightRig = defaultLight();
+
+function hexToRgb(hex) {
+ var s = String(hex || "#ffffff").replace("#", "");
+ if (s.length === 3) s = s.charAt(0) + s.charAt(0) + s.charAt(1) + s.charAt(1) + s.charAt(2) + s.charAt(2);
+ var n = parseInt(s, 16);
+ if (!isFinite(n)) return [255, 255, 255];
+ return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+}
+function parseBaseColor(c) {
+ if (!c) return [220, 80, 95];
+ if (c.charAt(0) === "#") return hexToRgb(c);
+ var m = c.match(/(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/);
+ if (m) return [Number(m[1]), Number(m[2]), Number(m[3])];
+ return [210, 210, 210];
+}
 
 function newPose() {
  var p = { x: 0, y: 0, z: 0, rx: 0, ry: 0, rz: 0, size: 1, scaleX: 1, scaleY: 1, scaleZ: 1 };
@@ -752,7 +832,8 @@ function captureSnapshot() {
   cameraKeys: cameraKeys.map(function(k) { return { frame: k.frame, camera: copyCamera(k.camera) }; }),
   model: cloneModelData(model),
   selPart: selPart,
-  selBone: selBone
+  selBone: selBone,
+  lightRig: Object.assign(defaultLight(), lightRig)
  };
 }
 function applySnapshot(s) {
@@ -788,12 +869,14 @@ function applySnapshot(s) {
  model = cloneModelData(s.model || { parts: [], bones: [] });
  selPart = typeof s.selPart === "number" ? s.selPart : -1;
  selBone = typeof s.selBone === "number" ? s.selBone : -1;
+ lightRig = Object.assign(defaultLight(), s.lightRig || {});
  syncActiveFromScene();
  document.getElementById("timeline").max = length;
  document.getElementById("interpolation").value = interpolation;
  document.getElementById("objectTrack").className = trackMode === "object" ? "selected" : "";
  document.getElementById("cameraTrack").className = trackMode === "camera" ? "selected" : "";
  syncShapeButtons();
+ syncLightUI();
  refreshBuild();
  updateUI();
  renderTrack();
@@ -840,7 +923,7 @@ function markSliderUndo(el) {
  el.addEventListener("touchcancel", endSliderUndo, true);
 }
 
-/* MESHES */
+/* MESHES & NORMALS */
 var cubeVertices = [[-1,-1,-1],[1,-1,-1],[1,1,-1],[-1,1,-1],[-1,-1,1],[1,-1,1],[1,1,1],[-1,1,1]];
 var cubeFaces = [
  { v: [4,5,6,7], c: "#e74c3c" },
@@ -865,6 +948,8 @@ function orientMesh(m) {
    nx = -nx; ny = -ny; nz = -nz;
   }
   var l = Math.sqrt(nx * nx + ny * ny + nz * nz) || 1;
+  f.n = [nx / l, ny / l, nz / l];
+  f.baseRgb = parseBaseColor(f.c);
   f.sh = 0.45 + 0.55 * Math.max(0, (-nx * 0.4 + ny * 0.7 + nz * 0.6) / l / 0.92);
  }
  m.cull = true;
@@ -892,7 +977,8 @@ function createSphere(seg, rings) {
  for (s = 0; s < seg; s++) F.push({ v: [bot, last + ((s + 1) % seg), last + s] });
  var m = orientMesh({ vertices: V, faces: F });
  for (i = 0; i < F.length; i++) {
-  F[i].c = "rgb(" + Math.round(232 * F[i].sh) + "," + Math.round(75 * F[i].sh) + "," + Math.round(96 * F[i].sh) + ")";
+  F[i].c = "rgb(232,75,96)";
+  F[i].baseRgb = [232, 75, 96];
  }
  return m;
 }
@@ -940,7 +1026,7 @@ var meshes = {
  custom: emptyMesh()
 };
 
-/* VIEWPORT & 3D RENDERING */
+/* VIEWPORT & PRISMA 3D LIGHTING */
 function resize() {
  var w = Math.max(1, Math.floor(canvas.clientWidth));
  var h = Math.max(1, Math.floor(canvas.clientHeight));
@@ -970,6 +1056,7 @@ function makeTransformForPose(p) {
   sx: p.scaleX,
   sy: p.scaleY,
   sz: p.scaleZ,
+  px: mv.x, py: p.y, pz: mv.z,
   x: mv.x - camera.targetX,
   y: p.y - camera.targetY,
   z: mv.z - camera.targetZ,
@@ -1002,6 +1089,61 @@ function project(v, t) {
  var denominator = Math.max(0.65, t.distance - zz);
  var scale = t.focal / denominator;
  return [canvas.width * 0.5 + xx * scale, canvas.height * 0.5 - yy * scale, zz];
+}
+
+function transformNormalWorld(nVec, t) {
+ if (!nVec) return [0, 1, 0];
+ var x = nVec[0], y = nVec[1], z = nVec[2];
+ if (!t.world) {
+  x /= Math.max(0.1, t.sx);
+  y /= Math.max(0.1, t.sy);
+  z /= Math.max(0.1, t.sz);
+ }
+ var yy = y * t.ca - z * t.sa, zz = y * t.sa + z * t.ca; y = yy; z = zz;
+ var xx = x * t.cb + z * t.sb; zz = -x * t.sb + z * t.cb; x = xx; z = zz;
+ xx = x * t.cc - y * t.sc; yy = x * t.sc + y * t.cc; x = xx; y = yy;
+ if (t.world) {
+  x /= Math.max(0.1, t.sx);
+  y /= Math.max(0.1, t.sy);
+  z /= Math.max(0.1, t.sz);
+ }
+ var len = Math.sqrt(x * x + y * y + z * z) || 1;
+ return [x / len, y / len, z / len];
+}
+
+function shadeFacePrisma(face, worldPt, t, lRgb) {
+ var base = face.baseRgb || [220, 80, 95];
+ var n = transformNormalWorld(face.n, t);
+ var lx = lightRig.x, ly = lightRig.y, lz = lightRig.z;
+ var att = 1;
+ if (lightRig.type === "point") {
+  var dx = lx - worldPt[0], dy = ly - worldPt[1], dz = lz - worldPt[2];
+  var dist = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1;
+  lx = dx / dist; ly = dy / dist; lz = dz / dist;
+  att = 1 / (1 + 0.035 * dist * dist);
+ } else {
+  var llen = Math.sqrt(lx * lx + ly * ly + lz * lz) || 1;
+  lx /= llen; ly /= llen; lz /= llen;
+ }
+ var ndotl = Math.max(0, n[0] * lx + n[1] * ly + n[2] * lz);
+ /* View direction from world point toward camera */
+ var camPosX = camera.targetX + Math.sin(camera.yaw) * Math.cos(camera.pitch) * 14;
+ var camPosY = camera.targetY + Math.sin(camera.pitch) * 14;
+ var camPosZ = camera.targetZ + Math.cos(camera.yaw) * Math.cos(camera.pitch) * 14;
+ var vx = camPosX - worldPt[0], vy = camPosY - worldPt[1], vz = camPosZ - worldPt[2];
+ var vlen = Math.sqrt(vx * vx + vy * vy + vz * vz) || 1;
+ vx /= vlen; vy /= vlen; vz /= vlen;
+ var hx = lx + vx, hy = ly + vy, hz = lz + vz;
+ var hlen = Math.sqrt(hx * hx + hy * hy + hz * hz) || 1;
+ hx /= hlen; hy /= hlen; hz /= hlen;
+ var spec = Math.pow(Math.max(0, n[0] * hx + n[1] * hy + n[2] * hz), 24) * lightRig.specular * lightRig.intensity * att * 220;
+
+ var amb = lightRig.ambient;
+ var diff = ndotl * lightRig.intensity * att;
+ var r = Math.min(255, Math.round(base[0] * (amb + diff * (lRgb[0] / 255)) + spec * (lRgb[0] / 255)));
+ var g = Math.min(255, Math.round(base[1] * (amb + diff * (lRgb[1] / 255)) + spec * (lRgb[1] / 255)));
+ var b = Math.min(255, Math.round(base[2] * (amb + diff * (lRgb[2] / 255)) + spec * (lRgb[2] / 255)));
+ return "rgb(" + r + "," + g + "," + b + ")";
 }
 
 var gridUnit = 1;
@@ -1057,6 +1199,38 @@ function drawGrid(t) {
  ctx.fill();
 }
 
+function drawLightGizmo(t) {
+ if (!lightRig.gizmo) return;
+ var lp = project([lightRig.x, lightRig.y, lightRig.z], {
+  size: 1, sx: 1, sy: 1, sz: 1, world: false, view: false,
+  ca: 1, sa: 0, cb: 1, sb: 0, cc: 1, sc: 0,
+  cy: t.cy, syaw: t.syaw, cx: t.cx, sp: t.sp,
+  x: lightRig.x - camera.targetX,
+  y: lightRig.y - camera.targetY,
+  z: lightRig.z - camera.targetZ,
+  distance: 24, focal: t.focal
+ });
+ ctx.save();
+ ctx.strokeStyle = lightRig.color || "#ffcf5c";
+ ctx.fillStyle = lightRig.color || "#ffcf5c";
+ ctx.lineWidth = 1.5;
+ ctx.beginPath();
+ ctx.arc(lp[0], lp[1], 6, 0, Math.PI * 2);
+ ctx.fill();
+ ctx.beginPath();
+ ctx.arc(lp[0], lp[1], 11, 0, Math.PI * 2);
+ ctx.stroke();
+ if (lightRig.type === "directional") {
+  var cp = project([0, 0, 0], t);
+  ctx.setLineDash([4, 3]);
+  ctx.beginPath();
+  ctx.moveTo(lp[0], lp[1]);
+  ctx.lineTo(cp[0], cp[1]);
+  ctx.stroke();
+ }
+ ctx.restore();
+}
+
 function drawPivot(t) {
  var c = project([0, 0, 0], t), s = 11;
  ctx.lineWidth = 2;
@@ -1099,6 +1273,8 @@ function drawSceneItems() {
  var mainT = makeTransform();
  var count = 0, boneMdl = null, bonePose = null, boneT = null;
  var w = canvas.width, h = canvas.height;
+ var lRgb = hexToRgb(lightRig.color);
+
  for (var i = 0; i < sceneItems.length; i++) {
   var it = sceneItems[i];
   if (it.visible === false) continue;
@@ -1125,10 +1301,11 @@ function drawSceneItems() {
     if (zVal < minZ) minZ = zVal;
    }
    var avgZ = sumZ / face.v.length;
+   var v0 = m.vertices[face.v[0]];
+   var worldPt = [t.px + v0[0] * t.size * t.sx, t.py + v0[1] * t.size * t.sy, t.pz + v0[2] * t.size * t.sz];
    var item = sceneSorted[count];
    if (!item) item = sceneSorted[count] = {};
-   item.face = face;
-   item.p0x = first[0]; item.p0y = first[1];
+   item.color = shadeFacePrisma(face, worldPt, t, lRgb);
    item.pts = [];
    for (var n = 0; n < face.v.length; n++) {
     var pt2 = proj[face.v[n]];
@@ -1147,13 +1324,14 @@ function drawSceneItems() {
   ctx.moveTo(pts[0][0], pts[0][1]);
   for (var idx = 1; idx < pts.length; idx++) ctx.lineTo(pts[idx][0], pts[idx][1]);
   ctx.closePath();
-  ctx.fillStyle = sItem.face.c;
+  ctx.fillStyle = sItem.color;
   ctx.fill();
-  ctx.strokeStyle = sItem.sel ? "rgba(255,255,255,.18)" : "rgba(0,0,0,.38)";
-  ctx.lineWidth = 0.6;
+  ctx.strokeStyle = sItem.sel ? "rgba(255,255,255,.16)" : "rgba(0,0,0,.35)";
+  ctx.lineWidth = 0.55;
   ctx.stroke();
  }
  if (boneMdl) drawBonesFor(boneMdl, bonePose, boneT);
+ drawLightGizmo(mainT);
  drawActiveRing(mainT);
  drawPivot(mainT);
 }
@@ -1167,6 +1345,76 @@ function draw() {
  drawSceneItems();
  updateInfo();
 }
+
+/* LIGHTING CONTROLS */
+function syncLightUI() {
+ document.getElementById("lightType").value = lightRig.type;
+ document.getElementById("lightTypeTag").textContent = lightRig.type === "point" ? "Point" : "Directional";
+ document.getElementById("lightColor").value = lightRig.color;
+ document.getElementById("showLightGizmo").checked = !!lightRig.gizmo;
+ document.getElementById("lightInt").value = lightRig.intensity;
+ document.getElementById("lightIntVal").textContent = Number(lightRig.intensity).toFixed(2);
+ document.getElementById("ambientInt").value = lightRig.ambient;
+ document.getElementById("ambientVal").textContent = Number(lightRig.ambient).toFixed(2);
+ document.getElementById("specInt").value = lightRig.specular;
+ document.getElementById("specVal").textContent = Number(lightRig.specular).toFixed(2);
+ document.getElementById("lightX").value = lightRig.x;
+ document.getElementById("lightXval").textContent = Number(lightRig.x).toFixed(2);
+ document.getElementById("lightY").value = lightRig.y;
+ document.getElementById("lightYval").textContent = Number(lightRig.y).toFixed(2);
+ document.getElementById("lightZ").value = lightRig.z;
+ document.getElementById("lightZval").textContent = Number(lightRig.z).toFixed(2);
+}
+function applyLightPreset(cfg, label) {
+ pushUndo();
+ lightRig = Object.assign(defaultLight(), cfg);
+ syncLightUI();
+ requestDraw();
+ say("Lighting preset: " + label);
+}
+document.getElementById("lightPresetStudio").onclick = function() {
+ applyLightPreset({ type: "directional", color: "#fff0dc", intensity: 1.25, ambient: 0.32, specular: 0.45, x: 5, y: 8, z: 6, gizmo: true }, "Studio Key");
+};
+document.getElementById("lightPresetNeon").onclick = function() {
+ applyLightPreset({ type: "point", color: "#7cc4ff", intensity: 1.65, ambient: 0.25, specular: 0.7, x: -4, y: 3, z: 4, gizmo: true }, "Warm / Rim");
+};
+document.getElementById("lightPresetMood").onclick = function() {
+ applyLightPreset({ type: "point", color: "#ffb26b", intensity: 1.85, ambient: 0.14, specular: 0.65, x: 3, y: 4, z: -3, gizmo: true }, "Dramatic");
+};
+document.getElementById("lightReset").onclick = function() {
+ applyLightPreset(defaultLight(), "Default");
+};
+document.getElementById("lightType").onchange = function() {
+ pushUndo();
+ lightRig.type = this.value;
+ syncLightUI();
+ requestDraw();
+ say("Light type: " + lightRig.type);
+};
+document.getElementById("lightColor").oninput = function() {
+ lightRig.color = this.value;
+ requestDraw();
+};
+document.getElementById("showLightGizmo").onchange = function() {
+ pushUndo();
+ lightRig.gizmo = !!this.checked;
+ requestDraw();
+};
+["lightInt", "ambientInt", "specInt", "lightX", "lightY", "lightZ"].forEach(function(id) {
+ var el = document.getElementById(id);
+ markSliderUndo(el);
+ el.oninput = function() {
+  var v = Number(this.value);
+  if (id === "lightInt") lightRig.intensity = v;
+  else if (id === "ambientInt") lightRig.ambient = v;
+  else if (id === "specInt") lightRig.specular = v;
+  else if (id === "lightX") lightRig.x = v;
+  else if (id === "lightY") lightRig.y = v;
+  else if (id === "lightZ") lightRig.z = v;
+  syncLightUI();
+  requestDraw();
+ };
+});
 
 /* KEYFRAMES */
 function findKey(list, f) {
@@ -1608,7 +1856,8 @@ document.getElementById("save").onclick = function() {
    length: length,
    fps: fps,
    interpolation: interpolation,
-   loop: document.getElementById("loop").checked
+   loop: document.getElementById("loop").checked,
+   lightRig: lightRig
   };
   localStorage.setItem("cubeStudioProject75", JSON.stringify(data));
   say("Project saved");
@@ -1650,12 +1899,14 @@ document.getElementById("load").onclick = function() {
   cameraKeys.sort(function(a, b) { return a.frame - b.frame; });
   cameraDraft = null;
   cameraDraftFrame = -1;
+  lightRig = Object.assign(defaultLight(), data.lightRig || {});
   document.getElementById("interpolation").value = interpolation;
   document.getElementById("loop").checked = !!data.loop;
   importSavedMesh(data.customMesh);
   importSavedModel(data.model);
   setStretch(data.stretchWorld !== false);
   setMove(data.axesView === true);
+  syncLightUI();
   document.getElementById("timeline").max = length;
   syncActiveFromScene();
   selectShape(activeShape);
@@ -1674,6 +1925,7 @@ document.getElementById("reset").onclick = function() {
  meshes.custom = emptyMesh();
  model = { parts: [], bones: [] };
  selPart = -1; selBone = -1;
+ lightRig = defaultLight();
  objects = {
   cube: newObject(), circle: newObject(), triangle: newObject(),
   custom: newObject(), model: newObject()
@@ -1694,13 +1946,14 @@ document.getElementById("reset").onclick = function() {
  document.getElementById("objectTrack").className = "selected";
  document.getElementById("cameraTrack").className = "";
  document.getElementById("trackDescription").textContent = "Animate the selected object's position, rotation and size.";
+ syncLightUI();
  selectShape("cube");
  say("Project reset");
 };
 
 /* COLLAPSIBLE SECTIONS */
 var openSection = null, sideEl = document.getElementById("side");
-var tabEls = document.querySelectorAll(".tab"), secNames = ["shape", "transform", "build", "animation", "camera", "project"];
+var tabEls = document.querySelectorAll(".tab"), secNames = ["shape", "transform", "build", "lighting", "animation", "camera", "project"];
 function toggleSection(name) {
  openSection = (openSection === name) ? null : name;
  for (var i = 0; i < tabEls.length; i++) tabEls[i].className = "tab" + (tabEls[i].getAttribute("data-sec") === openSection ? " open" : "");
@@ -1760,7 +2013,8 @@ function buildMesh(src) {
   var ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], wx = c[0] - a[0], wy = c[1] - a[1], wz = c[2] - a[2];
   var nx = uy * wz - uz * wy, ny = uz * wx - ux * wz, nz = ux * wy - uy * wx, nl = Math.sqrt(nx * nx + ny * ny + nz * nz) || 1;
   var d = Math.abs((nx * 0.35 + ny * 0.65 + nz * 0.55) / nl / 0.92), sh = 0.4 + 0.6 * Math.min(1, d);
-  faces.push({ v: f[i], c: "rgb(" + Math.round(232 * sh) + "," + Math.round(75 * sh) + "," + Math.round(96 * sh) + ")" });
+  var colStr = "rgb(" + Math.round(232 * sh) + "," + Math.round(75 * sh) + "," + Math.round(96 * sh) + ")";
+  faces.push({ v: f[i], c: colStr, n: [nx / nl, ny / nl, nz / nl], baseRgb: [232, 75, 96] });
  }
  return { vertices: out, faces: faces, cull: true };
 }
@@ -1786,7 +2040,10 @@ function exportCustom() {
 }
 function importSavedMesh(m) {
  if (m && Array.isArray(m.vertices) && Array.isArray(m.faces) && m.faces.length) {
-  meshes.custom = { vertices: m.vertices, faces: m.faces.map(function(f) { return { v: f.v, c: String(f.c) }; }), cull: true };
+  meshes.custom = orientMesh({
+   vertices: m.vertices,
+   faces: m.faces.map(function(f) { return { v: f.v, c: String(f.c) }; })
+  });
  } else {
   meshes.custom = emptyMesh();
  }
@@ -1850,9 +2107,15 @@ function buildRigFor(mdl, p) {
    V.push(boneXfFor([v[0] + pt.p[0], v[1] + pt.p[1], v[2] + pt.p[2]], pt.bone, mdl, p));
   }
   for (var f = 0; f < m.faces.length; f++) {
-   var sh = m.faces[f].sh || 0.8, idx = [];
-   for (var n = 0; n < m.faces[f].v.length; n++) idx.push(m.faces[f].v[n] + base);
-   F.push({ v: idx, c: "rgb(" + Math.round(col[0] * sh) + "," + Math.round(col[1] * sh) + "," + Math.round(col[2] * sh) + ")" });
+   var srcF = m.faces[f], sh = srcF.sh || 0.8, idx = [];
+   for (var n = 0; n < srcF.v.length; n++) idx.push(srcF.v[n] + base);
+   var partN = srcF.n ? rot3(srcF.n, pt.r[0], pt.r[1], pt.r[2]) : [0, 1, 0];
+   F.push({
+    v: idx,
+    c: "rgb(" + Math.round(col[0] * sh) + "," + Math.round(col[1] * sh) + "," + Math.round(col[2] * sh) + ")",
+    baseRgb: [col[0], col[1], col[2]],
+    n: partN
+   });
   }
  }
  rigMesh.vertices = V;
@@ -2164,6 +2427,7 @@ canvas.addEventListener("wheel", function(e) {
 
 /* STARTUP */
 window.addEventListener("resize", resize);
+syncLightUI();
 resize();
 updateUI();
 renderTrack();
