@@ -415,7 +415,7 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:3px;bac
     <button id="lightReset" class="danger mini" type="button">Turn All Off</button>
    </div>
    <div id="outlinerListLight" class="outliner-list"></div>
-   <p class="small">Lights: On/Off mutes or restores added lights without deleting them. Adding a light sets ambient to 0.08 with a minimum floor boost so blocks stay readable; Turn All Off removes added lights.</p>
+   <p class="small">Lights: On/Off mutes or restores added lights without deleting them. When lights are on, lit sides brighten and shadow sides dim clearly without crushing to black.</p>
 
    <div class="panelhead"><span class="heading">Selected Light</span><span class="tag" id="selLightNameTag">None</span></div>
    <div class="control">
@@ -642,7 +642,7 @@ var renderLimit = 15, maxRenderWidth = 800, maxRenderHeight = 460;
 var cachedPlayhead = null;
 var model = { parts: [], bones: [] }, selPart = -1, selBone = -1, MAXB = 12, MAXP = 32;
 
-/* Bright on entry (ambient: 1.0) with 0 lights added; drops to dark ambient (0.08) once a light is added */
+/* Bright on entry (ambient: 1.0) with 0 lights added; shifts clearly into light/dark contrast when lights are on */
 function defaultLightingSettings() {
  return { ambient: 1.0, specular: 0.55, shininess: 28, castShadows: true };
 }
@@ -1041,12 +1041,12 @@ function addSceneLight(type, customName, cfg) {
  sceneItems.push(it);
  activeSceneId = it.id;
  lightsEnabled = true;
- lightingSettings.ambient = 0.08;
+ lightingSettings.ambient = 0.22;
  syncShapeButtons();
  syncLightUI();
  renderOutliner();
  draw();
- say("Added " + it.name + " · Lights On (floor fill active)");
+ say("Added " + it.name + " · Lights On");
 }
 
 function toggleSceneVis(id) {
@@ -1499,20 +1499,20 @@ function shadeFacePrisma(face, worldPt, t, lights) {
  }
  var n = transformNormalWorld(face.n, t);
  var hasUserLights = !!(lights && lights.length);
- /* Keep shadow/back faces readable (min 0.28 floor when user lights are on) so blocks never crush to pure black */
- var amb = hasUserLights ? Math.max(0.28, lightingSettings.ambient) : Math.max(0.85, lightingSettings.ambient);
+ /* Keep shadow sides clearly dark (0.34 floor) while lit sides brighten noticeably for obvious light/dark contrast */
+ var amb = hasUserLights ? Math.max(0.34, lightingSettings.ambient) : Math.max(0.9, lightingSettings.ambient);
  if (lightingSettings.castShadows && isOccludedByHollowRooms(worldPt, null)) {
-  amb = Math.max(0.24, Math.min(amb, 0.26));
+  amb = Math.max(0.32, Math.min(amb, 0.34));
  }
  var r = base[0] * amb;
  var g = base[1] * amb;
  var b = base[2] * amb;
 
  if (!hasUserLights) {
-  var entryShade = 0.78 + 0.22 * Math.max(0, n[0] * 0.35 + n[1] * 0.75 + n[2] * 0.55);
-  return "rgb(" + Math.min(255, Math.max(0, Math.round(r * entryShade))) + "," +
-   Math.min(255, Math.max(0, Math.round(g * entryShade))) + "," +
-   Math.min(255, Math.max(0, Math.round(b * entryShade))) + ")";
+  var entryShade = 0.85 + 0.15 * Math.max(0, n[0] * 0.35 + n[1] * 0.75 + n[2] * 0.55);
+  return "rgb(" + Math.min(255, Math.max(40, Math.round(r * entryShade))) + "," +
+   Math.min(255, Math.max(40, Math.round(g * entryShade))) + "," +
+   Math.min(255, Math.max(40, Math.round(b * entryShade))) + ")";
  }
 
  var camPosX = camera.targetX + Math.sin(camera.yaw) * Math.cos(camera.pitch) * 14;
@@ -1532,27 +1532,27 @@ function shadeFacePrisma(face, worldPt, t, lights) {
    var dist = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1;
    lx = dx / dist; ly = dy / dist; lz = dz / dist;
    var fo = typeof lObj.falloff === "number" ? lObj.falloff : 0.03;
-   att = 1 / (1 + fo * 0.45 * dist * dist);
+   att = 1 / (1 + fo * 0.35 * dist * dist);
   } else {
    var llen = Math.sqrt(lx * lx + ly * ly + lz * lz) || 1;
    lx /= llen; ly /= llen; lz /= llen;
   }
   var rawDot = n[0] * lx + n[1] * ly + n[2] * lz;
-  var ndotl = occluded ? 0.05 : Math.max(0.14, rawDot * 0.78 + 0.22);
+  var ndotl = occluded ? 0.04 : Math.max(0.05, rawDot);
   var hx = lx + vx, hy = ly + vy, hz = lz + vz;
   var hlen = Math.sqrt(hx * hx + hy * hy + hz * hz) || 1;
   hx /= hlen; hy /= hlen; hz /= hlen;
   var specPow = Math.max(4, lightingSettings.shininess || 28);
-  var spec = occluded ? 0 : Math.pow(Math.max(0, n[0] * hx + n[1] * hy + n[2] * hz), specPow) * lightingSettings.specular * lObj.intensity * att * 160;
-  var diff = ndotl * Math.max(0.35, lObj.intensity) * att;
+  var spec = occluded ? 0 : Math.pow(Math.max(0, n[0] * hx + n[1] * hy + n[2] * hz), specPow) * lightingSettings.specular * lObj.intensity * att * 170;
+  var diff = ndotl * Math.max(0.65, lObj.intensity * 1.15) * att;
   r += base[0] * diff * (lRgb[0] / 255) + spec * (lRgb[0] / 255);
   g += base[1] * diff * (lRgb[1] / 255) + spec * (lRgb[1] / 255);
   b += base[2] * diff * (lRgb[2] / 255) + spec * (lRgb[2] / 255);
  }
 
- return "rgb(" + Math.min(255, Math.max(24, Math.round(r))) + "," +
-  Math.min(255, Math.max(24, Math.round(g))) + "," +
-  Math.min(255, Math.max(24, Math.round(b))) + ")";
+ return "rgb(" + Math.min(255, Math.max(36, Math.round(r))) + "," +
+  Math.min(255, Math.max(36, Math.round(g))) + "," +
+  Math.min(255, Math.max(36, Math.round(b))) + ")";
 }
 
 function drawFloorShadows(mainT, lights) {
@@ -2077,7 +2077,7 @@ document.getElementById("lightPresetStudio").onclick = function() {
  sceneItems = keptModels.concat([kL, fL, rL]);
  activeSceneId = kL.id;
  lightsEnabled = true;
- lightingSettings = { ambient: 0.28, specular: 0.65, shininess: 32, castShadows: lightingSettings.castShadows !== false };
+ lightingSettings = { ambient: 0.34, specular: 0.65, shininess: 32, castShadows: lightingSettings.castShadows !== false };
  syncLightUI();
  requestDraw();
  say("Loaded 3-point Prisma lighting rig · Lights On");
