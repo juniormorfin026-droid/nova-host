@@ -195,8 +195,13 @@ input[type=range]::-moz-range-thumb,input.center::-moz-range-thumb{width:20px;he
    <div class="control"><div class="axis-top"><span>Y AXIS</span><span id="ryval" class="value">0°</span></div><div class="axis-buttons"><button class="mini" data-rotate="ry" data-step="-15">−15°</button><button class="mini" data-rotate="ry" data-step="15">+15°</button></div><input id="ry" type="range" min="0" max="360" value="0"></div>
    <div class="control"><div class="axis-top"><span>Z AXIS</span><span id="rzval" class="value">0°</span></div><div class="axis-buttons"><button class="mini" data-rotate="rz" data-step="-15">−15°</button><button class="mini" data-rotate="rz" data-step="15">+15°</button></div><input id="rz" type="range" min="0" max="360" value="0"></div><button id="resetrotation" class="mini">RESET ROTATION</button>
    <div class="panelhead"><span class="heading">◈ OBJECT TRANSFORM</span><span class="tag">POSITION & SIZE</span></div>
-   <div class="grid"><div class="control"><label>X POSITION <span id="xval" class="value">0</span></label><input id="x" type="range" min="-5" max="5" step=".05" value="0"></div><div class="control"><label>Y POSITION <span id="yval" class="value">0</span></label><input id="y" type="range" min="-5" max="5" step=".05" value="0"></div><div class="control"><label>Z POSITION <span id="zval" class="value">0</span></label><input id="z" type="range" min="-5" max="5" step=".05" value="0"></div><div class="control"><label>UNIFORM SIZE <span id="sizeval" class="value">1</span></label><input id="size" type="range" min=".1" max="4" step=".05" value="1"></div></div>
-   <div class="control"><div class="axis-top"><span>STRETCH / SCALE X</span><span id="scaleXval" class="value">1.00</span></div><input id="scaleX" type="range" min=".1" max="4" step=".05" value="1"><div class="axis-top"><span>STRETCH / SCALE Y</span><span id="scaleYval" class="value">1.00</span></div><input id="scaleY" type="range" min=".1" max="4" step=".05" value="1"><div class="axis-top"><span>STRETCH / SCALE Z</span><span id="scaleZval" class="value">1.00</span></div><input id="scaleZ" type="range" min=".1" max="4" step=".05" value="1"></div><button id="resetScale" class="mini">RESET STRETCH</button><button id="moveMode" class="mini">MOVE+ROTATE: WORLD AXES</button><button id="stretchMode" class="mini">STRETCH: WORLD AXES</button><p class="small">WORLD AXES = stretch follows the screen/world directions even after rotating. LOCAL = stretch follows the shape's own rotated sides.</p>
+   <div class="grid">
+    <div class="control"><label>X POSITION <span id="xval" class="value">0</span></label><input id="x" type="range" min="-5" max="5" step=".05" value="0"><div class="axis-buttons"><button class="mini" data-nudge="x" data-step="-0.05">−0.05</button><button class="mini" data-nudge="x" data-step="0.05">+0.05</button></div></div>
+    <div class="control"><label>Y POSITION <span id="yval" class="value">0</span></label><input id="y" type="range" min="-5" max="5" step=".05" value="0"><div class="axis-buttons"><button class="mini" data-nudge="y" data-step="-0.05">−0.05</button><button class="mini" data-nudge="y" data-step="0.05">+0.05</button></div></div>
+    <div class="control"><label>Z POSITION <span id="zval" class="value">0</span></label><input id="z" type="range" min="-5" max="5" step=".05" value="0"><div class="axis-buttons"><button class="mini" data-nudge="z" data-step="-0.05">−0.05</button><button class="mini" data-nudge="z" data-step="0.05">+0.05</button></div></div>
+    <div class="control"><label>UNIFORM SIZE <span id="sizeval" class="value">1</span></label><input id="size" type="range" min=".1" max="4" step=".05" value="1"></div>
+   </div>
+   <div class="control"><div class="axis-top"><span>STRETCH / SCALE X</span><span id="scaleXval" class="value">1.00</span></div><input id="scaleX" type="range" min=".1" max="4" step=".05" value="1"><div class="axis-top"><span>STRETCH / SCALE Y</span><span id="scaleYval" class="value">1.00</span></div><input id="scaleY" type="range" min=".1" max="4" step=".05" value="1"><div class="axis-top"><span>STRETCH / SCALE Z</span><span id="scaleZval" class="value">1.00</span></div><input id="scaleZ" type="range" min=".1" max="4" step=".05" value="1"></div><button id="finePosMode" class="mini">FINE: 0.05</button><button id="resetScale" class="mini">RESET STRETCH</button><button id="moveMode" class="mini">MOVE+ROTATE: WORLD AXES</button><button id="stretchMode" class="mini">STRETCH: WORLD AXES</button><p class="small">WORLD AXES = stretch follows the screen/world directions even after rotating. LOCAL = stretch follows the shape's own rotated sides.</p>
   </div>
 
   <!-- BUILD -->
@@ -248,7 +253,6 @@ input[type=range]::-moz-range-thumb,input.center::-moz-range-thumb{width:20px;he
 </div>
 
 <div id="statusbar"><div id="status" class="status">● SYSTEM READY</div><div class="footer">CUBE STUDIO X · 8.6 · PS4 OPTIMIZED</div></div>
-
 <script>
 "use strict";
 
@@ -272,7 +276,7 @@ var drawQueued=false;function requestDraw(){if(drawQueued)return;drawQueued=true
 var canvas=document.getElementById("screen"),ctx=canvas.getContext("2d",{alpha:false});
 var activeShape="cube",trackMode="object",frame=0,length=120,fps=24;
 var playing=false,lastTime=0,lastRender=0,interpolation="smooth";
-var moveView=false,stretchWorld=true,renderLimit=12,maxRenderWidth=800,maxRenderHeight=460;
+var moveView=false,stretchWorld=true,finePos=false,renderLimit=12,maxRenderWidth=800,maxRenderHeight=460;
 var cachedPlayhead=null,previousRoundedFrame=-1;
 function newPose(){var p={x:0,y:0,z:0,rx:0,ry:0,rz:0,size:1,scaleX:1,scaleY:1,scaleZ:1};for(var i=0;i<12;i++){p["q"+i+"x"]=0;p["q"+i+"y"]=0;p["q"+i+"z"]=0;}return p;}
 function newObject(){var p=newPose();return{pose:p,keys:[{frame:0,pose:Object.assign({},p)}]};}
@@ -453,6 +457,8 @@ document.getElementById("objectTrack").onclick=function(){setTrackMode("object")
 var objectIds=["x","y","z","rx","ry","rz","size","scaleX","scaleY","scaleZ"];
 for(var oi=0;oi<objectIds.length;oi++){(function(id){document.getElementById(id).oninput=function(){pose[id]=Number(this.value);objectChanged();};})(objectIds[oi]);}
 var rotateButtons=document.querySelectorAll("[data-rotate]");for(var ri=0;ri<rotateButtons.length;ri++){rotateButtons[ri].onclick=function(){var id=this.getAttribute("data-rotate"),step=Number(this.getAttribute("data-step"));pose[id]=(pose[id]+step+360)%360;objectChanged();};}
+var nudgeButtons=document.querySelectorAll("[data-nudge]");for(var ni=0;ni<nudgeButtons.length;ni++){nudgeButtons[ni].onclick=function(){var id=this.getAttribute("data-nudge"),step=Number(this.getAttribute("data-step"))*(finePos?0.2:1);pose[id]=Math.round((pose[id]+step)*100)/100;objectChanged();};}
+document.getElementById("finePosMode").onclick=function(){finePos=!finePos;this.textContent="FINE: "+(finePos?"0.01":"0.05");syncPan();document.getElementById("status").textContent="● POSITION STEP · "+(finePos?"0.01":"0.05");};
 document.getElementById("resetrotation").onclick=function(){pose.rx=pose.ry=pose.rz=0;objectChanged();};document.getElementById("resetScale").onclick=function(){pose.scaleX=pose.scaleY=pose.scaleZ=1;objectChanged();};
 
 /* CAMERA */
@@ -716,12 +722,12 @@ document.getElementById("stretchMode").onclick=function(){setStretch(!stretchWor
 /* INFINITE SLIDERS, PAN, ZOOM INFO (8.6) */
 var dragEl=null,panIds=["x","y","z"],tgtIds=["targetX","targetY","targetZ"],infoEl=null,lastInfo="";
 function fmtZ(z){return z>=1000||z<.01?z.toExponential(1):z>=100?Math.round(z)+"":z>=10?z.toFixed(1):z.toFixed(2);}
-function recenter(id,val,span,label){
+function recenter(id,val,span,label,forceStep){
  var el=document.getElementById(id),dg=Math.max(2,Math.min(6,Math.ceil(-Math.log(span/100)/Math.LN10)));
- if(dragEl!==el){el.min=val-span;el.max=val+span;el.step=span/100;}
+ if(dragEl!==el){el.min=val-span;el.max=val+span;el.step=forceStep||span/100;}
  el.value=val;document.getElementById(label).textContent=Number(val).toFixed(dg);
 }
-function syncPan(){var sp=5/Math.min(1000,Math.max(.01,camera.zoom));for(var i=0;i<3;i++){recenter(panIds[i],pose[panIds[i]],sp,panIds[i]+"val");recenter(tgtIds[i],camera[tgtIds[i]],sp,tgtIds[i]+"val");}}
+function syncPan(){var sp=(finePos?1:5)/Math.min(1000,Math.max(.01,camera.zoom));for(var i=0;i<3;i++){recenter(panIds[i],pose[panIds[i]],sp,panIds[i]+"val",finePos?0.01:0);recenter(tgtIds[i],camera[tgtIds[i]],5/Math.min(1000,Math.max(.01,camera.zoom)),tgtIds[i]+"val",0);}}
 function isPanSlider(t){return t&&(t.id==="x"||t.id==="y"||t.id==="z"||t.id==="targetX"||t.id==="targetY"||t.id==="targetZ");}
 ["mousedown","touchstart","pointerdown"].forEach(function(n){document.addEventListener(n,function(e){if(isPanSlider(e.target))dragEl=e.target;},true);});
 ["mouseup","touchend","touchcancel","pointerup","change"].forEach(function(n){document.addEventListener(n,function(){if(dragEl){dragEl=null;syncPan();}},true);});
