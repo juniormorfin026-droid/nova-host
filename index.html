@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Cube Studio X 8.7 Prisma Lighting Edition</title>
+<title>Cube Studio X 8.8 Prisma Multi-Light Edition</title>
 <style>
 *{box-sizing:border-box}
 html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#1d1d1d;color:#e6e6e6;font-family:"Segoe UI",Roboto,Helvetica,Arial,sans-serif;font-size:12px}
@@ -70,12 +70,14 @@ label,.axis-top{font-size:11px;color:#bdbdbd;display:flex;justify-content:space-
 .shape-name{font-size:10px}
 
 /* Outliner */
-.outliner-list{max-height:165px;overflow-y:auto;border:1px solid #1a1a1a;border-radius:4px;background:#262626;margin:4px 0}
+.outliner-list{max-height:175px;overflow-y:auto;border:1px solid #1a1a1a;border-radius:4px;background:#262626;margin:4px 0}
 .outliner-row{display:flex;align-items:center;justify-content:space-between;gap:4px;padding:5px 6px;border-bottom:1px solid #1d1d1d;background:#2d2d2d;cursor:pointer}
 .outliner-row:last-child{border-bottom:0}
 .outliner-row.selected{background:#4772b3;color:#fff}
 .outliner-main{display:flex;align-items:center;gap:6px;flex:1;min-width:0;overflow:hidden}
 .outliner-name{font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.outliner-badge{font-size:9px;padding:1px 4px;border-radius:3px;background:#3e3e3e;color:#ffcf5c}
+.outliner-row.selected .outliner-badge{background:rgba(0,0,0,.28);color:#fff}
 .outliner-row.hidden-item .outliner-name{opacity:.5;text-decoration:line-through}
 .outliner-acts{display:flex;align-items:center;gap:2px}
 .outliner-acts button{margin:0;padding:3px 6px;font-size:9px}
@@ -151,7 +153,7 @@ input[type=range]::-moz-range-thumb{width:18px;height:18px;border-radius:4px;bac
   <button id="topBack" class="mini" type="button">◀ Back</button>
   <button id="topRedo" class="mini" type="button">▶ Redo</button>
   <span class="dot">● Ready</span>
-  <span class="version">X Edition 8.7</span>
+  <span class="version">X Edition 8.8</span>
  </div>
 </header>
 
@@ -168,23 +170,25 @@ input[type=range]::-moz-range-thumb{width:18px;height:18px;border-radius:4px;bac
 <div id="stage">
  <div id="vp">
   <canvas id="screen"></canvas>
-  <div class="vptag">User Perspective<br><span class="live">● Prisma Lighting 3D</span></div>
+  <div class="vptag">User Perspective<br><span class="live" id="vpLightBadge">● Prisma Multi-Light</span></div>
   <div class="vptag" id="vpInfo" style="top:auto;bottom:8px"></div>
  </div>
 
  <div id="side">
   <!-- SHAPE & SCENE OUTLINER -->
   <div class="sec" id="sec-shape">
-   <div class="panelhead"><span class="heading">Scene Outliner</span><span class="tag" id="sceneCountTag">1 Model</span></div>
+   <div class="panelhead"><span class="heading">Scene Outliner</span><span class="tag" id="sceneCountTag">2 Items</span></div>
    <div class="row">
     <button id="addSceneCube" class="primary mini" type="button">+ Cube</button>
     <button id="addSceneSphere" class="mini" type="button">+ Sphere</button>
     <button id="addScenePrism" class="mini" type="button">+ Prism</button>
     <button id="addSceneCyl" class="mini" type="button">+ Cyl</button>
     <button id="addSceneCone" class="mini" type="button">+ Cone</button>
+    <button id="addSceneDirLight" class="mini" type="button">+ Dir Light</button>
+    <button id="addScenePointLight" class="mini" type="button">+ Point Light</button>
    </div>
    <div id="outlinerList" class="outliner-list"></div>
-   <p class="small">Click any model to select it. Use Show/Hide, Dup, or Del to manage scene items.</p>
+   <p class="small">Models and lights are both scene items. Click any item to select it, or Hide/Dup/Del it.</p>
 
    <div class="panelhead"><span class="heading">Active Model Type</span><span class="tag" id="activeLabel">Cube Selected</span></div>
    <div class="shape-picker">
@@ -275,7 +279,7 @@ input[type=range]::-moz-range-thumb{width:18px;height:18px;border-radius:4px;bac
 
   <!-- BUILD -->
   <div class="sec" id="sec-build">
-   <div class="panelhead"><span class="heading">Scene Models</span><span class="tag">Outliner</span></div>
+   <div class="panelhead"><span class="heading">Scene Items</span><span class="tag">Outliner</span></div>
    <div id="outlinerListBuild" class="outliner-list"></div>
 
    <div class="panelhead"><span class="heading">1. Mesh Parts</span><span class="tag">Body Pieces</span></div>
@@ -325,20 +329,24 @@ input[type=range]::-moz-range-thumb{width:18px;height:18px;border-radius:4px;bac
    <div id="poseSliders" class="grid"></div>
   </div>
 
-  <!-- PRISMA 3D LIGHTING -->
+  <!-- PRISMA 3D MULTI-LIGHT -->
   <div class="sec" id="sec-lighting">
-   <div class="panelhead"><span class="heading">Prisma 3D Lighting</span><span class="tag" id="lightTypeTag">Directional</span></div>
+   <div class="panelhead"><span class="heading">Scene Lights</span><span class="tag" id="lightCountTag">1 Light</span></div>
    <div class="row">
-    <button id="lightPresetStudio" class="primary mini" type="button">Studio Key</button>
-    <button id="lightPresetNeon" class="mini" type="button">Warm / Rim</button>
-    <button id="lightPresetMood" class="mini" type="button">Dramatic</button>
-    <button id="lightReset" class="mini" type="button">Reset Light</button>
+    <button id="addDirLightBtn" class="primary mini" type="button">+ Dir Light</button>
+    <button id="addPointLightBtn" class="mini" type="button">+ Point Light</button>
+    <button id="lightPresetStudio" class="mini" type="button">3-Point Rig</button>
+    <button id="lightReset" class="danger mini" type="button">Reset Lights</button>
    </div>
+   <div id="outlinerListLight" class="outliner-list"></div>
+   <p class="small">Lights are optional scene items—add as many as you want, hide any light, or delete all lights for unlit shading.</p>
+
+   <div class="panelhead"><span class="heading">Selected Light</span><span class="tag" id="selLightNameTag">None</span></div>
    <div class="control">
     <label>Light Type</label>
     <select id="lightType">
-     <option value="directional">Directional Light (Sun / Key)</option>
-     <option value="point">Point Light (Bulb + Falloff)</option>
+     <option value="directional">Directional Light (Aimed at Origin)</option>
+     <option value="point">Point Light (Omnidirectional + Falloff)</option>
     </select>
    </div>
    <div class="grid">
@@ -346,31 +354,39 @@ input[type=range]::-moz-range-thumb{width:18px;height:18px;border-radius:4px;bac
     <div class="control"><label>Show Gizmo</label><label class="checkbox" style="width:100%;margin:4px 0 0"><input id="showLightGizmo" type="checkbox" checked> Light Marker</label></div>
    </div>
    <div class="control">
-    <label>Light Intensity <span id="lightIntVal" class="value">1.25</span></label>
-    <input id="lightInt" type="range" min="0" max="2.5" step=".05" value="1.25">
+    <label>Light Intensity <span id="lightIntVal" class="value">1.35</span></label>
+    <input id="lightInt" type="range" min="0" max="3" step=".05" value="1.35">
    </div>
    <div class="control">
-    <label>Ambient Fill <span id="ambientVal" class="value">0.32</span></label>
-    <input id="ambientInt" type="range" min="0.05" max="0.9" step=".05" value="0.32">
+    <label>Point Falloff <span id="lightFalloffVal" class="value">0.03</span></label>
+    <input id="lightFalloff" type="range" min="0.005" max="0.15" step=".005" value="0.03">
    </div>
-   <div class="control">
-    <label>Specular Gloss <span id="specVal" class="value">0.45</span></label>
-    <input id="specInt" type="range" min="0" max="1" step=".05" value="0.45">
-   </div>
-   <div class="panelhead"><span class="heading">Light Position / Direction</span><span class="tag">3D Space</span></div>
    <div class="control">
     <label>Light X <span id="lightXval" class="value">5.00</span></label>
-    <input id="lightX" type="range" min="-12" max="12" step=".1" value="5">
+    <input id="lightX" type="range" min="-14" max="14" step=".1" value="5">
    </div>
    <div class="control">
     <label>Light Y <span id="lightYval" class="value">8.00</span></label>
-    <input id="lightY" type="range" min="-12" max="12" step=".1" value="8">
+    <input id="lightY" type="range" min="-14" max="14" step=".1" value="8">
    </div>
    <div class="control">
     <label>Light Z <span id="lightZval" class="value">6.00</span></label>
-    <input id="lightZ" type="range" min="-12" max="12" step=".1" value="6">
+    <input id="lightZ" type="range" min="-14" max="14" step=".1" value="6">
    </div>
-   <p class="small">Prisma-style diffuse + specular shading updates in real time as you orbit or move the light.</p>
+
+   <div class="panelhead"><span class="heading">Global Prisma Shading</span><span class="tag">Ambient & Spec</span></div>
+   <div class="control">
+    <label>Ambient Fill <span id="ambientVal" class="value">0.28</span></label>
+    <input id="ambientInt" type="range" min="0" max="1" step=".02" value="0.28">
+   </div>
+   <div class="control">
+    <label>Specular Gloss <span id="specVal" class="value">0.55</span></label>
+    <input id="specInt" type="range" min="0" max="1" step=".05" value="0.55">
+   </div>
+   <div class="control">
+    <label>Shininess Power <span id="shininessVal" class="value">28</span></label>
+    <input id="shininessValRange" type="range" min="4" max="96" step="2" value="28">
+   </div>
   </div>
 
   <!-- ANIMATION -->
@@ -457,14 +473,14 @@ input[type=range]::-moz-range-thumb{width:18px;height:18px;border-radius:4px;bac
     <button id="load" type="button">Load Project</button>
     <button id="reset" class="danger" type="button">Reset Everything</button>
    </div>
-   <p class="small">Saves object, scene, rig, lighting, and camera keyframes in local storage.</p>
+   <p class="small">Saves scene models, optional lights, rigs, and camera keyframes in local storage.</p>
   </div>
  </div>
 </div>
 
 <div id="statusbar">
  <div id="status" class="status">System Ready</div>
- <div class="footer">Cube Studio X · 8.7 · Prisma Lighting</div>
+ <div class="footer">Cube Studio X · 8.8 · Prisma Multi-Light</div>
 </div>
 
 <script>
@@ -530,20 +546,31 @@ var renderLimit = 15, maxRenderWidth = 800, maxRenderHeight = 460;
 var cachedPlayhead = null;
 var model = { parts: [], bones: [] }, selPart = -1, selBone = -1, MAXB = 12, MAXP = 32;
 
-function defaultLight() {
+function defaultLightingSettings() {
+ return { ambient: 0.28, specular: 0.55, shininess: 28 };
+}
+var lightingSettings = defaultLightingSettings();
+
+function makeLightItem(type, name, cfg) {
+ cfg = cfg || {};
  return {
-  type: "directional",
-  color: "#fff0dc",
-  intensity: 1.25,
-  ambient: 0.32,
-  specular: 0.45,
-  x: 5,
-  y: 8,
-  z: 6,
-  gizmo: true
+  id: "obj_" + (++sceneSeq),
+  kind: "light",
+  name: name || ((type === "point" ? "Point Light " : "Dir Light ") + sceneSeq),
+  shape: "light",
+  visible: cfg.visible !== false,
+  light: {
+   type: type === "point" ? "point" : "directional",
+   color: cfg.color || "#fff0dc",
+   intensity: typeof cfg.intensity === "number" ? cfg.intensity : 1.35,
+   falloff: typeof cfg.falloff === "number" ? cfg.falloff : 0.03,
+   x: typeof cfg.x === "number" ? cfg.x : 5,
+   y: typeof cfg.y === "number" ? cfg.y : 8,
+   z: typeof cfg.z === "number" ? cfg.z : 6,
+   gizmo: cfg.gizmo !== false
+  }
  };
 }
-var lightRig = defaultLight();
 
 function hexToRgb(hex) {
  var s = String(hex || "#ffffff").replace("#", "");
@@ -590,13 +617,14 @@ var camera = newCamera();
 var cameraKeys = [{ frame: 0, camera: copyCamera(camera) }];
 var cameraDraft = null, cameraDraftFrame = -1;
 
-/* SCENE OUTLINER */
+/* SCENE OUTLINER (MODELS + OPTIONAL LIGHTS) */
 var sceneSeq = 1;
 function makeSceneItem(shape, name, offsetX) {
  var p = newPose();
  if (offsetX) p.x = offsetX;
  return {
   id: "obj_" + (++sceneSeq),
+  kind: "model",
   name: name || (shape.toUpperCase() + " " + sceneSeq),
   shape: SHAPE_NAMES.indexOf(shape) >= 0 ? shape : "cube",
   visible: true,
@@ -605,12 +633,28 @@ function makeSceneItem(shape, name, offsetX) {
   model: { parts: [], bones: [] }
  };
 }
-var sceneItems = [makeSceneItem("cube", "Cube 1", 0)];
-var activeSceneId = sceneItems[0].id;
 
+var initialCube = makeSceneItem("cube", "Cube 1", 0);
+var initialKeyLight = makeLightItem("directional", "Key Light", {
+ type: "directional", color: "#fff0dc", intensity: 1.35, falloff: 0.03, x: 5, y: 8, z: 6, gizmo: true
+});
+var sceneItems = [initialCube, initialKeyLight];
+var activeSceneId = initialCube.id;
+
+function isLightItem(it) { return !!(it && it.kind === "light" && it.light); }
 function getActiveSceneItem() {
  for (var i = 0; i < sceneItems.length; i++) if (sceneItems[i].id === activeSceneId) return sceneItems[i];
  return sceneItems[0];
+}
+function getFirstModelItem() {
+ for (var i = 0; i < sceneItems.length; i++) if (!isLightItem(sceneItems[i])) return sceneItems[i];
+ return null;
+}
+function getSelectedLightItem() {
+ var cur = getActiveSceneItem();
+ if (isLightItem(cur)) return cur;
+ for (var i = 0; i < sceneItems.length; i++) if (isLightItem(sceneItems[i])) return sceneItems[i];
+ return null;
 }
 function cloneModelData(m) {
  var pts = [], bns = [], i;
@@ -630,15 +674,27 @@ function cloneSceneItems(list) {
  var out = [], i, it;
  for (i = 0; i < list.length; i++) {
   it = list[i];
-  out.push({
-   id: it.id,
-   name: it.name,
-   shape: it.shape,
-   visible: it.visible !== false,
-   pose: clonePose(it.pose),
-   keys: it.keys.map(function(k) { return { frame: k.frame, pose: clonePose(k.pose) }; }),
-   model: cloneModelData(it.model)
-  });
+  if (isLightItem(it)) {
+   out.push({
+    id: it.id,
+    kind: "light",
+    name: it.name,
+    shape: "light",
+    visible: it.visible !== false,
+    light: Object.assign({}, it.light)
+   });
+  } else {
+   out.push({
+    id: it.id,
+    kind: "model",
+    name: it.name,
+    shape: it.shape,
+    visible: it.visible !== false,
+    pose: clonePose(it.pose),
+    keys: it.keys.map(function(k) { return { frame: k.frame, pose: clonePose(k.pose) }; }),
+    model: cloneModelData(it.model)
+   });
+  }
  }
  return out;
 }
@@ -646,6 +702,7 @@ function syncActiveFromScene() {
  var it = getActiveSceneItem();
  if (!it) return;
  activeSceneId = it.id;
+ if (isLightItem(it)) return;
  activeShape = it.shape;
  pose = it.pose;
  keys = it.keys;
@@ -660,7 +717,7 @@ function syncActiveFromScene() {
 }
 function syncSceneFromActive() {
  var it = getActiveSceneItem();
- if (!it) return;
+ if (!it || isLightItem(it)) return;
  it.shape = activeShape;
  it.pose = pose;
  it.keys = keys;
@@ -669,26 +726,38 @@ function syncSceneFromActive() {
  objects[activeShape].keys = keys;
 }
 
-var SHAPE_ICONS = { cube: "⬡", circle: "●", triangle: "▲", custom: "◆", model: "✚" };
-var SHAPE_LABELS = { cube: "Cube", circle: "Sphere", triangle: "Triangular Prism", custom: "OBJ Model", model: "My Model" };
+var SHAPE_ICONS = { cube: "⬡", circle: "●", triangle: "▲", custom: "◆", model: "✚", light: "☀" };
+var SHAPE_LABELS = { cube: "Cube", circle: "Sphere", triangle: "Triangular Prism", custom: "OBJ Model", model: "My Model", light: "Light" };
 
 function syncShapeButtons() {
+ var cur = getActiveSceneItem();
  var btns = document.querySelectorAll("[data-shape]");
  for (var i = 0; i < btns.length; i++) {
-  btns[i].className = "shape-button" + (btns[i].getAttribute("data-shape") === activeShape ? " selected" : "");
+  btns[i].className = "shape-button" + (!isLightItem(cur) && btns[i].getAttribute("data-shape") === activeShape ? " selected" : "");
  }
- document.getElementById("activeLabel").textContent = (SHAPE_LABELS[activeShape] || activeShape) + " Selected";
- document.getElementById("timelineLabel").textContent = trackMode === "camera" ? "Camera Keyframes" : getActiveSceneItem().name + " Keyframes";
+ document.getElementById("activeLabel").textContent = isLightItem(cur)
+  ? cur.name + " (Light)"
+  : (SHAPE_LABELS[activeShape] || activeShape) + " Selected";
+ document.getElementById("timelineLabel").textContent = trackMode === "camera"
+  ? "Camera Keyframes"
+  : (cur && !isLightItem(cur) ? cur.name : "Object") + " Keyframes";
 }
 
 function renderOutliner() {
  var ids = ["outlinerList", "outlinerListBuild"], html = "", i, j, it, sel;
- document.getElementById("sceneCountTag").textContent = sceneItems.length + (sceneItems.length === 1 ? " Model" : " Models");
+ var modelCount = 0, lightCount = 0;
+ for (i = 0; i < sceneItems.length; i++) {
+  if (isLightItem(sceneItems[i])) lightCount++;
+  else modelCount++;
+ }
+ document.getElementById("sceneCountTag").textContent = modelCount + "M · " + lightCount + "L";
+
  for (i = 0; i < sceneItems.length; i++) {
   it = sceneItems[i];
   sel = it.id === activeSceneId;
+  var badge = isLightItem(it) ? (it.light.type === "point" ? "POINT" : "DIR") : "";
   html += '<div class="outliner-row' + (sel ? " selected" : "") + (it.visible === false ? " hidden-item" : "") + '" data-oid="' + it.id + '">';
-  html += '<div class="outliner-main"><span class="shape-icon">' + (SHAPE_ICONS[it.shape] || "⬡") + '</span><span class="outliner-name">' + it.name + '</span></div>';
+  html += '<div class="outliner-main"><span class="shape-icon">' + (SHAPE_ICONS[it.shape] || "⬡") + '</span><span class="outliner-name">' + it.name + '</span>' + (badge ? '<span class="outliner-badge">' + badge + '</span>' : '') + '</div>';
   html += '<div class="outliner-acts">';
   html += '<button type="button" class="mini" data-ovis="' + it.id + '">' + (it.visible === false ? "Show" : "Hide") + '</button>';
   html += '<button type="button" class="mini" data-odup="' + it.id + '">Dup</button>';
@@ -699,21 +768,46 @@ function renderOutliner() {
   var box = document.getElementById(ids[j]);
   if (!box) continue;
   box.innerHTML = html;
-  var rows = box.querySelectorAll(".outliner-row");
-  for (i = 0; i < rows.length; i++) {
-   rows[i].onclick = function(e) {
-    var t = e.target;
-    if (t && (t.getAttribute("data-ovis") || t.getAttribute("data-odup") || t.getAttribute("data-odel"))) return;
-    selectSceneItem(this.getAttribute("data-oid"));
-   };
-  }
-  var visBtns = box.querySelectorAll("[data-ovis]");
-  for (i = 0; i < visBtns.length; i++) visBtns[i].onclick = function(e) { e.stopPropagation(); toggleSceneVis(this.getAttribute("data-ovis")); };
-  var dupBtns = box.querySelectorAll("[data-odup]");
-  for (i = 0; i < dupBtns.length; i++) dupBtns[i].onclick = function(e) { e.stopPropagation(); dupSceneItem(this.getAttribute("data-odup")); };
-  var delBtns = box.querySelectorAll("[data-odel]");
-  for (i = 0; i < delBtns.length; i++) delBtns[i].onclick = function(e) { e.stopPropagation(); delSceneItem(this.getAttribute("data-odel")); };
+  bindOutlinerEvents(box);
  }
+
+ var lightBox = document.getElementById("outlinerListLight");
+ if (lightBox) {
+  var lHtml = "";
+  var selLight = getSelectedLightItem();
+  var activeLightId = selLight ? selLight.id : "";
+  for (i = 0; i < sceneItems.length; i++) {
+   it = sceneItems[i];
+   if (!isLightItem(it)) continue;
+   lHtml += '<div class="outliner-row' + (it.id === activeLightId ? " selected" : "") + (it.visible === false ? " hidden-item" : "") + '" data-oid="' + it.id + '">';
+   lHtml += '<div class="outliner-main"><span class="shape-icon">☀</span><span class="outliner-name">' + it.name + '</span><span class="outliner-badge">' + (it.light.type === "point" ? "POINT" : "DIR") + '</span></div>';
+   lHtml += '<div class="outliner-acts">';
+   lHtml += '<button type="button" class="mini" data-ovis="' + it.id + '">' + (it.visible === false ? "Show" : "Hide") + '</button>';
+   lHtml += '<button type="button" class="mini" data-odup="' + it.id + '">Dup</button>';
+   lHtml += '<button type="button" class="mini danger" data-odel="' + it.id + '">Del</button>';
+   lHtml += '</div></div>';
+  }
+  lightBox.innerHTML = lHtml || '<div class="small" style="padding:6px">No lights in scene (pure ambient/unlit mode). Click + Dir Light or + Point Light to add one.</div>';
+  bindOutlinerEvents(lightBox);
+ }
+ document.getElementById("lightCountTag").textContent = lightCount + (lightCount === 1 ? " Light" : " Lights");
+}
+
+function bindOutlinerEvents(box) {
+ var rows = box.querySelectorAll(".outliner-row"), i;
+ for (i = 0; i < rows.length; i++) {
+  rows[i].onclick = function(e) {
+   var t = e.target;
+   if (t && (t.getAttribute("data-ovis") || t.getAttribute("data-odup") || t.getAttribute("data-odel"))) return;
+   selectSceneItem(this.getAttribute("data-oid"));
+  };
+ }
+ var visBtns = box.querySelectorAll("[data-ovis]");
+ for (i = 0; i < visBtns.length; i++) visBtns[i].onclick = function(e) { e.stopPropagation(); toggleSceneVis(this.getAttribute("data-ovis")); };
+ var dupBtns = box.querySelectorAll("[data-odup]");
+ for (i = 0; i < dupBtns.length; i++) dupBtns[i].onclick = function(e) { e.stopPropagation(); dupSceneItem(this.getAttribute("data-odup")); };
+ var delBtns = box.querySelectorAll("[data-odel]");
+ for (i = 0; i < delBtns.length; i++) delBtns[i].onclick = function(e) { e.stopPropagation(); delSceneItem(this.getAttribute("data-odel")); };
 }
 
 function selectSceneItem(id) {
@@ -721,19 +815,23 @@ function selectSceneItem(id) {
  syncSceneFromActive();
  activeSceneId = id;
  syncActiveFromScene();
- frame = Math.min(length, Math.round(frame));
- pose = getObjectPose(frame);
- objects[activeShape].pose = pose;
+ var cur = getActiveSceneItem();
+ if (cur && !isLightItem(cur)) {
+  frame = Math.min(length, Math.round(frame));
+  pose = getObjectPose(frame);
+  objects[activeShape].pose = pose;
+ }
  syncShapeButtons();
+ syncLightUI();
  refreshBuild();
  updateUI();
  renderTrack();
  draw();
- say("Selected " + getActiveSceneItem().name);
+ say("Selected " + (cur ? cur.name : "item"));
 }
 
 function addSceneModel(shape) {
- if (sceneItems.length >= 24) { say("Max 24 scene models"); return; }
+ if (sceneItems.length >= 28) { say("Max 28 scene items"); return; }
  stopPlayback();
  pushUndo();
  syncSceneFromActive();
@@ -743,9 +841,25 @@ function addSceneModel(shape) {
  activeSceneId = it.id;
  syncActiveFromScene();
  syncShapeButtons();
+ syncLightUI();
  refreshBuild();
  updateUI();
  renderTrack();
+ draw();
+ say("Added " + it.name);
+}
+
+function addSceneLight(type, customName, cfg) {
+ if (sceneItems.length >= 28) { say("Max 28 scene items"); return; }
+ stopPlayback();
+ pushUndo();
+ syncSceneFromActive();
+ var it = makeLightItem(type, customName, cfg);
+ sceneItems.push(it);
+ activeSceneId = it.id;
+ syncShapeButtons();
+ syncLightUI();
+ renderOutliner();
  draw();
  say("Added " + it.name);
 }
@@ -755,13 +869,14 @@ function toggleSceneVis(id) {
  for (var i = 0; i < sceneItems.length; i++) {
   if (sceneItems[i].id === id) { sceneItems[i].visible = (sceneItems[i].visible === false); break; }
  }
+ syncLightUI();
  renderOutliner();
  draw();
  say("Visibility updated");
 }
 
 function dupSceneItem(id) {
- if (sceneItems.length >= 24) { say("Max 24 scene models"); return; }
+ if (sceneItems.length >= 28) { say("Max 28 scene items"); return; }
  pushUndo();
  syncSceneFromActive();
  for (var i = 0; i < sceneItems.length; i++) {
@@ -769,11 +884,13 @@ function dupSceneItem(id) {
    var src = sceneItems[i], copy = cloneSceneItems([src])[0];
    copy.id = "obj_" + (++sceneSeq);
    copy.name = src.name + " Copy";
-   copy.pose.x = (Number(copy.pose.x) || 0) + 0.6;
+   if (isLightItem(copy)) copy.light.x = Number((copy.light.x + 1.2).toFixed(2));
+   else copy.pose.x = (Number(copy.pose.x) || 0) + 0.6;
    sceneItems.push(copy);
    activeSceneId = copy.id;
    syncActiveFromScene();
    syncShapeButtons();
+   syncLightUI();
    refreshBuild();
    updateUI();
    renderTrack();
@@ -785,23 +902,31 @@ function dupSceneItem(id) {
 }
 
 function delSceneItem(id) {
- if (sceneItems.length <= 1) { say("Keep at least one model in scene"); return; }
- pushUndo();
- for (var i = 0; i < sceneItems.length; i++) {
-  if (sceneItems[i].id === id) {
-   var removed = sceneItems[i].name;
-   sceneItems.splice(i, 1);
-   if (activeSceneId === id) activeSceneId = sceneItems[Math.max(0, i - 1)].id;
-   syncActiveFromScene();
-   syncShapeButtons();
-   refreshBuild();
-   updateUI();
-   renderTrack();
-   draw();
-   say("Deleted " + removed);
-   return;
-  }
+ var target = null, idx = -1, i;
+ for (i = 0; i < sceneItems.length; i++) {
+  if (sceneItems[i].id === id) { target = sceneItems[i]; idx = i; break; }
  }
+ if (!target) return;
+ if (!isLightItem(target)) {
+  var modelsLeft = 0;
+  for (i = 0; i < sceneItems.length; i++) if (!isLightItem(sceneItems[i]) && sceneItems[i].id !== id) modelsLeft++;
+  if (modelsLeft < 1) { say("Keep at least one model in scene"); return; }
+ }
+ pushUndo();
+ var removed = target.name;
+ sceneItems.splice(idx, 1);
+ if (activeSceneId === id) {
+  var nextItem = sceneItems[Math.max(0, idx - 1)] || getFirstModelItem();
+  activeSceneId = nextItem ? nextItem.id : "";
+ }
+ syncActiveFromScene();
+ syncShapeButtons();
+ syncLightUI();
+ refreshBuild();
+ updateUI();
+ renderTrack();
+ draw();
+ say("Deleted " + removed);
 }
 
 /* UNDO / REDO */
@@ -833,7 +958,7 @@ function captureSnapshot() {
   model: cloneModelData(model),
   selPart: selPart,
   selBone: selBone,
-  lightRig: Object.assign(defaultLight(), lightRig)
+  lightingSettings: Object.assign(defaultLightingSettings(), lightingSettings)
  };
 }
 function applySnapshot(s) {
@@ -869,7 +994,7 @@ function applySnapshot(s) {
  model = cloneModelData(s.model || { parts: [], bones: [] });
  selPart = typeof s.selPart === "number" ? s.selPart : -1;
  selBone = typeof s.selBone === "number" ? s.selBone : -1;
- lightRig = Object.assign(defaultLight(), s.lightRig || {});
+ lightingSettings = Object.assign(defaultLightingSettings(), s.lightingSettings || {});
  syncActiveFromScene();
  document.getElementById("timeline").max = length;
  document.getElementById("interpolation").value = interpolation;
@@ -905,7 +1030,7 @@ function goBack() {
 function goRedo() {
  if (!redoStack.length) { say("Nothing to redo"); return; }
  undoStack.push(captureSnapshot());
- if (undoStack.length > MAX_UNDO) undoStack.shift();
+ if (undoStack.length > MAX_UNDO) redoStack.shift();
  applySnapshot(redoStack.pop());
  say("Redid action");
 }
@@ -1026,7 +1151,7 @@ var meshes = {
  custom: emptyMesh()
 };
 
-/* VIEWPORT & PRISMA 3D LIGHTING */
+/* VIEWPORT & PRISMA MULTI-LIGHT SHADING */
 function resize() {
  var w = Math.max(1, Math.floor(canvas.clientWidth));
  var h = Math.max(1, Math.floor(canvas.clientHeight));
@@ -1111,39 +1236,76 @@ function transformNormalWorld(nVec, t) {
  return [x / len, y / len, z / len];
 }
 
-function shadeFacePrisma(face, worldPt, t, lRgb) {
+var activeLightCache = [];
+function collectActiveLights() {
+ activeLightCache.length = 0;
+ for (var i = 0; i < sceneItems.length; i++) {
+  var it = sceneItems[i];
+  if (!isLightItem(it) || it.visible === false) continue;
+  var l = it.light;
+  activeLightCache.push({
+   item: it,
+   l: l,
+   rgb: hexToRgb(l.color)
+  });
+ }
+ var badge = document.getElementById("vpLightBadge");
+ if (badge) {
+  badge.textContent = activeLightCache.length
+   ? "● Prisma " + activeLightCache.length + (activeLightCache.length === 1 ? " Light" : " Lights")
+   : "● Ambient / Unlit";
+ }
+ return activeLightCache;
+}
+
+function shadeFacePrisma(face, worldPt, t, lights) {
  var base = face.baseRgb || [220, 80, 95];
  var n = transformNormalWorld(face.n, t);
- var lx = lightRig.x, ly = lightRig.y, lz = lightRig.z;
- var att = 1;
- if (lightRig.type === "point") {
-  var dx = lx - worldPt[0], dy = ly - worldPt[1], dz = lz - worldPt[2];
-  var dist = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1;
-  lx = dx / dist; ly = dy / dist; lz = dz / dist;
-  att = 1 / (1 + 0.035 * dist * dist);
- } else {
-  var llen = Math.sqrt(lx * lx + ly * ly + lz * lz) || 1;
-  lx /= llen; ly /= llen; lz /= llen;
+ var amb = lightingSettings.ambient;
+ var r = base[0] * amb;
+ var g = base[1] * amb;
+ var b = base[2] * amb;
+
+ if (!lights || !lights.length) {
+  return "rgb(" + Math.min(255, Math.max(0, Math.round(r))) + "," +
+   Math.min(255, Math.max(0, Math.round(g))) + "," +
+   Math.min(255, Math.max(0, Math.round(b))) + ")";
  }
- var ndotl = Math.max(0, n[0] * lx + n[1] * ly + n[2] * lz);
- /* View direction from world point toward camera */
+
  var camPosX = camera.targetX + Math.sin(camera.yaw) * Math.cos(camera.pitch) * 14;
  var camPosY = camera.targetY + Math.sin(camera.pitch) * 14;
  var camPosZ = camera.targetZ + Math.cos(camera.yaw) * Math.cos(camera.pitch) * 14;
  var vx = camPosX - worldPt[0], vy = camPosY - worldPt[1], vz = camPosZ - worldPt[2];
  var vlen = Math.sqrt(vx * vx + vy * vy + vz * vz) || 1;
  vx /= vlen; vy /= vlen; vz /= vlen;
- var hx = lx + vx, hy = ly + vy, hz = lz + vz;
- var hlen = Math.sqrt(hx * hx + hy * hy + hz * hz) || 1;
- hx /= hlen; hy /= hlen; hz /= hlen;
- var spec = Math.pow(Math.max(0, n[0] * hx + n[1] * hy + n[2] * hz), 24) * lightRig.specular * lightRig.intensity * att * 220;
 
- var amb = lightRig.ambient;
- var diff = ndotl * lightRig.intensity * att;
- var r = Math.min(255, Math.round(base[0] * (amb + diff * (lRgb[0] / 255)) + spec * (lRgb[0] / 255)));
- var g = Math.min(255, Math.round(base[1] * (amb + diff * (lRgb[1] / 255)) + spec * (lRgb[1] / 255)));
- var b = Math.min(255, Math.round(base[2] * (amb + diff * (lRgb[2] / 255)) + spec * (lRgb[2] / 255)));
- return "rgb(" + r + "," + g + "," + b + ")";
+ for (var i = 0; i < lights.length; i++) {
+  var lObj = lights[i].l, lRgb = lights[i].rgb;
+  var lx = lObj.x, ly = lObj.y, lz = lObj.z;
+  var att = 1;
+  if (lObj.type === "point") {
+   var dx = lx - worldPt[0], dy = ly - worldPt[1], dz = lz - worldPt[2];
+   var dist = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1;
+   lx = dx / dist; ly = dy / dist; lz = dz / dist;
+   var fo = typeof lObj.falloff === "number" ? lObj.falloff : 0.03;
+   att = 1 / (1 + fo * dist * dist);
+  } else {
+   var llen = Math.sqrt(lx * lx + ly * ly + lz * lz) || 1;
+   lx /= llen; ly /= llen; lz /= llen;
+  }
+  var ndotl = Math.max(0, n[0] * lx + n[1] * ly + n[2] * lz);
+  var hx = lx + vx, hy = ly + vy, hz = lz + vz;
+  var hlen = Math.sqrt(hx * hx + hy * hy + hz * hz) || 1;
+  hx /= hlen; hy /= hlen; hz /= hlen;
+  var specPow = Math.max(4, lightingSettings.shininess || 28);
+  var spec = Math.pow(Math.max(0, n[0] * hx + n[1] * hy + n[2] * hz), specPow) * lightingSettings.specular * lObj.intensity * att * 220;
+  var diff = ndotl * lObj.intensity * att;
+  r += base[0] * diff * (lRgb[0] / 255) + spec * (lRgb[0] / 255);
+  g += base[1] * diff * (lRgb[1] / 255) + spec * (lRgb[1] / 255);
+  b += base[2] * diff * (lRgb[2] / 255) + spec * (lRgb[2] / 255);
+ }
+
+ return "rgb(" + Math.min(255, Math.round(r)) + "," + Math.min(255, Math.round(g)) + "," + Math.min(255, Math.round(b)) + ")";
 }
 
 var gridUnit = 1;
@@ -1199,36 +1361,40 @@ function drawGrid(t) {
  ctx.fill();
 }
 
-function drawLightGizmo(t) {
- if (!lightRig.gizmo) return;
- var lp = project([lightRig.x, lightRig.y, lightRig.z], {
-  size: 1, sx: 1, sy: 1, sz: 1, world: false, view: false,
-  ca: 1, sa: 0, cb: 1, sb: 0, cc: 1, sc: 0,
-  cy: t.cy, syaw: t.syaw, cx: t.cx, sp: t.sp,
-  x: lightRig.x - camera.targetX,
-  y: lightRig.y - camera.targetY,
-  z: lightRig.z - camera.targetZ,
-  distance: 24, focal: t.focal
- });
- ctx.save();
- ctx.strokeStyle = lightRig.color || "#ffcf5c";
- ctx.fillStyle = lightRig.color || "#ffcf5c";
- ctx.lineWidth = 1.5;
- ctx.beginPath();
- ctx.arc(lp[0], lp[1], 6, 0, Math.PI * 2);
- ctx.fill();
- ctx.beginPath();
- ctx.arc(lp[0], lp[1], 11, 0, Math.PI * 2);
- ctx.stroke();
- if (lightRig.type === "directional") {
-  var cp = project([0, 0, 0], t);
-  ctx.setLineDash([4, 3]);
+function drawLightGizmos(t, lights) {
+ var cp = project([0, 0, 0], t);
+ for (var i = 0; i < lights.length; i++) {
+  var it = lights[i].item, l = lights[i].l;
+  if (l.gizmo === false) continue;
+  var isSel = it.id === activeSceneId;
+  var lp = project([l.x, l.y, l.z], {
+   size: 1, sx: 1, sy: 1, sz: 1, world: false, view: false,
+   ca: 1, sa: 0, cb: 1, sb: 0, cc: 1, sc: 0,
+   cy: t.cy, syaw: t.syaw, cx: t.cx, sp: t.sp,
+   x: l.x - camera.targetX,
+   y: l.y - camera.targetY,
+   z: l.z - camera.targetZ,
+   distance: 24, focal: t.focal
+  });
+  ctx.save();
+  ctx.strokeStyle = l.color || "#ffcf5c";
+  ctx.fillStyle = l.color || "#ffcf5c";
+  ctx.lineWidth = isSel ? 2 : 1.4;
   ctx.beginPath();
-  ctx.moveTo(lp[0], lp[1]);
-  ctx.lineTo(cp[0], cp[1]);
+  ctx.arc(lp[0], lp[1], isSel ? 7 : 5, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.arc(lp[0], lp[1], isSel ? 13 : 9, 0, Math.PI * 2);
   ctx.stroke();
+  if (l.type === "directional") {
+   ctx.setLineDash([4, 3]);
+   ctx.beginPath();
+   ctx.moveTo(lp[0], lp[1]);
+   ctx.lineTo(cp[0], cp[1]);
+   ctx.stroke();
+  }
+  ctx.restore();
  }
- ctx.restore();
 }
 
 function drawPivot(t) {
@@ -1273,11 +1439,11 @@ function drawSceneItems() {
  var mainT = makeTransform();
  var count = 0, boneMdl = null, bonePose = null, boneT = null;
  var w = canvas.width, h = canvas.height;
- var lRgb = hexToRgb(lightRig.color);
+ var lights = collectActiveLights();
 
  for (var i = 0; i < sceneItems.length; i++) {
   var it = sceneItems[i];
-  if (it.visible === false) continue;
+  if (it.visible === false || isLightItem(it)) continue;
   var isAct = it.id === activeSceneId;
   var p = isAct ? pose : it.pose;
   var sh = isAct ? activeShape : it.shape;
@@ -1305,7 +1471,7 @@ function drawSceneItems() {
    var worldPt = [t.px + v0[0] * t.size * t.sx, t.py + v0[1] * t.size * t.sy, t.pz + v0[2] * t.size * t.sz];
    var item = sceneSorted[count];
    if (!item) item = sceneSorted[count] = {};
-   item.color = shadeFacePrisma(face, worldPt, t, lRgb);
+   item.color = shadeFacePrisma(face, worldPt, t, lights);
    item.pts = [];
    for (var n = 0; n < face.v.length; n++) {
     var pt2 = proj[face.v[n]];
@@ -1331,9 +1497,11 @@ function drawSceneItems() {
   ctx.stroke();
  }
  if (boneMdl) drawBonesFor(boneMdl, bonePose, boneT);
- drawLightGizmo(mainT);
- drawActiveRing(mainT);
- drawPivot(mainT);
+ drawLightGizmos(mainT, lights);
+ if (!isLightItem(getActiveSceneItem())) {
+  drawActiveRing(mainT);
+  drawPivot(mainT);
+ }
 }
 
 function draw() {
@@ -1348,69 +1516,126 @@ function draw() {
 
 /* LIGHTING CONTROLS */
 function syncLightUI() {
- document.getElementById("lightType").value = lightRig.type;
- document.getElementById("lightTypeTag").textContent = lightRig.type === "point" ? "Point" : "Directional";
- document.getElementById("lightColor").value = lightRig.color;
- document.getElementById("showLightGizmo").checked = !!lightRig.gizmo;
- document.getElementById("lightInt").value = lightRig.intensity;
- document.getElementById("lightIntVal").textContent = Number(lightRig.intensity).toFixed(2);
- document.getElementById("ambientInt").value = lightRig.ambient;
- document.getElementById("ambientVal").textContent = Number(lightRig.ambient).toFixed(2);
- document.getElementById("specInt").value = lightRig.specular;
- document.getElementById("specVal").textContent = Number(lightRig.specular).toFixed(2);
- document.getElementById("lightX").value = lightRig.x;
- document.getElementById("lightXval").textContent = Number(lightRig.x).toFixed(2);
- document.getElementById("lightY").value = lightRig.y;
- document.getElementById("lightYval").textContent = Number(lightRig.y).toFixed(2);
- document.getElementById("lightZ").value = lightRig.z;
- document.getElementById("lightZval").textContent = Number(lightRig.z).toFixed(2);
+ var lItem = getSelectedLightItem();
+ var l = lItem ? lItem.light : null;
+ document.getElementById("selLightNameTag").textContent = lItem ? lItem.name : "None";
+ document.getElementById("lightType").disabled = !l;
+ document.getElementById("lightColor").disabled = !l;
+ document.getElementById("showLightGizmo").disabled = !l;
+ document.getElementById("lightInt").disabled = !l;
+ document.getElementById("lightFalloff").disabled = !l;
+ document.getElementById("lightX").disabled = !l;
+ document.getElementById("lightY").disabled = !l;
+ document.getElementById("lightZ").disabled = !l;
+
+ if (l) {
+  document.getElementById("lightType").value = l.type;
+  document.getElementById("lightColor").value = l.color;
+  document.getElementById("showLightGizmo").checked = l.gizmo !== false;
+  document.getElementById("lightInt").value = l.intensity;
+  document.getElementById("lightIntVal").textContent = Number(l.intensity).toFixed(2);
+  document.getElementById("lightFalloff").value = l.falloff;
+  document.getElementById("lightFalloffVal").textContent = Number(l.falloff).toFixed(3);
+  document.getElementById("lightX").value = l.x;
+  document.getElementById("lightXval").textContent = Number(l.x).toFixed(2);
+  document.getElementById("lightY").value = l.y;
+  document.getElementById("lightYval").textContent = Number(l.y).toFixed(2);
+  document.getElementById("lightZ").value = l.z;
+  document.getElementById("lightZval").textContent = Number(l.z).toFixed(2);
+ }
+ document.getElementById("ambientInt").value = lightingSettings.ambient;
+ document.getElementById("ambientVal").textContent = Number(lightingSettings.ambient).toFixed(2);
+ document.getElementById("specInt").value = lightingSettings.specular;
+ document.getElementById("specVal").textContent = Number(lightingSettings.specular).toFixed(2);
+ document.getElementById("shininessValRange").value = lightingSettings.shininess;
+ document.getElementById("shininessVal").textContent = Math.round(lightingSettings.shininess);
+ renderOutliner();
 }
-function applyLightPreset(cfg, label) {
+
+document.getElementById("addSceneDirLight").onclick = function() {
+ addSceneLight("directional", null, { type: "directional", color: "#fff0dc", intensity: 1.35, x: 5, y: 8, z: 6, gizmo: true });
+};
+document.getElementById("addScenePointLight").onclick = function() {
+ addSceneLight("point", null, { type: "point", color: "#ffcf5c", intensity: 1.75, falloff: 0.03, x: 2.5, y: 2.5, z: 2.5, gizmo: true });
+};
+document.getElementById("addDirLightBtn").onclick = function() {
+ addSceneLight("directional", null, { type: "directional", color: "#fff0dc", intensity: 1.35, x: 5, y: 8, z: 6, gizmo: true });
+};
+document.getElementById("addPointLightBtn").onclick = function() {
+ addSceneLight("point", null, { type: "point", color: "#ffcf5c", intensity: 1.75, falloff: 0.03, x: 2.5, y: 2.5, z: 2.5, gizmo: true });
+};
+document.getElementById("lightPresetStudio").onclick = function() {
  pushUndo();
- lightRig = Object.assign(defaultLight(), cfg);
+ var keptModels = [];
+ for (var i = 0; i < sceneItems.length; i++) if (!isLightItem(sceneItems[i])) keptModels.push(sceneItems[i]);
+ var kL = makeLightItem("directional", "Key Light", { type: "directional", color: "#fff0dc", intensity: 1.35, x: 6, y: 8, z: 5, gizmo: true });
+ var fL = makeLightItem("point", "Fill Light", { type: "point", color: "#8cc8ff", intensity: 1.1, falloff: 0.03, x: -5, y: 2, z: 4, gizmo: true });
+ var rL = makeLightItem("point", "Rim Light", { type: "point", color: "#ff9e5e", intensity: 1.5, falloff: 0.03, x: 0, y: 4, z: -6, gizmo: true });
+ sceneItems = keptModels.concat([kL, fL, rL]);
+ activeSceneId = kL.id;
+ lightingSettings = { ambient: 0.22, specular: 0.65, shininess: 32 };
  syncLightUI();
  requestDraw();
- say("Lighting preset: " + label);
-}
-document.getElementById("lightPresetStudio").onclick = function() {
- applyLightPreset({ type: "directional", color: "#fff0dc", intensity: 1.25, ambient: 0.32, specular: 0.45, x: 5, y: 8, z: 6, gizmo: true }, "Studio Key");
-};
-document.getElementById("lightPresetNeon").onclick = function() {
- applyLightPreset({ type: "point", color: "#7cc4ff", intensity: 1.65, ambient: 0.25, specular: 0.7, x: -4, y: 3, z: 4, gizmo: true }, "Warm / Rim");
-};
-document.getElementById("lightPresetMood").onclick = function() {
- applyLightPreset({ type: "point", color: "#ffb26b", intensity: 1.85, ambient: 0.14, specular: 0.65, x: 3, y: 4, z: -3, gizmo: true }, "Dramatic");
+ say("Loaded 3-point Prisma lighting rig");
 };
 document.getElementById("lightReset").onclick = function() {
- applyLightPreset(defaultLight(), "Default");
-};
-document.getElementById("lightType").onchange = function() {
  pushUndo();
- lightRig.type = this.value;
+ var keptModels = [];
+ for (var i = 0; i < sceneItems.length; i++) if (!isLightItem(sceneItems[i])) keptModels.push(sceneItems[i]);
+ var kL = makeLightItem("directional", "Key Light", { type: "directional", color: "#fff0dc", intensity: 1.35, x: 5, y: 8, z: 6, gizmo: true });
+ sceneItems = keptModels.concat([kL]);
+ activeSceneId = kL.id;
+ lightingSettings = defaultLightingSettings();
  syncLightUI();
  requestDraw();
- say("Light type: " + lightRig.type);
+ say("Reset lights to default single key light");
+};
+
+document.getElementById("lightType").onchange = function() {
+ var lItem = getSelectedLightItem();
+ if (!lItem) return;
+ pushUndo();
+ lItem.light.type = this.value;
+ syncLightUI();
+ requestDraw();
 };
 document.getElementById("lightColor").oninput = function() {
- lightRig.color = this.value;
+ var lItem = getSelectedLightItem();
+ if (!lItem) return;
+ lItem.light.color = this.value;
  requestDraw();
 };
 document.getElementById("showLightGizmo").onchange = function() {
+ var lItem = getSelectedLightItem();
+ if (!lItem) return;
  pushUndo();
- lightRig.gizmo = !!this.checked;
+ lItem.light.gizmo = !!this.checked;
  requestDraw();
 };
-["lightInt", "ambientInt", "specInt", "lightX", "lightY", "lightZ"].forEach(function(id) {
+["lightInt", "lightFalloff", "lightX", "lightY", "lightZ"].forEach(function(id) {
+ var el = document.getElementById(id);
+ markSliderUndo(el);
+ el.oninput = function() {
+  var lItem = getSelectedLightItem();
+  if (!lItem) return;
+  var v = Number(this.value);
+  if (id === "lightInt") lItem.light.intensity = v;
+  else if (id === "lightFalloff") lItem.light.falloff = v;
+  else if (id === "lightX") lItem.light.x = v;
+  else if (id === "lightY") lItem.light.y = v;
+  else if (id === "lightZ") lItem.light.z = v;
+  syncLightUI();
+  requestDraw();
+ };
+});
+["ambientInt", "specInt", "shininessValRange"].forEach(function(id) {
  var el = document.getElementById(id);
  markSliderUndo(el);
  el.oninput = function() {
   var v = Number(this.value);
-  if (id === "lightInt") lightRig.intensity = v;
-  else if (id === "ambientInt") lightRig.ambient = v;
-  else if (id === "specInt") lightRig.specular = v;
-  else if (id === "lightX") lightRig.x = v;
-  else if (id === "lightY") lightRig.y = v;
-  else if (id === "lightZ") lightRig.z = v;
+  if (id === "ambientInt") lightingSettings.ambient = v;
+  else if (id === "specInt") lightingSettings.specular = v;
+  else if (id === "shininessValRange") lightingSettings.shininess = v;
   syncLightUI();
   requestDraw();
  };
@@ -1457,9 +1682,13 @@ function activeKeys() { return trackMode === "camera" ? cameraKeys : keys; }
 /* UI & TIMELINE */
 function updateUI() {
  if (typeof syncBoneRot === "function") syncBoneRot();
+ var cur = getActiveSceneItem();
+ var srcPose = isLightItem(cur)
+  ? Object.assign(newPose(), { x: cur.light.x, y: cur.light.y, z: cur.light.z })
+  : pose;
  var ids = ["x", "y", "z", "rx", "ry", "rz", "size", "scaleX", "scaleY", "scaleZ"];
  for (var i = 0; i < ids.length; i++) {
-  var id = ids[i], v = pose[id], el = document.getElementById(id);
+  var id = ids[i], v = srcPose[id], el = document.getElementById(id);
   markSliderUndo(el);
   el.value = v;
   document.getElementById(id + "val").textContent = (id === "rx" || id === "ry" || id === "rz") ? Math.round(v) + "°" : Number(v).toFixed(2);
@@ -1554,7 +1783,8 @@ function saveKey() {
   keys.sort(function(a, b) { return a.frame - b.frame; });
   objects[activeShape].keys = keys;
   syncSceneFromActive();
-  say(getActiveSceneItem().name + " keyframe saved at frame " + f);
+  var cur = getActiveSceneItem();
+  say((cur && !isLightItem(cur) ? cur.name : "Object") + " keyframe saved at frame " + f);
  }
  renderTrack();
 }
@@ -1566,7 +1796,6 @@ function saveObjectKey() {
  objects[activeShape].keys = keys;
  syncSceneFromActive();
  renderTrack();
- say(getActiveSceneItem().name + " keyframe saved at frame " + f);
 }
 
 function deleteKey() {
@@ -1630,13 +1859,18 @@ function stopPlayback() { playing = false; lastTime = 0; lastRender = 0; }
 function selectShape(name) {
  if (!objects[name]) return;
  stopPlayback();
+ var cur = getActiveSceneItem();
+ if (cur && isLightItem(cur)) {
+  var mItem = getFirstModelItem();
+  if (mItem) activeSceneId = mItem.id;
+ }
  objects[activeShape].pose = pose;
  objects[activeShape].keys = keys;
  activeShape = name;
  pose = objects[name].pose;
  keys = objects[name].keys;
- var cur = getActiveSceneItem();
- if (cur) { cur.shape = name; cur.pose = pose; cur.keys = keys; }
+ cur = getActiveSceneItem();
+ if (cur && !isLightItem(cur)) { cur.shape = name; cur.pose = pose; cur.keys = keys; }
  frame = 0;
  pose = getObjectPose(0);
  objects[activeShape].pose = pose;
@@ -1647,6 +1881,7 @@ function selectShape(name) {
   cameraDraftFrame = 0;
  }
  syncShapeButtons();
+ syncLightUI();
  refreshBuild();
  updateUI();
  renderTrack();
@@ -1670,7 +1905,10 @@ function setTrackMode(mode) {
  trackMode = mode;
  document.getElementById("objectTrack").className = mode === "object" ? "selected" : "";
  document.getElementById("cameraTrack").className = mode === "camera" ? "selected" : "";
- document.getElementById("timelineLabel").textContent = mode === "camera" ? "Camera Keyframes" : getActiveSceneItem().name + " Keyframes";
+ var cur = getActiveSceneItem();
+ document.getElementById("timelineLabel").textContent = mode === "camera"
+  ? "Camera Keyframes"
+  : (cur && !isLightItem(cur) ? cur.name : "Object") + " Keyframes";
  document.getElementById("trackDescription").textContent = mode === "camera"
   ? "Animate camera orbit, zoom and target position."
   : "Animate the selected object's position, rotation and size.";
@@ -1687,12 +1925,27 @@ for (var oi = 0; oi < objectIds.length; oi++) {
  (function(id) {
   var el = document.getElementById(id);
   markSliderUndo(el);
-  el.oninput = function() { pose[id] = Number(this.value); objectChanged(); };
+  el.oninput = function() {
+   var v = Number(this.value);
+   var cur = getActiveSceneItem();
+   if (isLightItem(cur)) {
+    if (id === "x" || id === "y" || id === "z") {
+     cur.light[id] = v;
+     syncLightUI();
+     updateUI();
+     requestDraw();
+    }
+    return;
+   }
+   pose[id] = v;
+   objectChanged();
+  };
  })(objectIds[oi]);
 }
 var rotateButtons = document.querySelectorAll("[data-rotate]");
 for (var ri = 0; ri < rotateButtons.length; ri++) {
  rotateButtons[ri].onclick = function() {
+  if (isLightItem(getActiveSceneItem())) return;
   pushUndo();
   var id = this.getAttribute("data-rotate"), step = Number(this.getAttribute("data-step"));
   pose[id] = (pose[id] + step + 360) % 360;
@@ -1704,6 +1957,14 @@ for (var ni = 0; ni < nudgeButtons.length; ni++) {
  nudgeButtons[ni].onclick = function() {
   pushUndo();
   var id = this.getAttribute("data-nudge"), step = Number(this.getAttribute("data-step")) * (finePos ? 0.2 : 1);
+  var cur = getActiveSceneItem();
+  if (isLightItem(cur)) {
+   cur.light[id] = Math.round((cur.light[id] + step) * 100) / 100;
+   syncLightUI();
+   updateUI();
+   requestDraw();
+   return;
+  }
   pose[id] = Math.round((pose[id] + step) * 100) / 100;
   objectChanged();
  };
@@ -1857,7 +2118,7 @@ document.getElementById("save").onclick = function() {
    fps: fps,
    interpolation: interpolation,
    loop: document.getElementById("loop").checked,
-   lightRig: lightRig
+   lightingSettings: lightingSettings
   };
   localStorage.setItem("cubeStudioProject75", JSON.stringify(data));
   say("Project saved");
@@ -1886,8 +2147,10 @@ document.getElementById("load").onclick = function() {
    sceneItems = cloneSceneItems(data.sceneItems);
    activeSceneId = data.activeSceneId || sceneItems[0].id;
   } else {
-   sceneItems = [makeSceneItem("cube", "Cube 1", 0)];
-   activeSceneId = sceneItems[0].id;
+   var cItem = makeSceneItem("cube", "Cube 1", 0);
+   var dL = makeLightItem("directional", "Key Light", data.lightRig || { type: "directional", color: "#fff0dc", intensity: 1.35, x: 5, y: 8, z: 6, gizmo: true });
+   sceneItems = [cItem, dL];
+   activeSceneId = cItem.id;
   }
   length = Math.max(30, Math.min(3600, Number(data.length) || 120));
   fps = Math.max(1, Math.min(60, Number(data.fps) || 24));
@@ -1899,7 +2162,11 @@ document.getElementById("load").onclick = function() {
   cameraKeys.sort(function(a, b) { return a.frame - b.frame; });
   cameraDraft = null;
   cameraDraftFrame = -1;
-  lightRig = Object.assign(defaultLight(), data.lightRig || {});
+  lightingSettings = Object.assign(defaultLightingSettings(), data.lightingSettings || (data.lightRig ? {
+   ambient: typeof data.lightRig.ambient === "number" ? data.lightRig.ambient : 0.28,
+   specular: typeof data.lightRig.specular === "number" ? data.lightRig.specular : 0.55,
+   shininess: 28
+  } : {}));
   document.getElementById("interpolation").value = interpolation;
   document.getElementById("loop").checked = !!data.loop;
   importSavedMesh(data.customMesh);
@@ -1925,13 +2192,15 @@ document.getElementById("reset").onclick = function() {
  meshes.custom = emptyMesh();
  model = { parts: [], bones: [] };
  selPart = -1; selBone = -1;
- lightRig = defaultLight();
+ lightingSettings = defaultLightingSettings();
  objects = {
   cube: newObject(), circle: newObject(), triangle: newObject(),
   custom: newObject(), model: newObject()
  };
- sceneItems = [makeSceneItem("cube", "Cube 1", 0)];
- activeSceneId = sceneItems[0].id;
+ var cItem = makeSceneItem("cube", "Cube 1", 0);
+ var dL = makeLightItem("directional", "Key Light", { type: "directional", color: "#fff0dc", intensity: 1.35, x: 5, y: 8, z: 6, gizmo: true });
+ sceneItems = [cItem, dL];
+ activeSceneId = cItem.id;
  syncActiveFromScene();
  camera = newCamera();
  cameraKeys = [{ frame: 0, camera: copyCamera(camera) }];
@@ -2383,9 +2652,13 @@ function recenter(id, val, span, label, forceStep) {
  document.getElementById(label).textContent = Number(val).toFixed(dg);
 }
 function syncPan() {
+ var cur = getActiveSceneItem();
+ var srcPose = isLightItem(cur)
+  ? Object.assign(newPose(), { x: cur.light.x, y: cur.light.y, z: cur.light.z })
+  : pose;
  var sp = (finePos ? 1 : 5) / Math.min(1000, Math.max(0.01, camera.zoom));
  for (var i = 0; i < 3; i++) {
-  recenter(panIds[i], pose[panIds[i]], sp, panIds[i] + "val", finePos ? 0.01 : 0.05);
+  recenter(panIds[i], srcPose[panIds[i]], sp, panIds[i] + "val", finePos ? 0.01 : 0.05);
   recenter(tgtIds[i], camera[tgtIds[i]], 5 / Math.min(1000, Math.max(0.01, camera.zoom)), tgtIds[i] + "val", 0.05);
  }
 }
