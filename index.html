@@ -3,16 +3,17 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>GLB &amp; OBJ Viewport (PS4 Gamepad + Mouse)</title>
+  <title>3D Studio — GLB &amp; OBJ Editor (PS4 Pad + Mouse)</title>
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
     html, body {
       width: 100%;
       height: 100%;
       overflow: hidden;
-      background: #14171d;
+      background: #12151b;
       color: #eef2f7;
       font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      user-select: none;
     }
     canvas {
       display: block;
@@ -20,68 +21,233 @@
       height: 100vh;
       touch-action: none;
     }
-    #hud {
+
+    /* Top Toolbar */
+    #topbar {
       position: fixed;
-      top: 12px;
-      left: 12px;
-      z-index: 10;
+      top: 10px;
+      left: 10px;
+      right: 10px;
+      z-index: 20;
       display: flex;
       flex-wrap: wrap;
-      gap: 8px;
+      gap: 6px;
       align-items: center;
-      background: rgba(20, 23, 29, 0.85);
-      border: 1px solid rgba(255, 255, 255, 0.14);
-      padding: 10px 12px;
+      background: rgba(18, 21, 27, 0.9);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      padding: 8px 10px;
       border-radius: 8px;
-      max-width: calc(100vw - 24px);
     }
-    .btn {
-      background: #2563eb;
-      color: #fff;
-      border: none;
+    .group {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+      align-items: center;
+      padding-right: 8px;
+      border-right: 1px solid rgba(255, 255, 255, 0.1);
+    }
+    .group:last-of-type { border-right: none; }
+
+    button, select {
+      background: #232936;
+      color: #e5e7eb;
+      border: 1px solid rgba(255, 255, 255, 0.1);
       border-radius: 6px;
-      padding: 7px 12px;
-      font-size: 13px;
+      padding: 6px 10px;
+      font-size: 12px;
       font-weight: 600;
       cursor: pointer;
     }
-    .btn:hover { background: #1d4ed8; }
-    .btn.secondary {
-      background: #2b313d;
-      color: #e5e7eb;
+    button:hover, select:hover { background: #2f3748; }
+    button.primary {
+      background: #2563eb;
+      border-color: #3b82f6;
+      color: #fff;
     }
-    .btn.secondary:hover { background: #374151; }
+    button.primary:hover { background: #1d4ed8; }
+    button.active {
+      background: #0ea5e9;
+      border-color: #38bdf8;
+      color: #07131d;
+    }
+    button.danger {
+      background: #3f1d24;
+      border-color: #7f1d1d;
+      color: #fecaca;
+    }
+    button.danger:hover { background: #58242e; }
+
     #status {
+      margin-left: auto;
       font-size: 12px;
       color: #cbd5e1;
-      padding-left: 4px;
+      padding: 0 6px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 420px;
     }
+
+    /* Side Inspector */
+    #inspector {
+      position: fixed;
+      top: 62px;
+      right: 10px;
+      width: 268px;
+      max-height: calc(100vh - 110px);
+      overflow-y: auto;
+      z-index: 15;
+      background: rgba(18, 21, 27, 0.9);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 8px;
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .panel-title {
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: #94a3b8;
+      margin-bottom: 6px;
+      font-weight: 700;
+    }
+    #partList {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      max-height: 150px;
+      overflow-y: auto;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 6px;
+      padding: 4px;
+      background: rgba(10, 12, 16, 0.65);
+    }
+    .part-item {
+      padding: 5px 7px;
+      border-radius: 4px;
+      font-size: 12px;
+      cursor: pointer;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      color: #cbd5e1;
+    }
+    .part-item:hover { background: rgba(255, 255, 255, 0.07); }
+    .part-item.selected {
+      background: rgba(37, 99, 235, 0.35);
+      color: #fff;
+      border: 1px solid rgba(96, 165, 250, 0.5);
+    }
+    .part-tris { font-size: 10px; color: #94a3b8; }
+
+    .axis-row {
+      display: grid;
+      grid-template-columns: 18px repeat(3, 1fr);
+      gap: 4px;
+      align-items: center;
+      margin-bottom: 5px;
+    }
+    .axis-label {
+      font-size: 11px;
+      font-weight: 700;
+      color: #94a3b8;
+    }
+    .axis-row input {
+      width: 100%;
+      background: #0f131a;
+      color: #f1f5f9;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-radius: 4px;
+      padding: 4px 5px;
+      font-size: 11px;
+    }
+
+    /* Bottom Help Bar */
     #help {
       position: fixed;
-      bottom: 12px;
-      left: 12px;
-      z-index: 10;
-      font-size: 12px;
+      bottom: 10px;
+      left: 10px;
+      z-index: 15;
+      font-size: 11px;
       color: #94a3b8;
-      background: rgba(20, 23, 29, 0.75);
+      background: rgba(18, 21, 27, 0.82);
+      border: 1px solid rgba(255, 255, 255, 0.08);
       padding: 6px 10px;
       border-radius: 6px;
-      border: 1px solid rgba(255, 255, 255, 0.08);
     }
     #fileInput { display: none; }
   </style>
 </head>
 <body>
-  <div id="hud">
-    <button id="importBtn" class="btn" type="button">Import .GLB / .OBJ</button>
-    <button id="resetCamBtn" class="btn secondary" type="button">Reset View</button>
-    <button id="modeBtn" class="btn secondary" type="button">Mode: Orbit</button>
-    <input id="fileInput" type="file" accept=".glb,.obj,model/gltf-binary,text/plain" />
-    <span id="status">Ready — drop a .glb or .obj file or click Import.</span>
+  <div id="topbar">
+    <div class="group">
+      <button id="importBtn" class="primary" type="button">Import .GLB / .OBJ</button>
+      <button id="exportObjBtn" type="button">Export .OBJ</button>
+      <input id="fileInput" type="file" accept=".glb,.obj,model/gltf-binary,text/plain" />
+    </div>
+
+    <div class="group">
+      <button id="toolSelect" class="active" data-tool="select" type="button">Camera (1)</button>
+      <button id="toolMove" data-tool="move" type="button">Move (2)</button>
+      <button id="toolRotate" data-tool="rotate" type="button">Rotate (3)</button>
+      <button id="toolScale" data-tool="scale" type="button">Scale (4)</button>
+    </div>
+
+    <div class="group">
+      <button id="addCubeBtn" type="button">+ Cube</button>
+      <button id="addSphereBtn" type="button">+ Sphere</button>
+      <button id="dupBtn" type="button">Duplicate</button>
+      <button id="delBtn" class="danger" type="button">Delete</button>
+    </div>
+
+    <div class="group">
+      <select id="shadeSelect" title="Shading Mode">
+        <option value="shaded">Shaded</option>
+        <option value="flat">Flat Normals</option>
+        <option value="wireframe">Wireframe</option>
+      </select>
+      <button id="gridBtn" class="active" type="button">Grid</button>
+      <button id="resetCamBtn" type="button">Reset View</button>
+    </div>
+
+    <div id="status">Ready — drop .glb/.obj or select a part.</div>
   </div>
 
+  <aside id="inspector">
+    <div>
+      <div class="panel-title">Scene Parts (<span id="partCount">0</span>)</div>
+      <div id="partList"></div>
+    </div>
+
+    <div>
+      <div class="panel-title">Selected Transform</div>
+      <div id="selectedName" style="font-size:12px;font-weight:700;margin-bottom:6px;color:#93c5fd;">None</div>
+
+      <div class="axis-row">
+        <span class="axis-label">T</span>
+        <input id="tx" type="number" step="0.1" title="Move X" />
+        <input id="ty" type="number" step="0.1" title="Move Y" />
+        <input id="tz" type="number" step="0.1" title="Move Z" />
+      </div>
+      <div class="axis-row">
+        <span class="axis-label">R</span>
+        <input id="rx" type="number" step="5" title="Rotate X (deg)" />
+        <input id="ry" type="number" step="5" title="Rotate Y (deg)" />
+        <input id="rz" type="number" step="5" title="Rotate Z (deg)" />
+      </div>
+      <div class="axis-row">
+        <span class="axis-label">S</span>
+        <input id="sx" type="number" step="0.1" title="Scale X" />
+        <input id="sy" type="number" step="0.1" title="Scale Y" />
+        <input id="sz" type="number" step="0.1" title="Scale Z" />
+      </div>
+    </div>
+  </aside>
+
   <div id="help">
-    Mouse: Left-drag rotate, Right-drag pan, Wheel zoom | PS4 Pad: L-Stick rotate/pan, R-Stick zoom, Cross (X) toggle Orbit/Pan, Square reset
+    Mouse: Drag Orbit/Edit, Right-Drag Pan, Wheel Zoom | Keys: 1-4 Tools, R Reset | PS4 Pad: L-Stick Move/Orbit, R-Stick Zoom, X Cycle Tool, Square Reset, L1/R1 Part
   </div>
 
   <canvas id="glCanvas"></canvas>
@@ -91,17 +257,28 @@
       const canvas = document.getElementById('glCanvas');
       const gl = canvas.getContext('webgl', { antialias: true, powerPreference: 'high-performance' });
       if (!gl) {
-        document.getElementById('status').textContent = 'WebGL not supported in this browser.';
+        document.getElementById('status').textContent = 'WebGL not supported.';
         return;
       }
 
-      const importBtn = document.getElementById('importBtn');
-      const resetCamBtn = document.getElementById('resetCamBtn');
-      const modeBtn = document.getElementById('modeBtn');
-      const fileInput = document.getElementById('fileInput');
-      const statusEl = document.getElementById('status');
+      const hasUint32 = !!gl.getExtension('OES_element_index_uint');
 
-      // --- Minimal 4x4 Matrix Math ---
+      // --- DOM Refs ---
+      const statusEl = document.getElementById('status');
+      const fileInput = document.getElementById('fileInput');
+      const partListEl = document.getElementById('partList');
+      const partCountEl = document.getElementById('partCount');
+      const selectedNameEl = document.getElementById('selectedName');
+      const shadeSelect = document.getElementById('shadeSelect');
+      const gridBtn = document.getElementById('gridBtn');
+
+      const inputs = {
+        tx: document.getElementById('tx'), ty: document.getElementById('ty'), tz: document.getElementById('tz'),
+        rx: document.getElementById('rx'), ry: document.getElementById('ry'), rz: document.getElementById('rz'),
+        sx: document.getElementById('sx'), sy: document.getElementById('sy'), sz: document.getElementById('sz')
+      };
+
+      // --- 4x4 Matrix & Transform Helpers ---
       const Mat4 = {
         identity() {
           return new Float32Array([
@@ -114,10 +291,7 @@
         multiply(a, b) {
           const out = new Float32Array(16);
           for (let col = 0; col < 4; col++) {
-            const b0 = b[col * 4 + 0];
-            const b1 = b[col * 4 + 1];
-            const b2 = b[col * 4 + 2];
-            const b3 = b[col * 4 + 3];
+            const b0 = b[col * 4 + 0], b1 = b[col * 4 + 1], b2 = b[col * 4 + 2], b3 = b[col * 4 + 3];
             out[col * 4 + 0] = a[0] * b0 + a[4] * b1 + a[8] * b2 + a[12] * b3;
             out[col * 4 + 1] = a[1] * b0 + a[5] * b1 + a[9] * b2 + a[13] * b3;
             out[col * 4 + 2] = a[2] * b0 + a[6] * b1 + a[10] * b2 + a[14] * b3;
@@ -125,19 +299,23 @@
           }
           return out;
         },
-        fromTRS(t = [0, 0, 0], q = [0, 0, 0, 1], s = [1, 1, 1]) {
-          const [x, y, z, w] = q;
-          const x2 = x + x, y2 = y + y, z2 = z + z;
-          const xx = x * x2, xy = x * y2, xz = x * z2;
-          const yy = y * y2, yz = y * z2, zz = z * z2;
-          const wx = w * x2, wy = w * y2, wz = w * z2;
-          const [sx, sy, sz] = s;
+        fromEulerTRS(t, rDeg, s) {
+          const deg2rad = Math.PI / 180;
+          const x = rDeg[0] * deg2rad, y = rDeg[1] * deg2rad, z = rDeg[2] * deg2rad;
+          const cx = Math.cos(x), sx = Math.sin(x);
+          const cy = Math.cos(y), sy = Math.sin(y);
+          const cz = Math.cos(z), sz = Math.sin(z);
+
+          // Rz * Ry * Rx
+          const r00 = cz * cy, r01 = cz * sy * sx - sz * cx, r02 = cz * sy * cx + sz * sx;
+          const r10 = sz * cy, r11 = sz * sy * sx + cz * cx, r12 = sz * sy * cx - cz * sx;
+          const r20 = -sy,     r21 = cy * sx,                r22 = cy * cx;
 
           return new Float32Array([
-            (1 - (yy + zz)) * sx, (xy + wz) * sx,        (xz - wy) * sx,        0,
-            (xy - wz) * sy,        (1 - (xx + zz)) * sy, (yz + wx) * sy,        0,
-            (xz + wy) * sz,        (yz - wx) * sz,        (1 - (xx + yy)) * sz, 0,
-            t[0],                  t[1],                  t[2],                  1
+            r00 * s[0], r10 * s[0], r20 * s[0], 0,
+            r01 * s[1], r11 * s[1], r21 * s[1], 0,
+            r02 * s[2], r12 * s[2], r22 * s[2], 0,
+            t[0],       t[1],       t[2],       1
           ]);
         },
         perspective(fovRad, aspect, near, far) {
@@ -177,7 +355,36 @@
         }
       };
 
-      // --- Shader Setup ---
+      function decomposeGlbMatrix(m) {
+        const tx = m[12] || 0, ty = m[13] || 0, tz = m[14] || 0;
+        const sx = Math.hypot(m[0], m[1], m[2]) || 1;
+        const sy = Math.hypot(m[4], m[5], m[6]) || 1;
+        const sz = Math.hypot(m[8], m[9], m[10]) || 1;
+
+        const r00 = m[0] / sx, r01 = m[4] / sy, r02 = m[8] / sz;
+        const r10 = m[1] / sx, r11 = m[5] / sy, r12 = m[9] / sz;
+        const r20 = m[2] / sx, r21 = m[6] / sy, r22 = m[10] / sz;
+
+        const rad2deg = 180 / Math.PI;
+        let rx = 0, ry = 0, rz = 0;
+        if (Math.abs(r20) < 0.9999) {
+          ry = Math.asin(-r20);
+          rx = Math.atan2(r21, r22);
+          rz = Math.atan2(r10, r00);
+        } else {
+          ry = r20 <= -0.9999 ? Math.PI / 2 : -Math.PI / 2;
+          rx = Math.atan2(-r12, r11);
+          rz = 0;
+        }
+
+        return {
+          t: [tx, ty, tz],
+          r: [rx * rad2deg, ry * rad2deg, rz * rad2deg],
+          s: [sx, sy, sz]
+        };
+      }
+
+      // --- Shaders ---
       const vsSource = `
         attribute vec3 aPos;
         attribute vec3 aNormal;
@@ -186,8 +393,7 @@
         uniform mat4 uProj;
         varying vec3 vNormal;
         void main() {
-          mat3 nMat = mat3(uModel);
-          vNormal = normalize(nMat * aNormal);
+          vNormal = normalize(mat3(uModel) * aNormal);
           gl_Position = uProj * uView * uModel * vec4(aPos, 1.0);
         }
       `;
@@ -195,138 +401,121 @@
       const fsSource = `
         precision mediump float;
         varying vec3 vNormal;
+        uniform vec3 uColor;
+        uniform float uFlatShade;
         void main() {
           vec3 n = normalize(vNormal);
-          vec3 lightDir1 = normalize(vec3(0.6, 0.8, 0.5));
-          vec3 lightDir2 = normalize(vec3(-0.5, -0.3, -0.6));
-          float diff1 = max(dot(n, lightDir1), 0.0);
-          float diff2 = max(dot(n, lightDir2), 0.0) * 0.35;
-          float ambient = 0.28;
-          vec3 baseColor = vec3(0.72, 0.78, 0.88);
-          vec3 color = baseColor * (ambient + diff1 * 0.8 + diff2);
-          gl_FragColor = vec4(color, 1.0);
+          vec3 l1 = normalize(vec3(0.65, 0.85, 0.55));
+          vec3 l2 = normalize(vec3(-0.55, -0.35, -0.6));
+          float d1 = max(dot(n, l1), 0.0);
+          float d2 = max(dot(n, l2), 0.0) * 0.35;
+          if (uFlatShade > 0.5) {
+            d1 = floor(d1 * 4.0) / 4.0;
+          }
+          vec3 lit = uColor * (0.28 + d1 * 0.78 + d2);
+          gl_FragColor = vec4(lit, 1.0);
         }
       `;
 
-      function compileShader(type, src) {
-        const shader = gl.createShader(type);
-        gl.shaderSource(shader, src);
-        gl.compileShader(shader);
-        if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
-          throw new Error(gl.getShaderInfoLog(shader) || 'Shader compile error');
+      const lineVsSource = `
+        attribute vec3 aPos;
+        uniform mat4 uModel;
+        uniform mat4 uView;
+        uniform mat4 uProj;
+        void main() {
+          gl_Position = uProj * uView * uModel * vec4(aPos, 1.0);
         }
-        return shader;
+      `;
+
+      const lineFsSource = `
+        precision mediump float;
+        uniform vec3 uColor;
+        void main() {
+          gl_FragColor = vec4(uColor, 1.0);
+        }
+      `;
+
+      function buildProgram(vs, fs) {
+        const p = gl.createProgram();
+        for (const [type, src] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) {
+          const s = gl.createShader(type);
+          gl.shaderSource(s, src);
+          gl.compileShader(s);
+          if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
+            throw new Error(gl.getShaderInfoLog(s) || 'Shader compile error');
+          }
+          gl.attachShader(p, s);
+        }
+        gl.linkProgram(p);
+        if (!gl.getProgramParameter(p, gl.LINK_STATUS)) {
+          throw new Error(gl.getProgramInfoLog(p) || 'Program link error');
+        }
+        return p;
       }
 
-      const program = gl.createProgram();
-      gl.attachShader(program, compileShader(gl.VERTEX_SHADER, vsSource));
-      gl.attachShader(program, compileShader(gl.FRAGMENT_SHADER, fsSource));
-      gl.linkProgram(program);
-      if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
-        throw new Error(gl.getProgramInfoLog(program) || 'Program link error');
-      }
+      const meshProg = buildProgram(vsSource, fsSource);
+      const lineProg = buildProgram(lineVsSource, lineFsSource);
 
-      const locs = {
-        aPos: gl.getAttribLocation(program, 'aPos'),
-        aNormal: gl.getAttribLocation(program, 'aNormal'),
-        uModel: gl.getUniformLocation(program, 'uModel'),
-        uView: gl.getUniformLocation(program, 'uView'),
-        uProj: gl.getUniformLocation(program, 'uProj')
+      const meshLocs = {
+        aPos: gl.getAttribLocation(meshProg, 'aPos'),
+        aNormal: gl.getAttribLocation(meshProg, 'aNormal'),
+        uModel: gl.getUniformLocation(meshProg, 'uModel'),
+        uView: gl.getUniformLocation(meshProg, 'uView'),
+        uProj: gl.getUniformLocation(meshProg, 'uProj'),
+        uColor: gl.getUniformLocation(meshProg, 'uColor'),
+        uFlatShade: gl.getUniformLocation(meshProg, 'uFlatShade')
+      };
+
+      const lineLocs = {
+        aPos: gl.getAttribLocation(lineProg, 'aPos'),
+        uModel: gl.getUniformLocation(lineProg, 'uModel'),
+        uView: gl.getUniformLocation(lineProg, 'uView'),
+        uProj: gl.getUniformLocation(lineProg, 'uProj'),
+        uColor: gl.getUniformLocation(lineProg, 'uColor')
       };
 
       gl.enable(gl.DEPTH_TEST);
 
-      // --- Scene & GPU Buffers ---
-      let gpuParts = [];
-
-      function clearGpuParts() {
-        for (const p of gpuParts) {
-          gl.deleteBuffer(p.posBuf);
-          gl.deleteBuffer(p.normBuf);
-          gl.deleteBuffer(p.idxBuf);
-        }
-        gpuParts = [];
-      }
-
-      function uploadParts(parts) {
-        clearGpuParts();
-        const use32Bit = !!gl.getExtension('OES_element_index_uint');
-
-        for (const part of parts) {
-          const posBuf = gl.createBuffer();
-          gl.bindBuffer(gl.ARRAY_BUFFER, posBuf);
-          gl.bufferData(gl.ARRAY_BUFFER, part.positions, gl.STATIC_DRAW);
-
-          const normBuf = gl.createBuffer();
-          gl.bindBuffer(gl.ARRAY_BUFFER, normBuf);
-          gl.bufferData(gl.ARRAY_BUFFER, part.normals, gl.STATIC_DRAW);
-
-          let idxData = part.indices;
-          let idxType = gl.UNSIGNED_INT;
-          if (!use32Bit) {
-            // Fallback for strict WebGL 1.0 without OES_element_index_uint
-            idxData = new Uint16Array(part.indices.length);
-            for (let i = 0; i < part.indices.length; i++) {
-              idxData[i] = Math.min(part.indices[i], 65535);
-            }
-            idxType = gl.UNSIGNED_SHORT;
-          }
-
-          const idxBuf = gl.createBuffer();
-          gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, idxBuf);
-          gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, idxData, gl.STATIC_DRAW);
-
-          gpuParts.push({
-            name: part.name,
-            posBuf,
-            normBuf,
-            idxBuf,
-            count: idxData.length,
-            idxType,
-            matrix: part.matrix || Mat4.identity()
-          });
-        }
-      }
-
+      // --- Normals & Geometry Builders ---
       function computeSmoothNormals(positions, indices) {
         const normals = new Float32Array(positions.length);
         for (let i = 0; i + 2 < indices.length; i += 3) {
-          const i0 = indices[i] * 3;
-          const i1 = indices[i + 1] * 3;
-          const i2 = indices[i + 2] * 3;
-
-          const ax = positions[i1] - positions[i0];
-          const ay = positions[i1 + 1] - positions[i0 + 1];
-          const az = positions[i1 + 2] - positions[i0 + 2];
-
-          const bx = positions[i2] - positions[i0];
-          const by = positions[i2 + 1] - positions[i0 + 1];
-          const bz = positions[i2 + 2] - positions[i0 + 2];
-
-          const nx = ay * bz - az * by;
-          const ny = az * bx - ax * bz;
-          const nz = ax * by - ay * bx;
-
+          const i0 = indices[i] * 3, i1 = indices[i + 1] * 3, i2 = indices[i + 2] * 3;
+          const ax = positions[i1] - positions[i0], ay = positions[i1 + 1] - positions[i0 + 1], az = positions[i1 + 2] - positions[i0 + 2];
+          const bx = positions[i2] - positions[i0], by = positions[i2 + 1] - positions[i0 + 1], bz = positions[i2 + 2] - positions[i0 + 2];
+          const nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx;
           for (const idx of [i0, i1, i2]) {
-            normals[idx] += nx;
-            normals[idx + 1] += ny;
-            normals[idx + 2] += nz;
+            normals[idx] += nx; normals[idx + 1] += ny; normals[idx + 2] += nz;
           }
         }
         for (let i = 0; i < normals.length; i += 3) {
           const len = Math.hypot(normals[i], normals[i + 1], normals[i + 2]) || 1;
-          normals[i] /= len;
-          normals[i + 1] /= len;
-          normals[i + 2] /= len;
+          normals[i] /= len; normals[i + 1] /= len; normals[i + 2] /= len;
         }
         return normals;
       }
 
-      // Default starter cube so viewport is immediately verifiable
-      function loadDefaultCube() {
+      function buildWireframeIndices(indices) {
+        const edges = new Set();
+        const lines = [];
+        for (let i = 0; i + 2 < indices.length; i += 3) {
+          const tri = [indices[i], indices[i + 1], indices[i + 2]];
+          for (let e = 0; e < 3; e++) {
+            const a = tri[e], b = tri[(e + 1) % 3];
+            const key = a < b ? `${a}_${b}` : `${b}_${a}`;
+            if (!edges.has(key)) {
+              edges.add(key);
+              lines.push(a, b);
+            }
+          }
+        }
+        return new Uint32Array(lines);
+      }
+
+      function createCubeData(name = 'Cube', t = [0, 0, 0]) {
         const positions = new Float32Array([
-          -1, -1,  1,   1, -1,  1,   1,  1,  1,  -1,  1,  1,
-          -1, -1, -1,  -1,  1, -1,   1,  1, -1,   1, -1, -1
+          -0.75, -0.75,  0.75,   0.75, -0.75,  0.75,   0.75,  0.75,  0.75,  -0.75,  0.75,  0.75,
+          -0.75, -0.75, -0.75,  -0.75,  0.75, -0.75,   0.75,  0.75, -0.75,   0.75, -0.75, -0.75
         ]);
         const indices = new Uint32Array([
           0, 1, 2,  0, 2, 3,
@@ -336,16 +525,199 @@
           1, 7, 6,  1, 6, 2,
           4, 0, 3,  4, 3, 5
         ]);
-        uploadParts([{
-          name: 'DefaultCube',
+        return {
+          name,
           positions,
           normals: computeSmoothNormals(positions, indices),
           indices,
-          matrix: Mat4.identity()
-        }]);
+          t: [...t],
+          r: [0, 0, 0],
+          s: [1, 1, 1]
+        };
       }
 
-      // --- OBJ Parser ---
+      function createSphereData(name = 'Sphere', t = [0, 0, 0], rings = 14, segs = 20, radius = 0.85) {
+        const pos = [];
+        const idx = [];
+        for (let r = 0; r <= rings; r++) {
+          const v = r / rings;
+          const phi = v * Math.PI;
+          const y = Math.cos(phi) * radius;
+          const sinP = Math.sin(phi);
+          for (let s = 0; s <= segs; s++) {
+            const u = s / segs;
+            const theta = u * Math.PI * 2;
+            const x = sinP * Math.cos(theta) * radius;
+            const z = sinP * Math.sin(theta) * radius;
+            pos.push(x, y, z);
+          }
+        }
+        const stride = segs + 1;
+        for (let r = 0; r < rings; r++) {
+          for (let s = 0; s < segs; s++) {
+            const a = r * stride + s;
+            const b = a + stride;
+            idx.push(a, b, a + 1, b, b + 1, a + 1);
+          }
+        }
+        const positions = new Float32Array(pos);
+        const indices = new Uint32Array(idx);
+        return {
+          name,
+          positions,
+          normals: computeSmoothNormals(positions, indices),
+          indices,
+          t: [...t],
+          r: [0, 0, 0],
+          s: [1, 1, 1]
+        };
+      }
+
+      // Grid buffer
+      const gridVerts = [];
+      for (let i = -10; i <= 10; i++) {
+        gridVerts.push(i, 0, -10, i, 0, 10);
+        gridVerts.push(-10, 0, i, 10, 0, i);
+      }
+      const gridBuf = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, gridBuf);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(gridVerts), gl.STATIC_DRAW);
+      const gridVertexCount = gridVerts.length / 3;
+
+      // --- Scene State ---
+      let sceneParts = [];
+      let selectedId = null;
+      let nextId = 1;
+      let activeTool = 'select'; // 'select' | 'move' | 'rotate' | 'scale'
+
+      function createGpuPart(raw) {
+        const posBuf = gl.createBuffer();
+        gl.bindBuffer(gl.ARRAY_BUFFER, posBuf);
+        gl.bufferData(gl.ARRAY_BUFFER, raw.positions, gl.STATIC_DRAW);
+
+        const normBuf = gl.createBuffer();
+        gl.bindBuffer(gl.ARRAY_BUFFER, normBuf);
+        gl.bufferData(gl.ARRAY_BUFFER, raw.normals, gl.STATIC_DRAW);
+
+        let idxData = raw.indices;
+        let idxType = gl.UNSIGNED_INT;
+        if (!hasUint32) {
+          idxData = new Uint16Array(raw.indices.length);
+          for (let i = 0; i < raw.indices.length; i++) {
+            idxData[i] = Math.min(raw.indices[i], 65535);
+          }
+          idxType = gl.UNSIGNED_SHORT;
+        }
+
+        const idxBuf = gl.createBuffer();
+        gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, idxBuf);
+        gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, idxData, gl.STATIC_DRAW);
+
+        const wireData = buildWireframeIndices(raw.indices);
+        const wireBuf = gl.createBuffer();
+        gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, wireBuf);
+        gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, wireData, gl.STATIC_DRAW);
+
+        return {
+          id: nextId++,
+          name: raw.name || `Part_${nextId}`,
+          positions: raw.positions,
+          normals: raw.normals,
+          indices: raw.indices,
+          t: [...(raw.t || [0, 0, 0])],
+          r: [...(raw.r || [0, 0, 0])],
+          s: [...(raw.s || [1, 1, 1])],
+          posBuf,
+          normBuf,
+          idxBuf,
+          idxCount: idxData.length,
+          idxType,
+          wireBuf,
+          wireCount: wireData.length
+        };
+      }
+
+      function deleteGpuPart(part) {
+        gl.deleteBuffer(part.posBuf);
+        gl.deleteBuffer(part.normBuf);
+        gl.deleteBuffer(part.idxBuf);
+        gl.deleteBuffer(part.wireBuf);
+      }
+
+      function clearScene() {
+        for (const p of sceneParts) deleteGpuPart(p);
+        sceneParts = [];
+        selectedId = null;
+      }
+
+      function getSelectedPart() {
+        return sceneParts.find((p) => p.id === selectedId) || null;
+      }
+
+      function refreshInspector() {
+        partCountEl.textContent = String(sceneParts.length);
+        partListEl.innerHTML = '';
+
+        for (const p of sceneParts) {
+          const item = document.createElement('div');
+          item.className = 'part-item' + (p.id === selectedId ? ' selected' : '');
+          const tris = Math.floor(p.indices.length / 3);
+          item.innerHTML = `<span>${p.name}</span><span class="part-tris">${tris}t</span>`;
+          item.addEventListener('click', () => {
+            selectedId = p.id;
+            refreshInspector();
+          });
+          partListEl.appendChild(item);
+        }
+
+        const sel = getSelectedPart();
+        if (!sel) {
+          selectedNameEl.textContent = 'None';
+          for (const k of Object.keys(inputs)) inputs[k].value = '';
+          return;
+        }
+
+        selectedNameEl.textContent = `${sel.name} (#${sel.id})`;
+        inputs.tx.value = sel.t[0].toFixed(2);
+        inputs.ty.value = sel.t[1].toFixed(2);
+        inputs.tz.value = sel.t[2].toFixed(2);
+        inputs.rx.value = sel.r[0].toFixed(1);
+        inputs.ry.value = sel.r[1].toFixed(1);
+        inputs.rz.value = sel.r[2].toFixed(1);
+        inputs.sx.value = sel.s[0].toFixed(2);
+        inputs.sy.value = sel.s[1].toFixed(2);
+        inputs.sz.value = sel.s[2].toFixed(2);
+      }
+
+      function syncInputsFromSelected() {
+        const sel = getSelectedPart();
+        if (!sel || document.activeElement.tagName === 'INPUT') return;
+        inputs.tx.value = sel.t[0].toFixed(2);
+        inputs.ty.value = sel.t[1].toFixed(2);
+        inputs.tz.value = sel.t[2].toFixed(2);
+        inputs.rx.value = sel.r[0].toFixed(1);
+        inputs.ry.value = sel.r[1].toFixed(1);
+        inputs.rz.value = sel.r[2].toFixed(1);
+        inputs.sx.value = sel.s[0].toFixed(2);
+        inputs.sy.value = sel.s[1].toFixed(2);
+        inputs.sz.value = sel.s[2].toFixed(2);
+      }
+
+      function bindTransformInputs() {
+        const apply = () => {
+          const sel = getSelectedPart();
+          if (!sel) return;
+          sel.t = [parseFloat(inputs.tx.value) || 0, parseFloat(inputs.ty.value) || 0, parseFloat(inputs.tz.value) || 0];
+          sel.r = [parseFloat(inputs.rx.value) || 0, parseFloat(inputs.ry.value) || 0, parseFloat(inputs.rz.value) || 0];
+          sel.s = [parseFloat(inputs.sx.value) || 1, parseFloat(inputs.sy.value) || 1, parseFloat(inputs.sz.value) || 1];
+        };
+        for (const el of Object.values(inputs)) {
+          el.addEventListener('change', apply);
+        }
+      }
+      bindTransformInputs();
+
+      // --- OBJ & GLB Parsers ---
       function parseObj(objText) {
         const rawPos = [];
         const rawNorm = [];
@@ -353,10 +725,10 @@
         const normOut = [];
         const idxOut = [];
 
-        const resolveIndex = (token, length) => {
-          const val = parseInt(token, 10);
-          if (Number.isNaN(val)) return -1;
-          return val < 0 ? length + val : val - 1;
+        const resolveIndex = (token, len) => {
+          const n = parseInt(token, 10);
+          if (Number.isNaN(n)) return -1;
+          return n < 0 ? len + n : n - 1;
         };
 
         for (const rawLine of objText.split(/\r?\n/)) {
@@ -370,55 +742,53 @@
           } else if (tag === 'vn' && parts.length >= 4) {
             rawNorm.push([+parts[1] || 0, +parts[2] || 0, +parts[3] || 0]);
           } else if (tag === 'f' && parts.length >= 4) {
-            const faceVerts = [];
+            const verts = [];
             for (let i = 1; i < parts.length; i++) {
               const [vTok, , vnTok] = parts[i].split('/');
               const vi = resolveIndex(vTok, rawPos.length);
               const vni = vnTok ? resolveIndex(vnTok, rawNorm.length) : -1;
               if (vi < 0 || vi >= rawPos.length) continue;
-              faceVerts.push({
+              verts.push({
                 p: rawPos[vi],
                 n: vni >= 0 && vni < rawNorm.length ? rawNorm[vni] : null
               });
             }
-
-            for (let i = 1; i < faceVerts.length - 1; i++) {
-              for (const fv of [faceVerts[0], faceVerts[i], faceVerts[i + 1]]) {
-                const vertIndex = posOut.length / 3;
-                posOut.push(fv.p[0], fv.p[1], fv.p[2]);
-                if (fv.n) normOut.push(fv.n[0], fv.n[1], fv.n[2]);
-                idxOut.push(vertIndex);
+            for (let i = 1; i < verts.length - 1; i++) {
+              for (const v of [verts[0], verts[i], verts[i + 1]]) {
+                const outIdx = posOut.length / 3;
+                posOut.push(v.p[0], v.p[1], v.p[2]);
+                if (v.n) normOut.push(v.n[0], v.n[1], v.n[2]);
+                idxOut.push(outIdx);
               }
             }
           }
         }
 
         const positions = new Float32Array(posOut);
-        const normals =
-          normOut.length === posOut.length
-            ? new Float32Array(normOut)
-            : computeSmoothNormals(positions, idxOut);
+        const normals = normOut.length === posOut.length
+          ? new Float32Array(normOut)
+          : computeSmoothNormals(positions, idxOut);
 
         return [{
-          name: 'OBJ_Mesh',
+          name: 'OBJ_Model',
           positions,
           normals,
           indices: new Uint32Array(idxOut),
-          matrix: Mat4.identity()
+          t: [0, 0, 0],
+          r: [0, 0, 0],
+          s: [1, 1, 1]
         }];
       }
 
-      // --- GLB Parser (with Node Transforms) ---
-      function readAccessorFloat32(gltf, binView, accessor, numComponents) {
+      function readAccessorFloat32(gltf, binView, accessor, numComp) {
         const bv = gltf.bufferViews[accessor.bufferView];
         const start = (bv.byteOffset || 0) + (accessor.byteOffset || 0);
-        const stride = bv.byteStride || numComponents * 4;
-        const out = new Float32Array(accessor.count * numComponents);
-
+        const stride = bv.byteStride || numComp * 4;
+        const out = new Float32Array(accessor.count * numComp);
         for (let i = 0; i < accessor.count; i++) {
-          const elemStart = start + i * stride;
-          for (let c = 0; c < numComponents; c++) {
-            out[i * numComponents + c] = binView.getFloat32(elemStart + c * 4, true);
+          const base = start + i * stride;
+          for (let c = 0; c < numComp; c++) {
+            out[i * numComp + c] = binView.getFloat32(base + c * 4, true);
           }
         }
         return out;
@@ -427,19 +797,18 @@
       function readAccessorIndices(gltf, binView, accessor) {
         const bv = gltf.bufferViews[accessor.bufferView];
         const start = (bv.byteOffset || 0) + (accessor.byteOffset || 0);
-        const compSize =
+        const cSize =
           accessor.componentType === 5121 || accessor.componentType === 5120 ? 1 :
           accessor.componentType === 5123 || accessor.componentType === 5122 ? 2 : 4;
-        const stride = bv.byteStride || compSize;
+        const stride = bv.byteStride || cSize;
         const out = new Uint32Array(accessor.count);
-
         for (let i = 0; i < accessor.count; i++) {
-          const elemStart = start + i * stride;
-          if (accessor.componentType === 5123) out[i] = binView.getUint16(elemStart, true);
-          else if (accessor.componentType === 5125) out[i] = binView.getUint32(elemStart, true);
-          else if (accessor.componentType === 5121) out[i] = binView.getUint8(elemStart);
-          else if (accessor.componentType === 5122) out[i] = binView.getInt16(elemStart, true);
-          else out[i] = binView.getUint32(elemStart, true);
+          const base = start + i * stride;
+          if (accessor.componentType === 5123) out[i] = binView.getUint16(base, true);
+          else if (accessor.componentType === 5125) out[i] = binView.getUint32(base, true);
+          else if (accessor.componentType === 5121) out[i] = binView.getUint8(base);
+          else if (accessor.componentType === 5122) out[i] = binView.getInt16(base, true);
+          else out[i] = binView.getUint32(base, true);
         }
         return out;
       }
@@ -448,212 +817,225 @@
         if (Array.isArray(node.matrix) && node.matrix.length === 16) {
           return new Float32Array(node.matrix);
         }
-        return Mat4.fromTRS(
-          node.translation || [0, 0, 0],
-          node.rotation || [0, 0, 0, 1],
-          node.scale || [1, 1, 1]
-        );
+        const t = node.translation || [0, 0, 0];
+        const q = node.rotation || [0, 0, 0, 1];
+        const s = node.scale || [1, 1, 1];
+        const [x, y, z, w] = q;
+        const x2 = x + x, y2 = y + y, z2 = z + z;
+        const xx = x * x2, xy = x * y2, xz = x * z2;
+        const yy = y * y2, yz = y * z2, zz = z * z2;
+        const wx = w * x2, wy = w * y2, wz = w * z2;
+
+        return new Float32Array([
+          (1 - (yy + zz)) * s[0], (xy + wz) * s[0],        (xz - wy) * s[0],        0,
+          (xy - wz) * s[1],        (1 - (xx + zz)) * s[1], (yz + wx) * s[1],        0,
+          (xz + wy) * s[2],        (yz - wx) * s[2],        (1 - (xx + yy)) * s[2], 0,
+          t[0],                    t[1],                    t[2],                    1
+        ]);
       }
 
       function parseGlb(arrayBuffer) {
         const view = new DataView(arrayBuffer);
-        if (arrayBuffer.byteLength < 12) throw new Error('File too small to be a valid GLB.');
-
-        const magic = view.getUint32(0, true);
+        if (arrayBuffer.byteLength < 12) throw new Error('Invalid GLB size.');
+        if (view.getUint32(0, true) !== 0x46546C67) throw new Error('Invalid GLB header.');
         const version = view.getUint32(4, true);
-        if (magic !== 0x46546C67) throw new Error('Invalid GLB magic header.');
         if (version !== 2) throw new Error(`Unsupported glTF version: ${version}`);
 
-        let jsonText = null;
+        let jsonStr = null;
         let binView = null;
         let offset = 12;
 
         while (offset + 8 <= view.byteLength) {
-          const chunkLen = view.getUint32(offset, true);
-          const chunkType = view.getUint32(offset + 4, true);
-          const payloadStart = offset + 8;
-          const payloadEnd = Math.min(payloadStart + chunkLen, view.byteLength);
+          const len = view.getUint32(offset, true);
+          const type = view.getUint32(offset + 4, true);
+          const start = offset + 8;
+          const end = Math.min(start + len, view.byteLength);
 
-          if (chunkType === 0x4E4F534A) {
-            jsonText = new TextDecoder().decode(new Uint8Array(arrayBuffer, payloadStart, payloadEnd - payloadStart));
-          } else if (chunkType === 0x004E4942) {
-            binView = new DataView(arrayBuffer, payloadStart, payloadEnd - payloadStart);
+          if (type === 0x4E4F534A) {
+            jsonStr = new TextDecoder().decode(new Uint8Array(arrayBuffer, start, end - start));
+          } else if (type === 0x004E4942) {
+            binView = new DataView(arrayBuffer, start, end - start);
           }
-
-          const padded = (chunkLen + 3) & ~3;
-          offset = payloadStart + padded;
+          offset = start + ((len + 3) & ~3);
         }
 
-        if (!jsonText) throw new Error('GLB missing JSON chunk.');
-        const gltf = JSON.parse(jsonText);
+        if (!jsonStr) throw new Error('GLB missing JSON chunk.');
+        const gltf = JSON.parse(jsonStr);
         if (!binView && (gltf.bufferViews || []).length > 0) {
           throw new Error('GLB missing BIN chunk.');
         }
 
-        const parts = [];
+        const results = [];
         const nodes = gltf.nodes || [];
         const meshes = gltf.meshes || [];
 
-        function collectMeshPrimitives(meshIndex, worldMatrix, nodeName) {
-          const mesh = meshes[meshIndex];
+        function addMesh(meshIdx, worldMat, nameHint) {
+          const mesh = meshes[meshIdx];
           if (!mesh) return;
-
           for (const prim of mesh.primitives || []) {
-            if (prim.mode !== undefined && prim.mode !== 4) continue; // TRIANGLES only
+            if (prim.mode !== undefined && prim.mode !== 4) continue;
             const posAttr = prim.attributes && prim.attributes.POSITION;
             if (posAttr === undefined) continue;
 
             const posAcc = gltf.accessors[posAttr];
             const positions = readAccessorFloat32(gltf, binView, posAcc, 3);
+            const indices = prim.indices !== undefined
+              ? readAccessorIndices(gltf, binView, gltf.accessors[prim.indices])
+              : (() => {
+                  const arr = new Uint32Array(posAcc.count);
+                  for (let i = 0; i < posAcc.count; i++) arr[i] = i;
+                  return arr;
+                })();
 
-            let indices;
-            if (prim.indices !== undefined) {
-              indices = readAccessorIndices(gltf, binView, gltf.accessors[prim.indices]);
-            } else {
-              indices = new Uint32Array(posAcc.count);
-              for (let i = 0; i < posAcc.count; i++) indices[i] = i;
-            }
+            const normals = (prim.attributes && prim.attributes.NORMAL !== undefined)
+              ? readAccessorFloat32(gltf, binView, gltf.accessors[prim.attributes.NORMAL], 3)
+              : computeSmoothNormals(positions, indices);
 
-            let normals;
-            if (prim.attributes && prim.attributes.NORMAL !== undefined) {
-              normals = readAccessorFloat32(gltf, binView, gltf.accessors[prim.attributes.NORMAL], 3);
-            } else {
-              normals = computeSmoothNormals(positions, indices);
-            }
-
-            parts.push({
-              name: nodeName || mesh.name || 'GLB_Part',
+            const trs = decomposeGlbMatrix(worldMat);
+            results.push({
+              name: nameHint || mesh.name || 'GLB_Part',
               positions,
               normals,
               indices,
-              matrix: worldMatrix
+              t: trs.t,
+              r: trs.r,
+              s: trs.s
             });
           }
         }
 
-        function walkNode(nodeIndex, parentMatrix) {
-          const node = nodes[nodeIndex];
+        function walk(nodeIdx, parentMat) {
+          const node = nodes[nodeIdx];
           if (!node) return;
-          const worldMatrix = Mat4.multiply(parentMatrix, getNodeLocalMatrix(node));
-
-          if (node.mesh !== undefined) {
-            collectMeshPrimitives(node.mesh, worldMatrix, node.name);
-          }
-          for (const childIdx of node.children || []) {
-            walkNode(childIdx, worldMatrix);
-          }
+          const worldMat = Mat4.multiply(parentMat, getNodeLocalMatrix(node));
+          if (node.mesh !== undefined) addMesh(node.mesh, worldMat, node.name);
+          for (const ch of node.children || []) walk(ch, worldMat);
         }
 
         const scenes = gltf.scenes || [];
-        const activeScene = scenes[gltf.scene || 0] || scenes[0];
-        if (activeScene && Array.isArray(activeScene.nodes) && activeScene.nodes.length > 0) {
-          for (const rootIdx of activeScene.nodes) {
-            walkNode(rootIdx, Mat4.identity());
-          }
+        const scene = scenes[gltf.scene || 0] || scenes[0];
+        if (scene && Array.isArray(scene.nodes) && scene.nodes.length > 0) {
+          for (const r of scene.nodes) walk(r, Mat4.identity());
         } else {
-          // Fallback if scene nodes aren't listed
-          for (let i = 0; i < nodes.length; i++) {
-            walkNode(i, Mat4.identity());
-          }
-          if (parts.length === 0) {
-            for (let m = 0; m < meshes.length; m++) {
-              collectMeshPrimitives(m, Mat4.identity(), meshes[m].name);
-            }
+          for (let i = 0; i < nodes.length; i++) walk(i, Mat4.identity());
+          if (!results.length) {
+            for (let m = 0; m < meshes.length; m++) addMesh(m, Mat4.identity(), meshes[m].name);
           }
         }
 
-        return parts;
+        return results;
       }
 
-      // --- Auto-Frame Camera Around Loaded Model ---
+      // --- Export OBJ ---
+      function exportSceneToObj() {
+        if (!sceneParts.length) return;
+        const lines = ['# Exported from 3D Studio'];
+        let vOffset = 1;
+
+        for (const p of sceneParts) {
+          lines.push(`o ${p.name.replace(/\s+/g, '_')}`);
+          const m = Mat4.fromEulerTRS(p.t, p.r, p.s);
+
+          for (let i = 0; i < p.positions.length; i += 3) {
+            const x = p.positions[i], y = p.positions[i + 1], z = p.positions[i + 2];
+            const wx = m[0] * x + m[4] * y + m[8] * z + m[12];
+            const wy = m[1] * x + m[5] * y + m[9] * z + m[13];
+            const wz = m[2] * x + m[6] * y + m[10] * z + m[14];
+            lines.push(`v ${wx.toFixed(5)} ${wy.toFixed(5)} ${wz.toFixed(5)}`);
+          }
+
+          for (let i = 0; i + 2 < p.indices.length; i += 3) {
+            const a = p.indices[i] + vOffset;
+            const b = p.indices[i + 1] + vOffset;
+            const c = p.indices[i + 2] + vOffset;
+            lines.push(`f ${a} ${b} ${c}`);
+          }
+
+          vOffset += p.positions.length / 3;
+        }
+
+        const blob = new Blob([lines.join('\n')], { type: 'text/plain' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'scene-export.obj';
+        a.click();
+        URL.revokeObjectURL(url);
+        statusEl.textContent = 'Exported scene-export.obj';
+      }
+
+      // --- Camera & Tools ---
       let camYaw = 0.55;
       let camPitch = 0.35;
-      let camDist = 5.0;
-      let camTarget = [0, 0, 0];
-      let inputMode = 'orbit'; // 'orbit' or 'pan'
+      let camDist = 6.0;
+      let camTarget = [0, 0.5, 0];
+      let showGrid = true;
 
       function resetCamera() {
-        if (!gpuParts.length) {
-          camYaw = 0.55;
-          camPitch = 0.35;
-          camDist = 5.0;
-          camTarget = [0, 0, 0];
+        if (!sceneParts.length) {
+          camYaw = 0.55; camPitch = 0.35; camDist = 6.0; camTarget = [0, 0.5, 0];
           return;
         }
-
         let minX = Infinity, minY = Infinity, minZ = Infinity;
         let maxX = -Infinity, maxY = -Infinity, maxZ = -Infinity;
-
-        for (const p of gpuParts) {
-          gl.bindBuffer(gl.ARRAY_BUFFER, p.posBuf);
-          // Read approximate bounds from matrix translation + scale
-          const m = p.matrix;
-          const sx = Math.hypot(m[0], m[1], m[2]) || 1;
-          const sy = Math.hypot(m[4], m[5], m[6]) || 1;
-          const sz = Math.hypot(m[8], m[9], m[10]) || 1;
-          const tx = m[12], ty = m[13], tz = m[14];
-          minX = Math.min(minX, tx - sx);
-          minY = Math.min(minY, ty - sy);
-          minZ = Math.min(minZ, tz - sz);
-          maxX = Math.max(maxX, tx + sx);
-          maxY = Math.max(maxY, ty + sy);
-          maxZ = Math.max(maxZ, tz + sz);
+        for (const p of sceneParts) {
+          const sx = Math.max(0.2, Math.abs(p.s[0]));
+          const sy = Math.max(0.2, Math.abs(p.s[1]));
+          const sz = Math.max(0.2, Math.abs(p.s[2]));
+          minX = Math.min(minX, p.t[0] - sx); minY = Math.min(minY, p.t[1] - sy); minZ = Math.min(minZ, p.t[2] - sz);
+          maxX = Math.max(maxX, p.t[0] + sx); maxY = Math.max(maxY, p.t[1] + sy); maxZ = Math.max(maxZ, p.t[2] + sz);
         }
-
-        camTarget = [
-          (minX + maxX) * 0.5,
-          (minY + maxY) * 0.5,
-          (minZ + maxZ) * 0.5
-        ];
-        const radius = Math.max(
-          0.75,
-          Math.hypot(maxX - minX, maxY - minY, maxZ - minZ) * 0.65
-        );
-        camDist = radius * 2.2;
+        camTarget = [(minX + maxX) * 0.5, (minY + maxY) * 0.5, (minZ + maxZ) * 0.5];
+        const span = Math.max(1.0, Math.hypot(maxX - minX, maxY - minY, maxZ - minZ) * 0.65);
+        camDist = span * 2.1;
         camYaw = 0.55;
         camPitch = 0.32;
       }
 
-      // --- File Loading ---
-      async function handleFile(file) {
+      function setTool(tool) {
+        activeTool = tool;
+        for (const btn of document.querySelectorAll('[data-tool]')) {
+          btn.classList.toggle('active', btn.dataset.tool === tool);
+        }
+        statusEl.textContent = `Tool: ${tool.toUpperCase()}`;
+      }
+
+      async function loadModelFile(file) {
         if (!file) return;
         const lower = file.name.toLowerCase();
         try {
-          statusEl.textContent = `Loading ${file.name}...`;
-          let parts = [];
+          statusEl.textContent = `Importing ${file.name}...`;
+          let rawParts = [];
           if (lower.endsWith('.glb')) {
-            const buf = await file.arrayBuffer();
-            parts = parseGlb(buf);
+            rawParts = parseGlb(await file.arrayBuffer());
           } else if (lower.endsWith('.obj')) {
-            const txt = await file.text();
-            parts = parseObj(txt);
+            rawParts = parseObj(await file.text());
           } else {
-            throw new Error('Please choose a .glb or .obj file.');
+            throw new Error('Select a .glb or .obj file.');
           }
+          if (!rawParts.length) throw new Error('No mesh geometry found.');
 
-          if (!parts.length) {
-            throw new Error('No triangle mesh data found in file.');
-          }
-
-          uploadParts(parts);
+          clearScene();
+          for (const rp of rawParts) sceneParts.push(createGpuPart(rp));
+          selectedId = sceneParts[0].id;
+          refreshInspector();
           resetCamera();
-          const totalTris = parts.reduce((acc, p) => acc + Math.floor(p.count / 3), 0);
-          statusEl.textContent = `Loaded "${file.name}" — ${parts.length} part(s), ${totalTris.toLocaleString()} tris`;
+
+          const totalTris = sceneParts.reduce((sum, p) => sum + Math.floor(p.indices.length / 3), 0);
+          statusEl.textContent = `Loaded "${file.name}" (${sceneParts.length} parts, ${totalTris.toLocaleString()} tris)`;
         } catch (err) {
-          statusEl.textContent = `Import error: ${err.message}`;
+          statusEl.textContent = `Error: ${err.message}`;
         }
       }
 
-      importBtn.addEventListener('click', () => fileInput.click());
-      resetCamBtn.addEventListener('click', resetCamera);
-      modeBtn.addEventListener('click', () => {
-        inputMode = inputMode === 'orbit' ? 'pan' : 'orbit';
-        modeBtn.textContent = `Mode: ${inputMode === 'orbit' ? 'Orbit' : 'Pan'}`;
-      });
+      // --- UI Events ---
+      document.getElementById('importBtn').addEventListener('click', () => fileInput.click());
+      document.getElementById('exportObjBtn').addEventListener('click', exportSceneToObj);
+      document.getElementById('resetCamBtn').addEventListener('click', resetCamera);
 
       fileInput.addEventListener('change', (e) => {
         const f = e.target.files && e.target.files[0];
-        if (f) handleFile(f);
+        if (f) loadModelFile(f);
         fileInput.value = '';
       });
 
@@ -661,36 +1043,110 @@
       window.addEventListener('drop', (e) => {
         e.preventDefault();
         const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
-        if (f) handleFile(f);
+        if (f) loadModelFile(f);
+      });
+
+      for (const btn of document.querySelectorAll('[data-tool]')) {
+        btn.addEventListener('click', () => setTool(btn.dataset.tool));
+      }
+
+      document.getElementById('addCubeBtn').addEventListener('click', () => {
+        const part = createGpuPart(createCubeData(`Cube_${nextId}`, [0, 0.75, 0]));
+        sceneParts.push(part);
+        selectedId = part.id;
+        refreshInspector();
+      });
+
+      document.getElementById('addSphereBtn').addEventListener('click', () => {
+        const part = createGpuPart(createSphereData(`Sphere_${nextId}`, [0, 0.85, 0]));
+        sceneParts.push(part);
+        selectedId = part.id;
+        refreshInspector();
+      });
+
+      document.getElementById('dupBtn').addEventListener('click', () => {
+        const sel = getSelectedPart();
+        if (!sel) return;
+        const copy = createGpuPart({
+          name: `${sel.name}_Copy`,
+          positions: new Float32Array(sel.positions),
+          normals: new Float32Array(sel.normals),
+          indices: new Uint32Array(sel.indices),
+          t: [sel.t[0] + 0.6, sel.t[1], sel.t[2]],
+          r: [...sel.r],
+          s: [...sel.s]
+        });
+        sceneParts.push(copy);
+        selectedId = copy.id;
+        refreshInspector();
+      });
+
+      document.getElementById('delBtn').addEventListener('click', () => {
+        const idx = sceneParts.findIndex((p) => p.id === selectedId);
+        if (idx < 0) return;
+        deleteGpuPart(sceneParts[idx]);
+        sceneParts.splice(idx, 1);
+        selectedId = sceneParts.length ? sceneParts[Math.max(0, idx - 1)].id : null;
+        refreshInspector();
+      });
+
+      gridBtn.addEventListener('click', () => {
+        showGrid = !showGrid;
+        gridBtn.classList.toggle('active', showGrid);
+      });
+
+      window.addEventListener('keydown', (e) => {
+        if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
+        if (e.key === '1') setTool('select');
+        else if (e.key === '2') setTool('move');
+        else if (e.key === '3') setTool('rotate');
+        else if (e.key === '4') setTool('scale');
+        else if (e.key.toLowerCase() === 'r') resetCamera();
       });
 
       // --- Mouse Controls ---
-      let dragButton = -1;
-      let lastX = 0, lastY = 0;
+      let mouseBtn = -1;
+      let prevX = 0, prevY = 0;
 
       canvas.addEventListener('contextmenu', (e) => e.preventDefault());
       canvas.addEventListener('mousedown', (e) => {
-        dragButton = e.button;
-        lastX = e.clientX;
-        lastY = e.clientY;
+        mouseBtn = e.button;
+        prevX = e.clientX;
+        prevY = e.clientY;
       });
-      window.addEventListener('mouseup', () => {
-        dragButton = -1;
-      });
-      window.addEventListener('mousemove', (e) => {
-        if (dragButton < 0) return;
-        const dx = e.clientX - lastX;
-        const dy = e.clientY - lastY;
-        lastX = e.clientX;
-        lastY = e.clientY;
+      window.addEventListener('mouseup', () => { mouseBtn = -1; });
 
-        if (dragButton === 0 && inputMode === 'orbit') {
+      window.addEventListener('mousemove', (e) => {
+        if (mouseBtn < 0) return;
+        const dx = e.clientX - prevX;
+        const dy = e.clientY - prevY;
+        prevX = e.clientX;
+        prevY = e.clientY;
+
+        const sel = getSelectedPart();
+        if (mouseBtn === 0 && activeTool !== 'select' && sel) {
+          if (activeTool === 'move') {
+            const scale = camDist * 0.0022;
+            const rightX = Math.cos(camYaw), rightZ = -Math.sin(camYaw);
+            sel.t[0] += rightX * dx * scale;
+            sel.t[2] += rightZ * dx * scale;
+            sel.t[1] -= dy * scale;
+          } else if (activeTool === 'rotate') {
+            sel.r[1] += dx * 0.6;
+            sel.r[0] += dy * 0.6;
+          } else if (activeTool === 'scale') {
+            const delta = (dx - dy) * 0.01;
+            sel.s[0] = Math.max(0.05, sel.s[0] + delta);
+            sel.s[1] = Math.max(0.05, sel.s[1] + delta);
+            sel.s[2] = Math.max(0.05, sel.s[2] + delta);
+          }
+          syncInputsFromSelected();
+        } else if (mouseBtn === 0) {
           camYaw -= dx * 0.008;
           camPitch = Math.max(-1.45, Math.min(1.45, camPitch + dy * 0.008));
         } else {
-          const panScale = camDist * 0.0018;
-          const rightX = Math.cos(camYaw);
-          const rightZ = -Math.sin(camYaw);
+          const panScale = camDist * 0.002;
+          const rightX = Math.cos(camYaw), rightZ = -Math.sin(camYaw);
           camTarget[0] -= rightX * dx * panScale;
           camTarget[2] -= rightZ * dx * panScale;
           camTarget[1] += dy * panScale;
@@ -702,33 +1158,43 @@
         camDist = Math.max(0.25, Math.min(250, camDist * (1 + Math.sign(e.deltaY) * 0.1)));
       }, { passive: false });
 
-      // --- PS4 Controller / Gamepad Polling ---
-      let prevCrossPressed = false;
-      let prevSquarePressed = false;
+      // --- PS4 Gamepad Controls ---
+      const toolCycle = ['select', 'move', 'rotate', 'scale'];
+      let prevCross = false, prevSquare = false, prevCircle = false, prevL1 = false, prevR1 = false;
 
       function pollGamepad(dt) {
         const pads = navigator.getGamepads ? navigator.getGamepads() : [];
         const pad = pads && (pads[0] || pads[1] || pads[2] || pads[3]);
         if (!pad) return;
 
-        const deadzone = 0.16;
-        const applyDz = (v) => (Math.abs(v) < deadzone ? 0 : (v - Math.sign(v) * deadzone) / (1 - deadzone));
+        const dz = 0.16;
+        const clean = (v) => (Math.abs(v) < dz ? 0 : (v - Math.sign(v) * dz) / (1 - dz));
+        const lx = clean(pad.axes[0] || 0);
+        const ly = clean(pad.axes[1] || 0);
+        const ry = clean(pad.axes[3] || 0);
 
-        const lx = applyDz(pad.axes[0] || 0);
-        const ly = applyDz(pad.axes[1] || 0);
-        const ry = applyDz(pad.axes[3] || 0);
-
+        const sel = getSelectedPart();
         if (lx !== 0 || ly !== 0) {
-          if (inputMode === 'orbit') {
+          if (activeTool === 'move' && sel) {
+            const speed = camDist * 1.5 * dt;
+            const rightX = Math.cos(camYaw), rightZ = -Math.sin(camYaw);
+            sel.t[0] += rightX * lx * speed;
+            sel.t[2] += rightZ * lx * speed;
+            sel.t[1] -= ly * speed;
+            syncInputsFromSelected();
+          } else if (activeTool === 'rotate' && sel) {
+            sel.r[1] += lx * 95 * dt;
+            sel.r[0] += ly * 95 * dt;
+            syncInputsFromSelected();
+          } else if (activeTool === 'scale' && sel) {
+            const factor = 1 + (lx - ly) * 0.9 * dt;
+            sel.s[0] = Math.max(0.05, sel.s[0] * factor);
+            sel.s[1] = Math.max(0.05, sel.s[1] * factor);
+            sel.s[2] = Math.max(0.05, sel.s[2] * factor);
+            syncInputsFromSelected();
+          } else {
             camYaw -= lx * 2.1 * dt;
             camPitch = Math.max(-1.45, Math.min(1.45, camPitch + ly * 1.8 * dt));
-          } else {
-            const panSpeed = camDist * 1.4 * dt;
-            const rightX = Math.cos(camYaw);
-            const rightZ = -Math.sin(camYaw);
-            camTarget[0] += rightX * lx * panSpeed;
-            camTarget[2] += rightZ * lx * panSpeed;
-            camTarget[1] -= ly * panSpeed;
           }
         }
 
@@ -736,22 +1202,39 @@
           camDist = Math.max(0.25, Math.min(250, camDist * (1 + ry * 1.4 * dt)));
         }
 
-        // Cross (button 0) toggles Orbit / Pan
-        const crossPressed = !!(pad.buttons[0] && pad.buttons[0].pressed);
-        if (crossPressed && !prevCrossPressed) {
-          modeBtn.click();
+        // Cross (0): cycle active tool
+        const cross = !!(pad.buttons[0] && pad.buttons[0].pressed);
+        if (cross && !prevCross) {
+          const next = toolCycle[(toolCycle.indexOf(activeTool) + 1) % toolCycle.length];
+          setTool(next);
         }
-        prevCrossPressed = crossPressed;
+        prevCross = cross;
 
-        // Square (button 2) resets camera
-        const squarePressed = !!(pad.buttons[2] && pad.buttons[2].pressed);
-        if (squarePressed && !prevSquarePressed) {
-          resetCamera();
+        // Circle (1): back to camera/select tool
+        const circle = !!(pad.buttons[1] && pad.buttons[1].pressed);
+        if (circle && !prevCircle) setTool('select');
+        prevCircle = circle;
+
+        // Square (2): reset camera
+        const square = !!(pad.buttons[2] && pad.buttons[2].pressed);
+        if (square && !prevSquare) resetCamera();
+        prevSquare = square;
+
+        // L1 (4) / R1 (5): cycle selected part
+        const l1 = !!(pad.buttons[4] && pad.buttons[4].pressed);
+        const r1 = !!(pad.buttons[5] && pad.buttons[5].pressed);
+        if (sceneParts.length > 0 && ((l1 && !prevL1) || (r1 && !prevR1))) {
+          const curIdx = sceneParts.findIndex((p) => p.id === selectedId);
+          const dir = r1 && !prevR1 ? 1 : -1;
+          const nextIdx = (curIdx + dir + sceneParts.length) % sceneParts.length;
+          selectedId = sceneParts[nextIdx].id;
+          refreshInspector();
         }
-        prevSquarePressed = squarePressed;
+        prevL1 = l1;
+        prevR1 = r1;
       }
 
-      // --- Resize & Render Loop ---
+      // --- Resize & Render ---
       function resize() {
         const dpr = Math.min(window.devicePixelRatio || 1, 2);
         const w = Math.max(1, Math.floor(canvas.clientWidth * dpr));
@@ -772,44 +1255,88 @@
         pollGamepad(dt);
         resize();
 
-        gl.clearColor(0.08, 0.09, 0.11, 1.0);
+        gl.clearColor(0.07, 0.08, 0.11, 1.0);
         gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-
-        gl.useProgram(program);
 
         const aspect = canvas.width / Math.max(1, canvas.height);
         const projMat = Mat4.perspective((50 * Math.PI) / 180, aspect, 0.05, 500);
-
-        const cosPitch = Math.cos(camPitch);
+        const cosP = Math.cos(camPitch);
         const eye = [
-          camTarget[0] + camDist * cosPitch * Math.sin(camYaw),
+          camTarget[0] + camDist * cosP * Math.sin(camYaw),
           camTarget[1] + camDist * Math.sin(camPitch),
-          camTarget[2] + camDist * cosPitch * Math.cos(camYaw)
+          camTarget[2] + camDist * cosP * Math.cos(camYaw)
         ];
         const viewMat = Mat4.lookAt(eye, camTarget, [0, 1, 0]);
 
-        gl.uniformMatrix4fv(locs.uView, false, viewMat);
-        gl.uniformMatrix4fv(locs.uProj, false, projMat);
+        // Floor grid
+        if (showGrid) {
+          gl.useProgram(lineProg);
+          gl.uniformMatrix4fv(lineLocs.uModel, false, Mat4.identity());
+          gl.uniformMatrix4fv(lineLocs.uView, false, viewMat);
+          gl.uniformMatrix4fv(lineLocs.uProj, false, projMat);
+          gl.uniform3f(lineLocs.uColor, 0.22, 0.26, 0.34);
 
-        for (const p of gpuParts) {
-          gl.uniformMatrix4fv(locs.uModel, false, p.matrix);
+          gl.bindBuffer(gl.ARRAY_BUFFER, gridBuf);
+          gl.enableVertexAttribArray(lineLocs.aPos);
+          gl.vertexAttribPointer(lineLocs.aPos, 3, gl.FLOAT, false, 0, 0);
+          gl.drawArrays(gl.LINES, 0, gridVertexCount);
+        }
 
-          gl.bindBuffer(gl.ARRAY_BUFFER, p.posBuf);
-          gl.enableVertexAttribArray(locs.aPos);
-          gl.vertexAttribPointer(locs.aPos, 3, gl.FLOAT, false, 0, 0);
+        const shadeMode = shadeSelect.value;
 
-          gl.bindBuffer(gl.ARRAY_BUFFER, p.normBuf);
-          gl.enableVertexAttribArray(locs.aNormal);
-          gl.vertexAttribPointer(locs.aNormal, 3, gl.FLOAT, false, 0, 0);
+        for (const p of sceneParts) {
+          const modelMat = Mat4.fromEulerTRS(p.t, p.r, p.s);
+          const isSel = p.id === selectedId;
 
-          gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, p.idxBuf);
-          gl.drawElements(gl.TRIANGLES, p.count, p.idxType, 0);
+          if (shadeMode !== 'wireframe') {
+            gl.useProgram(meshProg);
+            gl.uniformMatrix4fv(meshLocs.uModel, false, modelMat);
+            gl.uniformMatrix4fv(meshLocs.uView, false, viewMat);
+            gl.uniformMatrix4fv(meshLocs.uProj, false, projMat);
+            gl.uniform1f(meshLocs.uFlatShade, shadeMode === 'flat' ? 1.0 : 0.0);
+            if (isSel) gl.uniform3f(meshLocs.uColor, 0.42, 0.68, 0.98);
+            else gl.uniform3f(meshLocs.uColor, 0.72, 0.77, 0.86);
+
+            gl.bindBuffer(gl.ARRAY_BUFFER, p.posBuf);
+            gl.enableVertexAttribArray(meshLocs.aPos);
+            gl.vertexAttribPointer(meshLocs.aPos, 3, gl.FLOAT, false, 0, 0);
+
+            gl.bindBuffer(gl.ARRAY_BUFFER, p.normBuf);
+            gl.enableVertexAttribArray(meshLocs.aNormal);
+            gl.vertexAttribPointer(meshLocs.aNormal, 3, gl.FLOAT, false, 0, 0);
+
+            gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, p.idxBuf);
+            gl.drawElements(gl.TRIANGLES, p.idxCount, p.idxType, 0);
+          }
+
+          if (shadeMode === 'wireframe' || isSel) {
+            gl.useProgram(lineProg);
+            gl.uniformMatrix4fv(lineLocs.uModel, false, modelMat);
+            gl.uniformMatrix4fv(lineLocs.uView, false, viewMat);
+            gl.uniformMatrix4fv(lineLocs.uProj, false, projMat);
+            if (shadeMode === 'wireframe') {
+              gl.uniform3f(lineLocs.uColor, isSel ? 0.38 : 0.68, isSel ? 0.88 : 0.76, isSel ? 1.0 : 0.88);
+            } else {
+              gl.uniform3f(lineLocs.uColor, 0.25, 0.85, 1.0);
+            }
+
+            gl.bindBuffer(gl.ARRAY_BUFFER, p.posBuf);
+            gl.enableVertexAttribArray(lineLocs.aPos);
+            gl.vertexAttribPointer(lineLocs.aPos, 3, gl.FLOAT, false, 0, 0);
+
+            gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, p.wireBuf);
+            gl.drawElements(gl.LINES, p.wireCount, gl.UNSIGNED_INT, 0);
+          }
         }
 
         requestAnimationFrame(render);
       }
 
-      loadDefaultCube();
+      // Start with a starter part so the scene isn't empty
+      const starter = createGpuPart(createCubeData('StarterCube', [0, 0.75, 0]));
+      sceneParts.push(starter);
+      selectedId = starter.id;
+      refreshInspector();
       requestAnimationFrame(render);
     })();
   </script>
