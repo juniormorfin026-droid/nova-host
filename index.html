@@ -810,6 +810,175 @@
   input[type="file"] {
     display: none;
   }
+
+  /* Dense Blender Workstation Layout (v4) */
+  .pane-box {
+    background-color: #242424;
+    border: 1px solid #121212;
+    border-radius: 3px;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .pane-header {
+    height: 22px;
+    background-color: #2c2c2c;
+    border-bottom: 1px solid #161616;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 6px;
+    font-size: 10px;
+    color: #d0d0d0;
+    flex-shrink: 0;
+  }
+  .pane-subbar {
+    height: 20px;
+    background-color: #262626;
+    border-bottom: 1px solid #171717;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 0 6px;
+    font-size: 10px;
+    color: #b5b5b5;
+    flex-shrink: 0;
+  }
+  .mini-pill {
+    background-color: #363636;
+    border: 1px solid #1e1e1e;
+    color: #dcdcdc;
+    border-radius: 2px;
+    padding: 1px 6px;
+    font-size: 10px;
+    cursor: pointer;
+  }
+  .mini-pill:hover { background-color: #484848; color: #fff; }
+  .mini-pill.active { background-color: #4772b3; color: #fff; }
+
+  #center-work-stack {
+    flex: 1 1 auto;
+    min-width: 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    background-color: #1b1b1b;
+    gap: 2px;
+    padding: 2px;
+  }
+  #upper-split-row {
+    flex: 1.25 1 0;
+    min-height: 0;
+    display: flex;
+    gap: 2px;
+  }
+  #lower-node-row {
+    flex: 0.85 1 0;
+    min-height: 120px;
+    display: flex;
+    gap: 2px;
+  }
+  #node-canvas-area {
+    flex: 1;
+    position: relative;
+    background-color: #1f1f1f;
+    background-image: radial-gradient(#343434 1px, transparent 1px);
+    background-size: 16px 16px;
+    overflow: hidden;
+  }
+  .blender-node {
+    position: absolute;
+    min-width: 118px;
+    background-color: #2b2b2b;
+    border: 1px solid #121212;
+    border-radius: 4px;
+    box-shadow: 0 3px 8px rgba(0,0,0,0.55);
+    font-size: 10px;
+    z-index: 4;
+  }
+  .blender-node-hdr {
+    padding: 3px 7px;
+    font-weight: 600;
+    color: #fff;
+    border-radius: 3px 3px 0 0;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .node-hdr-geo { background-color: #2d6a58; }
+  .node-hdr-shd { background-color: #7c3535; }
+  .node-hdr-cmp { background-color: #365685; }
+  .blender-node-body {
+    padding: 5px 7px;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    color: #cccccc;
+  }
+  .node-socket-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+  }
+  .node-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    border: 1px solid #111;
+    display: inline-block;
+  }
+  .brush-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 3px;
+    padding: 5px;
+  }
+  .brush-tile {
+    background-color: #2e2e2e;
+    border: 1px solid #191919;
+    border-radius: 3px;
+    padding: 4px 2px;
+    text-align: center;
+    cursor: pointer;
+    font-size: 9.5px;
+    color: #cfcfcf;
+  }
+  .brush-tile:hover { background-color: #3e3e3e; color: #fff; }
+  .brush-tile.active { background-color: #4772b3; color: #fff; }
+
+  .script-box {
+    flex: 1;
+    background-color: #191919;
+    color: #9cdcfe;
+    font-family: Consolas, 'Courier New', monospace;
+    font-size: 10px;
+    padding: 6px;
+    border: none;
+    outline: none;
+    resize: none;
+    line-height: 1.35;
+  }
+  .dope-track-bar {
+    height: 16px;
+    background-color: #222222;
+    border-bottom: 1px solid #181818;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 8px;
+    font-size: 9.5px;
+    color: #b8b8b8;
+  }
+  .key-pip {
+    display: inline-block;
+    width: 7px;
+    height: 7px;
+    background-color: #f5b041;
+    transform: rotate(45deg);
+    margin: 0 3px;
+  }
+
 </style>
 </head>
 <body>
@@ -836,10 +1005,15 @@
       <div class="workspace-tabs">
         <div class="ws-tab active" onclick="setWorkspace(this, 'Layout')">Layout</div>
         <div class="ws-tab" onclick="setWorkspace(this, 'Modeling')">Modeling</div>
+        <div class="ws-tab" onclick="setWorkspace(this, 'Sculpting')">Sculpting</div>
         <div class="ws-tab" onclick="setWorkspace(this, 'UV Editing')">UV Editing</div>
+        <div class="ws-tab" onclick="setWorkspace(this, 'Texture Paint')">Texture Paint</div>
         <div class="ws-tab" onclick="setWorkspace(this, 'Shading')">Shading</div>
+        <div class="ws-tab" onclick="setWorkspace(this, 'Lighting')">Lighting</div>
         <div class="ws-tab" onclick="setWorkspace(this, 'Animation')">Animation</div>
         <div class="ws-tab" onclick="setWorkspace(this, 'Rendering')">Rendering</div>
+        <div class="ws-tab" onclick="setWorkspace(this, 'Compositing')">Compositing</div>
+        <div class="ws-tab" onclick="setWorkspace(this, 'Scripting')">Scripting</div>
       </div>
     </div>
 
@@ -942,127 +1116,205 @@
   <!-- Main Workspace Container -->
   <div id="main-container">
 
-    <!-- Left / Center 3D Viewport -->
-    <div id="viewport-wrapper">
-      <!-- Viewport Header -->
-      <div id="viewport-header">
-        <div class="vp-left-controls">
-          <div class="mode-pill" onclick="openMenu('menu-mode', this, event)">
-            <span id="current-mode-label">Object Mode</span> ▾
+    <!-- Center Multi-Pane Workstation Stack -->
+    <div id="center-work-stack">
+      <div id="upper-split-row">
+        <div id="viewport-wrapper">
+          <div id="viewport-header">
+            <div class="vp-left-controls">
+              <div class="mode-pill" onclick="openMenu('menu-mode', this, event)">
+                <span id="current-mode-label">Object Mode</span> ▾
+              </div>
+              <button class="menu-btn" onclick="openMenu('menu-vp-view', this, event)">View</button>
+              <button class="menu-btn" onclick="openMenu('menu-vp-add', this, event)">Add</button>
+              <button class="menu-btn" onclick="openMenu('menu-vp-obj', this, event)">Object</button>
+            </div>
+            <div class="vp-center-controls">
+              <select id="transform-space" class="blender-select" title="Transform Orientation" onchange="showToast('Orientation: ' + this.value)">
+                <option value="GLOBAL">Global</option>
+                <option value="LOCAL">Local</option>
+              </select>
+              <select id="pivot-point" class="blender-select" title="Transform Pivot Point" onchange="showToast('Pivot: ' + this.value)">
+                <option value="MEDIAN">Median Point</option>
+                <option value="ORIGIN">Object Origin</option>
+                <option value="CURSOR">3D Cursor</option>
+              </select>
+              <button id="btn-snap" class="vp-icon-btn" onclick="toggleSnap()" title="Toggle Grid Snap (0.5m)">🧲 Snap</button>
+            </div>
+            <div class="vp-right-controls">
+              <button id="btn-overlays" class="vp-icon-btn active" onclick="toggleOverlays()" title="Show Overlays (Grid &amp; Axes)">Overlays</button>
+              <div class="icon-btn-group" title="Viewport Shading Mode">
+                <button id="shade-wire" class="vp-icon-btn" onclick="setShadingMode('WIRE')" title="Wireframe">Wire</button>
+                <button id="shade-solid" class="vp-icon-btn active" onclick="setShadingMode('SOLID')" title="Solid">Solid</button>
+                <button id="shade-mat" class="vp-icon-btn" onclick="setShadingMode('MATERIAL')" title="Material Preview (Textures)">Material</button>
+                <button id="shade-render" class="vp-icon-btn" onclick="setShadingMode('RENDERED')" title="Rendered">Rendered</button>
+              </div>
+              <button class="vp-icon-btn" onclick="toggleNPanel()" title="Toggle Transform Sidebar (N)">N-Panel</button>
+            </div>
           </div>
 
-          <button class="menu-btn" onclick="openMenu('menu-vp-view', this, event)">View</button>
-          <button class="menu-btn" onclick="openMenu('menu-vp-add', this, event)">Add</button>
-          <button class="menu-btn" onclick="openMenu('menu-vp-obj', this, event)">Object</button>
-        </div>
+          <div id="canvas-container">
+            <canvas id="gl-canvas"></canvas>
 
-        <div class="vp-center-controls">
-          <select id="transform-space" class="blender-select" title="Transform Orientation" onchange="showToast('Orientation: ' + this.value)">
-            <option value="GLOBAL">Global</option>
-            <option value="LOCAL">Local</option>
-          </select>
-          <select id="pivot-point" class="blender-select" title="Transform Pivot Point" onchange="showToast('Pivot: ' + this.value)">
-            <option value="MEDIAN">Median Point</option>
-            <option value="ORIGIN">Object Origin</option>
-            <option value="CURSOR">3D Cursor</option>
-          </select>
-          <button id="btn-snap" class="vp-icon-btn" onclick="toggleSnap()" title="Toggle Grid Snap (0.5m)">🧲 Snap</button>
-        </div>
+            <div id="vp-overlay-info">
+              <div id="vp-persp-label">User Perspective</div>
+              <div id="vp-active-label" class="dim">(1) Collection | Cube</div>
+              <div id="vp-stats-label" class="dim" style="font-size:10px; margin-top:2px;">Verts: 24 | Tris: 12</div>
+            </div>
 
-        <div class="vp-right-controls">
-          <button id="btn-overlays" class="vp-icon-btn active" onclick="toggleOverlays()" title="Show Overlays (Grid &amp; Axes)">Overlays</button>
-          <div class="icon-btn-group" title="Viewport Shading Mode">
-            <button id="shade-wire" class="vp-icon-btn" onclick="setShadingMode('WIRE')" title="Wireframe">Wire</button>
-            <button id="shade-solid" class="vp-icon-btn active" onclick="setShadingMode('SOLID')" title="Solid">Solid</button>
-            <button id="shade-mat" class="vp-icon-btn" onclick="setShadingMode('MATERIAL')" title="Material Preview (Textures)">Material</button>
-            <button id="shade-render" class="vp-icon-btn" onclick="setShadingMode('RENDERED')" title="Rendered">Rendered</button>
+            <div id="tool-shelf">
+              <button id="tool-select" class="tool-btn active" onclick="setActiveTool('SELECT')" title="Select / Orbit (W)">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4l7 16 2.5-6.5L20 11z"/></svg>
+              </button>
+              <button id="tool-cursor" class="tool-btn" onclick="setActiveTool('CURSOR')" title="Snap Selected to Origin / Center">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="7" stroke-dasharray="3 3"/><line x1="12" y1="2" x2="12" y2="22"/><line x1="2" y1="12" x2="22" y2="12"/></svg>
+              </button>
+              <div class="tool-sep"></div>
+              <button id="tool-move" class="tool-btn" onclick="setActiveTool('MOVE')" title="Move Selected (G)">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 9l-3 3 3 3M9 5l3-3 3 3M19 9l3 3-3 3M9 19l3 3 3-3M2 12h20M12 2v20"/></svg>
+              </button>
+              <button id="tool-rotate" class="tool-btn" onclick="setActiveTool('ROTATE')" title="Rotate Selected (R)">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 1 1-3-6.7"/><polyline points="21 3 21 9 15 9"/></svg>
+              </button>
+              <button id="tool-scale" class="tool-btn" onclick="setActiveTool('SCALE')" title="Scale Selected (S)">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><polyline points="15 3 21 3 21 9"/><line x1="14" y1="10" x2="21" y2="3"/></svg>
+              </button>
+              <div class="tool-sep"></div>
+              <button class="tool-btn" onclick="fitViewportFull()" title="Fit Full Viewport (Home)">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg>
+              </button>
+            </div>
+
+            <div id="n-panel">
+              <div style="font-weight:600; margin-bottom:6px; border-bottom:1px solid #333; padding-bottom:3px; display:flex; justify-content:space-between;">
+                <span>Item &amp; View</span>
+                <span style="cursor:pointer; color:#999;" onclick="toggleNPanel()">✕</span>
+              </div>
+              <div style="font-size:10px; color:#aaa; margin-bottom:3px;">Location</div>
+              <div class="prop-input-group" style="margin-bottom:6px;">
+                <div class="blender-num-row"><span class="axis-tag" style="color:#ff5252;">X</span><input id="np-loc-x" class="blender-num-input" type="number" step="0.1" onchange="applyNPanelTransform()"></div>
+                <div class="blender-num-row"><span class="axis-tag" style="color:#69f0ae;">Y</span><input id="np-loc-y" class="blender-num-input" type="number" step="0.1" onchange="applyNPanelTransform()"></div>
+                <div class="blender-num-row"><span class="axis-tag" style="color:#448aff;">Z</span><input id="np-loc-z" class="blender-num-input" type="number" step="0.1" onchange="applyNPanelTransform()"></div>
+              </div>
+              <div style="font-size:10px; color:#aaa; margin-bottom:3px;">Rotation (Deg)</div>
+              <div class="prop-input-group" style="margin-bottom:6px;">
+                <div class="blender-num-row"><span class="axis-tag" style="color:#ff5252;">X</span><input id="np-rot-x" class="blender-num-input" type="number" step="5" onchange="applyNPanelTransform()"></div>
+                <div class="blender-num-row"><span class="axis-tag" style="color:#69f0ae;">Y</span><input id="np-rot-y" class="blender-num-input" type="number" step="5" onchange="applyNPanelTransform()"></div>
+                <div class="blender-num-row"><span class="axis-tag" style="color:#448aff;">Z</span><input id="np-rot-z" class="blender-num-input" type="number" step="5" onchange="applyNPanelTransform()"></div>
+              </div>
+              <div style="font-size:10px; color:#aaa; margin-bottom:3px;">Scale</div>
+              <div class="prop-input-group" style="margin-bottom:6px;">
+                <div class="blender-num-row"><span class="axis-tag" style="color:#ff5252;">X</span><input id="np-scl-x" class="blender-num-input" type="number" step="0.1" onchange="applyNPanelTransform()"></div>
+                <div class="blender-num-row"><span class="axis-tag" style="color:#69f0ae;">Y</span><input id="np-scl-y" class="blender-num-input" type="number" step="0.1" onchange="applyNPanelTransform()"></div>
+                <div class="blender-num-row"><span class="axis-tag" style="color:#448aff;">Z</span><input id="np-scl-z" class="blender-num-input" type="number" step="0.1" onchange="applyNPanelTransform()"></div>
+              </div>
+              <div style="font-size:10px; color:#aaa; margin-bottom:3px;">View Focal Length (mm)</div>
+              <div class="blender-num-row">
+                <span class="axis-tag" style="color:#ccc;">mm</span>
+                <input id="np-focal-len" class="blender-num-input" type="number" step="5" min="15" max="200" value="50" onchange="updateFocalLength(this.value)">
+              </div>
+            </div>
+
+            <div id="workspace-drawer">
+              <div class="drawer-header">
+                <span id="drawer-title">Workspace Tools</span>
+                <span style="cursor:pointer; color:#aaa;" onclick="closeWorkspaceDrawer()">✕ Close</span>
+              </div>
+              <div id="drawer-body" class="drawer-body"></div>
+            </div>
+
+            <div id="vp-floating-controls">
+              <canvas id="axis-gizmo-canvas" width="72" height="72" title="Click to Snap Axis View"></canvas>
+              <button class="nav-circle-btn" onclick="zoomStep(-1.5)" title="Zoom In (+)">+</button>
+              <button class="nav-circle-btn" onclick="zoomStep(1.5)" title="Zoom Out (-)">−</button>
+              <button class="nav-circle-btn" onclick="fitViewportFull()" title="Fit Full Scene (Home)">⌂</button>
+              <button class="nav-circle-btn" onclick="toggleOrthoPersp()" title="Toggle Perspective / Orthographic (5)">⌗</button>
+            </div>
           </div>
-          <button class="vp-icon-btn" onclick="toggleNPanel()" title="Toggle Transform Sidebar (N)">N-Panel</button>
+        </div>
+
+        <!-- Sculpt / Brush & Quick Inspector Pane -->
+        <div class="pane-box" style="width: 178px; flex-shrink: 0;">
+          <div class="pane-header">
+            <span>🎨 Brushes &amp; Mesh</span>
+            <span style="color:#888;">Active</span>
+          </div>
+          <div class="pane-subbar">
+            <button class="mini-pill active" onclick="setInteractionMode('SCULPT')">Sculpt</button>
+            <button class="mini-pill" onclick="setInteractionMode('EDIT')">Edit</button>
+            <button class="mini-pill" onclick="setInteractionMode('OBJECT')">Object</button>
+          </div>
+          <div class="brush-grid">
+            <div class="brush-tile active" onclick="selectBrush(this, 'Draw')">Draw</div>
+            <div class="brush-tile" onclick="selectBrush(this, 'Inflate')">Inflate</div>
+            <div class="brush-tile" onclick="selectBrush(this, 'Smooth')">Smooth</div>
+            <div class="brush-tile" onclick="selectBrush(this, 'Grab')">Grab</div>
+            <div class="brush-tile" onclick="selectBrush(this, 'Flatten')">Flatten</div>
+            <div class="brush-tile" onclick="selectBrush(this, 'Crease')">Crease</div>
+            <div class="brush-tile" onclick="selectBrush(this, 'Pinch')">Pinch</div>
+            <div class="brush-tile" onclick="selectBrush(this, 'Clay')">Clay</div>
+            <div class="brush-tile" onclick="selectBrush(this, 'Mask')">Mask</div>
+          </div>
+          <div style="padding: 4px 6px; display:flex; flex-direction:column; gap:4px; border-top:1px solid #191919;">
+            <div style="font-size:9.5px; color:#aaa;">Brush Radius: <span id="brush-rad-val">35px</span></div>
+            <input type="range" min="10" max="120" value="35" oninput="document.getElementById('brush-rad-val').textContent = this.value + 'px'">
+            <button class="blender-btn" onclick="bevelSelectedMesh()">Bevel Faces</button>
+            <button class="blender-btn" onclick="subdivideSelectedMesh()">Subdivide x4</button>
+            <button class="blender-btn primary" onclick="addMonkeyHeadPreset()">+ Suzanne Head</button>
+          </div>
         </div>
       </div>
 
-      <!-- 3D Canvas Area -->
-      <div id="canvas-container">
-        <canvas id="gl-canvas"></canvas>
-
-        <!-- Blender Top-Left Viewport Info -->
-        <div id="vp-overlay-info">
-          <div id="vp-persp-label">User Perspective</div>
-          <div id="vp-active-label" class="dim">(1) Collection | Cube</div>
-          <div id="vp-stats-label" class="dim" style="font-size:10px; margin-top:2px;">Verts: 24 | Tris: 12</div>
-        </div>
-
-        <!-- Blender Left Vertical Toolbar (T-Panel) -->
-        <div id="tool-shelf">
-          <button id="tool-select" class="tool-btn active" onclick="setActiveTool('SELECT')" title="Select / Orbit (W)">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4l7 16 2.5-6.5L20 11z"/></svg>
-          </button>
-          <button id="tool-cursor" class="tool-btn" onclick="setActiveTool('CURSOR')" title="Snap Selected to Origin / Center">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="7" stroke-dasharray="3 3"/><line x1="12" y1="2" x2="12" y2="22"/><line x1="2" y1="12" x2="22" y2="12"/></svg>
-          </button>
-          <div class="tool-sep"></div>
-          <button id="tool-move" class="tool-btn" onclick="setActiveTool('MOVE')" title="Move Selected (G)">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 9l-3 3 3 3M9 5l3-3 3 3M19 9l3 3-3 3M9 19l3 3 3-3M2 12h20M12 2v20"/></svg>
-          </button>
-          <button id="tool-rotate" class="tool-btn" onclick="setActiveTool('ROTATE')" title="Rotate Selected (R)">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 1 1-3-6.7"/><polyline points="21 3 21 9 15 9"/></svg>
-          </button>
-          <button id="tool-scale" class="tool-btn" onclick="setActiveTool('SCALE')" title="Scale Selected (S)">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><polyline points="15 3 21 3 21 9"/><line x1="14" y1="10" x2="21" y2="3"/></svg>
-          </button>
-          <div class="tool-sep"></div>
-          <button class="tool-btn" onclick="fitViewportFull()" title="Fit Full Viewport (Home)">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg>
-          </button>
-        </div>
-
-        <!-- Floating N-Panel -->
-        <div id="n-panel">
-          <div style="font-weight:600; margin-bottom:6px; border-bottom:1px solid #333; padding-bottom:3px; display:flex; justify-content:space-between;">
-            <span>Item &amp; View</span>
-            <span style="cursor:pointer; color:#999;" onclick="toggleNPanel()">✕</span>
+      <!-- Lower Node Graph & UV/Map Pane -->
+      <div id="lower-node-row">
+        <div class="pane-box" style="flex: 1.5; min-width: 0;">
+          <div class="pane-header">
+            <div style="display:flex; gap:6px; align-items:center;">
+              <span id="node-tree-label">🧩 Geometry Nodes — Mesh Eval</span>
+              <button class="mini-pill active" onclick="switchNodeGraph('GEO', this)">Geometry Nodes</button>
+              <button class="mini-pill" onclick="switchNodeGraph('SHD', this)">Shader Nodes</button>
+              <button class="mini-pill" onclick="switchNodeGraph('CMP', this)">Compositor</button>
+            </div>
+            <span style="color:#888;">Use Nodes: ☑</span>
           </div>
-          <div style="font-size:10px; color:#aaa; margin-bottom:3px;">Location</div>
-          <div class="prop-input-group" style="margin-bottom:6px;">
-            <div class="blender-num-row"><span class="axis-tag" style="color:#ff5252;">X</span><input id="np-loc-x" class="blender-num-input" type="number" step="0.1" onchange="applyNPanelTransform()"></div>
-            <div class="blender-num-row"><span class="axis-tag" style="color:#69f0ae;">Y</span><input id="np-loc-y" class="blender-num-input" type="number" step="0.1" onchange="applyNPanelTransform()"></div>
-            <div class="blender-num-row"><span class="axis-tag" style="color:#448aff;">Z</span><input id="np-loc-z" class="blender-num-input" type="number" step="0.1" onchange="applyNPanelTransform()"></div>
-          </div>
-          <div style="font-size:10px; color:#aaa; margin-bottom:3px;">Rotation (Deg)</div>
-          <div class="prop-input-group" style="margin-bottom:6px;">
-            <div class="blender-num-row"><span class="axis-tag" style="color:#ff5252;">X</span><input id="np-rot-x" class="blender-num-input" type="number" step="5" onchange="applyNPanelTransform()"></div>
-            <div class="blender-num-row"><span class="axis-tag" style="color:#69f0ae;">Y</span><input id="np-rot-y" class="blender-num-input" type="number" step="5" onchange="applyNPanelTransform()"></div>
-            <div class="blender-num-row"><span class="axis-tag" style="color:#448aff;">Z</span><input id="np-rot-z" class="blender-num-input" type="number" step="5" onchange="applyNPanelTransform()"></div>
-          </div>
-          <div style="font-size:10px; color:#aaa; margin-bottom:3px;">Scale</div>
-          <div class="prop-input-group" style="margin-bottom:6px;">
-            <div class="blender-num-row"><span class="axis-tag" style="color:#ff5252;">X</span><input id="np-scl-x" class="blender-num-input" type="number" step="0.1" onchange="applyNPanelTransform()"></div>
-            <div class="blender-num-row"><span class="axis-tag" style="color:#69f0ae;">Y</span><input id="np-scl-y" class="blender-num-input" type="number" step="0.1" onchange="applyNPanelTransform()"></div>
-            <div class="blender-num-row"><span class="axis-tag" style="color:#448aff;">Z</span><input id="np-scl-z" class="blender-num-input" type="number" step="0.1" onchange="applyNPanelTransform()"></div>
-          </div>
-          <div style="font-size:10px; color:#aaa; margin-bottom:3px;">View Focal Length (mm)</div>
-          <div class="blender-num-row">
-            <span class="axis-tag" style="color:#ccc;">mm</span>
-            <input id="np-focal-len" class="blender-num-input" type="number" step="5" min="15" max="200" value="50" onchange="updateFocalLength(this.value)">
+          <div id="node-canvas-area">
+            <svg id="node-links-svg" style="position:absolute; inset:0; width:100%; height:100%; pointer-events:none;">
+              <path d="M 135 44 C 175 44, 175 44, 215 44" stroke="#68d391" stroke-width="2" fill="none"/>
+              <path d="M 335 44 C 375 44, 375 44, 415 44" stroke="#63b3ed" stroke-width="2" fill="none"/>
+            </svg>
+            <div id="node-1" class="blender-node" style="left: 16px; top: 18px;">
+              <div class="blender-node-hdr node-hdr-geo" id="n1-hdr">Group Input</div>
+              <div class="blender-node-body">
+                <div class="node-socket-row"><span id="n1-s1">Geometry</span><span class="node-dot" style="background:#68d391;"></span></div>
+                <div class="node-socket-row"><span id="n1-s2">Position</span><span class="node-dot" style="background:#9f7aea;"></span></div>
+              </div>
+            </div>
+            <div id="node-2" class="blender-node" style="left: 215px; top: 18px;">
+              <div class="blender-node-hdr node-hdr-shd" id="n2-hdr">Set Position</div>
+              <div class="blender-node-body">
+                <div class="node-socket-row"><span class="node-dot" style="background:#68d391;"></span><span id="n2-s1">Geometry</span><span class="node-dot" style="background:#68d391;"></span></div>
+                <div class="node-socket-row"><span class="node-dot" style="background:#9f7aea;"></span><span id="n2-s2">Offset</span><span class="node-dot" style="background:#63b3ed;"></span></div>
+              </div>
+            </div>
+            <div id="node-3" class="blender-node" style="left: 415px; top: 18px;">
+              <div class="blender-node-hdr node-hdr-cmp" id="n3-hdr">Group Output</div>
+              <div class="blender-node-body">
+                <div class="node-socket-row"><span class="node-dot" style="background:#68d391;"></span><span id="n3-s1">Geometry</span></div>
+                <div class="node-socket-row"><span class="node-dot" style="background:#f6e05e;"></span><span id="n3-s2">Material</span></div>
+              </div>
+            </div>
           </div>
         </div>
 
-        <!-- Workspace Drawer -->
-        <div id="workspace-drawer">
-          <div class="drawer-header">
-            <span id="drawer-title">Workspace Tools</span>
-            <span style="cursor:pointer; color:#aaa;" onclick="closeWorkspaceDrawer()">✕ Close</span>
+        <div class="pane-box" style="width: 245px; flex-shrink: 0;">
+          <div class="pane-header">
+            <span>🗺 UV / Texture &amp; Script</span>
+            <button class="mini-pill" onclick="applyProceduralCheckerTexture()">Checker</button>
           </div>
-          <div id="drawer-body" class="drawer-body"></div>
-        </div>
-
-        <!-- Top-Right Navigation Axis Gizmo & Quick View Buttons -->
-        <div id="vp-floating-controls">
-          <canvas id="axis-gizmo-canvas" width="72" height="72" title="Click to Snap Axis View"></canvas>
-          <button class="nav-circle-btn" onclick="zoomStep(-1.5)" title="Zoom In (+)">+</button>
-          <button class="nav-circle-btn" onclick="zoomStep(1.5)" title="Zoom Out (-)">−</button>
-          <button class="nav-circle-btn" onclick="fitViewportFull()" title="Fit Full Scene (Home)">⌂</button>
-          <button class="nav-circle-btn" onclick="toggleOrthoPersp()" title="Toggle Perspective / Orthographic (5)">⌗</button>
+          <textarea class="script-box" spellcheck="false">import bpy
+obj = bpy.context.active_object
+# Blender 4.x Viewport & Node Inspector
+print("Active:", obj.name if obj else "None")</textarea>
         </div>
       </div>
     </div>
@@ -1294,6 +1546,10 @@
         <input id="frame-current-input" type="number" value="1" min="1" max="250" class="blender-select" style="width:48px;" onchange="setFrame(parseInt(this.value)||1)">
         <span style="color:#999;">Start: 1  End: 250</span>
       </div>
+    </div>
+    <div class="dope-track-bar">
+      <span>🎬 Summary / Action Channels — Location • Rotation • Scale</span>
+      <span><span class="key-pip"></span>1 <span class="key-pip"></span>60 <span class="key-pip"></span>120 <span class="key-pip"></span>250</span>
     </div>
     <div id="timeline-track" onmousedown="scrubTimeline(event)">
       <div id="timeline-keyframes-layer"></div>
@@ -3901,6 +4157,53 @@ function updateStatusText() {
       `${state.modalAction} ${state.axisConstraint ? '[' + state.axisConstraint + ' Axis]' : '[Free]'} — LMB: Confirm | RMB: Cancel`;
   } else {
     document.getElementById('vp-persp-label').textContent = state.isOrtho ? 'User Orthographic' : 'User Perspective';
+  }
+}
+
+
+function selectBrush(el, brushName) {
+  document.querySelectorAll('.brush-tile').forEach(b => b.classList.remove('active'));
+  el.classList.add('active');
+  setInteractionMode('SCULPT');
+  showToast('Sculpt Brush: ' + brushName);
+}
+
+function switchNodeGraph(mode, btn) {
+  btn.parentElement.querySelectorAll('.mini-pill').forEach(p => p.classList.remove('active'));
+  btn.classList.add('active');
+  if (mode === 'SHD') {
+    document.getElementById('node-tree-label').textContent = '🔴 Shader Editor — Principled BSDF';
+    document.getElementById('n1-hdr').textContent = 'Texture Coordinate';
+    document.getElementById('n1-s1').textContent = 'Generated';
+    document.getElementById('n1-s2').textContent = 'UV';
+    document.getElementById('n2-hdr').textContent = 'Principled BSDF';
+    document.getElementById('n2-s1').textContent = 'Base Color';
+    document.getElementById('n2-s2').textContent = 'Roughness';
+    document.getElementById('n3-hdr').textContent = 'Material Output';
+    document.getElementById('n3-s1').textContent = 'Surface';
+    document.getElementById('n3-s2').textContent = 'Volume';
+  } else if (mode === 'CMP') {
+    document.getElementById('node-tree-label').textContent = '🔵 Compositor — Render Layers';
+    document.getElementById('n1-hdr').textContent = 'Render Layers';
+    document.getElementById('n1-s1').textContent = 'Image';
+    document.getElementById('n1-s2').textContent = 'Alpha';
+    document.getElementById('n2-hdr').textContent = 'Color Balance / Glare';
+    document.getElementById('n2-s1').textContent = 'Image';
+    document.getElementById('n2-s2').textContent = 'Fac';
+    document.getElementById('n3-hdr').textContent = 'Composite';
+    document.getElementById('n3-s1').textContent = 'Image';
+    document.getElementById('n3-s2').textContent = 'Alpha';
+  } else {
+    document.getElementById('node-tree-label').textContent = '🧩 Geometry Nodes — Mesh Eval';
+    document.getElementById('n1-hdr').textContent = 'Group Input';
+    document.getElementById('n1-s1').textContent = 'Geometry';
+    document.getElementById('n1-s2').textContent = 'Position';
+    document.getElementById('n2-hdr').textContent = 'Set Position';
+    document.getElementById('n2-s1').textContent = 'Geometry';
+    document.getElementById('n2-s2').textContent = 'Offset';
+    document.getElementById('n3-hdr').textContent = 'Group Output';
+    document.getElementById('n3-s1').textContent = 'Geometry';
+    document.getElementById('n3-s2').textContent = 'Material';
   }
 }
 
