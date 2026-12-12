@@ -329,7 +329,7 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:3px;bac
 <button class="shape-button" data-shape="circle" type="button"><span class="shape-icon">●</span><span class="shape-name">Sphere</span></button>
 <button class="shape-button" data-shape="triangle" type="button"><span class="shape-icon">▲</span><span class="shape-name">Prism</span></button>
 <button class="shape-button" data-shape="torus" type="button"><span class="shape-icon">◎</span><span class="shape-name">Torus</span></button>
-<button class="shape-button" data-shape="custom" type="button"><span class="shape-icon">◆</span><span class="shape-name">OBJ Model</span></button>
+<button class="shape-button" data-shape="custom" type="button"><span class="shape-icon">◆</span><span class="shape-name">OBJ / GLB</span></button>
 <button class="shape-button" data-shape="model" type="button"><span class="shape-icon">✚</span><span class="shape-name">Rig / Parts</span></button>
 </div>
 
@@ -366,9 +366,9 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:3px;bac
 <button id="modResetBtn" class="mini" type="button">Reset Modifiers</button>
 </div>
 
-<div class="panelhead"><span class="heading">Import OBJ</span><span class="tag" id="objStatusTag">Paste or File</span></div>
-<div class="control"><label>Choose .OBJ / .TXT File</label><input type="file" id="objFile" accept=".obj,.txt,*/*"></div>
-<textarea id="objText" rows="4" spellcheck="false" placeholder="Paste OBJ text here (v and f lines, e.g. v -1 -1 -1 ... f 1 2 3 4)"></textarea>
+<div class="panelhead"><span class="heading">Import OBJ / GLB</span><span class="tag" id="objStatusTag">Paste or File</span></div>
+<div class="control"><label>Choose .OBJ / .GLB File</label><input type="file" id="objFile" accept=".obj,.glb,.txt,*/*"></div>
+<textarea id="objText" rows="4" spellcheck="false" placeholder="Paste OBJ text here (v and f lines, e.g. v -1 -1 -1 ... f 1 2 3 4) or choose a .GLB / .OBJ file above"></textarea>
 <div class="row">
 <button id="objImport" class="primary" type="button">Import Pasted OBJ</button>
 <button id="objSampleBtn" class="mini" type="button">Sample OBJ</button>
@@ -896,7 +896,7 @@ function syncSceneFromActive(){
  objects[activeShape].pose=pose;objects[activeShape].keys=keys;
 }
 var SHAPE_ICONS={cube:"⬡",circle:"●",triangle:"▲",torus:"◎",custom:"◆",model:"✚",light:"☀"};
-var SHAPE_LABELS={cube:"Cube",circle:"Sphere",triangle:"Prism",torus:"Torus",custom:"OBJ Model",model:"Rig / Parts",light:"Light"};
+var SHAPE_LABELS={cube:"Cube",circle:"Sphere",triangle:"Prism",torus:"Torus",custom:"OBJ / GLB",model:"Rig / Parts",light:"Light"};
 function syncShapeButtons(){
  var cur=getActiveSceneItem(),btns=document.querySelectorAll("[data-shape]");
  for(var i=0;i<btns.length;i++)btns[i].className="shape-button"+(!isLightItem(cur)&&btns[i].getAttribute("data-shape")===activeShape?" selected":"");
@@ -2397,7 +2397,7 @@ for(var ti=0;ti<tabEls.length;ti++)tabEls[ti].onclick=function(){toggleSection(t
  qa("qaDir",function(){addSceneLight("directional");});qa("qaPoint",function(){addSceneLight("point");});
 })();
 
-/* ===== OBJ IMPORT (IMPROVED FOR WINDOWS & MOBILE) ===== */
+/* ===== OBJ & GLB (BINARY GLTF 2.0) IMPORT ===== */
 var MAX_OBJ_FACES=6000;
 var SAMPLE_OBJ=[
  "# Octahedron / Diamond Sample OBJ",
@@ -2492,15 +2492,176 @@ function importOBJText(text,fileName){
   cur=getActiveSceneItem();
   if(cur&&!isLightItem(cur)){
    cur.shape="custom";
-   if(fileName)cur.name=fileName.replace(/\.(obj|txt)$/i,"").slice(0,24)||"OBJ Model";
+   if(fileName)cur.name=fileName.replace(/\.(obj|glb|txt)$/i,"").slice(0,24)||"OBJ Model";
   }
   objects.custom.pose=clonePose(pose);
   objects.custom.keys=keys.map(function(k){return{frame:k.frame,pose:clonePose(k.pose)};});
   selectShape("custom");
-  setTxt("objStatusTag",mesh.faces.length+" faces");
+  setTxt("objStatusTag",mesh.faces.length+" faces (OBJ)");
   say("Imported OBJ ("+mesh.vertices.length+" verts, "+mesh.faces.length+" faces)");
   return true;
  }catch(e){say("OBJ import failed");return false;}
+}
+
+/* Pure-JS GLB (Binary glTF 2.0) Parser */
+function quatRotVec(v,q){
+ var x=v[0],y=v[1],z=v[2],qx=q[0],qy=q[1],qz=q[2],qw=q[3];
+ var ix=qw*x+qy*z-qz*y,iy=qw*y+qz*x-qx*z,iz=qw*z+qx*y-qy*x,iw=-qx*x-qy*y-qz*z;
+ return[
+  ix*qw+iw*-qx+iy*-qz-iz*-qy,
+  iy*qw+iw*-qy+iz*-qx-ix*-qz,
+  iz*qw+iw*-qz+ix*-qy-iy*-qx
+ ];
+}
+function mulMat4(a,b){
+ var out=new Array(16),col,row;
+ for(col=0;col<4;col++){
+  for(row=0;row<4;row++){
+   out[col*4+row]=a[row]*b[col*4]+a[4+row]*b[col*4+1]+a[8+row]*b[col*4+2]+a[12+row]*b[col*4+3];
+  }
+ }
+ return out;
+}
+function nodeLocalMat4(node){
+ if(Array.isArray(node.matrix)&&node.matrix.length===16)return node.matrix.slice();
+ var t=node.translation||[0,0,0],q=node.rotation||[0,0,0,1],s=node.scale||[1,1,1];
+ var vx=quatRotVec([s[0],0,0],q),vy=quatRotVec([0,s[1],0],q),vz=quatRotVec([0,0,s[2]],q);
+ return[vx[0],vx[1],vx[2],0,vy[0],vy[1],vy[2],0,vz[0],vz[1],vz[2],0,t[0],t[1],t[2],1];
+}
+function xformMat4(v,m){
+ return[
+  m[0]*v[0]+m[4]*v[1]+m[8]*v[2]+m[12],
+  m[1]*v[0]+m[5]*v[1]+m[9]*v[2]+m[13],
+  m[2]*v[0]+m[6]*v[1]+m[10]*v[2]+m[14]
+ ];
+}
+function readAccessor(gltf,binView,binOffset,accIdx){
+ var acc=gltf.accessors[accIdx],bv=gltf.bufferViews[acc.bufferView];
+ var compSizes={5120:1,5121:1,5122:2,5123:2,5125:4,5126:4};
+ var typeCounts={SCALAR:1,VEC2:2,VEC3:3,VEC4:4,MAT4:16};
+ var nComp=typeCounts[acc.type]||1,bSize=compSizes[acc.componentType]||4;
+ var stride=bv.byteStride||(nComp*bSize);
+ var start=binOffset+(bv.byteOffset||0)+(acc.byteOffset||0);
+ var out=new Array(acc.count*nComp),i,c;
+ for(i=0;i<acc.count;i++){
+  var base=start+i*stride;
+  for(c=0;c<nComp;c++){
+   var p=base+c*bSize;
+   switch(acc.componentType){
+    case 5126:out[i*nComp+c]=binView.getFloat32(p,true);break;
+    case 5123:out[i*nComp+c]=binView.getUint16(p,true);break;
+    case 5125:out[i*nComp+c]=binView.getUint32(p,true);break;
+    case 5121:out[i*nComp+c]=binView.getUint8(p);break;
+    case 5122:out[i*nComp+c]=binView.getInt16(p,true);break;
+    case 5120:out[i*nComp+c]=binView.getInt8(p);break;
+    default:out[i*nComp+c]=0;
+   }
+  }
+ }
+ return out;
+}
+function parseGLB(buffer){
+ var dv=new DataView(buffer);
+ if(dv.byteLength<20||dv.getUint32(0,true)!==0x46546C67)return null;
+ var offset=12,gltf=null,binOffset=-1;
+ while(offset+8<=dv.byteLength){
+  var chunkLen=dv.getUint32(offset,true),chunkType=dv.getUint32(offset+4,true),chunkDataStart=offset+8;
+  if(chunkType===0x4E4F534A){
+   var jsonBytes=new Uint8Array(buffer,chunkDataStart,chunkLen),jsonStr="";
+   if(typeof TextDecoder!=="undefined")jsonStr=new TextDecoder("utf-8").decode(jsonBytes);
+   else{for(var b=0;b<jsonBytes.length;b++)jsonStr+=String.fromCharCode(jsonBytes[b]);}
+   gltf=JSON.parse(jsonStr);
+  }else if(chunkType===0x004E4942){
+   binOffset=chunkDataStart;
+  }
+  offset=chunkDataStart+chunkLen;
+ }
+ if(!gltf||!gltf.meshes||binOffset<0)return null;
+ var verts=[],faces=[],faceColors=[],nodes=gltf.nodes||[],worldMats=new Array(nodes.length);
+ var ID4=[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1];
+ function visitNode(ni,parentMat){
+  var node=nodes[ni];if(!node)return;
+  var wm=mulMat4(parentMat,nodeLocalMat4(node));worldMats[ni]=wm;
+  if(node.children){for(var c=0;c<node.children.length;c++)visitNode(node.children[c],wm);}
+ }
+ var scene=(gltf.scenes&&gltf.scenes[gltf.scene||0])||{nodes:[]},roots=scene.nodes||[];
+ if(roots.length){for(var r=0;r<roots.length;r++)visitNode(roots[r],ID4);}
+ else{for(var n=0;n<nodes.length;n++)if(!worldMats[n])worldMats[n]=nodeLocalMat4(nodes[n]);}
+
+ function addMeshPrimitives(meshDef,mat4){
+  var prims=meshDef.primitives||[],pi;
+  for(pi=0;pi<prims.length;pi++){
+   var prim=prims[pi];
+   if((prim.mode!==undefined&&prim.mode!==4)||!prim.attributes||prim.attributes.POSITION===undefined)continue;
+   var pos=readAccessor(gltf,dv,binOffset,prim.attributes.POSITION);
+   var vCount=Math.floor(pos.length/3),base=verts.length,vi;
+   for(vi=0;vi<vCount;vi++)verts.push(xformMat4([pos[vi*3],pos[vi*3+1],pos[vi*3+2]],mat4));
+   var rgb=[210,215,225];
+   if(prim.material!==undefined&&gltf.materials&&gltf.materials[prim.material]){
+    var pbr=gltf.materials[prim.material].pbrMetallicRoughness;
+    if(pbr&&Array.isArray(pbr.baseColorFactor)){
+     rgb=[Math.round((pbr.baseColorFactor[0]||0)*255),Math.round((pbr.baseColorFactor[1]||0)*255),Math.round((pbr.baseColorFactor[2]||0)*255)];
+    }
+   }
+   if(prim.indices!==undefined){
+    var idx=readAccessor(gltf,dv,binOffset,prim.indices),ti;
+    for(ti=0;ti+2<idx.length;ti+=3){
+     if(faces.length>=MAX_OBJ_FACES)break;
+     faces.push([base+idx[ti],base+idx[ti+1],base+idx[ti+2]]);
+     faceColors.push(rgb);
+    }
+   }else{
+    for(var ti2=0;ti2+2<vCount;ti2+=3){
+     if(faces.length>=MAX_OBJ_FACES)break;
+     faces.push([base+ti2,base+ti2+1,base+ti2+2]);
+     faceColors.push(rgb);
+    }
+   }
+  }
+ }
+ var placedAny=false,ni2;
+ for(ni2=0;ni2<nodes.length;ni2++){
+  if(nodes[ni2]&&nodes[ni2].mesh!==undefined){
+   addMeshPrimitives(gltf.meshes[nodes[ni2].mesh],worldMats[ni2]||ID4);
+   placedAny=true;
+  }
+ }
+ if(!placedAny){for(var mi=0;mi<gltf.meshes.length;mi++)addMeshPrimitives(gltf.meshes[mi],ID4);}
+ return{verts:verts,faces:faces,faceColors:faceColors};
+}
+
+function importGLBBuffer(buffer,fileName){
+ try{
+  var parsed=parseGLB(buffer);
+  if(!parsed||!parsed.verts.length||!parsed.faces.length){say("Could not read mesh data from GLB");return false;}
+  var mesh=buildMesh(parsed);
+  if(!mesh){say("GLB had no valid triangles");return false;}
+  if(parsed.faceColors&&parsed.faceColors.length===mesh.faces.length){
+   for(var i=0;i<mesh.faces.length;i++){
+    var c=parsed.faceColors[i];
+    mesh.faces[i].baseRgb=c.slice();
+    mesh.faces[i].c="rgb("+c[0]+","+c[1]+","+c[2]+")";
+   }
+  }
+  pushUndo();
+  meshes.custom=mesh;
+  var cur=getActiveSceneItem();
+  if(!cur||isLightItem(cur)){
+   var mi=getFirstModelItem();
+   if(mi)activeSceneId=mi.id;
+  }
+  cur=getActiveSceneItem();
+  if(cur&&!isLightItem(cur)){
+   cur.shape="custom";
+   if(fileName)cur.name=fileName.replace(/\.(glb|obj|txt)$/i,"").slice(0,24)||"GLB Model";
+  }
+  objects.custom.pose=clonePose(pose);
+  objects.custom.keys=keys.map(function(k){return{frame:k.frame,pose:clonePose(k.pose)};});
+  selectShape("custom");
+  setTxt("objStatusTag",mesh.faces.length+" faces (GLB)");
+  say("Imported GLB ("+mesh.vertices.length+" verts, "+mesh.faces.length+" faces)");
+  return true;
+ }catch(e){say("GLB import failed");return false;}
 }
 
 function exportCustom(){
@@ -2522,10 +2683,21 @@ $("objImport").onclick=function(){importOBJText($("objText").value,"Pasted OBJ")
 $("objSampleBtn").onclick=function(){$("objText").value=SAMPLE_OBJ;importOBJText(SAMPLE_OBJ,"Diamond OBJ");};
 $("objClear").onclick=function(){
  pushUndo();meshes.custom=emptyMesh();setTxt("objStatusTag","Paste or File");
- if(activeShape==="custom")selectShape("cube");else draw();say("OBJ model removed");
+ if(activeShape==="custom")selectShape("cube");else draw();say("Model removed");
 };
 $("objFile").onchange=function(){
  var file=this.files&&this.files[0],input=this;if(!file)return;
+ var isGlb=/\.glb$/i.test(file.name);
+ if(isGlb){
+  if(file.arrayBuffer){
+   file.arrayBuffer().then(function(buf){importGLBBuffer(buf,file.name);input.value="";},function(){
+    readWithFileReaderBin(file,input);
+   });
+  }else{
+   readWithFileReaderBin(file,input);
+  }
+  return;
+ }
  if(file.text){
   file.text().then(function(txt){importOBJText(txt,file.name);input.value="";},function(){
    readWithFileReader(file,input);
@@ -2534,6 +2706,13 @@ $("objFile").onchange=function(){
   readWithFileReader(file,input);
  }
 };
+function readWithFileReaderBin(file,input){
+ if(!window.FileReader){say("File picker unavailable");return;}
+ var rd=new FileReader();
+ rd.onload=function(){importGLBBuffer(rd.result,file.name);input.value="";};
+ rd.onerror=function(){say("GLB file read failed");};
+ rd.readAsArrayBuffer(file);
+}
 function readWithFileReader(file,input){
  if(!window.FileReader){say("File picker unavailable · Paste OBJ text");return;}
  var rd=new FileReader();
@@ -2656,27 +2835,19 @@ function panBy(dx,dy){
  pushUndo();var d=4/Math.max(camera.zoom,1e-4),c=Math.cos(camera.yaw),sn=Math.sin(camera.yaw);
  camera.targetX+=dx*d*c;camera.targetZ-=dx*d*sn;camera.targetY+=dy*d;cameraChanged();
 }
-$("panL").onclick=function(){panBy(-1,0);};$("panR").onclick=function(){panBy(1,0);};$("panU").onclick=function(){panBy(0,1);};$("panD").onclick=function(){panBy(0,-1);};
+$("panL").onclick=function(){panBy(-0.25,0);};$("panR").onclick=function(){panBy(0.25,0);};
+$("panU").onclick=function(){panBy(0,0.25);};$("panD").onclick=function(){panBy(0,-0.25);};
 canvas.addEventListener("wheel",function(e){
- e.preventDefault();pushUndo();
- camera.zoom=Math.min(1e6,Math.max(1e-4,camera.zoom*(e.deltaY<0?1.15:1/1.15)));cameraChanged();
+ e.preventDefault();var f=e.deltaY<0?1.15:1/1.15;
+ if(Math.abs(f-1)>1e-4){pushUndo();camera.zoom=Math.min(1e6,Math.max(1e-4,camera.zoom*f));cameraChanged();}
 },{passive:false});
+setInterval(function(){if(turntableActive&&!playing){camera.yaw=(camera.yaw+0.015)%(Math.PI*2);requestDraw();}},33);
 
-var lastTurn=0;
-setInterval(function(){
- var now=Date.now();
- if(turntableActive&&!playing){
-  var td=lastTurn?Math.min(0.1,(now-lastTurn)/1000):0.03;
-  camera.yaw=(camera.yaw+td*0.65)%(Math.PI*2);requestDraw();
- }
- lastTurn=now;
-},33);
-
-/* ===== INIT ===== */
-syncOverlayUI();syncModifierUI();syncTurntableUI();syncShapeButtons();syncLightUI();refreshBuild();updateUI();
-resize(true);
-window.addEventListener("resize",function(){resize(false);});
-say("System Ready · Entry Lit · Blender Edition");
+/* ===== BOOT ===== */
+window.addEventListener("resize",function(){resize();});
+updateDeviceBadge();
+syncOverlayUI();syncModifierUI();syncTurntableUI();syncShelfButtons();syncLightUI();syncActiveFromScene();syncShapeButtons();refreshBuild();updateUI();
+resize();
 </script>
 </body>
 </html>
