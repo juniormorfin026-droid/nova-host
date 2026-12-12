@@ -1507,22 +1507,43 @@ function drawSceneItems(){
  }
  order.length=itCount;for(k=0;k<itCount;k++)order[k]=k;
  order.sort(cmpDepth);
- var wire=shadeMode==="wireframe"||blenderMode==="edit",xray=shadeMode==="xray",edges=overlays.edges&&itCount<750,editVerts=blenderMode==="edit"&&itCount<500;
+ var wire=shadeMode==="wireframe"||blenderMode==="edit",xray=shadeMode==="xray",edges=overlays.edges&&itCount<2200&&!wire,editVerts=blenderMode==="edit"&&itCount<500;
  if(xray)ctx.globalAlpha=0.45;
- for(k=0;k<itCount;k++){
-  var q=order[k],f=itFace[q],base=itBase[q],vi=f.v,sel=itSel[q],n=vi.length;
-  ctx.beginPath();ctx.moveTo(projX[base+vi[0]],projY[base+vi[0]]);
-  for(var j=1;j<n;j++)ctx.lineTo(projX[base+vi[j]],projY[base+vi[j]]);
-  ctx.closePath();
-  if(wire){
-   ctx.strokeStyle=sel?(blenderMode==="edit"?"#ff9e44":"#6ea8ff"):"#d0d0d0";ctx.lineWidth=sel?1.4:0.9;ctx.stroke();
+ var lastFill="",fastDraw=itCount>8000;
+ if(wire){
+  ctx.lineWidth=1.0;
+  for(k=0;k<itCount;k++){
+   var q=order[k],f=itFace[q],base=itBase[q],vi=f.v,sel=itSel[q],n=vi.length;
+   ctx.beginPath();ctx.moveTo(projX[base+vi[0]],projY[base+vi[0]]);
+   for(var j=1;j<n;j++)ctx.lineTo(projX[base+vi[j]],projY[base+vi[j]]);
+   ctx.closePath();
+   ctx.strokeStyle=sel?(blenderMode==="edit"?"#ff9e44":"#6ea8ff"):"#d0d0d0";
+   ctx.stroke();
    if(editVerts){ctx.fillStyle="#ffae52";for(var vv=0;vv<n;vv++)ctx.fillRect(projX[base+vi[vv]]-2,projY[base+vi[vv]]-2,4,4);}
-  }else if(xray){
-   ctx.fillStyle=itColor[q];ctx.fill();ctx.globalAlpha=1;ctx.strokeStyle=sel?"#fff":"rgba(255,255,255,.35)";ctx.lineWidth=0.7;ctx.stroke();ctx.globalAlpha=0.45;
-  }else{
-   ctx.fillStyle=itColor[q];ctx.fill();
-   if(overlays.wire){ctx.strokeStyle=sel?"#9ec5ff":"rgba(220,235,255,.42)";ctx.lineWidth=sel?1.1:0.75;ctx.stroke();}
-   else if(edges){ctx.strokeStyle=sel?"rgba(255,255,255,.22)":"rgba(0,0,0,.35)";ctx.lineWidth=0.55;ctx.stroke();}
+  }
+ }else if(xray){
+  for(k=0;k<itCount;k++){
+   var q=order[k],f=itFace[q],base=itBase[q],vi=f.v,sel=itSel[q],n=vi.length;
+   ctx.beginPath();ctx.moveTo(projX[base+vi[0]],projY[base+vi[0]]);
+   for(var j=1;j<n;j++)ctx.lineTo(projX[base+vi[j]],projY[base+vi[j]]);
+   ctx.closePath();
+   var fc=itColor[q];if(fc!==lastFill){ctx.fillStyle=fc;lastFill=fc;}
+   ctx.fill();
+   if(!fastDraw&&sel){ctx.globalAlpha=1;ctx.strokeStyle="#fff";ctx.lineWidth=0.7;ctx.stroke();ctx.globalAlpha=0.45;}
+  }
+ }else{
+  var edgeCol="rgba(0,0,0,.35)",selEdgeCol="rgba(255,255,255,.22)";
+  if(overlays.wire){edgeCol="rgba(220,235,255,.42)";selEdgeCol="#9ec5ff";}
+  var doStroke=!fastDraw&&(overlays.wire||edges);
+  if(doStroke)ctx.lineWidth=overlays.wire?0.85:0.55;
+  for(k=0;k<itCount;k++){
+   var q=order[k],f=itFace[q],base=itBase[q],vi=f.v,sel=itSel[q],n=vi.length;
+   ctx.beginPath();ctx.moveTo(projX[base+vi[0]],projY[base+vi[0]]);
+   for(var j=1;j<n;j++)ctx.lineTo(projX[base+vi[j]],projY[base+vi[j]]);
+   ctx.closePath();
+   var fc=itColor[q];if(fc!==lastFill){ctx.fillStyle=fc;lastFill=fc;}
+   ctx.fill();
+   if(doStroke){ctx.strokeStyle=sel?selEdgeCol:edgeCol;ctx.stroke();}
   }
  }
  if(xray)ctx.globalAlpha=1;
@@ -2412,7 +2433,7 @@ for(var ti=0;ti<tabEls.length;ti++)tabEls[ti].onclick=function(){toggleSection(t
 })();
 
 /* ===== OBJ & GLB (BINARY GLTF 2.0) IMPORT ===== */
-var MAX_OBJ_FACES=6000;
+var MAX_OBJ_FACES=120000;
 var SAMPLE_OBJ=[
  "# Octahedron / Diamond Sample OBJ",
  "v 0 1.35 0",
@@ -2489,6 +2510,7 @@ function buildMesh(src,keepDoubleSided){
 }
 
 function attachImportedMeshToActive(mesh,fileName,extLabel,totalFaces){
+ mesh._b=null;
  meshes.custom=mesh;
  var cur=getActiveSceneItem();
  if(!cur||isLightItem(cur)){
@@ -2498,8 +2520,9 @@ function attachImportedMeshToActive(mesh,fileName,extLabel,totalFaces){
  cur=getActiveSceneItem();
  if(cur&&!isLightItem(cur)){
   cur.shape="custom";
-  if(fileName)cur.name=fileName.replace(/\.(glb|obj|txt)$/i,"").slice(0,24)||(extLabel+" Model");
+  if(fileName)cur.name=fileName.replace(/\.(glb|gltf|obj|txt)$/i,"").slice(0,24)||(extLabel+" Model");
  }
+ if(!objects.custom)objects.custom=newObject();
  objects.custom.pose=clonePose(pose);
  objects.custom.keys=keys.map(function(k){return{frame:k.frame,pose:clonePose(k.pose)};});
  selectShape("custom");
