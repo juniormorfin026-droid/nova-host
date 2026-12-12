@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Blender 3D Web Studio - Functional Edition</title>
+<title>Blender 3D Web Studio v4 - Workspaces & Controller</title>
 <style>
   * {
     box-sizing: border-box;
@@ -23,7 +23,7 @@
     flex-direction: column;
   }
 
-  /* Top Bar */
+  /* Top Application Bar */
   #top-bar {
     height: 26px;
     background-color: #181818;
@@ -104,14 +104,14 @@
     background-color: #353535;
   }
 
-  /* Dropdown Menus (Positioned Fixed via JS so never clipped!) */
+  /* Dropdown Menus */
   .dropdown-menu {
     display: none;
     position: fixed;
     background-color: #232323;
     border: 1px solid #111;
     border-radius: 4px;
-    min-width: 195px;
+    min-width: 205px;
     z-index: 9999;
     box-shadow: 0 6px 16px rgba(0,0,0,0.75);
     padding: 4px 0;
@@ -154,16 +154,29 @@
     position: relative;
   }
 
-  /* Viewport Wrapper */
-  #viewport-wrapper {
+  /* Left / Main Area */
+  #workspace-left {
     flex: 1 1 auto;
     display: flex;
     flex-direction: column;
-    background-color: #303030;
-    border-right: 2px solid #141414;
-    position: relative;
     min-width: 0;
     min-height: 0;
+    border-right: 2px solid #141414;
+    position: relative;
+  }
+
+  /* 3D Viewport Section */
+  #viewport-section {
+    flex: 1 1 auto;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    background-color: #303030;
+    position: relative;
+  }
+  #viewport-section.split-top {
+    flex: 0 0 54%;
+    border-bottom: 2px solid #141414;
   }
 
   /* Viewport Header */
@@ -253,7 +266,7 @@
     color: #b0b0b0;
   }
 
-  /* Left Tool Shelf */
+  /* Left Tool Shelf (T-Panel) */
   #tool-shelf {
     position: absolute;
     top: 8px;
@@ -279,7 +292,6 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    position: relative;
   }
   .tool-btn:hover {
     background-color: #3d3d3d;
@@ -295,7 +307,26 @@
     margin: 2px 2px;
   }
 
-  /* Viewport Right Floating Gizmo & Camera Controls */
+  /* Floating Modeling / Edit Mode Bar */
+  #edit-mode-bar {
+    display: none;
+    position: absolute;
+    bottom: 10px;
+    left: 52px;
+    background-color: rgba(32, 32, 32, 0.96);
+    border: 1px solid #151515;
+    border-radius: 4px;
+    padding: 4px 8px;
+    gap: 6px;
+    align-items: center;
+    z-index: 22;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.5);
+  }
+  #edit-mode-bar.show {
+    display: flex;
+  }
+
+  /* Right Floating Gizmo & Camera Controls */
   #vp-floating-controls {
     position: absolute;
     top: 8px;
@@ -347,44 +378,152 @@
     display: block;
   }
 
-  /* Floating Render / Shader / UV / Mesh Workspaces Modal/Drawer inside Viewport */
-  #workspace-drawer {
+  /* =========================================================
+     DISTINCT BLENDER SUB-EDITORS FOR UV, SHADING & RENDERING
+     ========================================================= */
+
+  /* 1. UV EDITOR PANE */
+  #uv-editor-pane {
     display: none;
-    position: absolute;
-    bottom: 10px;
-    left: 52px;
-    right: 52px;
-    max-height: 230px;
-    background-color: rgba(28, 28, 28, 0.96);
-    border: 1px solid #111;
-    border-radius: 4px;
-    z-index: 26;
-    box-shadow: 0 6px 18px rgba(0,0,0,0.65);
+    flex: 1 1 auto;
+    min-height: 0;
     flex-direction: column;
-    overflow: hidden;
+    background-color: #212121;
   }
-  #workspace-drawer.show {
+  #uv-editor-pane.active {
     display: flex;
   }
-  .drawer-header {
-    height: 24px;
-    background-color: #252525;
-    border-bottom: 1px solid #141414;
+  .sub-editor-bar {
+    height: 25px;
+    background-color: #2a2a2a;
+    border-bottom: 1px solid #161616;
     display: flex;
     align-items: center;
     justify-content: space-between;
     padding: 0 8px;
-    font-weight: 600;
+    flex-shrink: 0;
   }
-  .drawer-body {
-    padding: 8px;
-    overflow-y: auto;
+  #uv-canvas-wrap {
+    flex: 1;
+    min-height: 0;
+    position: relative;
     display: flex;
-    gap: 10px;
     align-items: center;
+    justify-content: center;
+    background-color: #1c1c1c;
+    overflow: hidden;
+  }
+  #uv-canvas {
+    background-color: #252525;
+    border: 1px solid #444;
+    box-shadow: 0 0 20px rgba(0,0,0,0.6);
   }
 
-  /* Right Sidebar */
+  /* 2. SHADER NODE EDITOR PANE */
+  #shader-editor-pane {
+    display: none;
+    flex: 1 1 auto;
+    min-height: 0;
+    flex-direction: column;
+    background-color: #1e1e1e;
+  }
+  #shader-editor-pane.active {
+    display: flex;
+  }
+  #node-canvas-area {
+    flex: 1;
+    min-height: 0;
+    position: relative;
+    overflow: hidden;
+    background-color: #202020;
+    background-image:
+      linear-gradient(to right, rgba(255,255,255,0.03) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(255,255,255,0.03) 1px, transparent 1px);
+    background-size: 20px 20px;
+  }
+  #node-wires-svg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    z-index: 1;
+  }
+  .shader-node {
+    position: absolute;
+    width: 175px;
+    background-color: #2c2c2c;
+    border: 1px solid #111;
+    border-radius: 5px;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.55);
+    z-index: 2;
+    overflow: hidden;
+  }
+  .node-hdr {
+    padding: 4px 8px;
+    font-weight: 600;
+    color: #fff;
+    font-size: 11px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .node-hdr.input { background-color: #4a355b; }
+  .node-hdr.bsdf  { background-color: #2b6447; }
+  .node-hdr.out   { background-color: #7a2e2e; }
+  .node-body {
+    padding: 6px 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+  .node-socket-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 10px;
+    color: #ccc;
+    gap: 4px;
+  }
+  .socket-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    border: 1px solid #111;
+    display: inline-block;
+    flex-shrink: 0;
+  }
+
+  /* 3. RENDERING WORKSPACE PANE */
+  #render-editor-pane {
+    display: none;
+    flex: 1 1 auto;
+    min-height: 0;
+    flex-direction: column;
+    background-color: #181818;
+  }
+  #render-editor-pane.active {
+    display: flex;
+  }
+  #render-stage {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 12px;
+    background-color: #141414;
+    position: relative;
+  }
+  #render-output-img {
+    max-width: 100%;
+    max-height: 100%;
+    border: 1px solid #333;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.8);
+    background: #101010;
+  }
+
+  /* Right Sidebar (Outliner + Properties) */
   #right-sidebar {
     width: 315px;
     background-color: #262626;
@@ -397,8 +536,8 @@
 
   /* Outliner */
   #outliner-panel {
-    height: 32%;
-    min-height: 140px;
+    height: 30%;
+    min-height: 130px;
     background-color: #232323;
     border-bottom: 2px solid #141414;
     display: flex;
@@ -543,7 +682,6 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    cursor: pointer;
   }
   .prop-section-body {
     padding: 6px 8px;
@@ -635,7 +773,6 @@
     align-items: center;
     justify-content: center;
     overflow: hidden;
-    position: relative;
   }
   #tex-preview-img {
     max-width: 100%;
@@ -807,15 +944,16 @@
 
       <!-- Workspace Tabs -->
       <div class="workspace-tabs">
-        <div class="ws-tab active" onclick="setWorkspace(this, 'Layout')">Layout</div>
-        <div class="ws-tab" onclick="setWorkspace(this, 'Modeling')">Modeling</div>
-        <div class="ws-tab" onclick="setWorkspace(this, 'UV Editing')">UV Editing</div>
-        <div class="ws-tab" onclick="setWorkspace(this, 'Shading')">Shading</div>
-        <div class="ws-tab" onclick="setWorkspace(this, 'Rendering')">Rendering</div>
+        <div id="ws-tab-layout" class="ws-tab active" onclick="setWorkspace('Layout')">Layout</div>
+        <div id="ws-tab-modeling" class="ws-tab" onclick="setWorkspace('Modeling')">Modeling</div>
+        <div id="ws-tab-uv" class="ws-tab" onclick="setWorkspace('UV Editing')">UV Editing</div>
+        <div id="ws-tab-shading" class="ws-tab" onclick="setWorkspace('Shading')">Shading</div>
+        <div id="ws-tab-rendering" class="ws-tab" onclick="setWorkspace('Rendering')">Rendering</div>
       </div>
     </div>
 
     <div class="scene-info-right">
+      <span id="pad-indicator" style="color:#777; font-size:10px;">Pad: Off</span>
       <button class="vp-icon-btn" onclick="triggerObjImport()" title="Import .OBJ Mesh" style="background:#3a4b63; color:#fff; padding:2px 8px;">+ Import OBJ</button>
       <button class="vp-icon-btn" onclick="triggerTextureImport()" title="Attach Texture to Selected" style="background:#36523b; color:#fff; padding:2px 8px;">+ Texture</button>
       <button class="vp-icon-btn" onclick="fitViewportFull()" title="Fit Full Viewport (Home)" style="padding:2px 8px;">Fit Full</button>
@@ -831,7 +969,7 @@
     </div>
   </div>
 
-  <!-- Fixed Dropdown Menus (Never clipped by parent containers) -->
+  <!-- Fixed Dropdown Menus -->
   <div id="menu-file" class="dropdown-menu">
     <div class="dropdown-item" onclick="resetScene()">New General <span class="shortcut-hint">Ctrl+N</span></div>
     <div class="dropdown-sep"></div>
@@ -852,7 +990,7 @@
 
   <div id="menu-render" class="dropdown-menu">
     <div class="dropdown-item" onclick="renderSnapshot()">Render Image (PNG) <span class="shortcut-hint">F12</span></div>
-    <div class="dropdown-item" onclick="openWorkspaceDrawer('RENDERING')">Open Render Preview Drawer</div>
+    <div class="dropdown-item" onclick="setWorkspace('Rendering')">Switch to Rendering Workspace</div>
   </div>
 
   <div id="menu-window" class="dropdown-menu">
@@ -863,7 +1001,7 @@
 
   <div id="menu-mode" class="dropdown-menu">
     <div class="dropdown-item" onclick="setInteractionMode('OBJECT')">Object Mode</div>
-    <div class="dropdown-item" onclick="setInteractionMode('EDIT')">Edit Mode (Mesh Info)</div>
+    <div class="dropdown-item" onclick="setInteractionMode('EDIT')">Edit Mode (Mesh Ops)</div>
     <div class="dropdown-item" onclick="setInteractionMode('WIREFRAME')">Wireframe Inspect</div>
   </div>
 
@@ -900,119 +1038,214 @@
   <!-- Main Workspace Container -->
   <div id="main-container">
 
-    <!-- Left / Center 3D Viewport -->
-    <div id="viewport-wrapper">
-      <!-- Viewport Header -->
-      <div id="viewport-header">
-        <div class="vp-left-controls">
-          <div class="mode-pill" onclick="openMenu('menu-mode', this, event)">
-            <span id="current-mode-label">Object Mode</span> ▾
+    <!-- Left Workspace Area (Changes Layout per Workspace Tab) -->
+    <div id="workspace-left">
+
+      <!-- 3D Viewport -->
+      <div id="viewport-section">
+        <div id="viewport-header">
+          <div class="vp-left-controls">
+            <div class="mode-pill" onclick="openMenu('menu-mode', this, event)">
+              <span id="current-mode-label">Object Mode</span> ▾
+            </div>
+
+            <button class="menu-btn" onclick="openMenu('menu-vp-view', this, event)">View</button>
+            <button class="menu-btn" onclick="openMenu('menu-vp-add', this, event)">Add</button>
+            <button class="menu-btn" onclick="openMenu('menu-vp-obj', this, event)">Object</button>
           </div>
 
-          <button class="menu-btn" onclick="openMenu('menu-vp-view', this, event)">View</button>
-          <button class="menu-btn" onclick="openMenu('menu-vp-add', this, event)">Add</button>
-          <button class="menu-btn" onclick="openMenu('menu-vp-obj', this, event)">Object</button>
-        </div>
-
-        <div class="vp-center-controls">
-          <select id="transform-space" class="blender-select" title="Transform Orientation" onchange="showToast('Orientation: ' + this.value)">
-            <option value="GLOBAL">Global</option>
-            <option value="LOCAL">Local</option>
-          </select>
-          <button id="btn-snap" class="vp-icon-btn" onclick="toggleSnap()" title="Toggle Grid Snap (0.5m)">🧲 Snap</button>
-        </div>
-
-        <div class="vp-right-controls">
-          <button id="btn-overlays" class="vp-icon-btn active" onclick="toggleOverlays()" title="Show Overlays (Grid & Axes)">Overlays</button>
-          <div class="icon-btn-group" title="Viewport Shading Mode">
-            <button id="shade-wire" class="vp-icon-btn" onclick="setShadingMode('WIRE')" title="Wireframe">Wire</button>
-            <button id="shade-solid" class="vp-icon-btn active" onclick="setShadingMode('SOLID')" title="Solid">Solid</button>
-            <button id="shade-mat" class="vp-icon-btn" onclick="setShadingMode('MATERIAL')" title="Material Preview (Textures)">Material</button>
-            <button id="shade-render" class="vp-icon-btn" onclick="setShadingMode('RENDERED')" title="Rendered">Rendered</button>
+          <div class="vp-center-controls">
+            <select id="transform-space" class="blender-select" title="Transform Orientation" onchange="showToast('Orientation: ' + this.value)">
+              <option value="GLOBAL">Global</option>
+              <option value="LOCAL">Local</option>
+            </select>
+            <button id="btn-snap" class="vp-icon-btn" onclick="toggleSnap()" title="Toggle Grid Snap (0.5m)">🧲 Snap</button>
           </div>
-          <button class="vp-icon-btn" onclick="toggleNPanel()" title="Toggle Transform Sidebar (N)">N-Panel</button>
+
+          <div class="vp-right-controls">
+            <button id="btn-overlays" class="vp-icon-btn active" onclick="toggleOverlays()" title="Show Overlays (Grid & Axes)">Overlays</button>
+            <div class="icon-btn-group" title="Viewport Shading Mode">
+              <button id="shade-wire" class="vp-icon-btn" onclick="setShadingMode('WIRE')" title="Wireframe">Wire</button>
+              <button id="shade-solid" class="vp-icon-btn active" onclick="setShadingMode('SOLID')" title="Solid">Solid</button>
+              <button id="shade-mat" class="vp-icon-btn" onclick="setShadingMode('MATERIAL')" title="Material Preview (Textures)">Material</button>
+              <button id="shade-render" class="vp-icon-btn" onclick="setShadingMode('RENDERED')" title="Rendered">Rendered</button>
+            </div>
+            <button class="vp-icon-btn" onclick="toggleNPanel()" title="Toggle Transform Sidebar (N)">N-Panel</button>
+          </div>
+        </div>
+
+        <!-- 3D Canvas Area -->
+        <div id="canvas-container">
+          <canvas id="gl-canvas"></canvas>
+
+          <!-- Blender Top-Left Viewport Info -->
+          <div id="vp-overlay-info">
+            <div id="vp-persp-label">User Perspective</div>
+            <div id="vp-active-label" class="dim">(1) Collection | Cube</div>
+            <div id="vp-stats-label" class="dim" style="font-size:10px; margin-top:2px;">Verts: 24 | Tris: 12</div>
+          </div>
+
+          <!-- Blender Left Vertical Toolbar (T-Panel) -->
+          <div id="tool-shelf">
+            <button id="tool-select" class="tool-btn active" onclick="setActiveTool('SELECT')" title="Select / Orbit (W)">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4l7 16 2.5-6.5L20 11z"/></svg>
+            </button>
+            <button id="tool-cursor" class="tool-btn" onclick="setActiveTool('CURSOR')" title="Snap Selected to Origin / Center">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="7" stroke-dasharray="3 3"/><line x1="12" y1="2" x2="12" y2="22"/><line x1="2" y1="12" x2="22" y2="12"/></svg>
+            </button>
+            <div class="tool-sep"></div>
+            <button id="tool-move" class="tool-btn" onclick="setActiveTool('MOVE')" title="Move Selected (G)">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 9l-3 3 3 3M9 5l3-3 3 3M19 9l3 3-3 3M9 19l3 3 3-3M2 12h20M12 2v20"/></svg>
+            </button>
+            <button id="tool-rotate" class="tool-btn" onclick="setActiveTool('ROTATE')" title="Rotate Selected (R)">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 1 1-3-6.7"/><polyline points="21 3 21 9 15 9"/></svg>
+            </button>
+            <button id="tool-scale" class="tool-btn" onclick="setActiveTool('SCALE')" title="Scale Selected (S)">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><polyline points="15 3 21 3 21 9"/><line x1="14" y1="10" x2="21" y2="3"/></svg>
+            </button>
+            <div class="tool-sep"></div>
+            <button class="tool-btn" onclick="fitViewportFull()" title="Fit Full Viewport (Home)">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg>
+            </button>
+          </div>
+
+          <!-- Modeling / Edit Mode Action Strip -->
+          <div id="edit-mode-bar">
+            <span style="color:#ff9f43; font-weight:600;">EDIT MESH:</span>
+            <button class="vp-icon-btn" onclick="subdivideSelectedMesh()" title="Subdivide Mesh (Smooth + More Detail)">Subdivide</button>
+            <button class="vp-icon-btn" onclick="extrudeScaleSelectedMesh()" title="Inflate / Extrude Outward">Inflate 1.2x</button>
+            <button class="vp-icon-btn" onclick="autoGenerateUVs()" title="Recalculate Box UVs">Unwrap Box</button>
+            <button class="vp-icon-btn" onclick="centerSelectedOrigin()" title="Center Origin">Origin to Center</button>
+          </div>
+
+          <!-- Floating N-Panel -->
+          <div id="n-panel">
+            <div style="font-weight:600; margin-bottom:6px; border-bottom:1px solid #333; padding-bottom:3px; display:flex; justify-content:space-between;">
+              <span>Item Transform</span>
+              <span style="cursor:pointer; color:#999;" onclick="toggleNPanel()">✕</span>
+            </div>
+            <div style="font-size:10px; color:#aaa; margin-bottom:3px;">Location</div>
+            <div class="prop-input-group" style="margin-bottom:6px;">
+              <div class="blender-num-row"><span class="axis-tag" style="color:#ff5252;">X</span><input id="np-loc-x" class="blender-num-input" type="number" step="0.1" onchange="applyNPanelTransform()"></div>
+              <div class="blender-num-row"><span class="axis-tag" style="color:#69f0ae;">Y</span><input id="np-loc-y" class="blender-num-input" type="number" step="0.1" onchange="applyNPanelTransform()"></div>
+              <div class="blender-num-row"><span class="axis-tag" style="color:#448aff;">Z</span><input id="np-loc-z" class="blender-num-input" type="number" step="0.1" onchange="applyNPanelTransform()"></div>
+            </div>
+            <div style="font-size:10px; color:#aaa; margin-bottom:3px;">Rotation (Deg)</div>
+            <div class="prop-input-group" style="margin-bottom:6px;">
+              <div class="blender-num-row"><span class="axis-tag" style="color:#ff5252;">X</span><input id="np-rot-x" class="blender-num-input" type="number" step="5" onchange="applyNPanelTransform()"></div>
+              <div class="blender-num-row"><span class="axis-tag" style="color:#69f0ae;">Y</span><input id="np-rot-y" class="blender-num-input" type="number" step="5" onchange="applyNPanelTransform()"></div>
+              <div class="blender-num-row"><span class="axis-tag" style="color:#448aff;">Z</span><input id="np-rot-z" class="blender-num-input" type="number" step="5" onchange="applyNPanelTransform()"></div>
+            </div>
+            <div style="font-size:10px; color:#aaa; margin-bottom:3px;">Scale</div>
+            <div class="prop-input-group">
+              <div class="blender-num-row"><span class="axis-tag" style="color:#ff5252;">X</span><input id="np-scl-x" class="blender-num-input" type="number" step="0.1" onchange="applyNPanelTransform()"></div>
+              <div class="blender-num-row"><span class="axis-tag" style="color:#69f0ae;">Y</span><input id="np-scl-y" class="blender-num-input" type="number" step="0.1" onchange="applyNPanelTransform()"></div>
+              <div class="blender-num-row"><span class="axis-tag" style="color:#448aff;">Z</span><input id="np-scl-z" class="blender-num-input" type="number" step="0.1" onchange="applyNPanelTransform()"></div>
+            </div>
+          </div>
+
+          <!-- Top-Right Navigation Axis Gizmo & Quick View Buttons -->
+          <div id="vp-floating-controls">
+            <canvas id="axis-gizmo-canvas" width="72" height="72" title="Click to Snap Axis View"></canvas>
+            <button class="nav-circle-btn" onclick="zoomStep(-1.5)" title="Zoom In (+)">+</button>
+            <button class="nav-circle-btn" onclick="zoomStep(1.5)" title="Zoom Out (-)">−</button>
+            <button class="nav-circle-btn" onclick="fitViewportFull()" title="Fit Full Scene (Home)">⌂</button>
+            <button class="nav-circle-btn" onclick="toggleOrthoPersp()" title="Toggle Perspective / Orthographic">⌗</button>
+          </div>
         </div>
       </div>
 
-      <!-- 3D Canvas Area -->
-      <div id="canvas-container">
-        <canvas id="gl-canvas"></canvas>
-
-        <!-- Blender Top-Left Viewport Info -->
-        <div id="vp-overlay-info">
-          <div id="vp-persp-label">User Perspective</div>
-          <div id="vp-active-label" class="dim">(1) Collection | Cube</div>
-          <div id="vp-stats-label" class="dim" style="font-size:10px; margin-top:2px;">Verts: 24 | Tris: 12</div>
+      <!-- 1. UV EDITOR PANE (UV Editing Workspace) -->
+      <div id="uv-editor-pane">
+        <div class="sub-editor-bar">
+          <div style="display:flex; align-items:center; gap:8px;">
+            <span style="font-weight:600; color:#6ea8fe;">📐 UV Editor</span>
+            <button class="vp-icon-btn" onclick="triggerTextureImport()">Open Image</button>
+            <button class="vp-icon-btn" onclick="applyProceduralCheckerTexture()">UV Grid Test</button>
+            <button class="vp-icon-btn" onclick="autoGenerateUVs()">UV → Smart Box Project</button>
+          </div>
+          <span id="uv-info-label" style="color:#aaa; font-size:10px;">UV Space [0.0 - 1.0]</span>
         </div>
-
-        <!-- Blender Left Vertical Toolbar (T-Panel) -->
-        <div id="tool-shelf">
-          <button id="tool-select" class="tool-btn active" onclick="setActiveTool('SELECT')" title="Select / Orbit (W)">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4l7 16 2.5-6.5L20 11z"/></svg>
-          </button>
-          <button id="tool-cursor" class="tool-btn" onclick="setActiveTool('CURSOR')" title="Snap Selected to Origin / Center">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="7" stroke-dasharray="3 3"/><line x1="12" y1="2" x2="12" y2="22"/><line x1="2" y1="12" x2="22" y2="12"/></svg>
-          </button>
-          <div class="tool-sep"></div>
-          <button id="tool-move" class="tool-btn" onclick="setActiveTool('MOVE')" title="Move Selected (G)">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 9l-3 3 3 3M9 5l3-3 3 3M19 9l3 3-3 3M9 19l3 3 3-3M2 12h20M12 2v20"/></svg>
-          </button>
-          <button id="tool-rotate" class="tool-btn" onclick="setActiveTool('ROTATE')" title="Rotate Selected (R)">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 1 1-3-6.7"/><polyline points="21 3 21 9 15 9"/></svg>
-          </button>
-          <button id="tool-scale" class="tool-btn" onclick="setActiveTool('SCALE')" title="Scale Selected (S)">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><polyline points="15 3 21 3 21 9"/><line x1="14" y1="10" x2="21" y2="3"/></svg>
-          </button>
-          <div class="tool-sep"></div>
-          <button class="tool-btn" onclick="fitViewportFull()" title="Fit Full Viewport (Home)">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg>
-          </button>
-        </div>
-
-        <!-- Floating N-Panel -->
-        <div id="n-panel">
-          <div style="font-weight:600; margin-bottom:6px; border-bottom:1px solid #333; padding-bottom:3px; display:flex; justify-content:space-between;">
-            <span>Item Transform</span>
-            <span style="cursor:pointer; color:#999;" onclick="toggleNPanel()">✕</span>
-          </div>
-          <div style="font-size:10px; color:#aaa; margin-bottom:3px;">Location</div>
-          <div class="prop-input-group" style="margin-bottom:6px;">
-            <div class="blender-num-row"><span class="axis-tag" style="color:#ff5252;">X</span><input id="np-loc-x" class="blender-num-input" type="number" step="0.1" onchange="applyNPanelTransform()"></div>
-            <div class="blender-num-row"><span class="axis-tag" style="color:#69f0ae;">Y</span><input id="np-loc-y" class="blender-num-input" type="number" step="0.1" onchange="applyNPanelTransform()"></div>
-            <div class="blender-num-row"><span class="axis-tag" style="color:#448aff;">Z</span><input id="np-loc-z" class="blender-num-input" type="number" step="0.1" onchange="applyNPanelTransform()"></div>
-          </div>
-          <div style="font-size:10px; color:#aaa; margin-bottom:3px;">Rotation (Deg)</div>
-          <div class="prop-input-group" style="margin-bottom:6px;">
-            <div class="blender-num-row"><span class="axis-tag" style="color:#ff5252;">X</span><input id="np-rot-x" class="blender-num-input" type="number" step="5" onchange="applyNPanelTransform()"></div>
-            <div class="blender-num-row"><span class="axis-tag" style="color:#69f0ae;">Y</span><input id="np-rot-y" class="blender-num-input" type="number" step="5" onchange="applyNPanelTransform()"></div>
-            <div class="blender-num-row"><span class="axis-tag" style="color:#448aff;">Z</span><input id="np-rot-z" class="blender-num-input" type="number" step="5" onchange="applyNPanelTransform()"></div>
-          </div>
-          <div style="font-size:10px; color:#aaa; margin-bottom:3px;">Scale</div>
-          <div class="prop-input-group">
-            <div class="blender-num-row"><span class="axis-tag" style="color:#ff5252;">X</span><input id="np-scl-x" class="blender-num-input" type="number" step="0.1" onchange="applyNPanelTransform()"></div>
-            <div class="blender-num-row"><span class="axis-tag" style="color:#69f0ae;">Y</span><input id="np-scl-y" class="blender-num-input" type="number" step="0.1" onchange="applyNPanelTransform()"></div>
-            <div class="blender-num-row"><span class="axis-tag" style="color:#448aff;">Z</span><input id="np-scl-z" class="blender-num-input" type="number" step="0.1" onchange="applyNPanelTransform()"></div>
-          </div>
-        </div>
-
-        <!-- Workspace Drawer (Shading / UV / Rendering / Modeling) -->
-        <div id="workspace-drawer">
-          <div class="drawer-header">
-            <span id="drawer-title">Workspace Tools</span>
-            <span style="cursor:pointer; color:#aaa;" onclick="closeWorkspaceDrawer()">✕ Close</span>
-          </div>
-          <div id="drawer-body" class="drawer-body"></div>
-        </div>
-
-        <!-- Top-Right Navigation Axis Gizmo & Quick View Buttons -->
-        <div id="vp-floating-controls">
-          <canvas id="axis-gizmo-canvas" width="72" height="72" title="Click to Snap Axis View"></canvas>
-          <button class="nav-circle-btn" onclick="zoomStep(-1.5)" title="Zoom In (+)">+</button>
-          <button class="nav-circle-btn" onclick="zoomStep(1.5)" title="Zoom Out (-)">−</button>
-          <button class="nav-circle-btn" onclick="fitViewportFull()" title="Fit Full Scene (Home)">⌂</button>
-          <button class="nav-circle-btn" onclick="toggleOrthoPersp()" title="Toggle Perspective / Orthographic">⌗</button>
+        <div id="uv-canvas-wrap">
+          <canvas id="uv-canvas" width="320" height="320"></canvas>
         </div>
       </div>
+
+      <!-- 2. SHADER NODE EDITOR PANE (Shading Workspace) -->
+      <div id="shader-editor-pane">
+        <div class="sub-editor-bar">
+          <div style="display:flex; align-items:center; gap:8px;">
+            <span style="font-weight:600; color:#69f0ae;">🎛 Shader Editor (Node Graph)</span>
+            <button class="vp-icon-btn" onclick="triggerTextureImport()">+ Image Texture</button>
+            <button class="vp-icon-btn" onclick="applyProceduralCheckerTexture()">+ Checker Texture</button>
+            <button class="vp-icon-btn" onclick="clearSelectedTexture()">Clear Texture</button>
+          </div>
+          <span style="color:#aaa; font-size:10px;">Material: Principled BSDF</span>
+        </div>
+        <div id="node-canvas-area">
+          <svg id="node-wires-svg">
+            <path d="M 205 105 C 245 105, 245 110, 285 110" stroke="#c89d54" stroke-width="2.5" fill="none"/>
+            <path d="M 460 110 C 500 110, 500 105, 540 105" stroke="#56b870" stroke-width="2.5" fill="none"/>
+          </svg>
+
+          <!-- Node 1: Image Texture -->
+          <div class="shader-node" style="left: 30px; top: 45px;">
+            <div class="node-hdr input">Image Texture</div>
+            <div class="node-body">
+              <button class="blender-btn" onclick="triggerTextureImport()">📂 Load Image</button>
+              <div class="node-socket-row">
+                <span>Color</span>
+                <span class="socket-dot" style="background:#c89d54;"></span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Node 2: Principled BSDF -->
+          <div class="shader-node" style="left: 285px; top: 38px;">
+            <div class="node-hdr bsdf">Principled BSDF</div>
+            <div class="node-body">
+              <div class="node-socket-row">
+                <span><span class="socket-dot" style="background:#c89d54;"></span> Base Color</span>
+                <input id="node-color-input" type="color" value="#b8b8b8" style="width:36px; height:16px; border:none; background:none; cursor:pointer;" onchange="updateMaterialColor(this.value)">
+              </div>
+              <div class="node-socket-row">
+                <span>Roughness</span>
+                <input id="node-rough-input" type="range" min="0" max="1" step="0.05" value="0.5" style="width:75px;" oninput="syncRoughness(this.value)">
+              </div>
+              <div class="node-socket-row">
+                <span>BSDF</span>
+                <span class="socket-dot" style="background:#56b870;"></span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Node 3: Material Output -->
+          <div class="shader-node" style="left: 540px; top: 55px;">
+            <div class="node-hdr out">Material Output</div>
+            <div class="node-body">
+              <div class="node-socket-row">
+                <span><span class="socket-dot" style="background:#56b870;"></span> Surface</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 3. RENDERING WORKSPACE PANE (Rendering Workspace) -->
+      <div id="render-editor-pane">
+        <div class="sub-editor-bar">
+          <div style="display:flex; align-items:center; gap:8px;">
+            <span style="font-weight:600; color:#ff9f43;">🎞 Render Result</span>
+            <button class="vp-icon-btn active" onclick="refreshRenderView()">↻ Re-Render View</button>
+            <button class="vp-icon-btn" onclick="renderSnapshot()">💾 Save PNG</button>
+          </div>
+          <span id="render-res-label" style="color:#aaa; font-size:10px;">Viewport Capture</span>
+        </div>
+        <div id="render-stage">
+          <img id="render-output-img" alt="Render Output">
+        </div>
+      </div>
+
     </div>
 
     <!-- Right Sidebar (Outliner + Properties Editor) -->
@@ -1039,10 +1272,10 @@
         <div id="properties-body">
           <!-- Vertical Tab Strip -->
           <div id="prop-tabs">
-            <button class="prop-tab-btn active" onclick="switchPropTab('OBJECT', this)" title="Object Properties (Transform)">🟧</button>
-            <button class="prop-tab-btn" onclick="switchPropTab('MATERIAL', this)" title="Material & Image Texture Properties">🌐</button>
-            <button class="prop-tab-btn" onclick="switchPropTab('OBJ_IMPORT', this)" title="Wavefront .OBJ Importer & Mesh Tools">📦</button>
-            <button class="prop-tab-btn" onclick="switchPropTab('WORLD', this)" title="World & Lighting Properties">🌍</button>
+            <button id="ptab-OBJECT" class="prop-tab-btn active" onclick="switchPropTab('OBJECT')" title="Object Properties (Transform)">🟧</button>
+            <button id="ptab-MATERIAL" class="prop-tab-btn" onclick="switchPropTab('MATERIAL')" title="Material & Image Texture Properties">🌐</button>
+            <button id="ptab-OBJ_IMPORT" class="prop-tab-btn" onclick="switchPropTab('OBJ_IMPORT')" title="Wavefront .OBJ Importer & Mesh Tools">📦</button>
+            <button id="ptab-WORLD" class="prop-tab-btn" onclick="switchPropTab('WORLD')" title="World & Lighting Properties">🌍</button>
           </div>
 
           <!-- Tab Content -->
@@ -1103,7 +1336,7 @@
                   </div>
                   <div class="prop-row">
                     <div class="prop-label">Roughness</div>
-                    <input id="mat-roughness" type="range" min="0" max="1" step="0.05" value="0.5" style="flex:1;" oninput="updateMaterialParams()">
+                    <input id="mat-roughness" type="range" min="0" max="1" step="0.05" value="0.5" style="flex:1;" oninput="syncRoughness(this.value)">
                   </div>
                   <div class="prop-row">
                     <div class="prop-label">Specular</div>
@@ -1140,7 +1373,7 @@
                   <button class="blender-btn primary" onclick="triggerObjImport()">📥 Import .OBJ File</button>
                   <button class="blender-btn" onclick="triggerTextureImport()">🖼 Attach Texture to Selected</button>
                   <div style="display:flex; gap:4px;">
-                    <button class="blender-btn" onclick="normalizeSelectedScale()">Normalize Size</button>
+                    <button class="blender-btn" onclick="subdivideSelectedMesh()">Subdivide Mesh</button>
                     <button class="blender-btn" onclick="fitViewportFull()">Fit Full View</button>
                   </div>
                 </div>
@@ -1218,6 +1451,7 @@
       <span><span class="mouse-badge">G / R / S</span> Transform</span>
       <span><span class="mouse-badge">Home</span> Fit Full</span>
       <span><span class="mouse-badge">X</span> Delete</span>
+      <span><span class="mouse-badge">L-Stick</span> Move/Orbit | <span class="mouse-badge">X-Btn</span> Cycle Mode</span>
     </div>
     <div id="status-right">
       Collection | Objects: 1 | Tris: 12 | WebGL Engine
@@ -1241,6 +1475,7 @@ const gl = canvas.getContext('webgl', {
 }) || canvas.getContext('experimental-webgl');
 
 const state = {
+  workspace: 'Layout', // Layout, Modeling, UV Editing, Shading, Rendering
   objects: [],
   selectedId: null,
   shadingMode: 'SOLID', // WIRE, SOLID, MATERIAL, RENDERED
@@ -1274,7 +1509,7 @@ function showToast(msg) {
   toastTimer = setTimeout(() => { el.style.display = 'none'; }, 1900);
 }
 
-// Fixed-position menu opener so menus never clip or get stuck behind overflow containers
+// Fixed-position menu opener
 let activeMenuId = null;
 function openMenu(menuId, triggerEl, e) {
   e.stopPropagation();
@@ -1284,7 +1519,7 @@ function openMenu(menuId, triggerEl, e) {
   if (wasOpen) return;
 
   const rect = triggerEl.getBoundingClientRect();
-  menu.style.left = Math.min(window.innerWidth - 210, Math.max(4, rect.left)) + 'px';
+  menu.style.left = Math.min(window.innerWidth - 220, Math.max(4, rect.left)) + 'px';
   menu.style.top = (rect.bottom + 2) + 'px';
   menu.classList.add('show');
   activeMenuId = menuId;
@@ -1573,39 +1808,40 @@ function generateBoxUVs(positions, normals) {
   return uvs;
 }
 
-let objIdCounter = 1;
-function createSceneObject(name, positions, normals, uvs, colorHex = '#b8b8b8') {
-  const bounds = computeMeshBounds(positions);
-  if (!uvs || uvs.length === 0) uvs = generateBoxUVs(positions, normals);
+function rebuildObjectBuffers(obj) {
+  obj.bounds = computeMeshBounds(obj.positions);
+  const triCount = Math.floor(obj.positions.length / 9);
+  obj.vertCount = obj.positions.length / 3;
+  obj.triCount = triCount;
 
-  const triCount = positions.length / 9;
   const step = triCount > 60000 ? Math.ceil(triCount / 60000) : 1;
   const wireVerts = [];
   for (let t = 0; t < triCount; t += step) {
     const base = t * 9;
-    const x0 = positions[base], y0 = positions[base+1], z0 = positions[base+2];
-    const x1 = positions[base+3], y1 = positions[base+4], z1 = positions[base+5];
-    const x2 = positions[base+6], y2 = positions[base+7], z2 = positions[base+8];
+    const x0 = obj.positions[base], y0 = obj.positions[base+1], z0 = obj.positions[base+2];
+    const x1 = obj.positions[base+3], y1 = obj.positions[base+4], z1 = obj.positions[base+5];
+    const x2 = obj.positions[base+6], y2 = obj.positions[base+7], z2 = obj.positions[base+8];
     wireVerts.push(x0,y0,z0, x1,y1,z1, x1,y1,z1, x2,y2,z2, x2,y2,z2, x0,y0,z0);
   }
   const wireArr = new Float32Array(wireVerts);
+  obj.wireVertCount = wireArr.length / 3;
 
-  const posBuf = gl.createBuffer();
-  gl.bindBuffer(gl.ARRAY_BUFFER, posBuf);
-  gl.bufferData(gl.ARRAY_BUFFER, positions, gl.STATIC_DRAW);
+  gl.bindBuffer(gl.ARRAY_BUFFER, obj.posBuf);
+  gl.bufferData(gl.ARRAY_BUFFER, obj.positions, gl.STATIC_DRAW);
 
-  const normBuf = gl.createBuffer();
-  gl.bindBuffer(gl.ARRAY_BUFFER, normBuf);
-  gl.bufferData(gl.ARRAY_BUFFER, normals, gl.STATIC_DRAW);
+  gl.bindBuffer(gl.ARRAY_BUFFER, obj.normBuf);
+  gl.bufferData(gl.ARRAY_BUFFER, obj.normals, gl.STATIC_DRAW);
 
-  const uvBuf = gl.createBuffer();
-  gl.bindBuffer(gl.ARRAY_BUFFER, uvBuf);
-  gl.bufferData(gl.ARRAY_BUFFER, uvs, gl.STATIC_DRAW);
+  gl.bindBuffer(gl.ARRAY_BUFFER, obj.uvBuf);
+  gl.bufferData(gl.ARRAY_BUFFER, obj.uvs, gl.STATIC_DRAW);
 
-  const wireBuf = gl.createBuffer();
-  gl.bindBuffer(gl.ARRAY_BUFFER, wireBuf);
+  gl.bindBuffer(gl.ARRAY_BUFFER, obj.wireBuf);
   gl.bufferData(gl.ARRAY_BUFFER, wireArr, gl.STATIC_DRAW);
+}
 
+let objIdCounter = 1;
+function createSceneObject(name, positions, normals, uvs, colorHex = '#b8b8b8') {
+  if (!uvs || uvs.length === 0) uvs = generateBoxUVs(positions, normals);
   const obj = {
     id: objIdCounter++,
     name,
@@ -1622,22 +1858,79 @@ function createSceneObject(name, positions, normals, uvs, colorHex = '#b8b8b8') 
     positions,
     normals,
     uvs,
-    posBuf,
-    normBuf,
-    uvBuf,
-    wireBuf,
-    vertCount: positions.length / 3,
-    triCount: Math.floor(triCount),
-    wireVertCount: wireArr.length / 3,
-    bounds,
+    posBuf: gl.createBuffer(),
+    normBuf: gl.createBuffer(),
+    uvBuf: gl.createBuffer(),
+    wireBuf: gl.createBuffer(),
+    vertCount: 0,
+    triCount: 0,
+    wireVertCount: 0,
+    bounds: null,
     spinAnim: false
   };
-
+  rebuildObjectBuffers(obj);
   state.objects.push(obj);
   selectObject(obj.id);
   updateUI();
   state.needsRender = true;
   return obj;
+}
+
+// Real Mesh Editing Operations (Subdivide & Inflate)
+function subdivideSelectedMesh() {
+  const obj = getSelectedObject();
+  if (!obj) { showToast('Select an object first'); return; }
+  if (obj.triCount > 45000) { showToast('Mesh already high-poly'); return; }
+
+  const p = obj.positions, u = obj.uvs;
+  const newPos = [], newNorm = [], newUV = [];
+  const mid3 = (a, b) => [(a[0]+b[0])*0.5, (a[1]+b[1])*0.5, (a[2]+b[2])*0.5];
+  const mid2 = (a, b) => [(a[0]+b[0])*0.5, (a[1]+b[1])*0.5];
+
+  function emit(v1, v2, v3, t1, t2, t3) {
+    const ux = v2[0]-v1[0], uy = v2[1]-v1[1], uz = v2[2]-v1[2];
+    const vx = v3[0]-v1[0], vy = v3[1]-v1[1], vz = v3[2]-v1[2];
+    let nx = uy*vz - uz*vy, ny = uz*vx - ux*vz, nz = ux*vy - uy*vx;
+    const l = Math.hypot(nx, ny, nz) || 1;
+    nx /= l; ny /= l; nz /= l;
+    newPos.push(...v1, ...v2, ...v3);
+    newNorm.push(nx,ny,nz, nx,ny,nz, nx,ny,nz);
+    newUV.push(...t1, ...t2, ...t3);
+  }
+
+  for (let i = 0; i < p.length; i += 9) {
+    const i2 = (i / 9) * 6;
+    const a = [p[i], p[i+1], p[i+2]], b = [p[i+3], p[i+4], p[i+5]], c = [p[i+6], p[i+7], p[i+8]];
+    const ta = [u[i2]||0, u[i2+1]||0], tb = [u[i2+2]||0, u[i2+3]||0], tc = [u[i2+4]||0, u[i2+5]||0];
+    const ab = mid3(a, b), bc = mid3(b, c), ca = mid3(c, a);
+    const tab = mid2(ta, tb), tbc = mid2(tb, tc), tca = mid2(tc, ta);
+    emit(a, ab, ca, ta, tab, tca);
+    emit(ab, b, bc, tab, tb, tbc);
+    emit(ca, bc, c, tca, tbc, tc);
+    emit(ab, bc, ca, tab, tbc, tca);
+  }
+
+  obj.positions = new Float32Array(newPos);
+  obj.normals = new Float32Array(newNorm);
+  obj.uvs = new Float32Array(newUV);
+  rebuildObjectBuffers(obj);
+  updateUI();
+  state.needsRender = true;
+  showToast('Subdivided ' + obj.name + ' → ' + obj.triCount.toLocaleString() + ' tris');
+}
+
+function extrudeScaleSelectedMesh() {
+  const obj = getSelectedObject();
+  if (!obj) return;
+  for (let i = 0; i < obj.positions.length; i += 3) {
+    obj.positions[i]   += obj.normals[i]   * 0.12;
+    obj.positions[i+1] += obj.normals[i+1] * 0.12;
+    obj.positions[i+2] += obj.normals[i+2] * 0.12;
+  }
+  rebuildObjectBuffers(obj);
+  updateUI();
+  state.needsRender = true;
+  showToast('Inflated normals on ' + obj.name);
 }
 
 function addPrimitive(type) {
@@ -1897,6 +2190,7 @@ function autoGenerateUVs() {
   obj.uvs = generateBoxUVs(obj.positions, obj.normals);
   gl.bindBuffer(gl.ARRAY_BUFFER, obj.uvBuf);
   gl.bufferData(gl.ARRAY_BUFFER, obj.uvs, gl.STATIC_DRAW);
+  updateUI();
   state.needsRender = true;
   showToast('Generated Box UVs for ' + obj.name);
 }
@@ -2018,22 +2312,10 @@ function centerSelectedOrigin() {
     obj.positions[i+1] -= b.center[1];
     obj.positions[i+2] -= b.center[2];
   }
-  obj.bounds = computeMeshBounds(obj.positions);
-  gl.bindBuffer(gl.ARRAY_BUFFER, obj.posBuf);
-  gl.bufferData(gl.ARRAY_BUFFER, obj.positions, gl.STATIC_DRAW);
+  rebuildObjectBuffers(obj);
+  updateUI();
   state.needsRender = true;
   showToast('Origin centered on ' + obj.name);
-}
-
-function normalizeSelectedScale() {
-  closeAllMenus();
-  const obj = getSelectedObject();
-  if (!obj) return;
-  const maxDim = Math.max(obj.bounds.size[0], obj.bounds.size[1], obj.bounds.size[2]) || 1;
-  const s = 2.0 / maxDim;
-  obj.scl = [s, s, s];
-  updateUI();
-  fitViewportFull();
 }
 
 function getCameraMatrices() {
@@ -2097,8 +2379,133 @@ function drawAxisGizmo() {
   });
 }
 
-// Guaranteed Canvas Sizing (Checks window & container)
+// Draw 2D UV Wireframe inside UV Editor
+function drawUVEditor() {
+  const uvCan = document.getElementById('uv-canvas');
+  const ctx = uvCan.getContext('2d');
+  const w = uvCan.width, h = uvCan.height;
+  ctx.clearRect(0, 0, w, h);
+
+  ctx.strokeStyle = '#333';
+  ctx.lineWidth = 1;
+  for (let i = 1; i < 8; i++) {
+    const p = (w / 8) * i;
+    ctx.beginPath(); ctx.moveTo(p, 0); ctx.lineTo(p, h); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(0, p); ctx.lineTo(w, p); ctx.stroke();
+  }
+
+  const obj = getSelectedObject();
+  if (!obj || !obj.uvs) return;
+
+  if (obj.textureDataUrl && drawUVEditor._lastUrl !== obj.textureDataUrl) {
+    drawUVEditor._lastUrl = obj.textureDataUrl;
+    const img = new Image();
+    img.onload = () => { drawUVEditor._img = img; drawUVEditor(); };
+    img.src = obj.textureDataUrl;
+  }
+  if (obj.textureDataUrl && drawUVEditor._img) {
+    ctx.globalAlpha = 0.65;
+    ctx.drawImage(drawUVEditor._img, 0, 0, w, h);
+    ctx.globalAlpha = 1.0;
+  }
+
+  ctx.strokeStyle = '#ff9f43';
+  ctx.lineWidth = 1;
+  const u = obj.uvs;
+  const maxTris = Math.min(obj.triCount, 4000);
+  for (let t = 0; t < maxTris; t++) {
+    const b = t * 6;
+    const x0 = u[b] * w,     y0 = (1 - u[b+1]) * h;
+    const x1 = u[b+2] * w,   y1 = (1 - u[b+3]) * h;
+    const x2 = u[b+4] * w,   y2 = (1 - u[b+5]) * h;
+    ctx.beginPath();
+    ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.lineTo(x2, y2); ctx.closePath();
+    ctx.stroke();
+  }
+  document.getElementById('uv-info-label').textContent = `${obj.name} | UV Tris: ${obj.triCount.toLocaleString()}`;
+}
+
+// Gamepad / PS4 Controller Support
+let prevPadButtons = [];
+function pollGamepad() {
+  const pads = navigator.getGamepads ? navigator.getGamepads() : [];
+  const gp = pads && pads[0];
+  const ind = document.getElementById('pad-indicator');
+  if (!gp) {
+    if (ind) { ind.textContent = 'Pad: Off'; ind.style.color = '#777'; }
+    return;
+  }
+  if (ind) { ind.textContent = 'Pad: Connected'; ind.style.color = '#69f0ae'; }
+
+  const dz = 0.18;
+  const lx = Math.abs(gp.axes[0] || 0) > dz ? gp.axes[0] : 0;
+  const ly = Math.abs(gp.axes[1] || 0) > dz ? gp.axes[1] : 0;
+  const rx = Math.abs(gp.axes[2] || 0) > dz ? gp.axes[2] : 0;
+  const ry = Math.abs(gp.axes[3] || 0) > dz ? gp.axes[3] : 0;
+
+  const obj = getSelectedObject();
+  if (lx !== 0 || ly !== 0) {
+    if (state.interactionMode === 'EDIT' && obj) {
+      obj.pos[0] += lx * 0.05;
+      obj.pos[1] -= ly * 0.05;
+      updateUI();
+    } else {
+      state.camYaw -= lx * 0.03;
+      state.camPitch = Math.max(-1.54, Math.min(1.54, state.camPitch + ly * 0.025));
+    }
+    state.needsRender = true;
+  }
+
+  if (rx !== 0 || ry !== 0) {
+    state.camYaw -= rx * 0.035;
+    state.camDistance = Math.max(0.4, Math.min(600, state.camDistance * (1 + ry * 0.025)));
+    state.needsRender = true;
+  }
+
+  const btns = gp.buttons.map(b => !!(b && b.pressed));
+  const justPressed = idx => btns[idx] && !prevPadButtons[idx];
+
+  if (justPressed(0)) { // Cross / A: cycle interaction mode
+    const order = ['OBJECT', 'EDIT', 'WIREFRAME'];
+    const next = order[(order.indexOf(state.interactionMode) + 1) % order.length];
+    setInteractionMode(next);
+  }
+  if (justPressed(1)) { // Circle / B: fit full view
+    fitViewportFull();
+    showToast('Pad: Fit Full View');
+  }
+  if (justPressed(2)) { // Square / X: subdivide or add primitive
+    subdivideSelectedMesh();
+  }
+  if (justPressed(3)) { // Triangle / Y: toggle playback
+    togglePlayback();
+  }
+  if (justPressed(4) && state.objects.length > 1) { // L1: previous object
+    const idx = state.objects.findIndex(o => o.id === state.selectedId);
+    const prev = state.objects[(idx - 1 + state.objects.length) % state.objects.length];
+    selectObject(prev.id);
+    showToast('Selected: ' + prev.name);
+  }
+  if (justPressed(5) && state.objects.length > 1) { // R1: next object
+    const idx = state.objects.findIndex(o => o.id === state.selectedId);
+    const next = state.objects[(idx + 1) % state.objects.length];
+    selectObject(next.id);
+    showToast('Selected: ' + next.name);
+  }
+  if (justPressed(9)) { // Options / Start: cycle workspace
+    const wsList = ['Layout', 'Modeling', 'UV Editing', 'Shading', 'Rendering'];
+    const nextWs = wsList[(wsList.indexOf(state.workspace) + 1) % wsList.length];
+    setWorkspace(nextWs);
+    showToast('Workspace: ' + nextWs);
+  }
+
+  prevPadButtons = btns;
+}
+
+// Guaranteed Canvas Sizing
 function syncCanvasSize() {
+  const vpSec = document.getElementById('viewport-section');
+  if (!vpSec || vpSec.style.display === 'none') return;
   const container = document.getElementById('canvas-container');
   const rect = container.getBoundingClientRect();
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -2120,6 +2527,7 @@ if (typeof ResizeObserver !== 'undefined') {
 window.addEventListener('resize', () => { syncCanvasSize(); state.needsRender = true; });
 
 function render() {
+  pollGamepad();
   syncCanvasSize();
 
   if (state.isPlaying) {
@@ -2203,6 +2611,7 @@ function render() {
     });
 
     drawAxisGizmo();
+    if (state.workspace === 'UV Editing') drawUVEditor();
   }
 
   requestAnimationFrame(render);
@@ -2242,7 +2651,6 @@ canvas.addEventListener('mousedown', e => {
     return;
   }
 
-  // Left-click drag orbits smoothly (like Blender / intuitive 3D viewers), MMB/Alt+LMB also orbits
   if (e.button === 0 || (e.button === 1 && !e.shiftKey)) {
     isOrbiting = true;
   } else if (e.button === 2 || (e.button === 1 && e.shiftKey)) {
@@ -2344,7 +2752,6 @@ window.addEventListener('keydown', e => {
   else if (k === 'd' && e.shiftKey) { e.preventDefault(); duplicateSelected(); }
   else if (k === 'escape') {
     closeAllMenus();
-    closeWorkspaceDrawer();
     if (state.modalAction) {
       const obj = getSelectedObject();
       if (obj && state.modalOrigTransform) {
@@ -2398,7 +2805,9 @@ function updateUI() {
     });
 
     document.getElementById('mat-color-picker').value = obj.colorHex;
+    document.getElementById('node-color-input').value = obj.colorHex;
     document.getElementById('mat-roughness').value = obj.roughness;
+    document.getElementById('node-rough-input').value = obj.roughness;
     document.getElementById('mat-specular').value = obj.specular;
 
     const previewImg = document.getElementById('tex-preview-img');
@@ -2415,6 +2824,8 @@ function updateUI() {
     document.getElementById('vp-active-label').textContent = `(0) Collection | None`;
     document.getElementById('selected-obj-badge').textContent = 'None';
   }
+
+  if (state.workspace === 'UV Editing') drawUVEditor();
 }
 
 function renderOutliner() {
@@ -2500,6 +2911,17 @@ function updateMaterialColor(hex) {
   if (!obj) return;
   obj.colorHex = hex;
   obj.colorRgb = hexToRgb(hex);
+  document.getElementById('mat-color-picker').value = hex;
+  document.getElementById('node-color-input').value = hex;
+  state.needsRender = true;
+}
+
+function syncRoughness(val) {
+  const obj = getSelectedObject();
+  if (!obj) return;
+  obj.roughness = parseFloat(val);
+  document.getElementById('mat-roughness').value = val;
+  document.getElementById('node-rough-input').value = val;
   state.needsRender = true;
 }
 
@@ -2529,15 +2951,19 @@ function setShadingMode(mode) {
 function setInteractionMode(mode) {
   closeAllMenus();
   state.interactionMode = mode;
+  const editBar = document.getElementById('edit-mode-bar');
   if (mode === 'WIREFRAME') {
+    editBar.classList.remove('show');
     setShadingMode('WIRE');
     document.getElementById('current-mode-label').textContent = 'Wireframe Inspect';
   } else if (mode === 'EDIT') {
-    setShadingMode('SOLID');
+    editBar.classList.add('show');
+    setShadingMode('WIRE');
     document.getElementById('current-mode-label').textContent = 'Edit Mode';
     const obj = getSelectedObject();
-    if (obj) showToast(obj.name + ': ' + obj.vertCount + ' verts, ' + obj.triCount + ' tris');
+    if (obj) showToast('Edit Mode: ' + obj.name + ' (' + obj.vertCount + ' verts)');
   } else {
+    editBar.classList.remove('show');
     setShadingMode('SOLID');
     document.getElementById('current-mode-label').textContent = 'Object Mode';
   }
@@ -2617,11 +3043,11 @@ function setActiveTool(tool) {
   }
 }
 
-function switchPropTab(tabName, btn) {
+function switchPropTab(tabName) {
   document.querySelectorAll('.prop-tab-pane').forEach(p => p.style.display = 'none');
   document.getElementById('tab-' + tabName).style.display = 'block';
   document.querySelectorAll('.prop-tab-btn').forEach(b => b.classList.remove('active'));
-  btn.classList.add('active');
+  document.getElementById('ptab-' + tabName).classList.add('active');
   const titles = {
     OBJECT: 'Object Properties',
     MATERIAL: 'Material & Texture Properties',
@@ -2631,69 +3057,70 @@ function switchPropTab(tabName, btn) {
   document.getElementById('prop-header-title').textContent = titles[tabName];
 }
 
-function openWorkspaceDrawer(wsName) {
-  const drawer = document.getElementById('workspace-drawer');
-  const title = document.getElementById('drawer-title');
-  const body = document.getElementById('drawer-body');
-  const obj = getSelectedObject();
-
-  title.textContent = wsName + ' Workspace';
-  if (wsName === 'Shading' || wsName === 'UV Editing') {
-    body.innerHTML = `
-      <button class="blender-btn primary" style="width:auto;" onclick="triggerTextureImport()">📂 Load Texture Image</button>
-      <button class="blender-btn" style="width:auto;" onclick="applyProceduralCheckerTexture()">Checker UV Pattern</button>
-      <button class="blender-btn" style="width:auto;" onclick="autoGenerateUVs()">Box Project UVs</button>
-      <span style="color:#aaa;">Selected: <b>${obj ? obj.name : 'None'}</b></span>
-    `;
-    drawer.classList.add('show');
-  } else if (wsName === 'Modeling') {
-    body.innerHTML = `
-      <button class="blender-btn" style="width:auto;" onclick="addPrimitive('CUBE')">+ Cube</button>
-      <button class="blender-btn" style="width:auto;" onclick="addPrimitive('SPHERE')">+ Sphere</button>
-      <button class="blender-btn" style="width:auto;" onclick="addPrimitive('CYLINDER')">+ Cylinder</button>
-      <button class="blender-btn" style="width:auto;" onclick="addPrimitive('TORUS')">+ Torus</button>
-      <button class="blender-btn primary" style="width:auto;" onclick="triggerObjImport()">📥 Import .OBJ</button>
-    `;
-    drawer.classList.add('show');
-  } else if (wsName === 'Rendering') {
-    state.needsRender = true;
-    render();
-    const dataUrl = canvas.toDataURL('image/png');
-    body.innerHTML = `
-      <img src="${dataUrl}" style="height:175px; border:1px solid #111; background:#111;">
-      <div style="display:flex; flex-direction:column; gap:6px;">
-        <div style="color:#ccc;">Viewport Render Snapshot Ready</div>
-        <button class="blender-btn primary" style="width:auto;" onclick="renderSnapshot()">💾 Download PNG Render</button>
-      </div>
-    `;
-    drawer.classList.add('show');
-  } else {
-    drawer.classList.remove('show');
-  }
-}
-
-function closeWorkspaceDrawer() {
-  document.getElementById('workspace-drawer').classList.remove('show');
-}
-
-function setWorkspace(tabEl, name) {
+// Authentic Blender Workspace Switching
+function setWorkspace(name) {
   closeAllMenus();
+  state.workspace = name;
   document.querySelectorAll('.ws-tab').forEach(t => t.classList.remove('active'));
-  tabEl.classList.add('active');
-  if (name === 'Shading' || name === 'UV Editing') {
-    setShadingMode('MATERIAL');
-    switchPropTab('MATERIAL', document.querySelectorAll('.prop-tab-btn')[1]);
-    openWorkspaceDrawer(name);
+  const tabIdMap = {
+    'Layout': 'ws-tab-layout',
+    'Modeling': 'ws-tab-modeling',
+    'UV Editing': 'ws-tab-uv',
+    'Shading': 'ws-tab-shading',
+    'Rendering': 'ws-tab-rendering'
+  };
+  document.getElementById(tabIdMap[name]).classList.add('active');
+
+  const vpSec = document.getElementById('viewport-section');
+  const uvPane = document.getElementById('uv-editor-pane');
+  const shaderPane = document.getElementById('shader-editor-pane');
+  const renderPane = document.getElementById('render-editor-pane');
+
+  vpSec.classList.remove('split-top');
+  vpSec.style.display = 'flex';
+  uvPane.classList.remove('active');
+  shaderPane.classList.remove('active');
+  renderPane.classList.remove('active');
+
+  if (name === 'Layout') {
+    setInteractionMode('OBJECT');
+    switchPropTab('OBJECT');
   } else if (name === 'Modeling') {
-    switchPropTab('OBJ_IMPORT', document.querySelectorAll('.prop-tab-btn')[2]);
-    openWorkspaceDrawer(name);
+    setInteractionMode('EDIT');
+    switchPropTab('OBJ_IMPORT');
+  } else if (name === 'UV Editing') {
+    vpSec.classList.add('split-top');
+    uvPane.classList.add('active');
+    setShadingMode('MATERIAL');
+    switchPropTab('MATERIAL');
+    drawUVEditor();
+  } else if (name === 'Shading') {
+    vpSec.classList.add('split-top');
+    shaderPane.classList.add('active');
+    setShadingMode('MATERIAL');
+    switchPropTab('MATERIAL');
   } else if (name === 'Rendering') {
-    setShadingMode('RENDERED');
-    openWorkspaceDrawer(name);
-  } else {
-    closeWorkspaceDrawer();
-    switchPropTab('OBJECT', document.querySelectorAll('.prop-tab-btn')[0]);
+    vpSec.style.display = 'none';
+    renderPane.classList.add('active');
+    refreshRenderView();
   }
+
+  syncCanvasSize();
+  state.needsRender = true;
+}
+
+function refreshRenderView() {
+  const vpSec = document.getElementById('viewport-section');
+  const prevDisp = vpSec.style.display;
+  vpSec.style.display = 'flex';
+  syncCanvasSize();
+  state.needsRender = true;
+  render();
+  const url = canvas.toDataURL('image/png');
+  vpSec.style.display = prevDisp;
+
+  document.getElementById('render-output-img').src = url;
+  document.getElementById('render-res-label').textContent = `${canvas.width} × ${canvas.height} px | Frame ${state.frame}`;
 }
 
 function updateWorldBg(hex) {
@@ -2752,12 +3179,17 @@ function toggleFullScreen() {
 
 function renderSnapshot() {
   closeAllMenus();
+  const vpSec = document.getElementById('viewport-section');
+  const prevDisp = vpSec.style.display;
+  vpSec.style.display = 'flex';
+  syncCanvasSize();
   state.needsRender = true;
   render();
   const link = document.createElement('a');
   link.download = 'blender_render.png';
   link.href = canvas.toDataURL('image/png');
   link.click();
+  vpSec.style.display = prevDisp;
   showToast('Exported PNG render');
 }
 
