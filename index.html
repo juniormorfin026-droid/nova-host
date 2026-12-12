@@ -58,7 +58,7 @@
     position: relative;
   }
   .menu-btn:hover, .menu-btn.open {
-    background-color: #383838;
+    background-color: #393939;
     color: #ffffff;
   }
   .workspace-tabs {
@@ -128,7 +128,7 @@
     cursor: pointer;
   }
   .dropdown-item:hover {
-    background-color: #4772b3;
+    background-color: #4670ad;
     color: #ffffff;
   }
   .dropdown-sep {
@@ -184,7 +184,7 @@
     gap: 4px;
   }
   .mode-pill {
-    background-color: #383838;
+    background-color: #393939;
     border: 1px solid #222;
     border-radius: 3px;
     padding: 2px 8px;
@@ -218,7 +218,7 @@
     color: #fff;
   }
   .vp-icon-btn.active {
-    background-color: #4772b3;
+    background-color: #4670ad;
     color: #fff;
   }
 
@@ -228,7 +228,7 @@
     min-height: 0;
     position: relative;
     overflow: hidden;
-    background-color: #383838;
+    background-color: #393939;
   }
   #gl-canvas {
     position: absolute;
@@ -286,7 +286,7 @@
     color: #fff;
   }
   .tool-btn.active {
-    background-color: #4772b3;
+    background-color: #4670ad;
     color: #fff;
   }
   .tool-sep {
@@ -521,7 +521,7 @@
     color: #fff;
   }
   .prop-tab-btn.active {
-    background-color: #4772b3;
+    background-color: #4670ad;
     color: #fff;
   }
   #prop-content {
@@ -611,7 +611,7 @@
     color: #fff;
   }
   .blender-btn.primary {
-    background-color: #4772b3;
+    background-color: #4670ad;
     border-color: #2a4773;
     color: #fff;
   }
@@ -689,7 +689,7 @@
     gap: 2px;
   }
   .play-btn {
-    background-color: #383838;
+    background-color: #393939;
     border: 1px solid #222;
     color: #ccc;
     padding: 2px 7px;
@@ -701,7 +701,7 @@
     color: #fff;
   }
   .play-btn.active {
-    background-color: #4772b3;
+    background-color: #4670ad;
     color: #fff;
   }
   #timeline-track {
@@ -724,14 +724,14 @@
     bottom: 0;
     left: 20px;
     width: 2px;
-    background-color: #4772b3;
+    background-color: #4670ad;
     pointer-events: none;
   }
   #timeline-frame-badge {
     position: absolute;
     top: 2px;
     left: -14px;
-    background-color: #4772b3;
+    background-color: #4670ad;
     color: #fff;
     font-size: 9px;
     padding: 1px 4px;
@@ -783,7 +783,7 @@
     left: 50%;
     transform: translateX(-50%);
     background-color: rgba(30, 30, 30, 0.95);
-    border: 1px solid #4772b3;
+    border: 1px solid #4670ad;
     color: #fff;
     padding: 5px 14px;
     border-radius: 4px;
@@ -857,7 +857,7 @@
     cursor: pointer;
   }
   .mini-pill:hover { background-color: #484848; color: #fff; }
-  .mini-pill.active { background-color: #4772b3; color: #fff; }
+  .mini-pill.active { background-color: #4670ad; color: #fff; }
 
   #center-work-stack {
     flex: 1 1 auto;
@@ -951,7 +951,7 @@
     color: #cfcfcf;
   }
   .brush-tile:hover { background-color: #3e3e3e; color: #fff; }
-  .brush-tile.active { background-color: #4772b3; color: #fff; }
+  .brush-tile.active { background-color: #4670ad; color: #fff; }
 
   .script-box {
     flex: 1;
@@ -995,7 +995,7 @@
       <div class="blender-logo">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#e87d0d" stroke-width="2.5" style="margin-right:4px;">
           <circle cx="13" cy="13" r="6"/>
-          <circle cx="13" cy="13" r="2" fill="#4772b3" stroke="none"/>
+          <circle cx="13" cy="13" r="2" fill="#4670ad" stroke="none"/>
           <line x1="3" y1="9" x2="10" y2="9"/>
           <line x1="6" y1="5" x2="12" y2="8"/>
           <line x1="4" y1="15" x2="8" y2="13"/>
@@ -2706,7 +2706,7 @@ function applyProceduralCheckerTexture() {
   const sq = 32;
   for (let y = 0; y < 256; y += sq) {
     for (let x = 0; x < 256; x += sq) {
-      ctx.fillStyle = (((x / sq) + (y / sq)) % 2 === 0) ? '#e0e0e0' : '#4772b3';
+      ctx.fillStyle = (((x / sq) + (y / sq)) % 2 === 0) ? '#e0e0e0' : '#4670ad';
       ctx.fillRect(x, y, sq, sq);
     }
   }
@@ -2963,6 +2963,79 @@ if (typeof ResizeObserver !== 'undefined') {
 }
 window.addEventListener('resize', () => { syncCanvasSize(); state.needsRender = true; });
 
+
+const ctx2d = !gl ? canvas.getContext('2d') : null;
+function projectPoint2D(pt, viewProj, width, height) {
+  const m = viewProj;
+  const x = pt[0], y = pt[1], z = pt[2];
+  const clipX = m[0]*x + m[4]*y + m[8]*z  + m[12];
+  const clipY = m[1]*x + m[5]*y + m[9]*z  + m[13];
+  const clipW = m[3]*x + m[7]*y + m[11]*z + m[15];
+  if (Math.abs(clipW) < 1e-6) return null;
+  const ndcX = clipX / clipW;
+  const ndcY = clipY / clipW;
+  return {
+    sx: (ndcX * 0.5 + 0.5) * width,
+    sy: (-ndcY * 0.5 + 0.5) * height,
+    depth: (m[2]*x + m[6]*y + m[10]*z + m[14]) / clipW
+  };
+}
+function renderFallback2D() {
+  if (!ctx2d) return;
+  const w = canvas.width, h = canvas.height;
+  ctx2d.fillStyle = `rgb(${Math.round(state.bgColor[0]*255)},${Math.round(state.bgColor[1]*255)},${Math.round(state.bgColor[2]*255)})`;
+  ctx2d.fillRect(0, 0, w, h);
+  const { viewProj } = getCameraMatrices();
+  if (state.showOverlays && state.showGrid) {
+    ctx2d.lineWidth = 1;
+    for (let i = -10; i <= 10; i++) {
+      ctx2d.strokeStyle = (i === 0) ? '#555' : '#2e2e2e';
+      const a1 = projectPoint2D([i, -10, 0], viewProj, w, h), a2 = projectPoint2D([i, 10, 0], viewProj, w, h);
+      if (a1 && a2) { ctx2d.beginPath(); ctx2d.moveTo(a1.sx, a1.sy); ctx2d.lineTo(a2.sx, a2.sy); ctx2d.stroke(); }
+      const b1 = projectPoint2D([-10, i, 0], viewProj, w, h), b2 = projectPoint2D([10, i, 0], viewProj, w, h);
+      if (b1 && b2) { ctx2d.beginPath(); ctx2d.moveTo(b1.sx, b1.sy); ctx2d.lineTo(b2.sx, b2.sy); ctx2d.stroke(); }
+    }
+  }
+  state.objects.forEach(obj => {
+    if (!obj.visible) return;
+    const isSel = obj.id === state.selectedId;
+    const model = Mat4.compose(obj.pos, obj.rot, obj.scl);
+    const p = obj.positions, n = obj.normals, faces = [];
+    for (let i = 0; i < p.length; i += 9) {
+      const pts = [0, 1, 2].map(k => {
+        const lx = p[i + k*3], ly = p[i + k*3 + 1], lz = p[i + k*3 + 2];
+        return projectPoint2D([
+          model[0]*lx + model[4]*ly + model[8]*lz + model[12],
+          model[1]*lx + model[5]*ly + model[9]*lz + model[13],
+          model[2]*lx + model[6]*ly + model[10]*lz + model[14]
+        ], viewProj, w, h);
+      });
+      if (!pts[0] || !pts[1] || !pts[2]) continue;
+      const light = Math.max(0.25, Math.min(1.0, 0.38 + (n[i]*0.4 + n[i+1]*(-0.5) + n[i+2]*0.75) * 0.62));
+      faces.push({ pts, avgDepth: (pts[0].depth + pts[1].depth + pts[2].depth)/3, light });
+    }
+    faces.sort((a, b) => b.avgDepth - a.avgDepth);
+    const rgb = obj.colorRgb || [0.72, 0.72, 0.72];
+    faces.forEach(f => {
+      ctx2d.beginPath();
+      ctx2d.moveTo(f.pts[0].sx, f.pts[0].sy);
+      ctx2d.lineTo(f.pts[1].sx, f.pts[1].sy);
+      ctx2d.lineTo(f.pts[2].sx, f.pts[2].sy);
+      ctx2d.closePath();
+      if (state.shadingMode !== 'WIRE') {
+        ctx2d.fillStyle = `rgb(${Math.min(255,Math.round(rgb[0]*255*f.light))},${Math.min(255,Math.round(rgb[1]*255*f.light))},${Math.min(255,Math.round(rgb[2]*255*f.light))})`;
+        ctx2d.fill();
+      }
+      if (state.shadingMode === 'WIRE' || isSel) {
+        ctx2d.strokeStyle = isSel ? '#ff9f43' : '#181818';
+        ctx2d.lineWidth = isSel ? 1.2 : 0.7;
+        ctx2d.stroke();
+      }
+    });
+  });
+  drawAxisGizmo();
+}
+
 function render() {
   syncCanvasSize();
 
@@ -2981,103 +3054,6 @@ function render() {
     state.needsRender = true;
   }
 
-
-// Safe 2D Canvas Fallback when WebGL context is null
-const ctx2d = !gl ? canvas.getContext('2d') : null;
-
-function projectPoint2D(pt, viewProj, width, height) {
-  const m = viewProj;
-  const x = pt[0], y = pt[1], z = pt[2];
-  const clipX = m[0]*x + m[4]*y + m[8]*z  + m[12];
-  const clipY = m[1]*x + m[5]*y + m[9]*z  + m[13];
-  const clipW = m[3]*x + m[7]*y + m[11]*z + m[15];
-  if (Math.abs(clipW) < 1e-6) return null;
-  const ndcX = clipX / clipW;
-  const ndcY = clipY / clipW;
-  return {
-    sx: (ndcX * 0.5 + 0.5) * width,
-    sy: (-ndcY * 0.5 + 0.5) * height,
-    depth: clipZ = (m[2]*x + m[6]*y + m[10]*z + m[14]) / clipW
-  };
-}
-
-function renderFallback2D() {
-  if (!ctx2d) return;
-  const w = canvas.width, h = canvas.height;
-  const r = Math.round(state.bgColor[0] * 255);
-  const g = Math.round(state.bgColor[1] * 255);
-  const b = Math.round(state.bgColor[2] * 255);
-  ctx2d.fillStyle = `rgb(${r},${g},${b})`;
-  ctx2d.fillRect(0, 0, w, h);
-
-  const { viewProj } = getCameraMatrices();
-
-  if (state.showOverlays && state.showGrid) {
-    ctx2d.lineWidth = 1;
-    for (let i = -10; i <= 10; i++) {
-      ctx2d.strokeStyle = (i === 0) ? '#555' : '#2e2e2e';
-      const a1 = projectPoint2D([i, -10, 0], viewProj, w, h);
-      const a2 = projectPoint2D([i, 10, 0], viewProj, w, h);
-      if (a1 && a2) {
-        ctx2d.beginPath(); ctx2d.moveTo(a1.sx, a1.sy); ctx2d.lineTo(a2.sx, a2.sy); ctx2d.stroke();
-      }
-      const b1 = projectPoint2D([-10, i, 0], viewProj, w, h);
-      const b2 = projectPoint2D([10, i, 0], viewProj, w, h);
-      if (b1 && b2) {
-        ctx2d.beginPath(); ctx2d.moveTo(b1.sx, b1.sy); ctx2d.lineTo(b2.sx, b2.sy); ctx2d.stroke();
-      }
-    }
-  }
-
-  state.objects.forEach(obj => {
-    if (!obj.visible) return;
-    const isSel = obj.id === state.selectedId;
-    const model = Mat4.compose(obj.pos, obj.rot, obj.scl);
-    const p = obj.positions;
-    const n = obj.normals;
-
-    const faces = [];
-    for (let i = 0; i < p.length; i += 9) {
-      const pts = [0, 1, 2].map(k => {
-        const lx = p[i + k*3], ly = p[i + k*3 + 1], lz = p[i + k*3 + 2];
-        const wx = model[0]*lx + model[4]*ly + model[8]*lz  + model[12];
-        const wy = model[1]*lx + model[5]*ly + model[9]*lz  + model[13];
-        const wz = model[2]*lx + model[6]*ly + model[10]*lz + model[14];
-        return projectPoint2D([wx, wy, wz], viewProj, w, h);
-      });
-      if (!pts[0] || !pts[1] || !pts[2]) continue;
-      const avgDepth = (pts[0].depth + pts[1].depth + pts[2].depth) / 3;
-      const nx = n[i], ny = n[i+1], nz = n[i+2];
-      const light = Math.max(0.22, Math.min(1.0, 0.35 + (nx*0.4 + ny*(-0.5) + nz*0.75) * 0.65));
-      faces.push({ pts, avgDepth, light });
-    }
-
-    faces.sort((a, b) => b.avgDepth - a.avgDepth);
-    const rgb = obj.colorRgb || [0.72, 0.72, 0.72];
-
-    faces.forEach(f => {
-      ctx2d.beginPath();
-      ctx2d.moveTo(f.pts[0].sx, f.pts[0].sy);
-      ctx2d.lineTo(f.pts[1].sx, f.pts[1].sy);
-      ctx2d.lineTo(f.pts[2].sx, f.pts[2].sy);
-      ctx2d.closePath();
-      if (state.shadingMode !== 'WIRE') {
-        const cr = Math.min(255, Math.round(rgb[0] * 255 * f.light));
-        const cg = Math.min(255, Math.round(rgb[1] * 255 * f.light));
-        const cb = Math.min(255, Math.round(rgb[2] * 255 * f.light));
-        ctx2d.fillStyle = `rgb(${cr},${cg},${cb})`;
-        ctx2d.fill();
-      }
-      if (state.shadingMode === 'WIRE' || isSel) {
-        ctx2d.strokeStyle = isSel ? '#ff9f43' : '#181818';
-        ctx2d.lineWidth = isSel ? 1.2 : 0.7;
-        ctx2d.stroke();
-      }
-    });
-  });
-
-  drawAxisGizmo();
-}
 
   if (state.needsRender) {
     state.needsRender = false;
@@ -3430,8 +3406,6 @@ canvas.addEventListener('mousedown', e => {
   closeAllMenus();
   lastMouseX = e.clientX;
   lastMouseY = e.clientY;
-  downMouseX = e.clientX;
-  downMouseY = e.clientY;
 
   if (state.modalAction && e.button === 0) {
     state.modalAction = null;
@@ -3473,8 +3447,6 @@ window.addEventListener('mousemove', e => {
   const dy = e.clientY - lastMouseY;
   lastMouseX = e.clientX;
   lastMouseY = e.clientY;
-  downMouseX = e.clientX;
-  downMouseY = e.clientY;
 
   if (isSculpting) {
     const obj = getSelectedObject();
