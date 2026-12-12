@@ -2,8 +2,8 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Cube Studio X 9.97 · PS4 Optimized</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,maximum-scale=1">
+<title>Cube Studio X 10.0 · Blender Edition</title>
 <style>
 *{box-sizing:border-box}
 html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#181818;color:#e2e2e2;font-family:"Inter","Segoe UI",Roboto,Helvetica,Arial,sans-serif;font-size:12px}
@@ -132,6 +132,21 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:3px;bac
  .grid>.control{width:100%}
  .footer,.version{display:none}
 }
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+body{height:100vh;height:100dvh;-webkit-tap-highlight-color:transparent;overscroll-behavior:none}
+header{padding-left:max(10px,env(safe-area-inset-left));padding-right:max(10px,env(safe-area-inset-right));padding-top:max(3px,env(safe-area-inset-top))}
+#statusbar{padding-bottom:max(2px,env(safe-area-inset-bottom));padding-left:max(10px,env(safe-area-inset-left));padding-right:max(10px,env(safe-area-inset-right))}
+*{scrollbar-width:thin;scrollbar-color:#555 #222}
+::-webkit-scrollbar{width:10px;height:10px}::-webkit-scrollbar-thumb{background:#555;border-radius:5px}::-webkit-scrollbar-track{background:#222}
+#navTools{position:absolute;right:12px;display:flex;flex-direction:column;z-index:3}
+#navTools button{width:34px;height:34px;margin:3px 0;border-radius:50%;padding:0;font-size:15px;background:rgba(34,34,34,.88);border:1px solid #141414;touch-action:none}
+.modalbar{position:absolute;left:50%;bottom:44px;transform:translateX(-50%);display:none;align-items:center;background:#1c1c1c;border:1px solid #4772b3;border-radius:6px;padding:4px 8px;z-index:12;white-space:nowrap;max-width:96%}
+.modalbar.show{display:flex}
+.modalbar span{margin:0 8px;font-size:11px;color:#fff;overflow:hidden;text-overflow:ellipsis}
+.modalbar button{margin:0 2px;min-width:34px}
+#vpObjLabel{color:#e8e8e8}
+@media (pointer:coarse){button{min-height:34px}.tool-btn{width:40px;height:40px}.tab{padding:8px 12px}input[type=range]{height:22px}input[type=range]::-webkit-slider-thumb{width:28px;height:28px}input[type=range]::-moz-range-thumb{width:26px;height:26px}.vp-pill button{padding:6px 9px}select,input[type=text]{min-height:36px}#navTools button{width:40px;height:40px}}
+@media(max-width:850px){#bar{flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch}#bar>*{flex:0 0 auto}.brandname{display:none}#side{max-height:44vh;max-height:44dvh}.vp-pill{flex-wrap:wrap}#opHud{width:90%;margin-left:-45%}.modalbar{bottom:12px}}
 </style>
 </head>
 <body>
@@ -148,9 +163,9 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:3px;bac
 <div class="topright">
 <button id="topBack" class="mini" type="button">◀ Back</button>
 <button id="topRedo" class="mini" type="button">▶ Redo</button>
-<span id="padBadge" class="version">PS4 Pad: Waiting</span>
+<span id="padBadge" class="version">Gamepad: Waiting</span>
 <span class="dot">● Ready</span>
-<span class="version">X Edition 9.97</span>
+<span class="version">X Edition 10.0</span>
 </div>
 </header>
 
@@ -169,11 +184,15 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:3px;bac
 </div>
 
 <div id="stage">
-<div id="toolshelf" title="Blender Tool Shelf (T)">
-<button id="toolSelect" class="tool-btn active" type="button" title="Select / Orbit">SEL</button>
-<button id="toolMove" class="tool-btn" type="button" title="Arm Move -> Press X to start/stop mouse move">MOV</button>
-<button id="toolRotate" class="tool-btn" type="button" title="Arm Rotate -> Press X to start/stop mouse rotate">ROT</button>
-<button id="toolScale" class="tool-btn" type="button" title="Arm Scale -> Press X to start/stop mouse scale">SCL</button>
+<div id="toolshelf" title="Tool Shelf (T)">
+<button id="toolSelect" class="tool-btn active" type="button" title="Select / Orbit (click objects to select)">SEL</button>
+<button id="toolMove" class="tool-btn" type="button" title="Move gizmo">MOV</button>
+<button id="toolRotate" class="tool-btn" type="button" title="Rotate gizmo">ROT</button>
+<button id="toolScale" class="tool-btn" type="button" title="Scale gizmo">SCL</button>
+<div class="tool-divider"></div>
+<button id="modalG" class="tool-btn" type="button" title="Grab (G)">G</button>
+<button id="modalR" class="tool-btn" type="button" title="Rotate (R)">R</button>
+<button id="modalS" class="tool-btn" type="button" title="Scale (S)">S</button>
 <div class="tool-divider"></div>
 <button id="toolCursor" class="tool-btn" type="button" title="Set 3D Cursor at Target">3D</button>
 <button id="toolNote" class="tool-btn" type="button" title="Drop 3D Annotation Pin at 3D Cursor">NOTE</button>
@@ -183,7 +202,7 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:3px;bac
 
 <div id="vp">
 <canvas id="screen"></canvas>
-<div class="vp-topstrip">
+<div class="vp-topstrip" id="topstrip">
 <div class="vp-pill" id="shadeBar">
 <button type="button" data-shade="solid" class="active">Solid</button>
 <button type="button" data-shade="wireframe">Wireframe</button>
@@ -201,8 +220,10 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:3px;bac
 <label class="pop-chk"><span>Bones &amp; Gizmos</span><input id="ovBones" type="checkbox" checked></label>
 <label class="pop-chk"><span>Bounds Box</span><input id="ovBounds" type="checkbox"></label>
 <label class="pop-chk"><span>Wire Over Solid</span><input id="ovWire" type="checkbox"></label>
-<label class="pop-chk"><span>Edge Lines (slower)</span><input id="ovEdges" type="checkbox" checked></label>
+<label class="pop-chk"><span>Edge Lines</span><input id="ovEdges" type="checkbox" checked></label>
 <label class="pop-chk"><span>3D Notes</span><input id="ovNotes" type="checkbox" checked></label>
+<label class="pop-chk"><span>Statistics</span><input id="ovStats" type="checkbox"></label>
+<label class="pop-chk"><span>Camera Frame</span><input id="ovFrame" type="checkbox"></label>
 <label class="pop-chk"><span>Ortho View (Num 5)</span><input id="ovOrtho" type="checkbox"></label>
 </div>
 </div>
@@ -212,6 +233,7 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:3px;bac
 <button type="button" id="setCursorBtn">3D Cursor</button>
 <button type="button" id="snapToCursorBtn">Sel→Cursor</button>
 <button type="button" id="cursorToSelBtn">Cursor→Sel</button>
+<button type="button" id="localViewBtn">Local View</button>
 <div id="quickAddPopover" class="vp-popover left">
 <div class="pop-title">Add Mesh</div>
 <button type="button" class="pop-item" id="qaCube"><span>Cube</span><span>Mesh</span></button>
@@ -219,14 +241,19 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:3px;bac
 <button type="button" class="pop-item" id="qaPrism"><span>Prism</span><span>Mesh</span></button>
 <button type="button" class="pop-item" id="qaCyl"><span>Cylinder</span><span>Mesh</span></button>
 <button type="button" class="pop-item" id="qaCone"><span>Cone</span><span>Mesh</span></button>
+<button type="button" class="pop-item" id="qaPlane"><span>Plane</span><span>Mesh</span></button>
+<button type="button" class="pop-item" id="qaTorus"><span>Torus</span><span>Mesh</span></button>
+<button type="button" class="pop-item" id="qaIco"><span>Ico Sphere</span><span>Mesh</span></button>
 <div class="pop-title">Add Light</div>
 <button type="button" class="pop-item" id="qaDir"><span>Directional</span><span>Light</span></button>
 <button type="button" class="pop-item" id="qaPoint"><span>Point</span><span>Light</span></button>
 </div>
 </div>
 </div>
-<div class="vptag"><span id="vpPerspLabel">User Perspective</span><br><span class="live" id="vpLightBadge">● Entry Lit · 0 Lights Added</span></div>
+<div class="vptag"><span id="vpPerspLabel">User Perspective</span><br><span id="vpObjLabel"></span><br><span class="live" id="vpLightBadge">● Entry Lit · 0 Lights Added</span><br><span id="vpStats"></span></div>
 <div id="opHud"></div>
+<div id="modalBar" class="modalbar"><span id="modalTitle"></span><button id="mbX" type="button">X</button><button id="mbY" type="button">Y</button><button id="mbZ" type="button">Z</button><button id="mbOk" class="primary" type="button">✓</button><button id="mbCancel" class="danger" type="button">✕</button></div>
+<div id="navTools"><button id="navZoom" type="button" title="Drag to zoom">🔍</button><button id="navPan" type="button" title="Drag to pan">✋</button><button id="navPersp" type="button" title="Perspective / Orthographic">🎥</button></div>
 <div class="vptag" id="vpInfo" style="top:auto;bottom:8px"></div>
 </div>
 
@@ -244,21 +271,19 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:3px;bac
 </div>
 <div id="outlinerList" class="outliner-list"></div>
 <p class="small">Models and lights are both scene items. Click any item to select it, or Hide/Dup/Del it.</p>
-<div class="panelhead"><span class="heading">Rooms, People &amp; Items</span><span class="tag">Presets</span></div>
-<div class="row">
-<button id="spawnShadowRoom" class="primary mini" type="button">+ Hollow Room</button>
-<button id="spawnHouse" class="mini" type="button">+ House</button>
-<button id="spawnPerson" class="mini" type="button">+ Bone Person</button>
-<button id="spawnCrate" class="mini" type="button">+ Crate Item</button>
-<button id="spawnLamp" class="mini" type="button">+ Lamp Item</button>
-<button id="spawnSword" class="mini" type="button">+ Sword Item</button>
-</div>
-<p class="small">Hollow Room has empty space inside and casts/receives shadows. Bone Person includes 10 articulated bones.</p>
+<div class="panelhead"><span class="heading">Model Library</span><span class="tag">Click to add</span></div>
+<div class="row" id="libSpawn"></div>
+<p class="small">Click an object in the viewport to select it. Hollow Room has empty space inside and casts/receives shadows. Bone Person has 10 articulated bones. Double-click a name to rename.</p>
 <div class="panelhead"><span class="heading">Active Model Type</span><span class="tag" id="activeLabel">Cube Selected</span></div>
 <div class="shape-picker">
 <button class="shape-button selected" data-shape="cube" type="button"><span class="shape-icon">⬡</span><span class="shape-name">Cube</span></button>
-<button class="shape-button" data-shape="circle" type="button"><span class="shape-icon">●</span><span class="shape-name">Sphere</span></button>
-<button class="shape-button" data-shape="triangle" type="button"><span class="shape-icon">▲</span><span class="shape-name">Triangular Prism</span></button>
+<button class="shape-button" data-shape="circle" type="button"><span class="shape-icon">●</span><span class="shape-name">UV Sphere</span></button>
+<button class="shape-button" data-shape="icosphere" type="button"><span class="shape-icon">⬢</span><span class="shape-name">Ico Sphere</span></button>
+<button class="shape-button" data-shape="cylinder" type="button"><span class="shape-icon">▮</span><span class="shape-name">Cylinder</span></button>
+<button class="shape-button" data-shape="cone" type="button"><span class="shape-icon">▲</span><span class="shape-name">Cone</span></button>
+<button class="shape-button" data-shape="triangle" type="button"><span class="shape-icon">◭</span><span class="shape-name">Prism</span></button>
+<button class="shape-button" data-shape="torus" type="button"><span class="shape-icon">◎</span><span class="shape-name">Torus</span></button>
+<button class="shape-button" data-shape="plane" type="button"><span class="shape-icon">▭</span><span class="shape-name">Plane</span></button>
 <button class="shape-button" data-shape="custom" type="button"><span class="shape-icon">◆</span><span class="shape-name">OBJ Model</span></button>
 <button class="shape-button" data-shape="model" type="button"><span class="shape-icon">✚</span><span class="shape-name">My Model</span></button>
 </div>
@@ -341,18 +366,16 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:3px;bac
 <div class="panelhead"><span class="heading">Scene Items</span><span class="tag">Outliner</span></div>
 <div id="outlinerListBuild" class="outliner-list"></div>
 <div class="panelhead"><span class="heading">1. Mesh Parts &amp; Presets</span><span class="tag">Body Pieces</span></div>
+<div class="row" id="libLoad"></div>
 <div class="row">
 <button id="addCube" class="primary" type="button">+ Cube</button>
 <button id="addSphere" class="primary" type="button">+ Sphere</button>
 <button id="addPrism" class="primary" type="button">+ Prism</button>
 <button id="addCyl" class="primary" type="button">+ Cylinder</button>
 <button id="addCone" class="primary" type="button">+ Cone</button>
-<button id="loadExample" type="button">Bone Person</button>
-<button id="loadHousePreset" type="button">House</button>
-<button id="loadRoomPreset" type="button">Hollow Room</button>
-<button id="loadCratePreset" type="button">Crate</button>
-<button id="loadLampPreset" type="button">Lamp</button>
-<button id="loadSwordPreset" type="button">Sword</button>
+<button id="addTorus" class="primary" type="button">+ Torus</button>
+<button id="addPlane" class="primary" type="button">+ Plane</button>
+<button id="addIco" class="primary" type="button">+ Ico</button>
 <button id="undoBuild" class="mini" type="button">◀ Back</button>
 <button id="redoBuild" class="mini" type="button">▶ Redo</button>
 </div>
@@ -418,6 +441,9 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:3px;bac
 <div class="control"><label>Ambient Fill <span id="ambientVal" class="value">1.00</span></label><input id="ambientInt" type="range" min="0" max="1" step=".02" value="1"></div>
 <div class="control"><label>Specular Gloss <span id="specVal" class="value">0.55</span></label><input id="specInt" type="range" min="0" max="1" step=".05" value="0.55"></div>
 <div class="control"><label>Shininess Power <span id="shininessVal" class="value">28</span></label><input id="shininessValRange" type="range" min="4" max="96" step="2" value="28"></div>
+<div class="panelhead"><span class="heading">World</span><span class="tag">Background &amp; Ambient</span></div>
+<div class="control"><label>Viewport Background</label><select id="worldBgMode"><option value="gradient">Gradient (Blender default)</option><option value="flat">Flat Color</option></select></div>
+<div class="grid"><div class="control"><label>Background Color</label><input id="worldBg" type="color" value="#3b3b3b"></div><div class="control"><label>Ambient Color</label><input id="worldAmbient" type="color" value="#ffffff"></div></div>
 </div>
 
 <div class="sec" id="sec-animation">
@@ -462,7 +488,7 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:3px;bac
 
 <div class="sec" id="sec-camera">
 <div class="panelhead"><span class="heading">Blender Perspective</span><span class="tag" id="cameraModeLabel">Free View</span></div>
-<p class="small"><b>Drag:</b> Orbit · <b>Shift+Drag:</b> Pan · <b>Wheel:</b> Zoom · <b>Side Button (MOV/ROT/SCL) -&gt; X (start/stop mouse)</b> · <b>1/2/3/5/6/7/0/.:</b> Views · <b>Home:</b> Frame All</p>
+<p class="small"><b>Drag:</b> Orbit · <b>Shift/Right-drag:</b> Pan · <b>Wheel / pinch:</b> Zoom · <b>Two fingers:</b> pan + zoom · <b>Click:</b> select · <b>G/R/S:</b> grab/rotate/scale · <b>1/2/3/5/6/7/0/.:</b> views · <b>Home:</b> frame all</p>
 <div class="camera-row">
 <button id="camleft" type="button">◀ Left (6)</button>
 <button id="camright" type="button">Right (3) ▶</button>
@@ -486,8 +512,8 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:3px;bac
 <label>Camera Target Y <span id="targetYval" class="value">0.0</span></label><input id="targetY" type="range" min="-5" max="5" step=".05" value="0">
 <label>Camera Target Z <span id="targetZval" class="value">0.0</span></label><input id="targetZ" type="range" min="-5" max="5" step=".05" value="0">
 </div>
-<div class="panelhead"><span class="heading">PS4 DualShock 4</span><span class="tag" id="padStateTag">Press Any Button</span></div>
-<p class="small">• <b>Side Button (L1/R1/L2/R2) + X (Cross):</b> Arms/confirms movement mode (or press <b>X</b> alone to toggle Left-Stick move)<br>• <b>Left Stick:</b> Move the selected object/light once <b>X</b> is pressed</p>
+<div class="panelhead"><span class="heading">Gamepad</span><span class="tag" id="padStateTag">Press Any Button</span></div>
+<p class="small">• <b>Shoulder button + A/Cross:</b> arms stick-move (or press <b>A/Cross</b> alone to toggle)<br>• <b>Left Stick:</b> moves the selected object or light once armed</p>
 </div>
 
 <div class="sec" id="sec-project">
@@ -498,11 +524,17 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:3px;bac
 <button id="reset" class="danger" type="button">Reset Everything</button>
 </div>
 <p class="small">Saves scene models, optional lights, rigs, modifiers, notes, and camera keyframes in local storage.</p>
+<div class="panelhead"><span class="heading">Render</span><span class="tag">F12</span></div>
+<div class="control"><label>Resolution (turn on Overlays → Camera Frame to preview)</label><select id="renderRes"><option value="1280x720">1280 × 720 (HD)</option><option value="1920x1080" selected>1920 × 1080 (Full HD)</option><option value="2560x1440">2560 × 1440</option><option value="3840x2160">3840 × 2160 (4K)</option><option value="1080x1080">1080 × 1080 (Square)</option><option value="1080x1920">1080 × 1920 (Portrait)</option></select></div>
+<div class="row"><button id="renderBtn" class="primary" type="button">Render Image (F12)</button><button id="exportObjBtn" type="button">Export Scene .OBJ</button></div>
+<div class="panelhead"><span class="heading">File</span><span class="tag">Backup / Open</span></div>
+<div class="row"><button id="saveFileBtn" type="button">Download .json</button></div>
+<div class="control"><label>Open .json project</label><input type="file" id="openFile" accept=".json,application/json"></div>
 </div>
 </div>
 </div>
 
-<div id="statusbar"><div id="status" class="status">System Ready · Entry Lit · Blender UI</div><div class="footer">Cube Studio X · 9.97 · PS4 Optimized</div></div>
+<div id="statusbar"><div id="status" class="status">System Ready · Entry Lit · Blender UI</div><div class="footer" id="footerStats">Cube Studio X 10.0</div></div>
 
 <script>
 "use strict";
@@ -1103,7 +1135,6 @@ function hull(pts){
  for(i=pts.length-1;i>=0;i--){while(up.length>=2&&cr(up[up.length-2],up[up.length-1],pts[i])<=0)up.pop();up.push(pts[i]);}
  lo.pop();up.pop();return lo.concat(up);
 }
-/* one cheap hull polygon per object per light (instead of projecting every face) */
 function drawFloorShadows(casters){
  if(!lightsEnabled||!shadowOn||!LP.length||shadeMode==="wireframe"||!casters.length)return;
  ctx.fillStyle="rgba(10,10,12,0.36)";
@@ -1179,7 +1210,6 @@ function drawSceneItems(){
  var w=canvas.width,h=canvas.height,i,k,mainX=null,boneMdl=null,bonePose=null,casters=[];
  projUsed=0;itCount=0;
  var activeIt=getActiveSceneItem(),activeIsLight=isLightItem(activeIt);
- /* gather items once: transform + mesh */
  var list=[];
  for(i=0;i<sceneItems.length;i++){
   var it=sceneItems[i];if(it.visible===false||isLightItem(it))continue;
@@ -1522,11 +1552,11 @@ $("spawnPerson").onclick=function(){addSceneModel("model","Bone Person",createBo
 $("spawnCrate").onclick=function(){addSceneModel("model","Crate",createCrateItemModel());};
 $("spawnLamp").onclick=function(){addSceneModel("model","Lamp",createLampItemModel());};
 $("spawnSword").onclick=function(){addSceneModel("model","Sword",createSwordItemModel());};
-$("loadRoomPreset").onclick=function(){applyPresetToActiveOrScene("Hollow Room",createHollowRoomModel,-1);};
-$("loadHousePreset").onclick=function(){applyPresetToActiveOrScene("House",createHouseModel,-1);};
-$("loadCratePreset").onclick=function(){applyPresetToActiveOrScene("Crate",createCrateItemModel,-1);};
-$("loadLampPreset").onclick=function(){applyPresetToActiveOrScene("Lamp",createLampItemModel,-1);};
-$("loadSwordPreset").onclick=function(){applyPresetToActiveOrScene("Sword",createSwordItemModel,-1);};
+if($("loadRoomPreset"))$("loadRoomPreset").onclick=function(){applyPresetToActiveOrScene("Hollow Room",createHollowRoomModel,-1);};
+if($("loadHousePreset"))$("loadHousePreset").onclick=function(){applyPresetToActiveOrScene("House",createHouseModel,-1);};
+if($("loadCratePreset"))$("loadCratePreset").onclick=function(){applyPresetToActiveOrScene("Crate",createCrateItemModel,-1);};
+if($("loadLampPreset"))$("loadLampPreset").onclick=function(){applyPresetToActiveOrScene("Lamp",createLampItemModel,-1);};
+if($("loadSwordPreset"))$("loadSwordPreset").onclick=function(){applyPresetToActiveOrScene("Sword",createSwordItemModel,-1);};
 
 /* TINT, CURSOR, NOTES */
 $("objTintColor").oninput=function(){var c=getActiveSceneItem();if(!c||isLightItem(c))return;c.tint=this.value;requestDraw();};
@@ -1847,7 +1877,7 @@ for(var ti=0;ti<tabEls.length;ti++)tabEls[ti].onclick=function(){toggleSection(t
  for(var i=0;i<sb.length;i++)sb[i].onclick=function(){setShadeMode(this.getAttribute("data-shade"));};
  snapBtn.onclick=function(){snapGrid=!snapGrid;snapBtn.textContent="Snap: "+(snapGrid?"On":"Off");snapBtn.className=snapGrid?"active":"";say(snapGrid?"Grid snap enabled (0.5)":"Grid snap disabled");};
  modeSel.onchange=function(){blenderMode=this.value;syncOverlayUI();draw();say("Mode: "+modeSel.options[modeSel.selectedIndex].text);};
- function bindChk(id,key,ortho){var el=$(id);el.onchange=function(){pushUndo();if(ortho)orthoView=!!this.checked;else overlays[key]=!!this.checked;syncOverlayUI();draw();};}
+ function bindChk(id,key,ortho){var el=$(id);if(!el)return;el.onchange=function(){pushUndo();if(ortho)orthoView=!!this.checked;else overlays[key]=!!this.checked;syncOverlayUI();draw();};}
  bindChk("ovGrid","grid");bindChk("ovAxes","axes");bindChk("ovCursor","cursor");bindChk("ovBones","bones");bindChk("ovBounds","bounds");bindChk("ovWire","wire");bindChk("ovEdges","edges");bindChk("ovNotes","notes");bindChk("ovOrtho","ortho",true);
  $("setCursorBtn").onclick=function(){
   var c=getActiveSceneItem();if(!c)return;pushUndo();
@@ -1856,7 +1886,7 @@ for(var ti=0;ti<tabEls.length;ti++)tabEls[ti].onclick=function(){toggleSection(t
  };
  $("snapToCursorBtn").onclick=function(){$("objOriginToCursorBtn").click();};
  $("cursorToSelBtn").onclick=function(){$("cursorToObjOriginBtn").click();};
- function qa(id,fn){$(id).onclick=function(){qaPop.className="vp-popover left";fn();};}
+ function qa(id,fn){var el=$(id);if(el)el.onclick=function(){qaPop.className="vp-popover left";fn();};}
  qa("qaCube",function(){addSceneModel("cube");});qa("qaSphere",function(){addSceneModel("circle");});qa("qaPrism",function(){addSceneModel("triangle");});
  qa("qaCyl",function(){addSceneModel("cylinder");});qa("qaCone",function(){addSceneModel("cone");});
  qa("qaDir",function(){addSceneLight("directional");});qa("qaPoint",function(){addSceneLight("point");});
@@ -1995,7 +2025,7 @@ $("pivotPart").onclick=function(){
 };
 $("resetBone").onclick=function(){if(selBone<0)return;pushUndo();for(var n=0;n<3;n++)pose["q"+selBone+AX.charAt(n)]=0;objectChanged();syncBoneRot();};
 $("resetPose").onclick=function(){pushUndo();for(var b=0;b<MAXB;b++)for(var n=0;n<3;n++)pose["q"+b+AX.charAt(n)]=0;objectChanged();syncBoneRot();};
-$("loadExample").onclick=function(){applyPresetToActiveOrScene("Bone Person",createBonePersonModel,2);};
+if($("loadExample"))$("loadExample").onclick=function(){applyPresetToActiveOrScene("Bone Person",createBonePersonModel,2);};
 function importSavedModel(m){
  if(m&&Array.isArray(m.parts)&&Array.isArray(m.bones))model={parts:m.parts,bones:m.bones};else model={parts:[],bones:[]};
  selPart=model.parts.length?0:-1;selBone=model.bones.length?0:-1;syncSceneFromActive();refreshBuild();
@@ -2034,14 +2064,14 @@ canvas.addEventListener("wheel",function(e){
  camera.zoom=Math.min(1e6,Math.max(1e-4,camera.zoom*(e.deltaY<0?1.15:1/1.15)));cameraChanged();
 },false);
 
-/* ===== PS4 DUALSHOCK 4 (polled at a relaxed rate, only when API exists) ===== */
+/* ===== GAMEPAD (polled at a relaxed rate, only when API exists) ===== */
 var prevPad=[],armedSide=null,stickArmed=false,padUndoSaved=false,lastPoll=0,padBadge=$("padBadge"),padTag=$("padStateTag");
 window.addEventListener("gamepadconnected",function(e){
  var lb=(e.gamepad&&e.gamepad.id)?String(e.gamepad.id).slice(0,18):"Connected";
- padBadge.textContent="Pad: "+lb;padBadge.className="version pad-ok";padTag.textContent="Press X -> Left Stick";say("PS4 Controller connected · Press X (Cross) to toggle Left Stick move");
+ padBadge.textContent="Pad: "+lb;padBadge.className="version pad-ok";padTag.textContent="Press X -> Left Stick";say("Gamepad connected · Press X (Cross) to toggle Stick Move");
 });
 window.addEventListener("gamepaddisconnected",function(){
- armedSide=null;stickArmed=false;padUndoSaved=false;hideHud();padBadge.textContent="PS4 Pad: Waiting";padBadge.className="version";padTag.textContent="Disconnected";say("PS4 Controller disconnected");
+ armedSide=null;stickArmed=false;padUndoSaved=false;hideHud();padBadge.textContent="Gamepad: Waiting";padBadge.className="version";padTag.textContent="Disconnected";say("Gamepad disconnected");
 });
 function dz(v){return Math.abs(v)<0.16?0:v;}
 function pressed(b){return!!b&&(!!b.pressed||(typeof b.value==="number"&&b.value>0.5));}
@@ -2053,13 +2083,13 @@ function pollPad(dt){
  if(padBadge.className.indexOf("pad-ok")<0){padBadge.textContent="Pad: "+String(gp.id||"DualShock 4").slice(0,18);padBadge.className="version pad-ok";}
  var btns=gp.buttons||[],side=null;
  if(pressed(btns[4])&&!prevPad[4])side="L1";else if(pressed(btns[5])&&!prevPad[5])side="R1";else if(pressed(btns[6])&&!prevPad[6])side="L2";else if(pressed(btns[7])&&!prevPad[7])side="R2";
- if(side){armedSide=side;stickArmed=false;padUndoSaved=false;padTag.textContent=side+" Armed · Press X";showHud("Pad "+side+" armed · Press X to start Left Stick move");say(side+" armed · Press X (Cross), then move Left Stick");}
+ if(side){armedSide=side;stickArmed=false;padUndoSaved=false;padTag.textContent=side+" Armed · Press X";showHud("Pad "+side+" armed · Press X to start Stick Move");say(side+" armed · Press X (Cross), then move Left Stick");}
  var xNow=pressed(btns[0]);
  if(xNow&&!prevPad[0]){
-  if(armedSide){stickArmed=true;padUndoSaved=false;padTag.textContent="Stick Move ON ("+armedSide+"+X)";showHud("PS4 Stick Move ON · Move Left Stick · Press X again to stop");say("X pressed · Move Left Stick to move object");armedSide=null;}
+  if(armedSide){stickArmed=true;padUndoSaved=false;padTag.textContent="Stick Move ON ("+armedSide+"+X)";showHud("Stick Move ON · Move Left Stick · Press X again to stop");say("X pressed · Move Left Stick to move object");armedSide=null;}
   else{
    stickArmed=!stickArmed;padUndoSaved=false;
-   if(stickArmed){padTag.textContent="Stick Move ON";showHud("PS4 Stick Move ON · Move Left Stick · Press X again to stop");say("X pressed · Left Stick movement ON");}
+   if(stickArmed){padTag.textContent="Stick Move ON";showHud("Stick Move ON · Move Left Stick · Press X again to stop");say("X pressed · Left Stick movement ON");}
    else{padTag.textContent="Stick Move OFF";hideHud();say("X pressed · Left Stick movement OFF");}
   }
  }
