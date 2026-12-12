@@ -187,7 +187,7 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:3px;bac
 <div id="ceoGate"><div class="gate-card">
 <div class="gate-logo">C</div><div class="gate-title">CEO Access</div>
 <div class="gate-subtitle">Cube Studio X<br>Enter your 4-character access code</div>
-<input id="ceoPassword" type="password" maxlength="4" minlength="4" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="••••">
+<input id="ceoPassword" type="text" maxlength="4" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="5j7w">
 <button id="ceoUnlock" class="primary" type="button">Unlock Editor</button>
 <div id="ceoError"></div><div class="gate-footer">Authorized Access Only</div>
 </div></div>
@@ -622,23 +622,34 @@ var raf=window.requestAnimationFrame||window.webkitRequestAnimationFrame||functi
 
 /* ACCESS GATE */
 (function(){
- var code="5j7w",gate=$("ceoGate"),input=$("ceoPassword"),error=$("ceoError"),btn=$("ceoUnlock");
- if(!gate||!input||!btn)return;
- function unlock(){
-  var val=String(input.value||"").trim().toLowerCase();
-  if(val===code){
+ var code="5j7w";
+ var gate=document.getElementById("ceoGate");
+ var input=document.getElementById("ceoPassword");
+ var error=document.getElementById("ceoError");
+ var btn=document.getElementById("ceoUnlock");
+
+ function handleUnlock(){
+  if(!input||!gate)return;
+  var entered=String(input.value||"").replace(/\s+/g,"").toLowerCase();
+  if(entered===code){
    gate.style.display="none";
-   input.value="";
    if(error)error.textContent="";
-   if(typeof resize==="function")resize(true);
+   try{if(typeof resize==="function")resize(true);}catch(err){}
   }else{
    if(error)error.textContent="Incorrect code · Try again";
    input.value="";
    input.focus();
   }
  }
- btn.addEventListener("click",function(e){e.preventDefault();unlock();});
- input.addEventListener("keydown",function(e){if(e.key==="Enter"||e.keyCode===13){e.preventDefault();unlock();}});
+
+ if(btn)btn.onclick=handleUnlock;
+ if(input){
+  input.onkeydown=function(e){
+   e=e||window.event;
+   var kc=e.keyCode||e.which;
+   if(e.key==="Enter"||kc===13)handleUnlock();
+  };
+ }
 })();
 
 /* ===== WINDOWS & PS4 ADAPTIVE SCALING (DIRTY-FLAGGED, NO IDLE REDRAW LAG) ===== */
@@ -653,7 +664,7 @@ var txtCache={};
 function setTxt(id,v){v=String(v);if(txtCache[id]===v)return;txtCache[id]=v;var e=$(id);if(e)e.textContent=v;}
 function setVal(id,v){var e=$(id);if(!e||e._v===v)return;e._v=v;e.value=v;}
 var lastSay="";
-function say(msg){msg=String(msg).replace(/^●\s*/,"");if(msg===lastSay)return;lastSay=msg;$("status").textContent=msg;}
+function say(msg){msg=String(msg).replace(/^●\s*/,"");if(msg===lastSay)return;lastSay=msg;var s=$("status");if(s)s.textContent=msg;}
 
 var renderLimit=60,maxRenderWidth=1600,maxRenderHeight=1000,perfScale=1,drawCost=4,lastDrawAt=0,drawPending=false,renderStat="";
 function requestDraw(){
@@ -2880,76 +2891,79 @@ function refreshBuild(){
  if(selBone>=0){for(i=0;i<3;i++)setSl("bp",i,model.bones[selBone].p[i]);bp.value=model.bones[selBone].parent;syncBoneRot();}
  renderOutliner();draw();
 }
-(function(){var el=$("partColor");for(var k in PCOL)el.options[el.options.length]=new Option(k,k);})();
-function addPart(type){
- if(model.parts.length>=MAXP){say("Max "+MAXP+" parts");return;}
- pushUndo();var cols=Object.keys(PCOL),col=cols[model.parts.length%cols.length];
- model.parts.push({type:type,p:[0,0,0],s:[0.45,0.45,0.45],r:[0,0,0],color:col,bone:selBone>=0?selBone:-1});
- selPart=model.parts.length-1;
- var cur=getActiveSceneItem();if(cur&&!isLightItem(cur)){cur.shape="model";activeShape="model";syncShapeButtons();}
- syncSceneFromActive();refreshBuild();say("Added "+type+" part");
+(function(){var el=$("partColor");for(var k in PCOL)if(Object.prototype.hasOwnProperty.call(PCOL,k))el.options[el.options.length]=new Option(k,k);})();
+function addPart(t){
+ var cur=getActiveSceneItem();if(!cur||isLightItem(cur))return;
+ if(model.parts.length>=MAXP){say("Max parts reached");return;}
+ pushUndo();cur.shape="model";activeShape="model";
+ model.parts.push({type:t,p:[0,0,0],s:[0.4,0.4,0.4],r:[0,0,0],color:"red",bone:selBone});
+ selPart=model.parts.length-1;syncSceneFromActive();syncShapeButtons();refreshBuild();say("Added "+t+" part");
 }
-$("addCube").onclick=function(){addPart("cube");};$("addSphere").onclick=function(){addPart("circle");};$("addPrism").onclick=function(){addPart("triangle");};
-$("addCyl").onclick=function(){addPart("cylinder");};$("addCone").onclick=function(){addPart("cone");};$("addTorus").onclick=function(){addPart("torus");};
+$("addCube").onclick=function(){addPart("cube");};$("addSphere").onclick=function(){addPart("circle");};
+$("addPrism").onclick=function(){addPart("triangle");};$("addCyl").onclick=function(){addPart("cylinder");};
+$("addCone").onclick=function(){addPart("cone");};$("addTorus").onclick=function(){addPart("torus");};
 $("partSel").onchange=function(){selPart=Number(this.value);refreshBuild();};
-$("partColor").onchange=function(){if(selPart>=0){pushUndo();model.parts[selPart].color=this.value;syncSceneFromActive();draw();}};
-$("partBone").onchange=function(){if(selPart>=0){pushUndo();model.parts[selPart].bone=Number(this.value);syncSceneFromActive();draw();}};
-$("delPart").onclick=function(){if(selPart<0)return;pushUndo();model.parts.splice(selPart,1);selPart=Math.min(selPart,model.parts.length-1);syncSceneFromActive();refreshBuild();};
+$("partColor").onchange=function(){if(selPart>=0){pushUndo();model.parts[selPart].color=this.value;rigGen++;syncSceneFromActive();draw();}};
+$("partBone").onchange=function(){if(selPart>=0){pushUndo();model.parts[selPart].bone=Number(this.value);rigGen++;syncSceneFromActive();draw();}};
+$("delPart").onclick=function(){
+ if(selPart<0)return;pushUndo();model.parts.splice(selPart,1);selPart=model.parts.length?Math.min(selPart,model.parts.length-1):-1;syncSceneFromActive();refreshBuild();say("Deleted part");
+};
 $("dupPart").onclick=function(){
- if(selPart<0||model.parts.length>=MAXP)return;pushUndo();var s=model.parts[selPart];
- model.parts.push({type:s.type,p:[s.p[0]+0.25,s.p[1],s.p[2]],s:s.s.slice(),r:(s.r||[0,0,0]).slice(),color:s.color,bone:s.bone});
- selPart=model.parts.length-1;syncSceneFromActive();refreshBuild();
+ if(selPart<0||model.parts.length>=MAXP)return;pushUndo();
+ var s=model.parts[selPart];model.parts.push({type:s.type,p:[s.p[0]+0.25,s.p[1],s.p[2]],s:s.s.slice(),r:s.r.slice(),color:s.color,bone:s.bone});
+ selPart=model.parts.length-1;syncSceneFromActive();refreshBuild();say("Duplicated part");
 };
 $("mirrorPart").onclick=function(){
- if(selPart<0||model.parts.length>=MAXP)return;pushUndo();var s=model.parts[selPart],pr=s.r||[0,0,0],b=s.bone;
- if(b>=0&&model.bones[b]){var m=model.bones[b].name.match(/^(.*)_L$/i);if(m)for(var i=0;i<model.bones.length;i++)if(model.bones[i].name.toLowerCase()===(m[1]+"_r").toLowerCase()){b=i;break;}}
- model.parts.push({type:s.type,p:[-s.p[0],s.p[1],s.p[2]],s:s.s.slice(),r:[pr[0],-pr[1],-pr[2]],color:s.color,bone:b});
- selPart=model.parts.length-1;syncSceneFromActive();refreshBuild();
+ if(selPart<0||model.parts.length>=MAXP)return;pushUndo();
+ var s=model.parts[selPart];model.parts.push({type:s.type,p:[-s.p[0],s.p[1],s.p[2]],s:s.s.slice(),r:[s.r[0],-s.r[1],-s.r[2]],color:s.color,bone:s.bone});
+ selPart=model.parts.length-1;syncSceneFromActive();refreshBuild();say("Mirrored part across X");
 };
 $("addBone").onclick=function(){
- if(model.bones.length>=MAXB){say("Max "+MAXB+" bones");return;}pushUndo();
- var par=selBone>=0?selBone:-1,base=par>=0?model.bones[par].p:[0,0,0];
- model.bones.push({name:"Bone "+(model.bones.length+1),p:[base[0],base[1]+0.35,base[2]],parent:par});
- selBone=model.bones.length-1;syncSceneFromActive();refreshBuild();say("Added "+model.bones[selBone].name);
+ var cur=getActiveSceneItem();if(!cur||isLightItem(cur))return;
+ if(model.bones.length>=MAXB){say("Max 12 bones");return;}
+ pushUndo();cur.shape="model";activeShape="model";
+ model.bones.push({name:"Bone "+(model.bones.length+1),p:[0,0,0],parent:selBone});
+ selBone=model.bones.length-1;syncSceneFromActive();syncShapeButtons();refreshBuild();say("Added bone");
 };
 $("delBone").onclick=function(){
- if(!model.bones.length)return;pushUndo();var rem=model.bones.length-1;model.bones.splice(rem,1);
- for(var i=0;i<model.parts.length;i++)if(model.parts[i].bone===rem)model.parts[i].bone=-1;else if(model.parts[i].bone>rem)model.parts[i].bone--;
- for(i=0;i<model.bones.length;i++)if(model.bones[i].parent===rem)model.bones[i].parent=-1;else if(model.bones[i].parent>rem)model.bones[i].parent--;
- selBone=Math.min(selBone,model.bones.length-1);syncSceneFromActive();refreshBuild();
+ var last=model.bones.length-1,i;if(last<0)return;pushUndo();model.bones.pop();
+ for(i=0;i<model.parts.length;i++)if(model.parts[i].bone===last)model.parts[i].bone=-1;
+ for(i=0;i<model.bones.length;i++)if(model.bones[i].parent===last)model.bones[i].parent=-1;
+ if(selBone>=model.bones.length)selBone=model.bones.length-1;syncSceneFromActive();refreshBuild();say("Deleted last bone");
 };
 $("boneSel").onchange=function(){selBone=Number(this.value);refreshBuild();};
-$("boneParent").onchange=function(){if(selBone>=0){pushUndo();model.bones[selBone].parent=Number(this.value);syncSceneFromActive();draw();}};
-$("pivotPart").onclick=function(){
- if(selPart<0||selBone<0)return;pushUndo();var q=model.parts[selPart];
- model.bones[selBone].p=q.p.slice();
- var b=model.bones[selBone].parent,guard=0;
- while(b>=0&&guard<MAXB+2){var bn=model.bones[b];if(!bn)break;var r=rot3([model.bones[selBone].p[0]-bn.p[0],model.bones[selBone].p[1]-bn.p[1],model.bones[selBone].p[2]-bn.p[2]],-(pose["q"+b+"x"]||0),-(pose["q"+b+"y"]||0),-(pose["q"+b+"z"]||0));model.bones[selBone].p=[bn.p[0]+r[0],bn.p[1]+r[1],bn.p[2]+r[2]];b=bn.parent;guard++;}
- syncSceneFromActive();refreshBuild();
+$("boneParent").onchange=function(){
+ if(selBone<0)return;var v=Number(this.value);if(v===selBone)return;pushUndo();model.bones[selBone].parent=v;rigGen++;syncSceneFromActive();draw();
 };
+$("pivotPart").onclick=function(){if(selPart<0||selBone<0)return;pushUndo();model.bones[selBone].p=model.parts[selPart].p.slice();rigGen++;syncSceneFromActive();refreshBuild();say("Joint snapped to part");};
 $("resetBone").onclick=function(){if(selBone<0)return;pushUndo();pose["q"+selBone+"x"]=pose["q"+selBone+"y"]=pose["q"+selBone+"z"]=0;objectChanged();syncBoneRot();};
 $("resetPose").onclick=function(){pushUndo();for(var b=0;b<MAXB;b++){pose["q"+b+"x"]=0;pose["q"+b+"y"]=0;pose["q"+b+"z"]=0;}objectChanged();syncBoneRot();};
 $("loadExample").onclick=function(){applyPresetToActiveOrScene("Articulated Rig",createBonePersonModel,0);};
 function importSavedModel(m){
- if(!m||!Array.isArray(m.parts)){model={parts:[],bones:[]};selPart=-1;selBone=-1;refreshBuild();return;}
- model={parts:m.parts.map(function(q){return{type:q.type||"cube",p:q.p||[0,0,0],s:q.s||[0.4,0.4,0.4],r:q.r||[0,0,0],color:q.color||"red",bone:typeof q.bone==="number"?q.bone:-1};}),
-  bones:(m.bones||[]).map(function(b,i){return{name:b.name||("Bone "+(i+1)),p:b.p||[0,0,0],parent:typeof b.parent==="number"?b.parent:-1};})};
- selPart=model.parts.length?0:-1;selBone=model.bones.length?0:-1;refreshBuild();
+ if(m&&Array.isArray(m.parts)&&Array.isArray(m.bones)){
+  model={parts:m.parts.slice(0,MAXP).map(function(q){return{type:meshes[q.type]?q.type:"cube",p:(q.p||[0,0,0]).slice(0,3),s:(q.s||[0.4,0.4,0.4]).slice(0,3),r:(q.r||[0,0,0]).slice(0,3),color:PCOL[q.color]?q.color:"red",bone:typeof q.bone==="number"?q.bone:-1};}),
+   bones:m.bones.slice(0,MAXB).map(function(b,i){return{name:String(b.name||"Bone "+(i+1)),p:(b.p||[0,0,0]).slice(0,3),parent:typeof b.parent==="number"?b.parent:-1};})};
+  selPart=model.parts.length?0:-1;selBone=model.bones.length?0:-1;
+ }else{model={parts:[],bones:[]};selPart=-1;selBone=-1;}
+ syncSceneFromActive();refreshBuild();
 }
-
-/* ===== INFO & INIT ===== */
-function fmtZ(z){return z>=100?Math.round(z).toString():z>=10?z.toFixed(1):z>=0.05?z.toFixed(2):z.toExponential(1);}
 function syncPan(){
- var s=finePos?0.01:0.05;
- ["targetX","targetY","targetZ"].forEach(function(id){var el=$(id);if(el){el.step=s;el.min=-1000;el.max=1000;}});
- ["x","y","z"].forEach(function(id){var el=$(id);if(el){el.step=s;el.min=-1000;el.max=1000;}});
+ $("panL").className=finePos?"mini active":"mini";$("panR").className=finePos?"mini active":"mini";
+ $("panU").className=finePos?"mini active":"mini";$("panD").className=finePos?"mini active":"mini";
 }
+function fmtZ(z){return z>=100?Math.round(z).toString():z>=10?z.toFixed(1):z>=0.01?z.toFixed(2):z.toFixed(4);}
 function updateInfo(){
- var cur=getActiveSceneItem(),co=readCurrentCoords(),kLen=activeKeys().length;
- setTxt("vpInfo","F:"+Math.round(frame)+" | "+kLen+"k | "+(cur?cur.name:"Cube")+" ("+co.x.toFixed(2)+","+co.y.toFixed(2)+","+co.z.toFixed(2)+") | "+renderStat);
+ var cur=getActiveSceneItem(),co=readCurrentCoords(),lc=0,i;
+ for(i=0;i<sceneItems.length;i++)if(isLightItem(sceneItems[i]))lc++;
+ var fTxt="F:"+Math.round(frame);
+ var pTxt=(cur&&isLightItem(cur))?("LPos:"+co.x.toFixed(1)+","+co.y.toFixed(1)+","+co.z.toFixed(1)):("Pos:"+co.x.toFixed(1)+","+co.y.toFixed(1)+","+co.z.toFixed(1)+" Rot:"+Math.round(pose.rx)+"°,"+Math.round(pose.ry)+"°,"+Math.round(pose.rz)+"° Sz:"+pose.size.toFixed(2));
+ var zTxt="Zoom:"+fmtZ(camera.zoom)+"x";
+ var lTxt=lightsEnabled?(lc+"L"):("Off("+lc+")");
+ var info=fTxt+" | "+pTxt+" | "+zTxt+" | "+lTxt+(renderStat?" | "+renderStat:"");
+ setTxt("vpInfo",info);
 }
 
-window.addEventListener("resize",function(){resize(true);});
+/* ===== STARTUP ===== */
 syncOverlayUI();syncModifierUI();syncTurntableUI();syncActiveFromScene();syncShapeButtons();syncLightUI();refreshBuild();updateUI();resize(true);
 setTimeout(function(){resize(true);},60);
 })();
