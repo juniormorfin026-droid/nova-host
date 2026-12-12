@@ -985,6 +985,36 @@
     margin: 0 3px;
   }
 
+  /* Blender 4.x Authentic Default vs Active/Pressed States */
+  .vp-icon-btn, .play-btn, .mini-pill, .blender-btn {
+    transition: background-color 0.08s ease, color 0.08s ease, border-color 0.08s ease;
+  }
+  .vp-icon-btn.active, .play-btn.active, .mini-pill.active, .tool-btn.active, .prop-tab-btn.active {
+    background-color: #4772b3 !important;
+    color: #ffffff !important;
+    border-color: #2d4e80 !important;
+  }
+  .ws-tab.active {
+    background-color: #303030 !important;
+    color: #ffffff !important;
+    border-bottom: 2px solid #4772b3;
+  }
+  .brush-tile.active {
+    background-color: #4772b3 !important;
+    color: #ffffff !important;
+    border-color: #2d4e80 !important;
+  }
+  #sculpt-cursor-ring {
+    position: absolute;
+    pointer-events: none;
+    border: 1.5px solid #ff9f43;
+    background: rgba(255, 159, 67, 0.08);
+    border-radius: 50%;
+    transform: translate(-50%, -50%);
+    display: none;
+    z-index: 15;
+  }
+
 </style>
 </head>
 <body>
@@ -1105,6 +1135,30 @@
     <div class="dropdown-item" onclick="triggerObjImport()">Import → Wavefront (.obj)</div>
   </div>
 
+  <div id="menu-vp-vis" class="dropdown-menu" style="min-width:230px;">
+    <div style="padding:4px 12px; font-size:10px; color:#aaa; font-weight:600; display:flex; justify-content:space-between;">
+      <span>Visibility &amp; Selectability</span>
+      <span style="font-size:9px; color:#888;">👁 Vis &nbsp; 🏹 Sel</span>
+    </div>
+    <div class="dropdown-sep"></div>
+    <div class="dropdown-item" onclick="toggleEntityType('MESH','visible',event)">
+      <span>Mesh Objects</span>
+      <span id="vis-icon-MESH">👁 Visible</span>
+    </div>
+    <div class="dropdown-item" onclick="toggleEntityType('MESH','selectable',event)">
+      <span>Mesh Selectability</span>
+      <span id="sel-icon-MESH">🏹 Selectable</span>
+    </div>
+    <div class="dropdown-item" onclick="toggleEntityType('CAMERA','visible',event)">
+      <span>Camera Objects</span>
+      <span id="vis-icon-CAMERA">👁 Visible</span>
+    </div>
+    <div class="dropdown-item" onclick="toggleEntityType('LIGHT','visible',event)">
+      <span>Light Objects</span>
+      <span id="vis-icon-LIGHT">💡 Visible</span>
+    </div>
+  </div>
+
   <div id="menu-vp-obj" class="dropdown-menu">
     <div class="dropdown-item" onclick="centerSelectedOrigin()">Origin to Geometry</div>
     <div class="dropdown-item" onclick="snapSelectedToGrid()">Snap Selected to Floor (Z=0)</div>
@@ -1148,7 +1202,10 @@
               <button id="btn-snap" class="vp-icon-btn" onclick="toggleSnap()" title="Toggle Grid Snap (0.5m)">🧲 Snap</button>
             </div>
             <div class="vp-right-controls">
-              <button id="btn-overlays" class="vp-icon-btn active" onclick="toggleOverlays()" title="Show Overlays (Grid &amp; Axes)">Overlays</button>
+              <button id="btn-vis-filter" class="vp-icon-btn" onclick="openMenu('menu-vp-vis', this, event)" title="Object Visibility &amp; Selectability">👁▾</button>
+              <button id="btn-gizmo-toggle" class="vp-icon-btn active" onclick="toggleGizmos()" title="Toggle Viewport Gizmos (X Red, Y Green, Z Blue)">⌖</button>
+              <button id="btn-overlays" class="vp-icon-btn active" onclick="toggleOverlays()" title="Show Overlays (Grid, Outlines &amp; Gizmos)">Overlays</button>
+              <button id="btn-xray" class="vp-icon-btn" onclick="toggleXRay()" title="Toggle X-Ray Viewport Display">◫</button>
               <div class="icon-btn-group" title="Viewport Shading Mode">
                 <button id="shade-wire" class="vp-icon-btn" onclick="setShadingMode('WIRE')" title="Wireframe">Wire</button>
                 <button id="shade-solid" class="vp-icon-btn active" onclick="setShadingMode('SOLID')" title="Solid">Solid</button>
@@ -1232,6 +1289,7 @@
               <div id="drawer-body" class="drawer-body"></div>
             </div>
 
+            <div id="sculpt-cursor-ring"></div>
             <div id="vp-floating-controls">
               <canvas id="axis-gizmo-canvas" width="72" height="72" title="Click to Snap Axis View"></canvas>
               <button class="nav-circle-btn" onclick="zoomStep(-1.5)" title="Zoom In (+)">+</button>
@@ -1265,8 +1323,8 @@
             <div class="brush-tile" onclick="selectBrush(this, 'Mask')">Mask</div>
           </div>
           <div style="padding: 4px 6px; display:flex; flex-direction:column; gap:4px; border-top:1px solid #191919;">
-            <div style="font-size:9.5px; color:#aaa;">Brush Radius: <span id="brush-rad-val">35px</span></div>
-            <input type="range" min="10" max="120" value="35" oninput="document.getElementById('brush-rad-val').textContent = this.value + 'px'">
+            <div style="font-size:9.5px; color:#aaa;">Brush Radius: <span id="brush-rad-val">45px</span></div>
+            <input id="brush-rad-slider" type="range" min="10" max="150" value="45" oninput="updateBrushRadius(this.value)">
             <button class="blender-btn" onclick="bevelSelectedMesh()">Bevel Faces</button>
             <button class="blender-btn" onclick="subdivideSelectedMesh()">Subdivide x4</button>
             <button class="blender-btn primary" onclick="addMonkeyHeadPreset()">+ Suzanne Head</button>
@@ -1607,8 +1665,12 @@ const state = {
   shadingMode: 'SOLID', // WIRE, SOLID, MATERIAL, RENDERED
   interactionMode: 'OBJECT', // OBJECT, EDIT, SCULPT, WIREFRAME
   showOverlays: true,
+  showGizmos: true,
+  xrayEnabled: false,
   showGrid: true,
   snapEnabled: false,
+  typeVisibility: { MESH: true, CAMERA: true, LIGHT: true },
+  typeSelectable: { MESH: true, CAMERA: true, LIGHT: true },
   activeTool: 'SELECT', // SELECT, CURSOR, MOVE, ROTATE, SCALE
   isOrtho: false,
   focalLength: 50,
@@ -2087,9 +2149,11 @@ let objIdCounter = 1;
 function createSceneObject(name, positions, normals, uvs, colorHex = '#b8b8b8') {
   if (!uvs || uvs.length === 0) uvs = generateBoxUVs(positions, normals);
 
+  const inferredType = name.toLowerCase().startsWith('camera') ? 'CAMERA' : (name.toLowerCase().startsWith('light') ? 'LIGHT' : 'MESH');
   const obj = {
     id: objIdCounter++,
     name,
+    entityType: inferredType,
     visible: true,
     pos: [0, 0, 0],
     rot: [0, 0, 0],
@@ -2997,7 +3061,7 @@ function renderFallback2D() {
     }
   }
   state.objects.forEach(obj => {
-    if (!obj.visible) return;
+    if (!isObjectSelectableInViewport(obj)) return;
     const isSel = obj.id === state.selectedId;
     const model = Mat4.compose(obj.pos, obj.rot, obj.scl);
     const p = obj.positions, n = obj.normals, faces = [];
@@ -3042,7 +3106,9 @@ function render() {
   if (state.isPlaying) {
     state.frame = (state.frame % 250) + 1;
     document.getElementById('frame-current-input').value = state.frame;
-    updateTimelineScrubber();
+    syncVisibilityPopoverUI();
+updateTimelineScrubber();
+updateBrushRadius(45);
     state.objects.forEach(o => {
       if (o.spinAnim) o.rot[2] = (o.rot[2] + 1.5) % 360;
       evaluateKeyframeAtFrame(o, state.frame);
@@ -3082,7 +3148,7 @@ function render() {
     gl.uniform1f(meshLoc.uAmbientPower, state.ambientPower);
 
     state.objects.forEach(obj => {
-      if (!obj.visible) return;
+      if (!isObjectSelectableInViewport(obj)) return;
       const model = Mat4.compose(obj.pos, obj.rot, obj.scl);
       const normalMat = Mat4.normalFromMat4(model);
       const isSelected = (obj.id === state.selectedId);
@@ -3132,8 +3198,10 @@ function render() {
       }
     });
 
+    gl.depthMask(true);
+    gl.disable(gl.BLEND);
     const selForGizmo = getSelectedObject();
-    if (selForGizmo && selForGizmo.visible) {
+    if (selForGizmo && isObjectVisibleInViewport(selForGizmo) && state.showGizmos && state.showOverlays) {
       draw3DTransformGizmo(selForGizmo, getCameraMatrices().viewProj);
     }
     drawAxisGizmo();
@@ -3212,7 +3280,7 @@ function pickObjectAtScreen(clientX, clientY) {
   let bestDist = Infinity;
 
   state.objects.forEach(obj => {
-    if (!obj.visible) return;
+    if (!isObjectSelectableInViewport(obj)) return;
     const b = obj.bounds;
     const sx = Math.abs(obj.scl[0]), sy = Math.abs(obj.scl[1]), sz = Math.abs(obj.scl[2]);
     const cx = obj.pos[0] + b.center[0] * sx;
@@ -3232,7 +3300,7 @@ function pickObjectAtScreen(clientX, clientY) {
 
 let gizmoLineBuf = gl ? gl.createBuffer() : null;
 function draw3DTransformGizmo(obj, viewProj) {
-  if (!gl || !gizmoLineBuf || !obj || !state.showOverlays) return;
+  if (!gl || !gizmoLineBuf || !obj || !state.showOverlays || !state.showGizmos) return;
   const len = Math.max(1.2, state.camDistance * 0.22);
   const ox = obj.pos[0], oy = obj.pos[1], oz = obj.pos[2];
   const verts = new Float32Array([
@@ -3399,6 +3467,14 @@ let isPanning = false;
 let isSculpting = false;
 let lastMouseX = 0, lastMouseY = 0;
 let downMouseX = 0, downMouseY = 0;
+const sculptState = {
+  brush: 'Draw',
+  radiusPx: 45,
+  strength: 0.25,
+  hoverX: -999,
+  hoverY: -999,
+  hoverWorld: null
+};
 
 canvas.addEventListener('contextmenu', e => e.preventDefault());
 
@@ -3429,7 +3505,9 @@ canvas.addEventListener('mousedown', e => {
     return;
   }
 
-  if (e.button === 0 && state.interactionMode === 'SCULPT' && !e.shiftKey) {
+  downMouseX = e.clientX;
+  downMouseY = e.clientY;
+  if (e.button === 0 && state.interactionMode === 'SCULPT') {
     pushUndoSnapshot();
     isSculpting = true;
     return;
@@ -3448,20 +3526,15 @@ window.addEventListener('mousemove', e => {
   lastMouseX = e.clientX;
   lastMouseY = e.clientY;
 
+  const cRect = canvas.getBoundingClientRect();
+  sculptState.hoverX = e.clientX - cRect.left;
+  sculptState.hoverY = e.clientY - cRect.top;
+  updateSculptRing();
+
   if (isSculpting) {
     const obj = getSelectedObject();
     if (obj) {
-      const amt = (dx - dy) * 0.004;
-      const p = obj.basePositions;
-      const n = obj.baseNormals;
-      for (let i = 0; i < p.length; i += 3) {
-        p[i]   += n[i] * amt;
-        p[i+1] += n[i+1] * amt;
-        p[i+2] += n[i+2] * amt;
-      }
-      evaluateModifiers(obj);
-      updateUI();
-      state.needsRender = true;
+      applyLocalizedSculpt(obj, dx, dy, !!e.shiftKey);
     }
     return;
   }
@@ -3783,18 +3856,77 @@ function setInteractionMode(mode) {
   } else if (mode === 'SCULPT') {
     setShadingMode('SOLID');
     document.getElementById('current-mode-label').textContent = 'Sculpt Mode';
-    showToast('Sculpt Mode active — LMB drag on canvas to inflate/deform');
+    showToast('Sculpt Mode (' + sculptState.brush + ') — LMB drag on mesh, Shift+LMB to invert');
   } else {
     setShadingMode('SOLID');
     document.getElementById('current-mode-label').textContent = 'Object Mode';
   }
+  document.querySelectorAll('#brush-pane .mini-pill').forEach(p => {
+    const lbl = p.textContent.trim().toUpperCase();
+    p.classList.toggle('active', lbl === mode);
+  });
+  updateSculptRing();
+}
+
+
+function isObjectVisibleInViewport(obj) {
+  if (!obj || !obj.visible) return false;
+  const t = obj.entityType || 'MESH';
+  return state.typeVisibility[t] !== false;
+}
+
+function isObjectSelectableInViewport(obj) {
+  if (!isObjectVisibleInViewport(obj)) return false;
+  const t = obj.entityType || 'MESH';
+  return state.typeSelectable[t] !== false;
+}
+
+function syncVisibilityPopoverUI() {
+  const mVis = document.getElementById('vis-icon-MESH');
+  const mSel = document.getElementById('sel-icon-MESH');
+  const cVis = document.getElementById('vis-icon-CAMERA');
+  const lVis = document.getElementById('vis-icon-LIGHT');
+  if (mVis) mVis.textContent = state.typeVisibility.MESH ? '👁 Visible' : '🚫 Hidden';
+  if (mSel) mSel.textContent = state.typeSelectable.MESH ? '🏹 Selectable' : '🔒 Locked';
+  if (cVis) cVis.textContent = state.typeVisibility.CAMERA ? '👁 Visible' : '🚫 Hidden';
+  if (lVis) lVis.textContent = state.typeVisibility.LIGHT ? '💡 Visible' : '🚫 Hidden';
+}
+
+function toggleEntityType(entityType, prop, e) {
+  if (e) e.stopPropagation();
+  if (prop === 'visible') {
+    state.typeVisibility[entityType] = !state.typeVisibility[entityType];
+    showToast(`${entityType} visibility: ${state.typeVisibility[entityType] ? 'ON' : 'OFF'}`);
+  } else {
+    state.typeSelectable[entityType] = !state.typeSelectable[entityType];
+    showToast(`${entityType} selectability: ${state.typeSelectable[entityType] ? 'ON' : 'OFF'}`);
+  }
+  syncVisibilityPopoverUI();
+  updateUI();
+  state.needsRender = true;
+}
+
+function toggleGizmos() {
+  state.showGizmos = !state.showGizmos;
+  const btn = document.getElementById('btn-gizmo-toggle');
+  if (btn) btn.classList.toggle('active', state.showGizmos);
+  state.needsRender = true;
+  showToast(state.showGizmos ? 'Gizmos ON (X Red, Y Green, Z Blue)' : 'Gizmos OFF');
+}
+
+function toggleXRay() {
+  state.xrayEnabled = !state.xrayEnabled;
+  const btn = document.getElementById('btn-xray');
+  if (btn) btn.classList.toggle('active', state.xrayEnabled);
+  state.needsRender = true;
+  showToast(state.xrayEnabled ? 'X-Ray Display ON' : 'X-Ray Display OFF');
 }
 
 function toggleOverlays() {
   state.showOverlays = !state.showOverlays;
   document.getElementById('btn-overlays').classList.toggle('active', state.showOverlays);
   state.needsRender = true;
-  showToast(state.showOverlays ? 'Overlays ON' : 'Overlays OFF');
+  showToast(state.showOverlays ? 'Overlays ON (Outlines & Grid)' : 'Overlays OFF (Clean Viewport — Selection still in Outliner)');
 }
 
 function toggleGrid() {
@@ -4167,9 +4299,139 @@ function updateStatusText() {
 
 function selectBrush(el, brushName) {
   document.querySelectorAll('.brush-tile').forEach(b => b.classList.remove('active'));
-  el.classList.add('active');
+  if (el) el.classList.add('active');
+  sculptState.brush = brushName;
   setInteractionMode('SCULPT');
+  updateSculptRing();
   showToast('Sculpt Brush: ' + brushName);
+}
+
+function updateBrushRadius(val) {
+  sculptState.radiusPx = Math.max(10, Math.min(180, parseInt(val, 10) || 45));
+  const lbl = document.getElementById('brush-rad-val');
+  if (lbl) lbl.textContent = sculptState.radiusPx + 'px';
+  const slider = document.getElementById('brush-rad-slider');
+  if (slider && parseInt(slider.value, 10) !== sculptState.radiusPx) slider.value = sculptState.radiusPx;
+  updateSculptRing();
+}
+
+function updateSculptRing() {
+  const ring = document.getElementById('sculpt-cursor-ring');
+  if (!ring) return;
+  const activeSculpt = (state.interactionMode === 'SCULPT') && sculptState.hoverX >= 0 && sculptState.hoverY >= 0;
+  if (!activeSculpt) {
+    ring.style.display = 'none';
+    return;
+  }
+  ring.style.display = 'block';
+  ring.style.width = (sculptState.radiusPx * 2) + 'px';
+  ring.style.height = (sculptState.radiusPx * 2) + 'px';
+  ring.style.left = sculptState.hoverX + 'px';
+  ring.style.top = sculptState.hoverY + 'px';
+  const ringColors = {
+    Draw: '#ff9f43',
+    Inflate: '#4cd137',
+    Smooth: '#54a0ff',
+    Grab: '#feca57',
+    Flatten: '#ff6b6b',
+    Crease: '#a29bfe',
+    Pinch: '#ff9ff3',
+    Clay: '#e17055',
+    Mask: '#c8d6e5'
+  };
+  const col = ringColors[sculptState.brush] || '#ff9f43';
+  ring.style.borderColor = col;
+  ring.style.background = col + '18';
+}
+
+function applyLocalizedSculpt(obj, dx, dy, shiftInverted) {
+  if (!obj) return;
+  const p = obj.basePositions;
+  const n = obj.baseNormals;
+  const { viewProj } = getCameraMatrices();
+  const w = canvas.width, h = canvas.height;
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const cx = sculptState.hoverX * dpr;
+  const cy = sculptState.hoverY * dpr;
+  const rad = sculptState.radiusPx * dpr;
+  const model = Mat4.compose(obj.pos, obj.rot, obj.scl);
+  const dirSign = shiftInverted ? -1 : 1;
+  const deltaMag = ((dx - dy) * 0.008 + (Math.abs(dx) + Math.abs(dy)) * 0.002) * dirSign;
+
+  let touched = false;
+  // Compute average neighbor/centroid for Smooth & Flatten
+  let sumX = 0, sumY = 0, sumZ = 0, count = 0;
+  for (let i = 0; i < p.length; i += 3) {
+    sumX += p[i]; sumY += p[i+1]; sumZ += p[i+2]; count++;
+  }
+  const meanX = sumX / Math.max(1, count);
+  const meanY = sumY / Math.max(1, count);
+  const meanZ = sumZ / Math.max(1, count);
+
+  for (let i = 0; i < p.length; i += 3) {
+    const lx = p[i], ly = p[i+1], lz = p[i+2];
+    const wx = model[0]*lx + model[4]*ly + model[8]*lz + model[12];
+    const wy = model[1]*lx + model[5]*ly + model[9]*lz + model[13];
+    const wz = model[2]*lx + model[6]*ly + model[10]*lz + model[14];
+    const proj = projectPoint2D([wx, wy, wz], viewProj, w, h);
+    if (!proj) continue;
+    const distPx = Math.hypot(proj.sx - cx, proj.sy - cy);
+    if (distPx > rad) continue;
+
+    // Smooth falloff curve (1 at center -> 0 at edge)
+    const t = 1 - (distPx / Math.max(1, rad));
+    const falloff = t * t * (3 - 2 * t);
+    touched = true;
+
+    const nx = n[i], ny = n[i+1], nz = n[i+2];
+    if (sculptState.brush === 'Draw' || sculptState.brush === 'Clay') {
+      const amt = deltaMag * falloff * (sculptState.brush === 'Clay' ? 0.85 : 1.0);
+      p[i]   += nx * amt;
+      p[i+1] += ny * amt;
+      p[i+2] += nz * amt;
+    } else if (sculptState.brush === 'Inflate') {
+      const amt = (0.015 * dirSign + dx * 0.004) * falloff;
+      p[i]   += nx * amt;
+      p[i+1] += ny * amt;
+      p[i+2] += nz * amt;
+    } else if (sculptState.brush === 'Smooth') {
+      const blend = Math.min(0.45, falloff * 0.22);
+      p[i]   += (meanX - lx) * blend;
+      p[i+1] += (meanY - ly) * blend;
+      p[i+2] += (meanZ - lz) * blend;
+    } else if (sculptState.brush === 'Grab') {
+      const gScale = 0.012;
+      p[i]   += dx * gScale * falloff;
+      p[i+1] -= dy * gScale * falloff;
+      p[i+2] -= dy * gScale * falloff * 0.5;
+    } else if (sculptState.brush === 'Flatten') {
+      const blend = Math.min(0.4, falloff * 0.18);
+      p[i+2] += (meanZ - lz) * blend;
+    } else if (sculptState.brush === 'Crease') {
+      const amt = -0.016 * dirSign * falloff;
+      p[i]   += nx * amt;
+      p[i+1] += ny * amt;
+      p[i+2] += nz * amt;
+    } else if (sculptState.brush === 'Pinch') {
+      const pull = Math.min(0.35, falloff * 0.12);
+      p[i]   += (meanX - lx) * pull;
+      p[i+1] += (meanY - ly) * pull;
+      p[i+2] += (meanZ - lz) * pull;
+    }
+  }
+
+  // Fallback if cursor missed mesh vertices directly: apply gentle localized brush so dragging always feels responsive
+  if (!touched) {
+    for (let i = 0; i < p.length; i += 3) {
+      p[i]   += n[i] * deltaMag * 0.25;
+      p[i+1] += n[i+1] * deltaMag * 0.25;
+      p[i+2] += n[i+2] * deltaMag * 0.25;
+    }
+  }
+
+  evaluateModifiers(obj);
+  updateUI();
+  state.needsRender = true;
 }
 
 function switchNodeGraph(mode, btn) {
