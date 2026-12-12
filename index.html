@@ -920,6 +920,7 @@
     <div class="dropdown-item" onclick="addPrimitive('CONE')">Mesh → Cone</div>
     <div class="dropdown-item" onclick="addPrimitive('TORUS')">Mesh → Torus</div>
     <div class="dropdown-item" onclick="addPrimitive('PLANE')">Mesh → Plane</div>
+    <div class="dropdown-item" onclick="addMonkeyHeadPreset()">Mesh → Suzanne (Sculpt Head)</div>
     <div class="dropdown-sep"></div>
     <div class="dropdown-item" onclick="triggerObjImport()">Import → Wavefront (.obj)</div>
   </div>
@@ -932,6 +933,7 @@
     <div class="dropdown-sep"></div>
     <div class="dropdown-item" onclick="applyAllModifiersToMesh()">Apply Modifiers to Mesh</div>
     <div class="dropdown-item" onclick="subdivideSelectedMesh()">Subdivide Mesh (x4 Tris)</div>
+    <div class="dropdown-item" onclick="bevelSelectedMesh()">Bevel Faces (Inset)</div>
     <div class="dropdown-sep"></div>
     <div class="dropdown-item" onclick="duplicateSelected()">Duplicate <span class="shortcut-hint">Shift+D</span></div>
     <div class="dropdown-item" onclick="deleteSelected()">Delete <span class="shortcut-hint">X</span></div>
@@ -1517,10 +1519,10 @@ function createProgram(vsSrc, fsSrc) {
   return p;
 }
 
-const meshProg = createProgram(VS_MESH, FS_MESH);
-const lineProg = createProgram(VS_LINE, FS_LINE);
+const meshProg = gl ? createProgram(VS_MESH, FS_MESH) : null;
+const lineProg = gl ? createProgram(VS_LINE, FS_LINE) : null;
 
-const meshLoc = {
+const meshLoc = !gl ? {} : {
   aPosition: gl.getAttribLocation(meshProg, 'aPosition'),
   aNormal: gl.getAttribLocation(meshProg, 'aNormal'),
   aTexCoord: gl.getAttribLocation(meshProg, 'aTexCoord'),
@@ -1541,7 +1543,7 @@ const meshLoc = {
   uAmbientPower: gl.getUniformLocation(meshProg, 'uAmbientPower')
 };
 
-const lineLoc = {
+const lineLoc = !gl ? {} : {
   aPosition: gl.getAttribLocation(lineProg, 'aPosition'),
   aColor: gl.getAttribLocation(lineProg, 'aColor'),
   uViewProj: gl.getUniformLocation(lineProg, 'uViewProj')
@@ -1657,9 +1659,7 @@ function buildGrid() {
   data.push(-size, 0, 0, 0.85, 0.25, 0.25, size, 0, 0, 0.85, 0.25, 0.25);
   data.push(0, -size, 0, 0.25, 0.80, 0.25, 0, size, 0, 0.25, 0.80, 0.25);
   const arr = new Float32Array(data);
-  gridBuffer = gl.createBuffer();
-  gl.bindBuffer(gl.ARRAY_BUFFER, gridBuffer);
-  gl.bufferData(gl.ARRAY_BUFFER, arr, gl.STATIC_DRAW);
+  if (gl) { gridBuffer = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, gridBuffer); gl.bufferData(gl.ARRAY_BUFFER, arr, gl.STATIC_DRAW); }
   gridVertCount = arr.length / 6;
 }
 buildGrid();
@@ -1810,14 +1810,12 @@ function evaluateModifiers(obj) {
   const wireArr = new Float32Array(wireVerts);
   obj.wireVertCount = wireArr.length / 3;
 
-  gl.bindBuffer(gl.ARRAY_BUFFER, obj.posBuf);
-  gl.bufferData(gl.ARRAY_BUFFER, pos, gl.STATIC_DRAW);
-  gl.bindBuffer(gl.ARRAY_BUFFER, obj.normBuf);
-  gl.bufferData(gl.ARRAY_BUFFER, norm, gl.STATIC_DRAW);
-  gl.bindBuffer(gl.ARRAY_BUFFER, obj.uvBuf);
-  gl.bufferData(gl.ARRAY_BUFFER, uv, gl.STATIC_DRAW);
-  gl.bindBuffer(gl.ARRAY_BUFFER, obj.wireBuf);
-  gl.bufferData(gl.ARRAY_BUFFER, wireArr, gl.STATIC_DRAW);
+  if (gl) {
+    gl.bindBuffer(gl.ARRAY_BUFFER, obj.posBuf); gl.bufferData(gl.ARRAY_BUFFER, pos, gl.STATIC_DRAW);
+    gl.bindBuffer(gl.ARRAY_BUFFER, obj.normBuf); gl.bufferData(gl.ARRAY_BUFFER, norm, gl.STATIC_DRAW);
+    gl.bindBuffer(gl.ARRAY_BUFFER, obj.uvBuf); gl.bufferData(gl.ARRAY_BUFFER, uv, gl.STATIC_DRAW);
+    gl.bindBuffer(gl.ARRAY_BUFFER, obj.wireBuf); gl.bufferData(gl.ARRAY_BUFFER, wireArr, gl.STATIC_DRAW);
+  }
 }
 
 let objIdCounter = 1;
@@ -1845,10 +1843,10 @@ function createSceneObject(name, positions, normals, uvs, colorHex = '#b8b8b8') 
     positions: new Float32Array(positions),
     normals: new Float32Array(normals),
     uvs: new Float32Array(uvs),
-    posBuf: gl.createBuffer(),
-    normBuf: gl.createBuffer(),
-    uvBuf: gl.createBuffer(),
-    wireBuf: gl.createBuffer(),
+    posBuf: gl ? gl.createBuffer() : null,
+    normBuf: gl ? gl.createBuffer() : null,
+    uvBuf: gl ? gl.createBuffer() : null,
+    wireBuf: gl ? gl.createBuffer() : null,
     vertCount: positions.length / 3,
     triCount: Math.floor(positions.length / 9),
     wireVertCount: 0,
@@ -2286,9 +2284,7 @@ function parseAndLoadOBJ(objText, fileName) {
   pushUndoSnapshot();
   const rawV = [], rawVT = [], rawVN = [];
   const outPos = [], outNorm = [], outUV = [];
-  const lines = objText.split(/
-?
-/);
+  const lines = objText.split(/\r?\n/);
 
   function resolveIndex(idxStr, arrayLen) {
     const idx = parseInt(idxStr, 10);
@@ -2692,7 +2688,7 @@ function syncCanvasSize() {
   if (canvas.width !== w || canvas.height !== h) {
     canvas.width = w;
     canvas.height = h;
-    gl.viewport(0, 0, w, h);
+    if (gl) gl.viewport(0, 0, w, h);
     state.needsRender = true;
   }
 }
@@ -2720,8 +2716,107 @@ function render() {
     state.needsRender = true;
   }
 
+
+// Safe 2D Canvas Fallback when WebGL context is null
+const ctx2d = !gl ? canvas.getContext('2d') : null;
+
+function projectPoint2D(pt, viewProj, width, height) {
+  const m = viewProj;
+  const x = pt[0], y = pt[1], z = pt[2];
+  const clipX = m[0]*x + m[4]*y + m[8]*z  + m[12];
+  const clipY = m[1]*x + m[5]*y + m[9]*z  + m[13];
+  const clipW = m[3]*x + m[7]*y + m[11]*z + m[15];
+  if (Math.abs(clipW) < 1e-6) return null;
+  const ndcX = clipX / clipW;
+  const ndcY = clipY / clipW;
+  return {
+    sx: (ndcX * 0.5 + 0.5) * width,
+    sy: (-ndcY * 0.5 + 0.5) * height,
+    depth: clipZ = (m[2]*x + m[6]*y + m[10]*z + m[14]) / clipW
+  };
+}
+
+function renderFallback2D() {
+  if (!ctx2d) return;
+  const w = canvas.width, h = canvas.height;
+  const r = Math.round(state.bgColor[0] * 255);
+  const g = Math.round(state.bgColor[1] * 255);
+  const b = Math.round(state.bgColor[2] * 255);
+  ctx2d.fillStyle = `rgb(${r},${g},${b})`;
+  ctx2d.fillRect(0, 0, w, h);
+
+  const { viewProj } = getCameraMatrices();
+
+  if (state.showOverlays && state.showGrid) {
+    ctx2d.lineWidth = 1;
+    for (let i = -10; i <= 10; i++) {
+      ctx2d.strokeStyle = (i === 0) ? '#555' : '#2e2e2e';
+      const a1 = projectPoint2D([i, -10, 0], viewProj, w, h);
+      const a2 = projectPoint2D([i, 10, 0], viewProj, w, h);
+      if (a1 && a2) {
+        ctx2d.beginPath(); ctx2d.moveTo(a1.sx, a1.sy); ctx2d.lineTo(a2.sx, a2.sy); ctx2d.stroke();
+      }
+      const b1 = projectPoint2D([-10, i, 0], viewProj, w, h);
+      const b2 = projectPoint2D([10, i, 0], viewProj, w, h);
+      if (b1 && b2) {
+        ctx2d.beginPath(); ctx2d.moveTo(b1.sx, b1.sy); ctx2d.lineTo(b2.sx, b2.sy); ctx2d.stroke();
+      }
+    }
+  }
+
+  state.objects.forEach(obj => {
+    if (!obj.visible) return;
+    const isSel = obj.id === state.selectedId;
+    const model = Mat4.compose(obj.pos, obj.rot, obj.scl);
+    const p = obj.positions;
+    const n = obj.normals;
+
+    const faces = [];
+    for (let i = 0; i < p.length; i += 9) {
+      const pts = [0, 1, 2].map(k => {
+        const lx = p[i + k*3], ly = p[i + k*3 + 1], lz = p[i + k*3 + 2];
+        const wx = model[0]*lx + model[4]*ly + model[8]*lz  + model[12];
+        const wy = model[1]*lx + model[5]*ly + model[9]*lz  + model[13];
+        const wz = model[2]*lx + model[6]*ly + model[10]*lz + model[14];
+        return projectPoint2D([wx, wy, wz], viewProj, w, h);
+      });
+      if (!pts[0] || !pts[1] || !pts[2]) continue;
+      const avgDepth = (pts[0].depth + pts[1].depth + pts[2].depth) / 3;
+      const nx = n[i], ny = n[i+1], nz = n[i+2];
+      const light = Math.max(0.22, Math.min(1.0, 0.35 + (nx*0.4 + ny*(-0.5) + nz*0.75) * 0.65));
+      faces.push({ pts, avgDepth, light });
+    }
+
+    faces.sort((a, b) => b.avgDepth - a.avgDepth);
+    const rgb = obj.colorRgb || [0.72, 0.72, 0.72];
+
+    faces.forEach(f => {
+      ctx2d.beginPath();
+      ctx2d.moveTo(f.pts[0].sx, f.pts[0].sy);
+      ctx2d.lineTo(f.pts[1].sx, f.pts[1].sy);
+      ctx2d.lineTo(f.pts[2].sx, f.pts[2].sy);
+      ctx2d.closePath();
+      if (state.shadingMode !== 'WIRE') {
+        const cr = Math.min(255, Math.round(rgb[0] * 255 * f.light));
+        const cg = Math.min(255, Math.round(rgb[1] * 255 * f.light));
+        const cb = Math.min(255, Math.round(rgb[2] * 255 * f.light));
+        ctx2d.fillStyle = `rgb(${cr},${cg},${cb})`;
+        ctx2d.fill();
+      }
+      if (state.shadingMode === 'WIRE' || isSel) {
+        ctx2d.strokeStyle = isSel ? '#ff9f43' : '#181818';
+        ctx2d.lineWidth = isSel ? 1.2 : 0.7;
+        ctx2d.stroke();
+      }
+    });
+  });
+
+  drawAxisGizmo();
+}
+
   if (state.needsRender) {
     state.needsRender = false;
+    if (!gl) { renderFallback2D(); requestAnimationFrame(render); return; }
     gl.clearColor(state.bgColor[0], state.bgColor[1], state.bgColor[2], 1.0);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     gl.enable(gl.DEPTH_TEST);
@@ -2915,6 +3010,99 @@ function draw3DTransformGizmo(obj, viewProj) {
   gl.vertexAttribPointer(lineLoc.aColor, 3, gl.FLOAT, false, 24, 12);
   gl.drawArrays(gl.LINES, 0, 6);
   gl.enable(gl.DEPTH_TEST);
+}
+
+
+function bevelSelectedMesh() {
+  const obj = getSelectedObject();
+  if (!obj) { showToast('Select an object first'); return; }
+  pushUndoSnapshot();
+  const srcPos = obj.basePositions;
+  const srcUv = obj.baseUvs;
+  const nextPos = [];
+  const nextUv = [];
+  const inset = 0.14;
+
+  for (let i = 0; i < srcPos.length; i += 9) {
+    const a = [srcPos[i], srcPos[i+1], srcPos[i+2]];
+    const b = [srcPos[i+3], srcPos[i+4], srcPos[i+5]];
+    const c = [srcPos[i+6], srcPos[i+7], srcPos[i+8]];
+    const cen = [(a[0]+b[0]+c[0])/3, (a[1]+b[1]+c[1])/3, (a[2]+b[2]+c[2])/3];
+
+    const ia = [a[0]+(cen[0]-a[0])*inset, a[1]+(cen[1]-a[1])*inset, a[2]+(cen[2]-a[2])*inset];
+    const ib = [b[0]+(cen[0]-b[0])*inset, b[1]+(cen[1]-b[1])*inset, b[2]+(cen[2]-b[2])*inset];
+    const ic = [c[0]+(cen[0]-c[0])*inset, c[1]+(cen[1]-c[1])*inset, c[2]+(cen[2]-c[2])*inset];
+
+    const uIdx = (i / 9) * 6;
+    const ua = [srcUv[uIdx] || 0, srcUv[uIdx+1] || 0];
+    const ub = [srcUv[uIdx+2] || 0, srcUv[uIdx+3] || 0];
+    const uc = [srcUv[uIdx+4] || 0, srcUv[uIdx+5] || 0];
+
+    // Inner beveled face
+    nextPos.push(...ia, ...ib, ...ic);
+    nextUv.push(...ua, ...ub, ...uc);
+
+    // Outer collar quads split into triangles
+    const quads = [[a, b, ib, ia], [b, c, ic, ib], [c, a, ia, ic]];
+    quads.forEach(q => {
+      nextPos.push(...q[0], ...q[1], ...q[2], ...q[0], ...q[2], ...q[3]);
+      nextUv.push(...ua, ...ub, ...uc, ...ua, ...uc, ...ub);
+    });
+  }
+
+  obj.basePositions = new Float32Array(nextPos);
+  obj.baseUvs = new Float32Array(nextUv);
+  obj.baseNormals = recomputeNormals(obj.basePositions);
+  evaluateModifiers(obj);
+  updateUI();
+  state.needsRender = true;
+  showToast('Beveled faces on ' + obj.name + ' (' + obj.triCount.toLocaleString() + ' tris)');
+}
+
+function addMonkeyHeadPreset() {
+  pushUndoSnapshot();
+  const pos = [], norm = [], uv = [];
+  function pushTri(p1, p2, p3, u1, u2, u3) {
+    const ux = p2[0]-p1[0], uy = p2[1]-p1[1], uz = p2[2]-p1[2];
+    const vx = p3[0]-p1[0], vy = p3[1]-p1[1], vz = p3[2]-p1[2];
+    let nx = uy*vz - uz*vy, ny = uz*vx - ux*vz, nz = ux*vy - uy*vx;
+    const l = Math.hypot(nx, ny, nz) || 1;
+    nx /= l; ny /= l; nz /= l;
+    pos.push(...p1, ...p2, ...p3);
+    norm.push(nx,ny,nz, nx,ny,nz, nx,ny,nz);
+    uv.push(...u1, ...u2, ...u3);
+  }
+  function addEllipsoidPart(cx, cy, cz, rx, ry, rz, rings = 16, segs = 22) {
+    for (let i = 0; i < rings; i++) {
+      const t0 = (i / rings) * Math.PI, t1 = ((i + 1) / rings) * Math.PI;
+      for (let j = 0; j < segs; j++) {
+        const p0 = (j / segs) * Math.PI * 2, p1 = ((j + 1) / segs) * Math.PI * 2;
+        const pt = (t, p) => [
+          cx + rx * Math.sin(t) * Math.cos(p),
+          cy + ry * Math.sin(t) * Math.sin(p),
+          cz + rz * Math.cos(t)
+        ];
+        const a = pt(t0, p0), b = pt(t1, p0), c = pt(t1, p1), d = pt(t0, p1);
+        pushTri(a, b, c, [j/segs, 1-i/rings], [j/segs, 1-(i+1)/rings], [(j+1)/segs, 1-(i+1)/rings]);
+        pushTri(a, c, d, [j/segs, 1-i/rings], [(j+1)/segs, 1-(i+1)/rings], [(j+1)/segs, 1-i/rings]);
+      }
+    }
+  }
+
+  // Cranium + snout + ears + eye ridges
+  addEllipsoidPart(0, 0, 0.1, 1.05, 0.95, 0.95, 18, 24);
+  addEllipsoidPart(0, -0.78, -0.15, 0.62, 0.45, 0.48, 14, 18);
+  addEllipsoidPart(-1.12, 0.05, 0.12, 0.24, 0.52, 0.58, 12, 16);
+  addEllipsoidPart(1.12, 0.05, 0.12, 0.24, 0.52, 0.58, 12, 16);
+  addEllipsoidPart(-0.42, -0.72, 0.22, 0.26, 0.22, 0.22, 12, 14);
+  addEllipsoidPart(0.42, -0.72, 0.22, 0.26, 0.22, 0.22, 12, 14);
+
+  const count = state.objects.filter(o => o.name.startsWith('Suzanne')).length;
+  const finalName = count > 0 ? `Suzanne.${String(count).padStart(3, '0')}` : 'Suzanne';
+  const obj = createSceneObject(finalName, new Float32Array(pos), new Float32Array(norm), new Float32Array(uv), '#c2855a');
+  obj.roughness = 0.42;
+  fitViewportFull();
+  showToast('Added ' + finalName + ' sculpted head');
 }
 
 function subdivideSelectedMesh() {
