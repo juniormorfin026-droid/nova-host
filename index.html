@@ -1176,6 +1176,7 @@
     </div>
 
     <div class="scene-info-right">
+      <button class="vp-icon-btn" onclick="createNewJob()" title="Create New Job / Reset Sculpt State" style="background:#4b3d63; color:#fff; padding:2px 8px;">+ New Job</button>
       <button class="vp-icon-btn" onclick="triggerObjImport()" title="Import .OBJ Mesh" style="background:#3a4b63; color:#fff; padding:2px 8px;">+ Import OBJ</button>
       <button class="vp-icon-btn" onclick="triggerTextureImport()" title="Attach Texture to Selected" style="background:#36523b; color:#fff; padding:2px 8px;">+ Texture</button>
       <button class="vp-icon-btn" onclick="fitViewportFull()" title="Fit Full Viewport (Home)" style="padding:2px 8px;">Fit Full</button>
@@ -1193,7 +1194,7 @@
 
   <!-- Fixed Dropdown Menus -->
   <div id="menu-file" class="dropdown-menu">
-    <div class="dropdown-item" onclick="resetScene()">New General <span class="shortcut-hint">Ctrl+N</span></div>
+    <div class="dropdown-item" onclick="createNewJob()">New Job (Reset to Object Mode) <span class="shortcut-hint">Ctrl+N</span></div>
     <div class="dropdown-item" onclick="saveSceneJSON()">Save Project (.json)</div>
     <div class="dropdown-item" onclick="triggerSceneLoad()">Load Project (.json)</div>
     <div class="dropdown-sep"></div>
@@ -1488,7 +1489,10 @@
             <div id="workspace-drawer">
               <div class="drawer-header">
                 <span id="drawer-title">Workspace Tools</span>
-                <span style="cursor:pointer; color:#aaa;" onclick="closeWorkspaceDrawer()">✕ Close</span>
+                <div style="display:flex; gap:8px; align-items:center;">
+                  <span style="cursor:pointer; color:#9ec5ff;" onclick="exitSculptModeToObject()">Exit to Object Mode</span>
+                  <span style="cursor:pointer; color:#aaa;" onclick="closeWorkspaceDrawer()">✕ Close</span>
+                </div>
               </div>
               <div id="drawer-body" class="drawer-body"></div>
             </div>
@@ -1508,12 +1512,12 @@
         <div id="brush-pane" class="pane-box" style="width: 178px; flex-shrink: 0;">
           <div class="pane-header">
             <span>🎨 Brushes &amp; Mesh</span>
-            <span style="color:#888;">Active</span>
+            <span style="cursor:pointer; color:#9ec5ff;" onclick="exitSculptModeToObject()" title="Exit Sculpt Mode">Exit Sculpt</span>
           </div>
           <div class="pane-subbar">
-            <button class="mini-pill active" onclick="setInteractionMode('SCULPT')">Sculpt</button>
-            <button class="mini-pill" onclick="setInteractionMode('EDIT')">Edit</button>
-            <button class="mini-pill" onclick="setInteractionMode('OBJECT')">Object</button>
+            <button id="pane-mode-sculpt" class="mini-pill" onclick="setInteractionMode('SCULPT')">Sculpt</button>
+            <button id="pane-mode-edit" class="mini-pill" onclick="setInteractionMode('EDIT')">Edit</button>
+            <button id="pane-mode-object" class="mini-pill active" onclick="setInteractionMode('OBJECT')">Object</button>
           </div>
           <div class="brush-grid">
             <div class="brush-tile active" onclick="selectBrush(this, 'Draw')">Draw</div>
@@ -2447,7 +2451,7 @@ function createSceneObject(name, positions, normals, uvs, colorHex = '#b8b8b8', 
   return obj;
 }
 
-function addPrimitive(type) {
+function addPrimitive(type, opts = {}) {
   pushUndoSnapshot();
   const pos = [], norm = [], uv = [];
   function pushTri(p1, p2, p3, u1, u2, u3) {
@@ -2523,9 +2527,9 @@ function addPrimitive(type) {
   }
 
   const count = state.objects.filter(o => o.name.startsWith(name)).length;
-  const finalName = count > 0 ? `${name}.${String(count).padStart(3, '0')}` : name;
+  const finalName = opts.baseName || (count > 0 ? `${name}.${String(count).padStart(3, '0')}` : name);
   const obj = createSceneObject(finalName, new Float32Array(pos), new Float32Array(norm), new Float32Array(uv), '#b8b8b8', 'MESH');
-  if (state.objects.length > 1) {
+  if (!opts.skipOffset && state.objects.length > 1) {
     obj.pos = [(state.objects.length - 1) * 2.2, 0, 0];
     updateUI();
   }
@@ -2866,6 +2870,7 @@ function handleSceneFileSelected(e) {
         evaluateModifiers(obj);
         if (d.textureDataUrl) applyImageUrlToObject(obj, d.textureDataUrl, 'Texture');
       });
+      setInteractionMode('OBJECT');
       fitViewportFull();
       showToast('Loaded ' + file.name);
     } catch (err) {
@@ -3769,6 +3774,54 @@ const sculptState = {
   hoverWorld: null
 };
 
+function clearSculptState() {
+  isSculpting = false;
+  sculptState.hoverX = -999;
+  sculptState.hoverY = -999;
+  sculptState.hoverWorld = null;
+  const ring = document.getElementById('sculpt-cursor-ring');
+  if (ring) ring.style.display = 'none';
+}
+
+function exitSculptModeToObject() {
+  clearSculptState();
+  setInteractionMode('OBJECT');
+}
+
+function createNewJob() {
+  closeAllMenus();
+  clearSculptState();
+  state.modalAction = null;
+  state.axisConstraint = null;
+  state.modalOrigTransform = null;
+  isOrbiting = false;
+  isPanning = false;
+
+  while (state.objects.length) {
+    const o = state.objects.pop();
+    if (gl) {
+      gl.deleteBuffer(o.posBuf);
+      gl.deleteBuffer(o.normBuf);
+      gl.deleteBuffer(o.uvBuf);
+      gl.deleteBuffer(o.wireBuf);
+      if (o.texture) gl.deleteTexture(o.texture);
+    }
+  }
+  state.selectedId = null;
+  state.undoStack = [];
+  state.redoStack = [];
+  state.frame = 1;
+  state.isPlaying = false;
+  document.getElementById('frame-current-input').value = 1;
+  updateTimelineScrubber();
+
+  setInteractionMode('OBJECT');
+  setActiveTool('SELECT');
+  addPrimitive('CUBE', { baseName: 'JobCube', skipOffset: true });
+  fitViewportFull();
+  showToast('Created new job in Object Mode (Sculpt cleared)');
+}
+
 canvas.addEventListener('contextmenu', e => e.preventDefault());
 
 canvas.addEventListener('mousedown', e => {
@@ -3830,6 +3883,10 @@ window.addEventListener('mousemove', e => {
   updateSculptRing();
 
   if (isSculpting) {
+    if (state.interactionMode !== 'SCULPT') {
+      clearSculptState();
+      return;
+    }
     const obj = getSelectedObject();
     if (obj && isObjectSelectableInViewport(obj)) {
       applyLocalizedSculpt(obj, dx, dy, !!e.shiftKey);
@@ -3923,6 +3980,7 @@ window.addEventListener('keydown', e => {
   const k = e.key.toLowerCase();
   if ((e.ctrlKey || e.metaKey) && k === 'z') { e.preventDefault(); if (e.shiftKey) redoAction(); else undoAction(); return; }
   if ((e.ctrlKey || e.metaKey) && k === 'y') { e.preventDefault(); redoAction(); return; }
+  if ((e.ctrlKey || e.metaKey) && k === 'n') { e.preventDefault(); createNewJob(); return; }
 
   if (k === 'home') { e.preventDefault(); fitViewportFull(); }
   else if (k === '.') { focusSelected(); }
@@ -3933,7 +3991,7 @@ window.addEventListener('keydown', e => {
   else if (k === '0') { setCameraPreset('PERSP'); }
   else if (k === 'tab') {
     e.preventDefault();
-    setInteractionMode(state.interactionMode === 'EDIT' ? 'OBJECT' : 'EDIT');
+    setInteractionMode(state.interactionMode === 'OBJECT' ? 'EDIT' : 'OBJECT');
   } else if (k === 'i') {
     insertKeyframe('LOCROT');
   } else if (k === 'x' || k === 'delete') {
@@ -3950,6 +4008,10 @@ window.addEventListener('keydown', e => {
   else if (k === 'escape') {
     closeAllMenus();
     closeWorkspaceDrawer();
+    if (state.interactionMode === 'SCULPT') {
+      exitSculptModeToObject();
+      return;
+    }
     if (state.modalAction) {
       const obj = getSelectedObject();
       if (obj && state.modalOrigTransform) {
@@ -4168,7 +4230,12 @@ function setShadingMode(mode) {
 
 function setInteractionMode(mode) {
   closeAllMenus();
+  const prevMode = state.interactionMode;
+  if (prevMode === 'SCULPT' && mode !== 'SCULPT') {
+    clearSculptState();
+  }
   state.interactionMode = mode;
+
   if (mode === 'WIREFRAME') {
     setShadingMode('WIRE');
     document.getElementById('current-mode-label').textContent = 'Wireframe Inspect';
@@ -4184,10 +4251,13 @@ function setInteractionMode(mode) {
   } else {
     setShadingMode('SOLID');
     document.getElementById('current-mode-label').textContent = 'Object Mode';
+    if (prevMode === 'SCULPT') showToast('Exited Sculpt Mode → Object Mode');
   }
-  document.querySelectorAll('#brush-pane .mini-pill').forEach(p => {
-    const lbl = p.textContent.trim().toUpperCase();
-    p.classList.toggle('active', lbl === mode);
+
+  const paneModeMap = { SCULPT: 'pane-mode-sculpt', EDIT: 'pane-mode-edit', OBJECT: 'pane-mode-object' };
+  ['pane-mode-sculpt', 'pane-mode-edit', 'pane-mode-object'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.classList.toggle('active', id === paneModeMap[mode]);
   });
   updateSculptRing();
 }
@@ -4354,6 +4424,10 @@ function setCameraPreset(preset) {
 
 function setActiveTool(tool) {
   closeAllMenus();
+  if (state.interactionMode === 'SCULPT' && tool !== 'SELECT') {
+    clearSculptState();
+    setInteractionMode('OBJECT');
+  }
   state.activeTool = tool;
   ['select', 'cursor', 'move', 'rotate', 'scale'].forEach(t => {
     document.getElementById('tool-' + t).classList.remove('active');
@@ -4473,6 +4547,10 @@ function closeWorkspaceDrawer() {
 
 function setWorkspace(tabEl, name) {
   closeAllMenus();
+  if (state.interactionMode === 'SCULPT' && name !== 'Sculpting') {
+    clearSculptState();
+    setInteractionMode('OBJECT');
+  }
   document.querySelectorAll('.ws-tab').forEach(t => t.classList.remove('active'));
   tabEl.classList.add('active');
   const btns = document.querySelectorAll('.prop-tab-btn');
@@ -4682,16 +4760,7 @@ o ${obj.name}
 }
 
 function resetScene() {
-  closeAllMenus();
-  while (state.objects.length) {
-    state.selectedId = state.objects[0].id;
-    deleteSelected();
-  }
-  state.undoStack = [];
-  state.redoStack = [];
-  addPrimitive('CUBE');
-  fitViewportFull();
-  showToast('New scene created');
+  createNewJob();
 }
 
 function updateStatusText() {
@@ -4751,7 +4820,7 @@ function updateSculptRing() {
 }
 
 function applyLocalizedSculpt(obj, dx, dy, shiftInverted) {
-  if (!obj) return;
+  if (!obj || state.interactionMode !== 'SCULPT') return;
   const p = obj.basePositions;
   const n = obj.baseNormals;
   const { viewProj } = getCameraMatrices();
@@ -4883,58 +4952,22 @@ function toggleExtraPane(paneId, btn) {
   pane.classList.toggle('open', willOpen);
   if (btn) btn.classList.toggle('active', willOpen);
 
+  if (paneId === 'brush-pane' && !willOpen && state.interactionMode === 'SCULPT') {
+    exitSculptModeToObject();
+  }
+
   const nodeOpen = document.getElementById('node-pane').classList.contains('open');
   const scriptOpen = document.getElementById('script-pane').classList.contains('open');
   document.getElementById('lower-node-row').classList.toggle('open', nodeOpen || scriptOpen);
-
-  setTimeout(() => {
-    syncCanvasSize();
-    state.needsRender = true;
-    updateNodeLinks();
-  }, 10);
+  syncCanvasSize();
+  state.needsRender = true;
 }
 
-function updateNodeLinks() {
-  const n1 = document.getElementById('node-1');
-  const n2 = document.getElementById('node-2');
-  const n3 = document.getElementById('node-3');
-  const svg = document.getElementById('node-links-svg');
-  if (!n1 || !n2 || !n3 || !svg) return;
-  const x1 = n1.offsetLeft + n1.offsetWidth, y1 = n1.offsetTop + 26;
-  const x2 = n2.offsetLeft, y2 = n2.offsetTop + 26;
-  const x2r = n2.offsetLeft + n2.offsetWidth, y2r = n2.offsetTop + 26;
-  const x3 = n3.offsetLeft, y3 = n3.offsetTop + 26;
-  svg.innerHTML = `
-    <path d="M ${x1} ${y1} C ${(x1+x2)/2} ${y1}, ${(x1+x2)/2} ${y2}, ${x2} ${y2}" stroke="#68d391" stroke-width="2" fill="none"/>
-    <path d="M ${x2r} ${y2r} C ${(x2r+x3)/2} ${y2r}, ${(x2r+x3)/2} ${y3}, ${x3} ${y3}" stroke="#63b3ed" stroke-width="2" fill="none"/>
-  `;
-}
-
-(function initDraggableNodes() {
-  let dragNode = null, ox = 0, oy = 0;
-  document.querySelectorAll('.blender-node').forEach(node => {
-    node.addEventListener('mousedown', e => {
-      dragNode = node;
-      ox = e.clientX - node.offsetLeft;
-      oy = e.clientY - node.offsetTop;
-      e.stopPropagation();
-    });
-  });
-  window.addEventListener('mousemove', e => {
-    if (!dragNode) return;
-    const area = document.getElementById('node-canvas-area');
-    const maxX = Math.max(0, area.clientWidth - dragNode.offsetWidth);
-    const maxY = Math.max(0, area.clientHeight - dragNode.offsetHeight);
-    dragNode.style.left = Math.max(0, Math.min(maxX, e.clientX - ox)) + 'px';
-    dragNode.style.top = Math.max(0, Math.min(maxY, e.clientY - oy)) + 'px';
-    updateNodeLinks();
-  });
-  window.addEventListener('mouseup', () => { dragNode = null; });
-})();
-
-addPrimitive('CUBE');
-renderTimelineRuler();
-fitViewportFull();
+// Default Startup Cube & Initial Render
+addPrimitive('CUBE', { baseName: 'Cube', skipOffset: true });
+updateTimelineScrubber();
+syncCanvasSize();
+state.needsRender = true;
 requestAnimationFrame(render);
 </script>
 </body>
