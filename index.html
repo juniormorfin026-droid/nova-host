@@ -2,88 +2,117 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,maximum-scale=1">
-<title>Cube Studio X 10.0 · Blender Edition</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Cube Studio X 10.0 · Blender Edition (Windows & Mobile)</title>
 <style>
-*{box-sizing:border-box}
-html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#181818;color:#e2e2e2;font-family:"Inter","Segoe UI",Roboto,Helvetica,Arial,sans-serif;font-size:12px}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#181818;color:#e6e6e6;font-family:"Inter","Segoe UI",Roboto,Helvetica,Arial,sans-serif;font-size:12px;user-select:none}
 body{display:flex;flex-direction:column}
-header{flex:0 0 36px;min-height:36px;display:flex;align-items:center;justify-content:space-between;padding:3px 10px;background:#242424;border-bottom:1px solid #121212}
+
+/* Top Header */
+header{flex:0 0 36px;min-height:36px;display:flex;align-items:center;justify-content:space-between;padding:2px 10px;background:#222222;border-bottom:1px solid #111111}
 .brand{display:flex;align-items:center}
 .logo,.gate-logo{background:#e87d0d;color:#fff;font-weight:700;display:flex;align-items:center;justify-content:center;border-radius:5px}
 .logo{width:24px;height:24px;font-size:14px;margin-right:8px}
 .brandname{font-size:12px;font-weight:600;color:#ececec}
-.topright{display:flex;align-items:center;flex-wrap:wrap}
-.topright>*{margin-left:6px}
-.version{color:#bdbdbd;background:#323232;border:1px solid #141414;border-radius:4px;padding:3px 7px;font-size:10px}
-.version.pad-ok{color:#9dd29d;border-color:#456b45}
-.dot{color:#9dd29d;font-size:10px;padding:0 4px}
-#bar{flex:0 0 auto;display:flex;flex-wrap:wrap;align-items:center;padding:4px 6px;background:#282828;border-bottom:1px solid #141414}
-.tab{flex:0 1 auto;margin:2px;padding:5px 10px;font-size:11px;background:#353535;color:#c5c5c5;border:1px solid #161616;border-radius:3px}
+.topright{display:flex;align-items:center;flex-wrap:wrap;gap:6px}
+.version{color:#bdbdbd;background:#303030;border:1px solid #141414;border-radius:4px;padding:3px 7px;font-size:10px}
+.dot{color:#8be08b;font-size:10px;padding:0 4px}
+
+/* Mode & Workspace Bar */
+#bar{flex:0 0 auto;display:flex;flex-wrap:wrap;align-items:center;padding:4px 6px;background:#282828;border-bottom:1px solid #141414;gap:2px}
+.tab{flex:0 1 auto;padding:5px 10px;font-size:11px;background:#353535;color:#c8c8c8;border:1px solid #151515;border-radius:3px}
 .tab:after{content:"  \203A";color:#888}
 .tab.open{background:#4772b3;color:#fff;border-color:#5b88cc}
 .tab.open:after{content:"  \2304";color:#fff}
 .bar-sep{width:1px;height:18px;background:#3e3e3e;margin:0 4px}
-.mode-select{margin:2px;padding:4px 7px;font-size:11px;background:#353535;color:#fff;border:1px solid #161616;border-radius:3px;width:auto}
+.mode-select{padding:4px 7px;font-size:11px;background:#353535;color:#fff;border:1px solid #151515;border-radius:3px}
+
+/* Stage */
 #stage{flex:1;min-height:0;display:flex;flex-direction:row}
-#toolshelf{flex:0 0 42px;width:42px;display:flex;flex-direction:column;align-items:center;padding:6px 3px;background:#222;border-right:1px solid #121212;z-index:4}
+#toolshelf{flex:0 0 44px;width:44px;display:flex;flex-direction:column;align-items:center;padding:6px 3px;background:#202020;border-right:1px solid #111111;z-index:4}
 #toolshelf.hidden{display:none}
-.tool-btn{width:34px;height:34px;margin:2px 0;padding:0;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:700;background:#303030;color:#cfcfcf;border:1px solid #151515;border-radius:4px}
+.tool-btn{width:36px;height:36px;margin:2px 0;padding:0;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:700;background:#2f2f2f;color:#d2d2d2;border:1px solid #141414;border-radius:4px}
 .tool-btn.armed{background:#5a4622;color:#ffd98e;border-color:#c9963b}
 .tool-btn.active{background:#4772b3;color:#fff;border-color:#6491d4}
-.tool-divider{width:24px;height:1px;background:#3a3a3a;margin:2px 0}
-#vp{position:relative;flex:1;min-width:0;min-height:0;background:#383838}
-#screen{position:absolute;left:0;top:0;width:100%;height:100%;display:block;background:#383838;touch-action:none;cursor:grab}
+.tool-divider{width:26px;height:1px;background:#3a3a3a;margin:3px 0}
+
+/* Viewport */
+#vp{position:relative;flex:1;min-width:0;min-height:0;background:#393939}
+#screen{position:absolute;left:0;top:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}
 #screen.dragging{cursor:grabbing}
 #screen.transforming{cursor:crosshair}
-.vp-topstrip{position:absolute;left:10px;right:10px;top:8px;display:flex;align-items:center;justify-content:space-between;pointer-events:none;flex-wrap:wrap;z-index:3}
-.vp-pill{pointer-events:auto;display:inline-flex;align-items:center;background:#222;border:1px solid #141414;border-radius:4px;padding:2px 4px;position:relative;margin:2px 0}
-.vp-pill button{margin:0 1px;padding:3px 7px;font-size:10px;background:transparent;border:1px solid transparent;border-radius:3px;color:#cfcfcf}
+
+.vp-topstrip{position:absolute;left:10px;right:10px;top:8px;display:flex;align-items:flex-start;justify-content:space-between;pointer-events:none;flex-wrap:wrap;gap:6px;z-index:3}
+.vp-pill{pointer-events:auto;display:inline-flex;align-items:center;background:rgba(30,30,30,0.92);border:1px solid #141414;border-radius:4px;padding:2px 4px;position:relative;flex-wrap:wrap}
+.vp-pill button{margin:1px;padding:4px 7px;font-size:10px;background:transparent;border:1px solid transparent;border-radius:3px;color:#d4d4d4}
 .vp-pill button.active{background:#4772b3;color:#fff;border-color:#5a86c9}
 .vp-sep{width:1px;height:14px;background:#444;margin:0 2px}
-.vp-popover{display:none;position:absolute;top:100%;right:0;margin-top:4px;min-width:190px;background:#222;border:1px solid #141414;border-radius:4px;padding:6px;z-index:20}
+.vp-popover{display:none;position:absolute;top:100%;right:0;margin-top:4px;min-width:210px;max-height:70vh;overflow-y:auto;background:#222;border:1px solid #141414;border-radius:4px;padding:6px;z-index:25;box-shadow:0 6px 18px rgba(0,0,0,0.45)}
 .vp-popover.open{display:block}
 .vp-popover.left{right:auto;left:0}
-.pop-title{font-size:10px;font-weight:600;color:#9ea3ae;text-transform:uppercase;margin:4px 0 2px}
+.pop-title{font-size:10px;font-weight:700;color:#9ea3ae;text-transform:uppercase;margin:5px 0 2px;letter-spacing:0.4px}
 .pop-title:first-child{margin-top:0}
-.pop-item{display:flex;align-items:center;justify-content:space-between;width:100%;margin:2px 0;padding:5px 7px;font-size:11px;text-align:left;background:#2f2f2f;border:1px solid #161616;border-radius:3px}
-.pop-chk{display:flex;align-items:center;justify-content:space-between;font-size:11px;padding:3px 2px;color:#dcdcdc;cursor:pointer}
-.vptag{position:absolute;left:10px;top:40px;font-size:11px;line-height:1.45;color:#d6d6d6;pointer-events:none}
-.live{color:#9dd29d}
-#opHud{position:absolute;left:50%;bottom:36px;margin-left:-180px;width:360px;text-align:center;background:#1c1c1c;border:1px solid #4772b3;color:#fff;padding:5px 12px;border-radius:4px;font-size:11px;display:none;pointer-events:none;z-index:10}
+.pop-item{display:flex;align-items:center;justify-content:space-between;width:100%;margin:2px 0;padding:6px 8px;font-size:11px;text-align:left;background:#2f2f2f;border:1px solid #161616;border-radius:3px}
+.pop-item:hover{background:#3b3b3b}
+.pop-chk{display:flex;align-items:center;justify-content:space-between;font-size:11px;padding:4px 2px;color:#dcdcdc;cursor:pointer}
+
+.vptag{position:absolute;left:10px;top:42px;font-size:11px;line-height:1.45;color:#dedede;pointer-events:none;text-shadow:0 1px 2px rgba(0,0,0,0.7)}
+.live{color:#8be08b}
+
+/* Blender Orientation Axis Widget (top-right corner of viewport) */
+#axisGizmo{position:absolute;right:12px;top:46px;width:74px;height:74px;pointer-events:none;z-index:3}
+
+/* Mobile Touch Joystick / Quick Action Bar */
+#mobilePad{display:none;position:absolute;left:12px;bottom:56px;z-index:6;pointer-events:none;gap:8px;align-items:flex-end}
+.joy-base{pointer-events:auto;position:relative;width:86px;height:86px;border-radius:50%;background:rgba(28,28,28,0.78);border:1px solid rgba(255,255,255,0.18);touch-action:none}
+.joy-knob{position:absolute;left:27px;top:27px;width:32px;height:32px;border-radius:50%;background:#4772b3;border:2px solid #9ec5ff;pointer-events:none}
+.mob-btns{pointer-events:auto;display:flex;flex-direction:column;gap:4px}
+.mob-btns button{margin:0;padding:6px 9px;font-size:10px;background:rgba(34,34,34,0.88);border:1px solid #555;border-radius:4px}
+
+#opHud{position:absolute;left:50%;bottom:38px;transform:translateX(-50%);min-width:240px;max-width:90%;text-align:center;background:#1b1b1b;border:1px solid #4772b3;color:#fff;padding:6px 14px;border-radius:4px;font-size:11px;display:none;pointer-events:none;z-index:10;box-shadow:0 4px 12px rgba(0,0,0,0.4)}
 #opHud.show{display:block}
-#side{display:none;flex:0 0 346px;width:346px;min-height:0;overflow-y:auto;padding:6px;background:#262626;border-left:1px solid #121212}
+
+/* Side Inspector */
+#side{display:none;flex:0 0 356px;width:356px;min-height:0;overflow-y:auto;padding:7px;background:#252525;border-left:1px solid #111111}
 #side.open{display:block}
 .sec{display:none}
 .sec.open{display:block}
-.panelhead{display:flex;align-items:center;justify-content:space-between;margin:8px 0 5px;padding:5px 8px;background:#333;border-left:3px solid #4772b3;border-radius:3px}
+.panelhead{display:flex;align-items:center;justify-content:space-between;margin:8px 0 5px;padding:5px 8px;background:#323232;border-left:3px solid #4772b3;border-radius:3px}
 .panelhead:first-child{margin-top:0}
-.heading{font-size:11px;font-weight:600;color:#ececec}
-.tag{font-size:10px;color:#a0a0a0}
-button{background:#444;color:#e6e6e6;border:1px solid #151515;border-radius:3px;padding:6px 9px;font-size:11px;margin:2px;cursor:pointer}
+.heading{font-size:11px;font-weight:600;color:#efefef}
+.tag{font-size:10px;color:#a4a4a4}
+
+button{background:#424242;color:#e8e8e8;border:1px solid #151515;border-radius:3px;padding:6px 9px;font-size:11px;margin:2px;cursor:pointer;touch-action:manipulation}
+button:hover{background:#4e4e4e}
 button:focus,input:focus,select:focus,textarea:focus{outline:2px solid #4772b3;outline-offset:1px}
 button:active,button.active{background:#5d5d5d}
 button.primary{background:#4772b3;color:#fff;border-color:#36598f}
-button.danger{background:#3f2d2d;color:#f2aaaa}
+button.primary:hover{background:#5280c4}
+button.danger{background:#442c2c;color:#f5b2b2}
+button.danger:hover{background:#573636}
 button.mini{padding:5px 7px;font-size:10px}
+
 .camera-row{display:flex;flex-wrap:wrap;margin-top:5px}
 .camera-row button{flex:1 1 auto;min-height:28px;margin:1px}
 .control{padding:2px 0;margin:3px 0}
-label,.axis-top{font-size:11px;color:#c2c2c2;display:flex;justify-content:space-between;align-items:center}
+label,.axis-top{font-size:11px;color:#c6c6c6;display:flex;justify-content:space-between;align-items:center}
 .axis-top{margin-bottom:3px}
-.value{color:#efefef;font-size:11px}
+.value{color:#f2f2f2;font-size:11px;font-variant-numeric:tabular-nums}
 .row{display:flex;flex-wrap:wrap;align-items:center}
 .grid{display:flex;flex-wrap:wrap;margin:0 -2px}
 .grid>.control{width:49.9%;padding:0 2px}
 .axis-buttons{display:flex;margin-top:3px}
-.axis-buttons button{margin:0 1px;flex:1;background:#424242}
+.axis-buttons button{margin:0 1px;flex:1;background:#404040}
+
 .shape-picker{display:flex;flex-wrap:wrap;margin-top:5px}
-.shape-button{width:33.2%;min-height:52px;margin:0;padding:5px;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#3f3f3f;border:1px solid #151515;border-radius:3px}
+.shape-button{width:33.2%;min-height:52px;margin:0;padding:5px;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#3d3d3d;border:1px solid #151515;border-radius:3px}
 .shape-button.selected{background:#4772b3;color:#fff}
 .shape-icon{font-size:17px;line-height:1}
-.shape-name{font-size:10px}
-.outliner-list{max-height:165px;overflow-y:auto;border:1px solid #141414;border-radius:3px;background:#1e1e1e;margin:4px 0}
-.outliner-row{display:flex;align-items:center;justify-content:space-between;padding:5px 6px;border-bottom:1px solid #161616;background:#292929;cursor:pointer}
+.shape-name{font-size:10px;margin-top:2px}
+
+.outliner-list{max-height:165px;overflow-y:auto;border:1px solid #141414;border-radius:3px;background:#1d1d1d;margin:4px 0}
+.outliner-row{display:flex;align-items:center;justify-content:space-between;padding:5px 6px;border-bottom:1px solid #151515;background:#282828;cursor:pointer}
 .outliner-row:last-child{border-bottom:0}
 .outliner-row.selected{background:#4772b3;color:#fff}
 .outliner-main{display:flex;align-items:center;flex:1;min-width:0;overflow:hidden}
@@ -93,27 +122,33 @@ label,.axis-top{font-size:11px;color:#c2c2c2;display:flex;justify-content:space-
 .outliner-row.hidden-item .outliner-name{opacity:.5;text-decoration:line-through}
 .outliner-acts{display:flex;align-items:center}
 .outliner-acts button{margin:0 1px;padding:2px 6px;font-size:9px}
+
 #track{height:32px;position:relative;background:repeating-linear-gradient(90deg,#222 0,#222 9.5%,#363636 10%,#222 10.3%);border:1px solid #141414;border-radius:3px;margin:6px 0;overflow:hidden}
 #track:after{content:"";position:absolute;top:15px;left:0;right:0;height:1px;background:#4a4a4a}
 .marker{position:absolute;top:4px;width:9px;height:22px;background:#ffcf5c;border:1px solid #141414;border-radius:2px;margin:0;padding:0;z-index:3}
 .marker.current{background:#fff}
 .playhead{position:absolute;top:0;bottom:0;width:2px;background:#4772b3;z-index:2;pointer-events:none}
-.small{font-size:10px;color:#939393;line-height:1.35;margin:4px 0}
+
+.small{font-size:10px;color:#9b9b9b;line-height:1.35;margin:4px 0}
 .checkbox{display:inline-flex;align-items:center;font-size:11px;color:#e6e6e6;padding:5px 8px;background:#353535;border:1px solid #151515;border-radius:3px;margin:2px}
 .checkbox input{margin:0 6px 0 0}
-select,textarea,input[type=color],input[type=text]{width:100%;margin-top:4px;padding:6px 7px;color:#e6e6e6;background:#3c3c3c;border:1px solid #151515;border-radius:3px;font-size:11px}
+select,textarea,input[type=color],input[type=text]{width:100%;margin-top:4px;padding:6px 7px;color:#e6e6e6;background:#3a3a3a;border:1px solid #151515;border-radius:3px;font-size:11px}
 input[type=color]{height:30px;padding:2px}
 textarea{font-family:monospace;resize:none}
 input[type=file]{width:100%;font-size:10px;color:#bdbdbd;margin-top:4px}
 .track-tabs{display:flex;margin:6px 0}
 .track-tabs button{flex:1;margin:0 2px;min-height:28px}
 .track-tabs button.selected{background:#4772b3;color:#fff}
-input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:14px;border-radius:3px;background:#3c3c3c;border:1px solid #151515;margin:5px 0 3px;cursor:pointer}
-input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;width:18px;height:18px;border-radius:3px;background:#d8d8d8;border:2px solid #4772b3;cursor:pointer}
-input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:3px;background:#d8d8d8;border:2px solid #4772b3;cursor:pointer}
-#statusbar{flex:0 0 auto;display:flex;align-items:center;justify-content:space-between;padding:2px 10px;background:#242424;border-top:1px solid #121212}
-.status{flex:1;color:#bdbdbd;padding:2px 0;font-size:11px}
+
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:16px;border-radius:3px;background:#3a3a3a;border:1px solid #151515;margin:5px 0 3px;cursor:pointer;touch-action:pan-y}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;appearance:none;width:20px;height:20px;border-radius:3px;background:#e0e0e0;border:2px solid #4772b3;cursor:pointer}
+input[type=range]::-moz-range-thumb{width:18px;height:18px;border-radius:3px;background:#e0e0e0;border:2px solid #4772b3;cursor:pointer}
+
+#statusbar{flex:0 0 auto;display:flex;align-items:center;justify-content:space-between;padding:2px 10px;background:#222222;border-top:1px solid #111111}
+.status{flex:1;color:#c2c2c2;padding:2px 0;font-size:11px}
 .footer{color:#7d7d7d;font-size:10px;white-space:nowrap}
+
+/* Gate */
 #ceoGate{position:fixed;left:0;top:0;right:0;bottom:0;z-index:99999;display:flex;align-items:center;justify-content:center;padding:20px;background:#181818}
 .gate-card{width:100%;max-width:380px;padding:24px 20px;text-align:center;background:#282828;border:1px solid #141414;border-radius:10px}
 .gate-logo{width:54px;height:54px;margin:0 auto 14px;border-radius:10px;font-size:26px}
@@ -123,30 +158,19 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:3px;bac
 #ceoUnlock{width:100%;margin:12px 0 0;padding:12px;font-size:12px}
 #ceoError{min-height:16px;margin-top:10px;color:#e8a0a0;font-size:11px}
 .gate-footer{margin-top:16px;color:#7d7d7d;font-size:10px;letter-spacing:1.5px}
+
+/* Mobile & Touch Layout */
 @media(max-width:850px){
  #stage{flex-direction:column}
- #toolshelf{flex:0 0 auto;width:100%;height:38px;flex-direction:row;overflow-x:auto;border-right:0;border-bottom:1px solid #121212}
- .tool-divider{width:1px;height:22px}
- #vp{flex:1 1 auto;min-height:160px}
- #side{flex:0 0 auto;width:100%;max-height:38vh;border-left:0;border-top:1px solid #121212}
+ #toolshelf{flex:0 0 auto;width:100%;height:42px;flex-direction:row;overflow-x:auto;border-right:0;border-bottom:1px solid #111111;padding:2px 4px}
+ .tool-btn{min-width:38px;height:34px;margin:0 2px}
+ .tool-divider{width:1px;height:24px;margin:0 2px}
+ #vp{flex:1 1 auto;min-height:180px}
+ #side{flex:0 0 auto;width:100%;max-height:42vh;border-left:0;border-top:1px solid #111111}
  .grid>.control{width:100%}
  .footer,.version{display:none}
+ #mobilePad{display:flex}
 }
-html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
-body{height:100vh;height:100dvh;-webkit-tap-highlight-color:transparent;overscroll-behavior:none}
-header{padding-left:max(10px,env(safe-area-inset-left));padding-right:max(10px,env(safe-area-inset-right));padding-top:max(3px,env(safe-area-inset-top))}
-#statusbar{padding-bottom:max(2px,env(safe-area-inset-bottom));padding-left:max(10px,env(safe-area-inset-left));padding-right:max(10px,env(safe-area-inset-right))}
-*{scrollbar-width:thin;scrollbar-color:#555 #222}
-::-webkit-scrollbar{width:10px;height:10px}::-webkit-scrollbar-thumb{background:#555;border-radius:5px}::-webkit-scrollbar-track{background:#222}
-#navTools{position:absolute;right:12px;display:flex;flex-direction:column;z-index:3}
-#navTools button{width:34px;height:34px;margin:3px 0;border-radius:50%;padding:0;font-size:15px;background:rgba(34,34,34,.88);border:1px solid #141414;touch-action:none}
-.modalbar{position:absolute;left:50%;bottom:44px;transform:translateX(-50%);display:none;align-items:center;background:#1c1c1c;border:1px solid #4772b3;border-radius:6px;padding:4px 8px;z-index:12;white-space:nowrap;max-width:96%}
-.modalbar.show{display:flex}
-.modalbar span{margin:0 8px;font-size:11px;color:#fff;overflow:hidden;text-overflow:ellipsis}
-.modalbar button{margin:0 2px;min-width:34px}
-#vpObjLabel{color:#e8e8e8}
-@media (pointer:coarse){button{min-height:34px}.tool-btn{width:40px;height:40px}.tab{padding:8px 12px}input[type=range]{height:22px}input[type=range]::-webkit-slider-thumb{width:28px;height:28px}input[type=range]::-moz-range-thumb{width:26px;height:26px}.vp-pill button{padding:6px 9px}select,input[type=text]{min-height:36px}#navTools button{width:40px;height:40px}}
-@media(max-width:850px){#bar{flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch}#bar>*{flex:0 0 auto}.brandname{display:none}#side{max-height:44vh;max-height:44dvh}.vp-pill{flex-wrap:wrap}#opHud{width:90%;margin-left:-45%}.modalbar{bottom:12px}}
 </style>
 </head>
 <body>
@@ -159,50 +183,50 @@ header{padding-left:max(10px,env(safe-area-inset-left));padding-right:max(10px,e
 </div></div>
 
 <header>
-<div class="brand"><div class="logo">C</div><div class="brandname">Cube Studio · Blender UI</div></div>
+<div class="brand"><div class="logo">C</div><div class="brandname">Cube Studio · Blender Edition</div></div>
 <div class="topright">
-<button id="topBack" class="mini" type="button">◀ Back</button>
-<button id="topRedo" class="mini" type="button">▶ Redo</button>
-<span id="padBadge" class="version">Gamepad: Waiting</span>
+<button id="topBack" class="mini" type="button">◀ Undo (Ctrl+Z)</button>
+<button id="topRedo" class="mini" type="button">▶ Redo (Ctrl+Y)</button>
+<span class="version" id="deviceBadge">Win / Touch</span>
 <span class="dot">● Ready</span>
 <span class="version">X Edition 10.0</span>
 </div>
 </header>
 
 <div id="bar">
-<select id="blenderModeSel" class="mode-select" title="Blender Interaction Mode">
-<option value="object">Object Mode</option><option value="edit">Edit Mode</option><option value="pose">Pose Mode</option>
+<select id="blenderModeSel" class="mode-select" title="Blender Interaction Mode (Tab)">
+<option value="object">Object Mode</option>
+<option value="edit">Edit Mode</option>
+<option value="pose">Pose Mode</option>
+<option value="sculpt">Sculpt Mode</option>
 </select>
 <span class="bar-sep"></span>
 <button class="tab" data-sec="shape" type="button">Shape</button>
 <button class="tab" data-sec="transform" type="button">Transform</button>
-<button class="tab" data-sec="build" type="button">Build</button>
-<button class="tab" data-sec="lighting" type="button">Lighting</button>
+<button class="tab" data-sec="build" type="button">Build &amp; Rig</button>
+<button class="tab" data-sec="lighting" type="button">Lighting &amp; World</button>
 <button class="tab" data-sec="animation" type="button">Animation</button>
 <button class="tab" data-sec="camera" type="button">Camera</button>
-<button class="tab" data-sec="project" type="button">Project</button>
+<button class="tab" data-sec="project" type="button">Project &amp; Export</button>
 </div>
 
 <div id="stage">
-<div id="toolshelf" title="Tool Shelf (T)">
-<button id="toolSelect" class="tool-btn active" type="button" title="Select / Orbit (click objects to select)">SEL</button>
-<button id="toolMove" class="tool-btn" type="button" title="Move gizmo">MOV</button>
-<button id="toolRotate" class="tool-btn" type="button" title="Rotate gizmo">ROT</button>
-<button id="toolScale" class="tool-btn" type="button" title="Scale gizmo">SCL</button>
+<div id="toolshelf" title="Blender Tool Shelf (T)">
+<button id="toolSelect" class="tool-btn active" type="button" title="Select / Orbit (Q)">SEL</button>
+<button id="toolMove" class="tool-btn" type="button" title="Move / Grab (G)">MOV</button>
+<button id="toolRotate" class="tool-btn" type="button" title="Rotate (R)">ROT</button>
+<button id="toolScale" class="tool-btn" type="button" title="Scale (S)">SCL</button>
 <div class="tool-divider"></div>
-<button id="modalG" class="tool-btn" type="button" title="Grab (G)">G</button>
-<button id="modalR" class="tool-btn" type="button" title="Rotate (R)">R</button>
-<button id="modalS" class="tool-btn" type="button" title="Scale (S)">S</button>
-<div class="tool-divider"></div>
-<button id="toolCursor" class="tool-btn" type="button" title="Set 3D Cursor at Target">3D</button>
-<button id="toolNote" class="tool-btn" type="button" title="Drop 3D Annotation Pin at 3D Cursor">NOTE</button>
+<button id="toolCursor" class="tool-btn" type="button" title="Set 3D Cursor at Selection">3D</button>
+<button id="toolNote" class="tool-btn" type="button" title="Drop 3D Annotation Pin">NOTE</button>
 <button id="toolShelfToggle" class="tool-btn" type="button" title="Toggle Tool Shelf (T)">T</button>
 <button id="toolSideToggle" class="tool-btn" type="button" title="Toggle Properties Panel (N)">N</button>
 </div>
 
 <div id="vp">
 <canvas id="screen"></canvas>
-<div class="vp-topstrip" id="topstrip">
+<canvas id="axisGizmo" width="74" height="74"></canvas>
+<div class="vp-topstrip">
 <div class="vp-pill" id="shadeBar">
 <button type="button" data-shade="solid" class="active">Solid</button>
 <button type="button" data-shade="wireframe">Wireframe</button>
@@ -215,15 +239,13 @@ header{padding-left:max(10px,env(safe-area-inset-left));padding-right:max(10px,e
 <div id="overlayPopover" class="vp-popover">
 <div class="pop-title">Viewport Overlays</div>
 <label class="pop-chk"><span>Floor Grid</span><input id="ovGrid" type="checkbox" checked></label>
-<label class="pop-chk"><span>X / Z Axes</span><input id="ovAxes" type="checkbox" checked></label>
+<label class="pop-chk"><span>X / Y / Z Axes</span><input id="ovAxes" type="checkbox" checked></label>
 <label class="pop-chk"><span>3D Cursor</span><input id="ovCursor" type="checkbox" checked></label>
-<label class="pop-chk"><span>Bones &amp; Gizmos</span><input id="ovBones" type="checkbox" checked></label>
+<label class="pop-chk"><span>Bones &amp; Lights</span><input id="ovBones" type="checkbox" checked></label>
 <label class="pop-chk"><span>Bounds Box</span><input id="ovBounds" type="checkbox"></label>
 <label class="pop-chk"><span>Wire Over Solid</span><input id="ovWire" type="checkbox"></label>
 <label class="pop-chk"><span>Edge Lines</span><input id="ovEdges" type="checkbox" checked></label>
 <label class="pop-chk"><span>3D Notes</span><input id="ovNotes" type="checkbox" checked></label>
-<label class="pop-chk"><span>Statistics</span><input id="ovStats" type="checkbox"></label>
-<label class="pop-chk"><span>Camera Frame</span><input id="ovFrame" type="checkbox"></label>
 <label class="pop-chk"><span>Ortho View (Num 5)</span><input id="ovOrtho" type="checkbox"></label>
 </div>
 </div>
@@ -233,27 +255,32 @@ header{padding-left:max(10px,env(safe-area-inset-left));padding-right:max(10px,e
 <button type="button" id="setCursorBtn">3D Cursor</button>
 <button type="button" id="snapToCursorBtn">Sel→Cursor</button>
 <button type="button" id="cursorToSelBtn">Cursor→Sel</button>
-<button type="button" id="localViewBtn">Local View</button>
 <div id="quickAddPopover" class="vp-popover left">
 <div class="pop-title">Add Mesh</div>
 <button type="button" class="pop-item" id="qaCube"><span>Cube</span><span>Mesh</span></button>
-<button type="button" class="pop-item" id="qaSphere"><span>Sphere</span><span>Mesh</span></button>
-<button type="button" class="pop-item" id="qaPrism"><span>Prism</span><span>Mesh</span></button>
+<button type="button" class="pop-item" id="qaSphere"><span>UV Sphere</span><span>Mesh</span></button>
+<button type="button" class="pop-item" id="qaPrism"><span>Triangular Prism</span><span>Mesh</span></button>
 <button type="button" class="pop-item" id="qaCyl"><span>Cylinder</span><span>Mesh</span></button>
 <button type="button" class="pop-item" id="qaCone"><span>Cone</span><span>Mesh</span></button>
-<button type="button" class="pop-item" id="qaPlane"><span>Plane</span><span>Mesh</span></button>
-<button type="button" class="pop-item" id="qaTorus"><span>Torus</span><span>Mesh</span></button>
-<button type="button" class="pop-item" id="qaIco"><span>Ico Sphere</span><span>Mesh</span></button>
+<button type="button" class="pop-item" id="qaTorus"><span>Torus Ring</span><span>Mesh</span></button>
 <div class="pop-title">Add Light</div>
 <button type="button" class="pop-item" id="qaDir"><span>Directional</span><span>Light</span></button>
 <button type="button" class="pop-item" id="qaPoint"><span>Point</span><span>Light</span></button>
 </div>
 </div>
 </div>
-<div class="vptag"><span id="vpPerspLabel">User Perspective</span><br><span id="vpObjLabel"></span><br><span class="live" id="vpLightBadge">● Entry Lit · 0 Lights Added</span><br><span id="vpStats"></span></div>
+<div class="vptag"><span id="vpPerspLabel">User Perspective</span><br><span class="live" id="vpLightBadge">● Entry Lit · 0 Lights Added</span></div>
+
+<div id="mobilePad">
+<div class="joy-base" id="joyBase"><div class="joy-knob" id="joyKnob"></div></div>
+<div class="mob-btns">
+<button type="button" id="mobOrbitBtn" class="active">Orbit</button>
+<button type="button" id="mobPanBtn">Pan</button>
+<button type="button" id="mobMoveObjBtn">Move Sel</button>
+</div>
+</div>
+
 <div id="opHud"></div>
-<div id="modalBar" class="modalbar"><span id="modalTitle"></span><button id="mbX" type="button">X</button><button id="mbY" type="button">Y</button><button id="mbZ" type="button">Z</button><button id="mbOk" class="primary" type="button">✓</button><button id="mbCancel" class="danger" type="button">✕</button></div>
-<div id="navTools"><button id="navZoom" type="button" title="Drag to zoom">🔍</button><button id="navPan" type="button" title="Drag to pan">✋</button><button id="navPersp" type="button" title="Perspective / Orthographic">🎥</button></div>
 <div class="vptag" id="vpInfo" style="top:auto;bottom:8px"></div>
 </div>
 
@@ -266,65 +293,78 @@ header{padding-left:max(10px,env(safe-area-inset-left));padding-right:max(10px,e
 <button id="addScenePrism" class="mini" type="button">+ Prism</button>
 <button id="addSceneCyl" class="mini" type="button">+ Cyl</button>
 <button id="addSceneCone" class="mini" type="button">+ Cone</button>
+<button id="addSceneTorus" class="mini" type="button">+ Torus</button>
 <button id="addSceneDirLight" class="mini" type="button">+ Dir Light</button>
 <button id="addScenePointLight" class="mini" type="button">+ Point Light</button>
 </div>
 <div id="outlinerList" class="outliner-list"></div>
-<p class="small">Models and lights are both scene items. Click any item to select it, or Hide/Dup/Del it.</p>
-<div class="panelhead"><span class="heading">Model Library</span><span class="tag">Click to add</span></div>
-<div class="row" id="libSpawn"></div>
-<p class="small">Click an object in the viewport to select it. Hollow Room has empty space inside and casts/receives shadows. Bone Person has 10 articulated bones. Double-click a name to rename.</p>
+<p class="small">Click any item to select it, or Hide/Dup/Del it. Click directly in viewport to select meshes.</p>
+
+<div class="panelhead"><span class="heading">Detailed Blender Presets</span><span class="tag">Rebuilt Meshes</span></div>
+<div class="row">
+<button id="spawnShadowRoom" class="primary mini" type="button">+ Hollow Room</button>
+<button id="spawnHouse" class="mini" type="button">+ Cottage House</button>
+<button id="spawnPerson" class="mini" type="button">+ Articulated Rig</button>
+<button id="spawnCrate" class="mini" type="button">+ Reinforced Crate</button>
+<button id="spawnLamp" class="mini" type="button">+ Desk Lamp</button>
+<button id="spawnSword" class="mini" type="button">+ Broadsword</button>
+<button id="spawnTree" class="mini" type="button">+ Pine Tree</button>
+<button id="spawnTable" class="mini" type="button">+ Workbench</button>
+</div>
+<p class="small">Hollow Room has recessed walls, floor, ceiling &amp; trim. Articulated Rig has 10 bones + joint hierarchy.</p>
+
 <div class="panelhead"><span class="heading">Active Model Type</span><span class="tag" id="activeLabel">Cube Selected</span></div>
 <div class="shape-picker">
 <button class="shape-button selected" data-shape="cube" type="button"><span class="shape-icon">⬡</span><span class="shape-name">Cube</span></button>
-<button class="shape-button" data-shape="circle" type="button"><span class="shape-icon">●</span><span class="shape-name">UV Sphere</span></button>
-<button class="shape-button" data-shape="icosphere" type="button"><span class="shape-icon">⬢</span><span class="shape-name">Ico Sphere</span></button>
-<button class="shape-button" data-shape="cylinder" type="button"><span class="shape-icon">▮</span><span class="shape-name">Cylinder</span></button>
-<button class="shape-button" data-shape="cone" type="button"><span class="shape-icon">▲</span><span class="shape-name">Cone</span></button>
-<button class="shape-button" data-shape="triangle" type="button"><span class="shape-icon">◭</span><span class="shape-name">Prism</span></button>
+<button class="shape-button" data-shape="circle" type="button"><span class="shape-icon">●</span><span class="shape-name">Sphere</span></button>
+<button class="shape-button" data-shape="triangle" type="button"><span class="shape-icon">▲</span><span class="shape-name">Prism</span></button>
 <button class="shape-button" data-shape="torus" type="button"><span class="shape-icon">◎</span><span class="shape-name">Torus</span></button>
-<button class="shape-button" data-shape="plane" type="button"><span class="shape-icon">▭</span><span class="shape-name">Plane</span></button>
 <button class="shape-button" data-shape="custom" type="button"><span class="shape-icon">◆</span><span class="shape-name">OBJ Model</span></button>
-<button class="shape-button" data-shape="model" type="button"><span class="shape-icon">✚</span><span class="shape-name">My Model</span></button>
+<button class="shape-button" data-shape="model" type="button"><span class="shape-icon">✚</span><span class="shape-name">Rig / Parts</span></button>
 </div>
-<p class="small">Each model has its own transforms, rig, and keyframes.</p>
-<div class="panelhead"><span class="heading">Object Display &amp; 3D Notes</span><span class="tag">Blender Extras</span></div>
+
+<div class="panelhead"><span class="heading">Material &amp; 3D Notes</span><span class="tag">Shading</span></div>
 <div class="grid">
 <div class="control"><label>Object Tint</label><input id="objTintColor" type="color" value="#ffffff"></div>
 <div class="control"><label>Note Text</label><input id="noteLabelInput" type="text" maxlength="32" placeholder="Note at 3D Cursor"></div>
 </div>
+<div class="grid">
+<div class="control"><label>Roughness <span id="matRoughVal" class="value">0.45</span></label><input id="matRough" type="range" min="0.05" max="1" step=".05" value="0.45"></div>
+<div class="control"><label>Metallic <span id="matMetalVal" class="value">0.10</span></label><input id="matMetal" type="range" min="0" max="1" step=".05" value="0.10"></div>
+</div>
 <div class="row">
 <button id="objTintClear" class="mini" type="button">Clear Tint</button>
-<button id="cursorToOriginBtn" class="mini" type="button">Cursor → (0,0,0) (Shift+C)</button>
-<button id="cursorToObjOriginBtn" class="mini" type="button">Cursor → Origin</button>
-<button id="objOriginToCursorBtn" class="mini" type="button">Origin → Cursor</button>
+<button id="cursorToOriginBtn" class="mini" type="button">Cursor → (0,0,0)</button>
+<button id="cursorToObjOriginBtn" class="mini" type="button">Cursor → Sel</button>
+<button id="objOriginToCursorBtn" class="mini" type="button">Sel → Cursor</button>
 <button id="addNoteBtn" class="mini primary" type="button">+ Add 3D Note</button>
 <button id="clearNotesBtn" class="mini danger" type="button">Clear Notes</button>
 </div>
+
 <div class="panelhead"><span class="heading">Modifiers (Blender Stack)</span><span class="tag">Array, Mirror &amp; Deform</span></div>
 <div class="grid">
-<div class="control"><label>Array Count <span id="modArrayCountVal" class="value">1</span></label><input id="modArrayCount" type="range" min="1" max="6" step="1" value="1"></div>
+<div class="control"><label>Array Count <span id="modArrayCountVal" class="value">1</span></label><input id="modArrayCount" type="range" min="1" max="8" step="1" value="1"></div>
 <div class="control"><label>Array Step X <span id="modArrayStepVal" class="value">1.60</span></label><input id="modArrayStep" type="range" min="0.4" max="4" step=".1" value="1.6"></div>
 <div class="control"><label>Subdiv Smooth <span id="modSubdivVal" class="value">0</span></label><input id="modSubdiv" type="range" min="0" max="2" step="1" value="0"></div>
 <div class="control"><label>Bevel / Inset <span id="modBevelVal" class="value">0.00</span></label><input id="modBevel" type="range" min="0" max="0.35" step=".01" value="0"></div>
 <div class="control"><label>Solidify Shell <span id="modSolidifyVal" class="value">0.00</span></label><input id="modSolidify" type="range" min="0" max="0.4" step=".02" value="0"></div>
-<div class="control"><label>Wave / Twist <span id="modWaveVal" class="value">0.00</span></label><input id="modWave" type="range" min="-1" max="1" step=".05" value="0"></div>
+<div class="control"><label>Twist / Bend <span id="modWaveVal" class="value">0.00</span></label><input id="modWave" type="range" min="-1" max="1" step=".05" value="0"></div>
 </div>
 <div class="row">
 <button id="modMirrorToggle" class="mini" type="button">Mirror X: Off</button>
 <button id="modApplyBtn" class="mini primary" type="button">Apply (Ctrl+A)</button>
 <button id="modResetBtn" class="mini" type="button">Reset Modifiers</button>
 </div>
+
 <div class="panelhead"><span class="heading">Import OBJ</span><span class="tag">Paste or File</span></div>
-<textarea id="objText" rows="4" spellcheck="false" placeholder="Paste OBJ text here (v and f lines)"></textarea>
+<textarea id="objText" rows="3" spellcheck="false" placeholder="Paste OBJ text here (v and f lines)"></textarea>
 <div class="row"><button id="objImport" class="primary" type="button">Import Pasted OBJ</button><button id="objClear" class="danger" type="button">Remove Model</button></div>
 <div class="control"><label>Or Choose .OBJ File</label><input type="file" id="objFile" accept=".obj,.txt"></div>
-<p class="small">Max 2500 faces. Centered and scaled automatically.</p>
 </div>
 
 <div class="sec" id="sec-transform">
-<div class="panelhead"><span class="heading">Rotation</span><span class="tag">Center Pivot</span></div>
-<p class="small">Click <b>MOV / ROT / SCL</b> on left shelf, press <b>X</b> to start/stop mouse transform (+ <b>X/Y/Z</b> axis), or use <b>Alt+G/R/S</b> to clear.</p>
+<div class="panelhead"><span class="heading">Rotation</span><span class="tag">Euler XYZ</span></div>
+<p class="small"><b>Windows:</b> Drag to orbit, Shift+Drag to pan, Wheel to zoom, <b>G/R/S</b> + <b>X/Y/Z</b> or click shelf + press <b>X</b>. <b>Phone:</b> 1-finger drag to orbit/pan, 2-finger pinch to zoom, or use bottom-left stick.</p>
 <div class="control"><div class="axis-top"><span>X Axis</span><span id="rxval" class="value">0°</span></div>
 <div class="axis-buttons"><button class="mini" data-rotate="rx" data-step="-15" type="button">−15°</button><button class="mini" data-rotate="rx" data-step="15" type="button">+15°</button></div>
 <input id="rx" type="range" min="0" max="360" step=".05" value="0"></div>
@@ -336,10 +376,10 @@ header{padding-left:max(10px,env(safe-area-inset-left));padding-right:max(10px,e
 <input id="rz" type="range" min="0" max="360" step=".05" value="0"></div>
 <div class="row">
 <button id="resetrotation" class="mini" type="button">Reset Rotation (Alt+R)</button>
-<button id="undoTransform" class="mini" type="button">◀ Back</button>
+<button id="undoTransform" class="mini" type="button">◀ Undo</button>
 <button id="redoTransform" class="mini" type="button">▶ Redo</button>
 </div>
-<div class="panelhead"><span class="heading">Object Transform</span><span class="tag">Position &amp; Size</span></div>
+<div class="panelhead"><span class="heading">Object Transform</span><span class="tag">Location &amp; Scale</span></div>
 <div class="grid">
 <div class="control"><label>X Position <span id="xval" class="value">0.00</span></label><input id="x" type="range" min="-5" max="5" step=".05" value="0">
 <div class="axis-buttons"><button class="mini" data-nudge="x" data-step="-0.05" type="button">−0.05</button><button class="mini" data-nudge="x" data-step="0.05" type="button">+0.05</button></div></div>
@@ -350,23 +390,22 @@ header{padding-left:max(10px,env(safe-area-inset-left));padding-right:max(10px,e
 <div class="control"><label>Uniform Size <span id="sizeval" class="value">1.00</span></label><input id="size" type="range" min=".1" max="4" step=".05" value="1"></div>
 </div>
 <div class="control">
-<div class="axis-top"><span>Stretch / Scale X</span><span id="scaleXval" class="value">1.00</span></div><input id="scaleX" type="range" min=".1" max="4" step=".05" value="1">
-<div class="axis-top"><span>Stretch / Scale Y</span><span id="scaleYval" class="value">1.00</span></div><input id="scaleY" type="range" min=".1" max="4" step=".05" value="1">
-<div class="axis-top"><span>Stretch / Scale Z</span><span id="scaleZval" class="value">1.00</span></div><input id="scaleZ" type="range" min=".1" max="4" step=".05" value="1">
+<div class="axis-top"><span>Scale X</span><span id="scaleXval" class="value">1.00</span></div><input id="scaleX" type="range" min=".1" max="4" step=".05" value="1">
+<div class="axis-top"><span>Scale Y</span><span id="scaleYval" class="value">1.00</span></div><input id="scaleY" type="range" min=".1" max="4" step=".05" value="1">
+<div class="axis-top"><span>Scale Z</span><span id="scaleZval" class="value">1.00</span></div><input id="scaleZ" type="range" min=".1" max="4" step=".05" value="1">
 </div>
 <div class="row">
 <button id="finePosMode" class="mini" type="button">Fine: 0.05</button>
-<button id="resetScale" class="mini" type="button">Reset Stretch (Alt+S)</button>
+<button id="resetScale" class="mini" type="button">Reset Scale (Alt+S)</button>
 <button id="moveMode" class="mini" type="button">Move+Rotate: World Axes</button>
-<button id="stretchMode" class="mini" type="button">Stretch: World Axes</button>
+<button id="stretchMode" class="mini" type="button">Scale: World Axes</button>
 </div>
 </div>
 
 <div class="sec" id="sec-build">
 <div class="panelhead"><span class="heading">Scene Items</span><span class="tag">Outliner</span></div>
 <div id="outlinerListBuild" class="outliner-list"></div>
-<div class="panelhead"><span class="heading">1. Mesh Parts &amp; Presets</span><span class="tag">Body Pieces</span></div>
-<div class="row" id="libLoad"></div>
+<div class="panelhead"><span class="heading">1. Mesh Parts &amp; Presets</span><span class="tag">Sub-Meshes</span></div>
 <div class="row">
 <button id="addCube" class="primary" type="button">+ Cube</button>
 <button id="addSphere" class="primary" type="button">+ Sphere</button>
@@ -374,16 +413,24 @@ header{padding-left:max(10px,env(safe-area-inset-left));padding-right:max(10px,e
 <button id="addCyl" class="primary" type="button">+ Cylinder</button>
 <button id="addCone" class="primary" type="button">+ Cone</button>
 <button id="addTorus" class="primary" type="button">+ Torus</button>
-<button id="addPlane" class="primary" type="button">+ Plane</button>
-<button id="addIco" class="primary" type="button">+ Ico</button>
-<button id="undoBuild" class="mini" type="button">◀ Back</button>
-<button id="redoBuild" class="mini" type="button">▶ Redo</button>
+</div>
+<div class="row">
+<button id="loadExample" type="button">Rigged Figure</button>
+<button id="loadHousePreset" type="button">Cottage</button>
+<button id="loadRoomPreset" type="button">Hollow Room</button>
+<button id="loadCratePreset" type="button">Crate</button>
+<button id="loadLampPreset" type="button">Lamp</button>
+<button id="loadSwordPreset" type="button">Sword</button>
+<button id="loadTreePreset" type="button">Pine Tree</button>
+<button id="loadTablePreset" type="button">Workbench</button>
 </div>
 <div class="row">
 <button id="poseTPose" class="mini" type="button">Pose: T-Pose</button>
 <button id="poseWave" class="mini" type="button">Pose: Wave</button>
 <button id="poseWalk" class="mini" type="button">Pose: Walk</button>
 <button id="poseCrouch" class="mini" type="button">Pose: Crouch</button>
+<button id="undoBuild" class="mini" type="button">◀ Undo</button>
+<button id="redoBuild" class="mini" type="button">▶ Redo</button>
 </div>
 <div class="control">
 <label>Active Part (Shape)</label>
@@ -396,14 +443,14 @@ header{padding-left:max(10px,env(safe-area-inset-left));padding-right:max(10px,e
 </div>
 </div>
 <div id="partSliders" class="grid"></div>
-<div class="panelhead"><span class="heading">2. Bone Rig &amp; Hierarchy</span><span class="tag">Joints + Parent</span></div>
+<div class="panelhead"><span class="heading">2. Armature &amp; Bone Hierarchy</span><span class="tag">Joints + Parent</span></div>
 <div class="row">
 <button id="addBone" class="primary" type="button">+ Add Bone</button>
 <button id="delBone" class="danger" type="button">Del Last Bone</button>
 <button id="pivotPart" class="mini" type="button">Joint = Part Pos</button>
 <button id="resetBone" class="mini" type="button">Reset Bone Pose</button>
 <button id="resetPose" class="mini" type="button">Reset All Poses</button>
-<button id="undoPose" class="mini" type="button">◀ Back</button>
+<button id="undoPose" class="mini" type="button">◀ Undo</button>
 <button id="redoPose" class="mini" type="button">▶ Redo</button>
 </div>
 <div class="control"><label>Active Bone · Parent Bone</label><select id="boneSel"></select><select id="boneParent"></select></div>
@@ -423,27 +470,24 @@ header{padding-left:max(10px,env(safe-area-inset-left));padding-right:max(10px,e
 <button id="lightReset" class="danger mini" type="button">Turn All Off</button>
 </div>
 <div id="outlinerListLight" class="outliner-list"></div>
-<p class="small">Lights: On/Off mutes or restores added lights without deleting them.</p>
 <div class="panelhead"><span class="heading">Selected Light</span><span class="tag" id="selLightNameTag">None</span></div>
 <div class="control"><label>Light Type</label>
-<select id="lightType"><option value="directional">Directional Light (Aimed at Origin + Shadows)</option><option value="point">Point Light (Omnidirectional + Falloff + Shadows)</option></select></div>
+<select id="lightType"><option value="directional">Directional Light (Sun / Key + Shadows)</option><option value="point">Point Light (Omni + Falloff + Shadows)</option></select></div>
 <div class="grid">
 <div class="control"><label>Light Color</label><input id="lightColor" type="color" value="#fff0dc"></div>
 <div class="control"><label>Show Gizmo</label><label class="checkbox" style="width:100%;margin:4px 0 0"><input id="showLightGizmo" type="checkbox" checked> Light Marker</label></div>
 </div>
 <div class="control"><label>Light Intensity <span id="lightIntVal" class="value">1.35</span></label><input id="lightInt" type="range" min="0" max="3" step=".05" value="1.35"></div>
-<div class="control"><label>Point Falloff <span id="lightFalloffVal" class="value">0.03</span></label><input id="lightFalloff" type="range" min="0.005" max="0.15" step=".005" value="0.03"></div>
+<div class="control"><label>Point Falloff <span id="lightFalloffVal" class="value">0.030</span></label><input id="lightFalloff" type="range" min="0.005" max="0.15" step=".005" value="0.03"></div>
 <div class="control"><label>Light X <span id="lightXval" class="value">5.00</span></label><input id="lightX" type="range" min="-14" max="14" step=".1" value="5"></div>
 <div class="control"><label>Light Y <span id="lightYval" class="value">8.00</span></label><input id="lightY" type="range" min="-14" max="14" step=".1" value="8"></div>
 <div class="control"><label>Light Z <span id="lightZval" class="value">6.00</span></label><input id="lightZ" type="range" min="-14" max="14" step=".1" value="6"></div>
-<div class="panelhead"><span class="heading">Global Prisma Shading &amp; Shadows</span><span class="tag">Ambient &amp; Spec</span></div>
+<div class="panelhead"><span class="heading">World Shading &amp; Shadows</span><span class="tag">Ambient &amp; Spec</span></div>
+<div class="control"><label>World Background</label><input id="worldBgColor" type="color" value="#393939"></div>
 <div class="control"><label>Cast Shadows</label><label class="checkbox" style="width:100%;margin:4px 0 0"><input id="castShadowsChk" type="checkbox" checked> Enable Light Shadows</label></div>
 <div class="control"><label>Ambient Fill <span id="ambientVal" class="value">1.00</span></label><input id="ambientInt" type="range" min="0" max="1" step=".02" value="1"></div>
 <div class="control"><label>Specular Gloss <span id="specVal" class="value">0.55</span></label><input id="specInt" type="range" min="0" max="1" step=".05" value="0.55"></div>
 <div class="control"><label>Shininess Power <span id="shininessVal" class="value">28</span></label><input id="shininessValRange" type="range" min="4" max="96" step="2" value="28"></div>
-<div class="panelhead"><span class="heading">World</span><span class="tag">Background &amp; Ambient</span></div>
-<div class="control"><label>Viewport Background</label><select id="worldBgMode"><option value="gradient">Gradient (Blender default)</option><option value="flat">Flat Color</option></select></div>
-<div class="grid"><div class="control"><label>Background Color</label><input id="worldBg" type="color" value="#3b3b3b"></div><div class="control"><label>Ambient Color</label><input id="worldAmbient" type="color" value="#ffffff"></div></div>
 </div>
 
 <div class="sec" id="sec-animation">
@@ -465,13 +509,13 @@ header{padding-left:max(10px,env(safe-area-inset-left));padding-right:max(10px,e
 <input id="timeline" type="range" min="0" max="120" step=".05" value="0">
 <div id="track"></div>
 <div class="row">
-<button id="add" class="primary" type="button">+ Add / Update Key</button>
+<button id="add" class="primary" type="button">+ Add / Update Key (I)</button>
 <button id="delete" class="danger" type="button">Delete Key</button>
 <button id="clear" type="button">Clear Keys</button>
 <button id="prevKeyBtn" class="mini" type="button">[ Prev Key</button>
 <button id="nextKeyBtn" class="mini" type="button">Next Key ]</button>
-<button id="copyKeyStepBtn" class="mini" type="button">Copy Key +10f</button>
-<button id="undoAnim" class="mini" type="button">◀ Back</button>
+<button id="copyKeyStepBtn" class="mini" type="button">Copy +10f</button>
+<button id="undoAnim" class="mini" type="button">◀ Undo</button>
 <button id="redoAnim" class="mini" type="button">▶ Redo</button>
 </div>
 </div>
@@ -483,19 +527,19 @@ header{padding-left:max(10px,env(safe-area-inset-left));padding-right:max(10px,e
 <label class="checkbox"><input type="checkbox" id="autokey" checked> Auto-Key</label>
 <label class="checkbox"><input type="checkbox" id="loop"> Loop Playback</label>
 </div>
-<div class="control"><label>Interpolation</label><select id="interpolation"><option value="smooth">Smooth</option><option value="linear">Linear</option></select></div>
+<div class="control"><label>Interpolation</label><select id="interpolation"><option value="smooth">Smooth (Ease)</option><option value="linear">Linear</option></select></div>
 </div>
 
 <div class="sec" id="sec-camera">
-<div class="panelhead"><span class="heading">Blender Perspective</span><span class="tag" id="cameraModeLabel">Free View</span></div>
-<p class="small"><b>Drag:</b> Orbit · <b>Shift/Right-drag:</b> Pan · <b>Wheel / pinch:</b> Zoom · <b>Two fingers:</b> pan + zoom · <b>Click:</b> select · <b>G/R/S:</b> grab/rotate/scale · <b>1/2/3/5/6/7/0/.:</b> views · <b>Home:</b> frame all</p>
+<div class="panelhead"><span class="heading">Blender Navigation &amp; Numpad Views</span><span class="tag" id="cameraModeLabel">Free View</span></div>
+<p class="small"><b>Numpad Hotkeys:</b> 1 Front · 2 Bottom · 3 Right · 5 Ortho/Persp · 6 Left · 7 Top · 0 Reset · . Focus Selected · Home Frame All</p>
 <div class="camera-row">
-<button id="camleft" type="button">◀ Left (6)</button>
-<button id="camright" type="button">Right (3) ▶</button>
-<button id="camup" type="button">▲ Up</button>
-<button id="camdown" type="button">▼ Down (2)</button>
-<button id="camreset" type="button">Reset View (0)</button>
-<button id="camfront" type="button">Front View (1)</button>
+<button id="camfront" type="button">Front (1)</button>
+<button id="camright" type="button">Right (3)</button>
+<button id="camleft" type="button">Left (6)</button>
+<button id="camup" type="button">Top (7)</button>
+<button id="camdown" type="button">Bottom (2)</button>
+<button id="camreset" type="button">Reset (0)</button>
 <button id="camframeAll" type="button">Frame All (Home)</button>
 <button id="turntableBtn" type="button">Turntable: Off</button>
 </div>
@@ -512,54 +556,55 @@ header{padding-left:max(10px,env(safe-area-inset-left));padding-right:max(10px,e
 <label>Camera Target Y <span id="targetYval" class="value">0.0</span></label><input id="targetY" type="range" min="-5" max="5" step=".05" value="0">
 <label>Camera Target Z <span id="targetZval" class="value">0.0</span></label><input id="targetZ" type="range" min="-5" max="5" step=".05" value="0">
 </div>
-<div class="panelhead"><span class="heading">Gamepad</span><span class="tag" id="padStateTag">Press Any Button</span></div>
-<p class="small">• <b>Shoulder button + A/Cross:</b> arms stick-move (or press <b>A/Cross</b> alone to toggle)<br>• <b>Left Stick:</b> moves the selected object or light once armed</p>
 </div>
 
 <div class="sec" id="sec-project">
-<div class="panelhead"><span class="heading">Project Manager</span><span class="tag">Local Project</span></div>
+<div class="panelhead"><span class="heading">Project Manager &amp; OBJ Export</span><span class="tag">Local &amp; File</span></div>
 <div class="row">
 <button id="save" class="primary" type="button">Save Project</button>
 <button id="load" type="button">Load Project</button>
+<button id="exportObjBtn" class="mini" type="button">Download .OBJ</button>
 <button id="reset" class="danger" type="button">Reset Everything</button>
 </div>
-<p class="small">Saves scene models, optional lights, rigs, modifiers, notes, and camera keyframes in local storage.</p>
-<div class="panelhead"><span class="heading">Render</span><span class="tag">F12</span></div>
-<div class="control"><label>Resolution (turn on Overlays → Camera Frame to preview)</label><select id="renderRes"><option value="1280x720">1280 × 720 (HD)</option><option value="1920x1080" selected>1920 × 1080 (Full HD)</option><option value="2560x1440">2560 × 1440</option><option value="3840x2160">3840 × 2160 (4K)</option><option value="1080x1080">1080 × 1080 (Square)</option><option value="1080x1920">1080 × 1920 (Portrait)</option></select></div>
-<div class="row"><button id="renderBtn" class="primary" type="button">Render Image (F12)</button><button id="exportObjBtn" type="button">Export Scene .OBJ</button></div>
-<div class="panelhead"><span class="heading">File</span><span class="tag">Backup / Open</span></div>
-<div class="row"><button id="saveFileBtn" type="button">Download .json</button></div>
-<div class="control"><label>Open .json project</label><input type="file" id="openFile" accept=".json,application/json"></div>
+<p class="small">Saves scene models, lights, rigs, materials, modifiers, notes, and camera keyframes locally, or downloads an .OBJ mesh file.</p>
 </div>
 </div>
 </div>
 
-<div id="statusbar"><div id="status" class="status">System Ready · Entry Lit · Blender UI</div><div class="footer" id="footerStats">Cube Studio X 10.0</div></div>
+<div id="statusbar"><div id="status" class="status">System Ready · Entry Lit · Blender Edition</div><div class="footer">Cube Studio X · 10.0 · Windows &amp; Mobile</div></div>
 
 <script>
 "use strict";
 function $(id){return document.getElementById(id);}
 if(typeof Object.assign!=="function"){Object.assign=function(t){for(var i=1;i<arguments.length;i++){var o=arguments[i];if(o)for(var k in o)if(Object.prototype.hasOwnProperty.call(o,k))t[k]=o[k];}return t;};}
-var raf=window.requestAnimationFrame||window.webkitRequestAnimationFrame||function(f){return setTimeout(function(){f(Date.now());},50);};
+var raf=window.requestAnimationFrame||window.webkitRequestAnimationFrame||function(f){return setTimeout(function(){f(Date.now());},16);};
 
-/* ===== PERF: cached DOM writes, throttled draws, adaptive resolution ===== */
+/* ===== WINDOWS & MOBILE ADAPTIVE SCALING (PS4/controller code removed) ===== */
+var isTouchDevice=("ontouchstart" in window)||(navigator.maxTouchPoints>0);
+var isSmallScreen=window.innerWidth<=850;
+function updateDeviceBadge(){
+ isSmallScreen=window.innerWidth<=850;
+ var b=$("deviceBadge");
+ if(b)b.textContent=isSmallScreen?(isTouchDevice?"Phone / Touch":"Compact Win"):(isTouchDevice?"Touch PC":"Windows Desktop");
+}
 var txtCache={};
 function setTxt(id,v){v=String(v);if(txtCache[id]===v)return;txtCache[id]=v;var e=$(id);if(e)e.textContent=v;}
 function setVal(id,v){var e=$(id);if(!e||e._v===v)return;e._v=v;e.value=v;}
 var lastSay="";
 function say(msg){msg=String(msg).replace(/^●\s*/,"");if(msg===lastSay)return;lastSay=msg;$("status").textContent=msg;}
-var renderLimit=20,maxRenderWidth=640,maxRenderHeight=360,perfScale=1,drawCost=14,lastDrawAt=0,drawPending=false,lastAdapt=0,renderStat="";
+
+var renderLimit=60,maxRenderWidth=1600,maxRenderHeight=1000,perfScale=1,drawCost=8,lastDrawAt=0,drawPending=false,lastAdapt=0,renderStat="";
 function requestDraw(){if(drawPending)return;drawPending=true;raf(drawTick);}
 function drawTick(){
- var now=Date.now(),gap=Math.max(1000/renderLimit,drawCost*1.15);
+ var now=Date.now(),gap=Math.max(1000/renderLimit,drawCost*0.5);
  if(now-lastDrawAt<gap){raf(drawTick);return;}
  drawPending=false;draw();
 }
 function adaptQuality(now){
- if(now-lastAdapt<1500)return;lastAdapt=now;
+ if(now-lastAdapt<1200)return;lastAdapt=now;
  var ns=perfScale;
- if(drawCost>42&&perfScale>0.5)ns=perfScale-0.125;else if(drawCost<12&&perfScale<1)ns=perfScale+0.125;
- renderStat=canvas.width+"x"+canvas.height+" · "+Math.round(drawCost)+" ms";
+ if(drawCost>38&&perfScale>0.65)ns=perfScale-0.1;else if(drawCost<10&&perfScale<1)ns=perfScale+0.1;
+ renderStat=canvas.width+"x"+canvas.height+" · "+Math.round(drawCost)+"ms";
  if(ns!==perfScale){perfScale=ns;setTimeout(function(){resize(true);},0);}
 }
 
@@ -586,8 +631,8 @@ function defOverlays(){return{grid:true,axes:true,cursor:true,bones:true,bounds:
 var lightsEnabled=true,cursor3D={x:0,y:0,z:0},annotations3D=[];
 function defMods(){return{arrayCount:1,arrayStep:1.6,mirrorX:false,subdiv:0,bevel:0,solidify:0,wave:0};}
 var modifiers=defMods(),cachedPlayhead=null;
-var model={parts:[],bones:[]},selPart=-1,selBone=-1,MAXB=12,MAXP=32,rigGen=0;
-function defaultLightingSettings(){return{ambient:1.0,specular:0.55,shininess:28,castShadows:true};}
+var model={parts:[],bones:[]},selPart=-1,selBone=-1,MAXB=12,MAXP=36,rigGen=0;
+function defaultLightingSettings(){return{ambient:1.0,specular:0.55,shininess:28,castShadows:true,worldBg:"#393939",roughness:0.45,metallic:0.1};}
 var lightingSettings=defaultLightingSettings();
 var sceneSeq=1;
 
@@ -616,14 +661,14 @@ function newPose(){
 }
 function clonePose(p){return Object.assign(newPose(),p||{});}
 function newObject(){var p=newPose();return{pose:p,keys:[{frame:0,pose:clonePose(p)}]};}
-var SHAPE_NAMES=["cube","circle","triangle","custom","model"];
-var objects={cube:newObject(),circle:newObject(),triangle:newObject(),custom:newObject(),model:newObject()};
+var SHAPE_NAMES=["cube","circle","triangle","torus","custom","model"];
+var objects={cube:newObject(),circle:newObject(),triangle:newObject(),torus:newObject(),custom:newObject(),model:newObject()};
 var pose=objects.cube.pose,keys=objects.cube.keys;
 function newCamera(){return{yaw:0.55,pitch:0.35,zoom:1,targetX:0,targetY:0,targetZ:0};}
 function copyCamera(c){return Object.assign(newCamera(),c||{});}
 var camera=newCamera(),cameraKeys=[{frame:0,camera:copyCamera(camera)}],cameraDraft=null,cameraDraftFrame=-1;
 
-/* ===== SCENE ITEMS ===== */
+/* ===== REBUILT DETAILED BLENDER MODELS ===== */
 function cloneModelData(m){
  var pts=[],bns=[],i,sp=(m&&m.parts)||[],sb=(m&&m.bones)||[];
  for(i=0;i<sp.length;i++){var pt=sp[i];pts.push({type:pt.type,p:pt.p.slice(),s:pt.s.slice(),r:pt.r.slice(),color:pt.color,bone:pt.bone});}
@@ -632,32 +677,152 @@ function cloneModelData(m){
 }
 function makeSceneItem(shape,name,offsetX,customModelData){
  var p=newPose();if(offsetX)p.x=offsetX;
- return{id:"obj_"+(++sceneSeq),kind:"model",name:name||(shape.toUpperCase()+" "+sceneSeq),shape:SHAPE_NAMES.indexOf(shape)>=0?shape:"cube",visible:true,tint:"#ffffff",
+ return{id:"obj_"+(++sceneSeq),kind:"model",name:name||((SHAPE_LABELS[shape]||shape)+" "+sceneSeq),shape:SHAPE_NAMES.indexOf(shape)>=0?shape:"cube",visible:true,tint:"#ffffff",
   pose:p,keys:[{frame:0,pose:clonePose(p)}],model:customModelData?cloneModelData(customModelData):{parts:[],bones:[]}};
 }
-function pt(t,p,s,c,b){return{type:t,p:p,s:s,r:[0,0,0],color:c,bone:b};}
-function createHollowRoomModel(){return{parts:[
- pt("cube",[0,-1.35,0],[1.45,0.12,1.45],"white",-1),pt("cube",[0,0,-1.35],[1.45,1.35,0.12],"white",-1),pt("cube",[-1.35,0,0],[0.12,1.35,1.45],"white",-1),
- pt("cube",[1.35,0,0],[0.12,1.35,1.45],"white",-1),pt("cube",[0,1.35,0],[1.45,0.12,1.45],"white",-1)],bones:[]};}
-function createHouseModel(){var h=pt("triangle",[0,1.15,0],[1.2,0.65,1.55],"red",-1);h.r=[0,90,0];return{parts:[
- pt("cube",[0,-0.25,0],[1.2,0.9,1.0],"orange",-1),h,pt("cube",[0,-0.55,1.02],[0.26,0.55,0.08],"purple",-1),
- pt("cube",[-0.55,-0.1,1.02],[0.24,0.24,0.08],"yellow",-1),pt("cube",[0.55,-0.1,1.02],[0.24,0.24,0.08],"yellow",-1)],bones:[]};}
-function createBonePersonModel(){
- var K=0.6;function V(a){return[a[0]*K,a[1]*K,a[2]*K];}
- function P(t,p,sc,c,b){return pt(t,V(p),V(sc),c,b);}
- function B(n,p,par){return{name:n,p:V(p),parent:par};}
- return{parts:[P("cube",[0,0,0],[0.5,0.8,0.3],"blue",0),P("circle",[0,1.35,0],[0.35,0.35,0.35],"yellow",1),
- P("cylinder",[-0.75,0.5,0],[0.13,0.3,0.13],"orange",2),P("cylinder",[-0.75,-0.1,0],[0.11,0.3,0.11],"orange",3),
- P("cylinder",[0.75,0.5,0],[0.13,0.3,0.13],"orange",4),P("cylinder",[0.75,-0.1,0],[0.11,0.3,0.11],"orange",5),
- P("cylinder",[-0.3,-1.2,0],[0.17,0.4,0.17],"purple",6),P("cylinder",[-0.3,-2,0],[0.14,0.4,0.14],"purple",7),
- P("cylinder",[0.3,-1.2,0],[0.17,0.4,0.17],"purple",8),P("cylinder",[0.3,-2,0],[0.14,0.4,0.14],"purple",9)],
- bones:[B("Body",[0,0,0],-1),B("Head",[0,1,0],0),B("Arm L",[-0.75,0.8,0],0),B("Elbow L",[-0.75,0.2,0],2),B("Arm R",[0.75,0.8,0],0),B("Elbow R",[0.75,0.2,0],4),
- B("Leg L",[-0.3,-0.8,0],0),B("Knee L",[-0.3,-1.6,0],6),B("Leg R",[0.3,-0.8,0],0),B("Knee R",[0.3,-1.6,0],8)]};
+function pt(t,p,s,c,b,r){return{type:t,p:p,s:s,r:r||[0,0,0],color:c,bone:b};}
+
+/* 1. Hollow Room with recessed walls, floor, ceiling, baseboard trim & corner pillars */
+function createHollowRoomModel(){
+ return{parts:[
+  pt("cube",[0,-1.35,0],[1.48,0.1,1.48],"white",-1),
+  pt("cube",[0,1.35,0],[1.48,0.1,1.48],"white",-1),
+  pt("cube",[0,0,-1.38],[1.45,1.35,0.1],"white",-1),
+  pt("cube",[-1.38,0,0],[0.1,1.35,1.45],"white",-1),
+  pt("cube",[1.38,0,0],[0.1,1.35,1.45],"white",-1),
+  /* Baseboard trim & corner columns */
+  pt("cube",[0,-1.2,1.32],[1.32,0.06,0.05],"orange",-1),
+  pt("cube",[0,-1.2,-1.32],[1.32,0.06,0.05],"orange",-1),
+  pt("cube",[-1.32,-1.2,0],[0.05,0.06,1.32],"orange",-1),
+  pt("cube",[1.32,-1.2,0],[0.05,0.06,1.32],"orange",-1),
+  pt("cube",[-1.32,0,-1.32],[0.08,1.32,0.08],"purple",-1),
+  pt("cube",[1.32,0,-1.32],[0.08,1.32,0.08],"purple",-1),
+  pt("cube",[-1.32,0,1.32],[0.08,1.32,0.08],"purple",-1),
+  pt("cube",[1.32,0,1.32],[0.08,1.32,0.08],"purple",-1)
+ ],bones:[]};
 }
-function createCrateItemModel(){return{parts:[pt("cube",[0,0,0],[0.65,0.65,0.65],"orange",-1),pt("cube",[0,0.58,0],[0.68,0.08,0.68],"yellow",-1),pt("cube",[0,-0.58,0],[0.68,0.08,0.68],"yellow",-1)],bones:[]};}
-function createLampItemModel(){return{parts:[pt("cylinder",[0,-0.9,0],[0.45,0.12,0.45],"purple",-1),pt("cylinder",[0,-0.1,0],[0.1,0.7,0.1],"white",-1),pt("cone",[0,0.75,0],[0.55,0.42,0.55],"yellow",-1)],bones:[]};}
-function createSwordItemModel(){return{parts:[pt("cube",[0,-0.75,0],[0.08,0.32,0.08],"purple",-1),pt("cube",[0,-0.42,0],[0.42,0.08,0.12],"yellow",-1),
- pt("cube",[0,0.35,0],[0.11,0.72,0.04],"white",-1),pt("cone",[0,1.2,0],[0.11,0.18,0.04],"blue",-1)],bones:[]};}
+
+/* 2. Cottage House with foundation, stone chimney, pitched roof, framed windows & door */
+function createHouseModel(){
+ var roofL=pt("cube",[-0.58,1.02,0],[0.86,0.07,1.16],"red",-1,[0,0,-34]);
+ var roofR=pt("cube",[0.58,1.02,0],[0.86,0.07,1.16],"red",-1,[0,0,34]);
+ return{parts:[
+  pt("cube",[0,-0.74,0],[1.18,0.12,1.06],"purple",-1),
+  pt("cube",[0,-0.08,0],[1.1,0.56,0.96],"orange",-1),
+  roofL,roofR,
+  /* Chimney */
+  pt("cube",[0.62,1.12,-0.45],[0.18,0.52,0.18],"purple",-1),
+  pt("cube",[0.62,1.66,-0.45],[0.23,0.06,0.23],"orange",-1),
+  /* Door & frame */
+  pt("cube",[0,-0.34,0.98],[0.24,0.34,0.05],"purple",-1),
+  pt("cube",[0.07,-0.34,1.01],[0.03,0.03,0.03],"yellow",-1),
+  /* Windows */
+  pt("cube",[-0.52,-0.05,0.98],[0.22,0.22,0.04],"blue",-1),
+  pt("cube",[0.52,-0.05,0.98],[0.22,0.22,0.04],"blue",-1),
+  pt("cube",[0,0.42,0.97],[0.18,0.18,0.04],"yellow",-1)
+ ],bones:[]};
+}
+
+/* 3. Articulated Rigged Figure (10 bones: Hips, Spine, Head, Shoulders, Elbows, Upper Legs, Knees) */
+function createBonePersonModel(){
+ var K=0.58;function V(a){return[a[0]*K,a[1]*K,a[2]*K];}
+ function P(t,p,sc,c,b,r){return pt(t,V(p),V(sc),c,b,r);}
+ function B(n,p,par){return{name:n,p:V(p),parent:par};}
+ return{parts:[
+  /* Pelvis & Torso */
+  P("cube",[0,-0.35,0],[0.42,0.2,0.26],"purple",0),
+  P("cube",[0,0.28,0],[0.48,0.46,0.28],"blue",1),
+  /* Head & Visor */
+  P("circle",[0,1.05,0],[0.32,0.34,0.32],"yellow",2),
+  P("cube",[0,1.08,0.26],[0.22,0.1,0.1],"blue",2),
+  /* Left Arm & Forearm */
+  P("cylinder",[-0.68,0.52,0],[0.12,0.26,0.12],"orange",3,[0,0,12]),
+  P("cylinder",[-0.78,0.02,0],[0.1,0.25,0.1],"orange",4),
+  /* Right Arm & Forearm */
+  P("cylinder",[0.68,0.52,0],[0.12,0.26,0.12],"orange",5,[0,0,-12]),
+  P("cylinder",[0.78,0.02,0],[0.1,0.25,0.1],"orange",6),
+  /* Left Thigh & Shin */
+  P("cylinder",[-0.24,-0.82,0],[0.15,0.34,0.15],"green",7),
+  P("cylinder",[-0.24,-1.52,0],[0.12,0.34,0.12],"green",8),
+  /* Right Thigh & Shin */
+  P("cylinder",[0.24,-0.82,0],[0.15,0.34,0.15],"green",9),
+  P("cylinder",[0.24,-1.52,0],[0.12,0.34,0.12],"green",10)
+ ],
+ bones:[
+  B("Pelvis",[0,-0.35,0],-1),
+  B("Spine",[0,0.05,0],0),
+  B("Head",[0,0.72,0],1),
+  B("Shoulder_L",[-0.56,0.68,0],1),
+  B("Elbow_L",[-0.75,0.26,0],3),
+  B("Shoulder_R",[0.56,0.68,0],1),
+  B("Elbow_R",[0.75,0.26,0],5),
+  B("Thigh_L",[-0.24,-0.48,0],0),
+  B("Knee_L",[-0.24,-1.16,0],7),
+  B("Thigh_R",[0.24,-0.48,0],0),
+  B("Knee_R",[0.24,-1.16,0],9)
+ ]};
+}
+
+/* 4. Reinforced Crate with corner brackets & cross-brace */
+function createCrateItemModel(){
+ return{parts:[
+  pt("cube",[0,0,0],[0.68,0.68,0.68],"orange",-1),
+  pt("cube",[0,0.64,0],[0.73,0.06,0.73],"yellow",-1),
+  pt("cube",[0,-0.64,0],[0.73,0.06,0.73],"yellow",-1),
+  pt("cube",[0,0,0.68],[0.72,0.08,0.04],"yellow",-1,[0,0,28]),
+  pt("cube",[-0.64,0,-0.64],[0.07,0.72,0.07],"purple",-1),
+  pt("cube",[0.64,0,-0.64],[0.07,0.72,0.07],"purple",-1),
+  pt("cube",[-0.64,0,0.64],[0.07,0.72,0.07],"purple",-1),
+  pt("cube",[0.64,0,0.64],[0.07,0.72,0.07],"purple",-1)
+ ],bones:[]};
+}
+
+/* 5. Articulated Desk Lamp with weighted base, lower/upper arms & shade */
+function createLampItemModel(){
+ return{parts:[
+  pt("cylinder",[0,-0.92,0],[0.48,0.1,0.48],"purple",-1),
+  pt("cylinder",[0,-0.8,0],[0.22,0.06,0.22],"yellow",-1),
+  pt("cylinder",[-0.12,-0.28,0],[0.055,0.48,0.055],"orange",-1,[0,0,-18]),
+  pt("circle",[-0.22,0.2,0],[0.1,0.1,0.1],"yellow",-1),
+  pt("cylinder",[0.06,0.56,0],[0.05,0.42,0.05],"orange",-1,[0,0,35]),
+  pt("cone",[0.32,0.82,0],[0.42,0.28,0.42],"yellow",-1,[0,0,-48]),
+  pt("circle",[0.44,0.72,0],[0.14,0.14,0.14],"white",-1)
+ ],bones:[]};
+}
+
+/* 6. Broadsword with pommel, grip, crossguard, fuller & bevelled blade */
+function createSwordItemModel(){
+ return{parts:[
+  pt("circle",[0,-1.05,0],[0.13,0.13,0.13],"yellow",-1),
+  pt("cylinder",[0,-0.76,0],[0.065,0.24,0.065],"purple",-1),
+  pt("cube",[0,-0.5,0],[0.46,0.07,0.12],"yellow",-1),
+  pt("cube",[0,0.28,0],[0.13,0.7,0.035],"blue",-1),
+  pt("cone",[0,1.22,0],[0.13,0.24,0.035],"blue",-1)
+ ],bones:[]};
+}
+
+/* 7. Layered Pine Tree */
+function createTreeItemModel(){
+ return{parts:[
+  pt("cylinder",[0,-0.65,0],[0.18,0.55,0.18],"orange",-1),
+  pt("cone",[0,-0.05,0],[0.88,0.46,0.88],"green",-1),
+  pt("cone",[0,0.42,0],[0.68,0.42,0.68],"green",-1),
+  pt("cone",[0,0.84,0],[0.46,0.36,0.46],"green",-1)
+ ],bones:[]};
+}
+
+/* 8. Workbench with 4 legs, apron & tabletop */
+function createTableItemModel(){
+ return{parts:[
+  pt("cube",[0,0.18,0],[1.2,0.08,0.76],"orange",-1),
+  pt("cube",[0,0.08,0.32],[1.06,0.06,0.05],"purple",-1),
+  pt("cube",[0,0.08,-0.32],[1.06,0.06,0.05],"purple",-1),
+  pt("cube",[-0.52,-0.42,-0.3],[0.07,0.56,0.07],"purple",-1),
+  pt("cube",[0.52,-0.42,-0.3],[0.07,0.56,0.07],"purple",-1),
+  pt("cube",[-0.52,-0.42,0.3],[0.07,0.56,0.07],"purple",-1),
+  pt("cube",[0.52,-0.42,0.3],[0.07,0.56,0.07],"purple",-1)
+ ],bones:[]};
+}
 
 var initialCube=makeSceneItem("cube","Cube 1",0);
 var sceneItems=[initialCube],activeSceneId=initialCube.id;
@@ -699,8 +864,8 @@ function syncSceneFromActive(){
  it.shape=activeShape;it.pose=pose;it.keys=keys;it.model=model;
  objects[activeShape].pose=pose;objects[activeShape].keys=keys;
 }
-var SHAPE_ICONS={cube:"⬡",circle:"●",triangle:"▲",custom:"◆",model:"✚",light:"☀"};
-var SHAPE_LABELS={cube:"Cube",circle:"Sphere",triangle:"Triangular Prism",custom:"OBJ Model",model:"My Model",light:"Light"};
+var SHAPE_ICONS={cube:"⬡",circle:"●",triangle:"▲",torus:"◎",custom:"◆",model:"✚",light:"☀"};
+var SHAPE_LABELS={cube:"Cube",circle:"Sphere",triangle:"Prism",torus:"Torus",custom:"OBJ Model",model:"Rig / Parts",light:"Light"};
 function syncShapeButtons(){
  var cur=getActiveSceneItem(),btns=document.querySelectorAll("[data-shape]");
  for(var i=0;i<btns.length;i++)btns[i].className="shape-button"+(!isLightItem(cur)&&btns[i].getAttribute("data-shape")===activeShape?" selected":"");
@@ -708,7 +873,7 @@ function syncShapeButtons(){
  setTxt("timelineLabel",trackMode==="camera"?"Camera Keyframes":(cur&&!isLightItem(cur)?cur.name:"Object")+" Keyframes");
 }
 
-/* Outliner: rebuilt only when its signature changes */
+/* Outliner */
 var outSig="";
 function renderOutliner(force){
  var sl=getSelectedLightItem(),sig=sceneItems.map(function(it){return it.id+"|"+it.name+"|"+(it.visible===false?0:1)+"|"+(isLightItem(it)?it.light.type:"");}).join(";")+"#"+activeSceneId+"#"+(sl?sl.id:"");
@@ -745,15 +910,15 @@ function selectSceneItem(id){
  say("Selected "+(cur?cur.name:"item"));
 }
 function addSceneModel(shape,customName,customModelData){
- if(sceneItems.length>=28){say("Max 28 scene items");return;}
+ if(sceneItems.length>=32){say("Max 32 scene items");return;}
  stopPlayback();pushUndo();syncSceneFromActive();
- var offset=((sceneItems.length-1)%5)*0.8;
+ var offset=((sceneItems.length-1)%5)*0.9;
  var it=makeSceneItem(shape,customName||((SHAPE_LABELS[shape]||shape)+" "+(sceneItems.length+1)),offset,customModelData);
  sceneItems.push(it);activeSceneId=it.id;syncActiveFromScene();
  syncShapeButtons();syncLightUI();refreshBuild();updateUI();renderTrack();draw();say("Added "+it.name);
 }
 function addSceneLight(type,customName,cfg){
- if(sceneItems.length>=28){say("Max 28 scene items");return;}
+ if(sceneItems.length>=32){say("Max 32 scene items");return;}
  stopPlayback();pushUndo();syncSceneFromActive();
  var it=makeLightItem(type,customName,cfg);sceneItems.push(it);activeSceneId=it.id;lightsEnabled=true;lightingSettings.ambient=0.22;
  syncShapeButtons();syncLightUI();draw();say("Added "+it.name+" · Lights On");
@@ -764,12 +929,12 @@ function toggleSceneVis(id){
  syncLightUI();draw();say("Visibility updated");
 }
 function dupSceneItem(id){
- if(sceneItems.length>=28){say("Max 28 scene items");return;}
+ if(sceneItems.length>=32){say("Max 32 scene items");return;}
  pushUndo();syncSceneFromActive();
  for(var i=0;i<sceneItems.length;i++)if(sceneItems[i].id===id){
   var src=sceneItems[i],copy=cloneSceneItems([src])[0];
   copy.id="obj_"+(++sceneSeq);copy.name=src.name+" Copy";
-  if(isLightItem(copy))copy.light.x=Number((copy.light.x+1.2).toFixed(2));else copy.pose.x=(Number(copy.pose.x)||0)+0.6;
+  if(isLightItem(copy))copy.light.x=Number((copy.light.x+1.2).toFixed(2));else copy.pose.x=(Number(copy.pose.x)||0)+0.7;
   sceneItems.push(copy);activeSceneId=copy.id;syncActiveFromScene();
   syncShapeButtons();syncLightUI();refreshBuild();updateUI();renderTrack();draw();say("Duplicated "+src.name);return;
  }
@@ -787,8 +952,8 @@ function delSceneItem(id){
  syncActiveFromScene();syncShapeButtons();syncLightUI();refreshBuild();updateUI();renderTrack();draw();say("Deleted "+removed);
 }
 
-/* ===== UNDO / REDO (throttled: rapid actions merge into one step) ===== */
-var undoStack=[],redoStack=[],MAX_UNDO=20,recordingHistory=false,sliderGestureSaved=false,lastUndoAt=0;
+/* ===== UNDO / REDO ===== */
+var undoStack=[],redoStack=[],MAX_UNDO=30,recordingHistory=false,sliderGestureSaved=false,lastUndoAt=0;
 function captureSnapshot(){
  syncSceneFromActive();
  var ob={},i,n,o;
@@ -817,7 +982,7 @@ function applySnapshot(s){
 }
 function pushUndo(){
  if(recordingHistory)return;var now=Date.now();
- if(undoStack.length&&now-lastUndoAt<350){lastUndoAt=now;return;}
+ if(undoStack.length&&now-lastUndoAt<250){lastUndoAt=now;return;}
  lastUndoAt=now;undoStack.push(captureSnapshot());if(undoStack.length>MAX_UNDO)undoStack.shift();redoStack.length=0;
 }
 function beginSliderUndo(){if(recordingHistory||sliderGestureSaved)return;sliderGestureSaved=true;pushUndo();}
@@ -831,7 +996,7 @@ function markSliderUndo(el){
  for(i=0;i<b.length;i++)el.addEventListener(b[i],endSliderUndo,true);
 }
 
-/* ===== MESHES ===== */
+/* ===== MESHES (includes Torus + higher detail Sphere & Cylinder) ===== */
 var UP=[0,1,0];
 var cubeVertices=[[-1,-1,-1],[1,-1,-1],[1,1,-1],[-1,1,-1],[-1,-1,1],[1,-1,1],[1,1,1],[-1,1,1]];
 var cubeFaces=[{v:[4,5,6,7],c:"#e74c3c"},{v:[1,0,3,2],c:"#3498db"},{v:[5,1,2,6],c:"#2ecc71"},{v:[0,4,7,3],c:"#9b59b6"},{v:[7,6,2,3],c:"#f1c40f"},{v:[0,1,5,4],c:"#e67e22"}];
@@ -867,8 +1032,34 @@ function createCyl(seg,cone){
  for(var i=0;i<F.length;i++)F[i].c="rgb(230,230,230)";
  return orientMesh({vertices:V,faces:F});
 }
+function createTorus(majSeg,minSeg,R,r){
+ var V=[],F=[],i,j;
+ for(i=0;i<majSeg;i++){
+  var th=(i/majSeg)*Math.PI*2,ct=Math.cos(th),st=Math.sin(th);
+  for(j=0;j<minSeg;j++){
+   var ph=(j/minSeg)*Math.PI*2,rad=R+r*Math.cos(ph);
+   V.push([rad*ct,r*Math.sin(ph),rad*st]);
+  }
+ }
+ for(i=0;i<majSeg;i++){
+  var ni=(i+1)%majSeg;
+  for(j=0;j<minSeg;j++){
+   var nj=(j+1)%minSeg;
+   F.push({v:[i*minSeg+j,ni*minSeg+j,ni*minSeg+nj,i*minSeg+nj],c:"#56a8e8"});
+  }
+ }
+ return orientMesh({vertices:V,faces:F});
+}
 function emptyMesh(){return{vertices:[],faces:[]};}
-var meshes={cube:orientMesh({vertices:cubeVertices,faces:cubeFaces}),circle:createSphere(12,7),triangle:orientMesh(prismMesh),cylinder:createCyl(12,false),cone:createCyl(12,true),custom:emptyMesh()};
+var meshes={
+ cube:orientMesh({vertices:cubeVertices,faces:cubeFaces}),
+ circle:createSphere(18,11),
+ triangle:orientMesh(prismMesh),
+ cylinder:createCyl(18,false),
+ cone:createCyl(18,true),
+ torus:createTorus(20,10,0.72,0.28),
+ custom:emptyMesh()
+};
 function getBounds(m){
  if(m._b)return m._b;
  var b={mnx:1e9,mny:1e9,mnz:1e9,mxx:-1e9,mxy:-1e9,mxz:-1e9},V=m.vertices;
@@ -876,10 +1067,13 @@ function getBounds(m){
  return b;
 }
 
-/* ===== VIEWPORT MATH (matrix based, no per-vertex allocation) ===== */
+/* ===== VIEWPORT MATH ===== */
 function resize(forceDraw){
+ updateDeviceBadge();
  var w=Math.max(1,Math.floor(canvas.clientWidth)),h=Math.max(1,Math.floor(canvas.clientHeight));
- var scale=Math.min(1,maxRenderWidth/w,maxRenderHeight/h)*perfScale,rw=Math.max(1,Math.floor(w*scale)),rh=Math.max(1,Math.floor(h*scale));
+ var dpr=Math.min(window.devicePixelRatio||1,isSmallScreen?1.5:2);
+ var scale=Math.min(dpr,maxRenderWidth/Math.max(1,w*dpr),maxRenderHeight/Math.max(1,h*dpr))*perfScale;
+ var rw=Math.max(1,Math.floor(w*scale)),rh=Math.max(1,Math.floor(h*scale));
  if(canvas.width!==rw||canvas.height!==rh||forceDraw){canvas.width=rw;canvas.height=rh;draw();}
 }
 function movePosFor(p){
@@ -891,7 +1085,7 @@ function m3(a,b){return[a[0]*b[0]+a[1]*b[3]+a[2]*b[6],a[0]*b[1]+a[1]*b[4]+a[2]*b
  a[3]*b[0]+a[4]*b[3]+a[5]*b[6],a[3]*b[1]+a[4]*b[4]+a[5]*b[7],a[3]*b[2]+a[4]*b[5]+a[5]*b[8],
  a[6]*b[0]+a[7]*b[3]+a[8]*b[6],a[6]*b[1]+a[7]*b[4]+a[8]*b[7],a[6]*b[2]+a[7]*b[5]+a[8]*b[8]];}
 function dg(x,y,z){return[x,0,0,0,y,0,0,0,z];}
-var CAM=[1,0,0,0,1,0,0,0,1],camF=1,camOrtho=false,CW=0,CH=0,PX=0,PY=0,PZ=0,VX=0,VY=1,VZ=0;
+var CAM=[1,0,0,0,1,0,0,0,1],camF=1,camOrtho=false,CW=0,CH=0,VX=0,VY=1,VZ=0,PX=0,PY=0,PZ=0;
 function prepCam(){
  var cy=Math.cos(camera.yaw),sy=Math.sin(camera.yaw),cx=Math.cos(camera.pitch),sp=Math.sin(camera.pitch);
  CAM[0]=cy;CAM[1]=0;CAM[2]=-sy;CAM[3]=-sp*sy;CAM[4]=cx;CAM[5]=-sp*cy;CAM[6]=cx*sy;CAM[7]=sp;CAM[8]=cx*cy;
@@ -929,7 +1123,7 @@ function projObj(X,x,y,z){
  var s=camOrtho?camF/24:camF/Math.max(0.65,24-zz);PX=CW+xx*s;PY=CH-yy*s;PZ=zz;
 }
 
-/* ===== LIGHTING (precomputed once per frame) ===== */
+/* ===== LIGHTING & BLENDER ORIENTATION AXIS GIZMO ===== */
 var LP=[],roomBoxes=[],needWorld=false,shadowOn=true,modActive=false,lastBadge="";
 function isRoomItem(it){return it.shape==="model"&&/room/i.test(it.name||"");}
 function prepFrame(){
@@ -979,13 +1173,16 @@ function shadeFace(f,X,tm,vx,vy,vz){
  if(shadeMode==="unlit")return rgbStr(br,bg,bb);
  var N=X.N,n=f.n||UP,nx=N[0]*n[0]+N[1]*n[1]+N[2]*n[2],ny=N[3]*n[0]+N[4]*n[1]+N[5]*n[2],nz=N[6]*n[0]+N[7]*n[1]+N[8]*n[2];
  var nl=Math.sqrt(nx*nx+ny*ny+nz*nz)||1;nx/=nl;ny/=nl;nz/=nl;
- var nlg=LP.length,amb=nlg?Math.max(0.34,lightingSettings.ambient):Math.max(0.9,lightingSettings.ambient),wx=0,wy=0,wz=0;
+ var nlg=LP.length,amb=nlg?Math.max(0.32,lightingSettings.ambient):Math.max(0.9,lightingSettings.ambient),wx=0,wy=0,wz=0;
  if(needWorld){var L=X.L;wx=L[0]*vx+L[1]*vy+L[2]*vz+X.wx;wy=L[3]*vx+L[4]*vy+L[5]*vz+X.wy;wz=L[6]*vx+L[7]*vy+L[8]*vz+X.wz;}
  var hasRooms=shadowOn&&roomBoxes.length>0;
- if(hasRooms&&inRoom(wx,wy,wz,null))amb=Math.max(0.32,Math.min(amb,0.34));
+ if(hasRooms&&inRoom(wx,wy,wz,null))amb=Math.max(0.3,Math.min(amb,0.34));
  var r=br*amb,g=bg*amb,b=bb*amb;
+ var rough=typeof lightingSettings.roughness==="number"?lightingSettings.roughness:0.45;
+ var metal=typeof lightingSettings.metallic==="number"?lightingSettings.metallic:0.1;
+ var specBoost=(1.2-rough*0.7)*(0.5+metal*1.2);
  if(!nlg){var es=0.85+0.15*Math.max(0,nx*0.35+ny*0.75+nz*0.55);return rgbStr(Math.max(40,r*es),Math.max(40,g*es),Math.max(40,b*es));}
- var shin=Math.max(4,lightingSettings.shininess||28),sk=lightingSettings.specular*170;
+ var shin=Math.max(4,lightingSettings.shininess||28),sk=lightingSettings.specular*170*specBoost;
  for(var i=0;i<nlg;i++){
   var l=LP[i],lx,ly,lz,att=1,occ=false;
   if(l.pt){var dx=l.x-wx,dy=l.y-wy,dz=l.z-wz,d=Math.sqrt(dx*dx+dy*dy+dz*dz)||1;lx=dx/d;ly=dy/d;lz=dz/d;att=1/(1+l.fo*0.35*d*d);}
@@ -1003,7 +1200,34 @@ function shadeFace(f,X,tm,vx,vy,vz){
  return rgbStr(Math.max(36,r),Math.max(36,g),Math.max(36,b));
 }
 
-/* ===== MODIFIER DEFORM (only runs when a modifier is active) ===== */
+function drawAxisGizmo(){
+ var ag=$("axisGizmo");if(!ag)return;
+ var g=ag.getContext("2d");g.clearRect(0,0,74,74);
+ var cx=37,cy=39,len=22;
+ var axes=[
+  {lbl:"X",col:"#ff5c6c",vx:1,vy:0,vz:0},
+  {lbl:"Y",col:"#7be86b",vx:0,vy:1,vz:0},
+  {lbl:"Z",col:"#5ca8ff",vx:0,vy:0,vz:1}
+ ];
+ var proj=[];
+ for(var i=0;i<3;i++){
+  var a=axes[i];
+  var xx=CAM[0]*a.vx+CAM[1]*a.vy+CAM[2]*a.vz;
+  var yy=CAM[3]*a.vx+CAM[4]*a.vy+CAM[5]*a.vz;
+  var zz=CAM[6]*a.vx+CAM[7]*a.vy+CAM[8]*a.vz;
+  proj.push({lbl:a.lbl,col:a.col,x:cx+xx*len,y:cy-yy*len,z:zz});
+ }
+ proj.sort(function(u,v){return u.z-v.z;});
+ g.font="bold 10px sans-serif";g.textAlign="center";g.textBaseline="middle";
+ for(var i=0;i<3;i++){
+  var p=proj[i];
+  g.strokeStyle=p.col;g.lineWidth=2;g.beginPath();g.moveTo(cx,cy);g.lineTo(p.x,p.y);g.stroke();
+  g.fillStyle=p.col;g.beginPath();g.arc(p.x,p.y,7,0,Math.PI*2);g.fill();
+  g.fillStyle="#141414";g.fillText(p.lbl,p.x,p.y+0.5);
+ }
+}
+
+/* ===== MODIFIER DEFORM ===== */
 var DX=0,DY=0,DZ=0;
 function deform(x,y,z){
  if(modifiers.bevel>0){var k=1-modifiers.bevel*0.35*0.25;x*=k;y*=k;z*=k;}
@@ -1013,7 +1237,7 @@ function deform(x,y,z){
  DX=x;DY=y;DZ=z;
 }
 
-/* ===== RIG MESH (cached; rebuilt only when parts/bones/pose change) ===== */
+/* ===== RIG MESH ===== */
 var PCOL={red:[232,75,96],blue:[52,152,219],green:[46,204,113],yellow:[241,196,15],purple:[155,89,182],orange:[230,126,34],white:[235,235,235]};
 var PGROUP=["p","p","p","s","s","s","r","r","r"];
 function rot3(v,a,b,c){
@@ -1042,15 +1266,15 @@ function buildRigFor(mdl,p){
  var V=[],F=[],parts=mdl.parts||[];
  for(var i=0;i<parts.length;i++){
   var q=parts[i],m=meshes[q.type];if(!m)continue;
-  var base=V.length,col=PCOL[q.color]||PCOL.red;
+  var base=V.length,col=PCOL[q.color]||PCOL.red,pr=q.r||[0,0,0];
   for(var j=0;j<m.vertices.length;j++){
-   var sv=m.vertices[j],v=rot3([sv[0]*q.s[0],sv[1]*q.s[1],sv[2]*q.s[2]],q.r[0],q.r[1],q.r[2]);
+   var sv=m.vertices[j],v=rot3([sv[0]*q.s[0],sv[1]*q.s[1],sv[2]*q.s[2]],pr[0],pr[1],pr[2]);
    V.push(boneXfFor([v[0]+q.p[0],v[1]+q.p[1],v[2]+q.p[2]],q.bone,mdl,p));
   }
   for(var f=0;f<m.faces.length;f++){
    var sf=m.faces[f],idx=[];
    for(var n=0;n<sf.v.length;n++)idx.push(sf.v[n]+base);
-   F.push({v:idx,baseRgb:col,n:sf.n?rot3(sf.n,q.r[0],q.r[1],q.r[2]):UP});
+   F.push({v:idx,baseRgb:col,n:sf.n?rot3(sf.n,pr[0],pr[1],pr[2]):UP});
   }
  }
  var mesh={vertices:V,faces:F,cull:true};mesh._b=getBounds(mesh);
@@ -1061,7 +1285,7 @@ function drawBonesFor(mdl,p,X){
  for(var i=0;i<bones.length;i++){
   var b=bones[i],c=boneXfFor(b.p,b.parent,mdl,p);projObj(X,c[0],c[1],c[2]);var cx=PX,cy=PY;
   if(b.parent>=0){var par=bones[b.parent];if(par){var q=boneXfFor(par.p,par.parent,mdl,p);projObj(X,q[0],q[1],q[2]);ctx.strokeStyle="#ffcf5c";ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(PX,PY);ctx.lineTo(cx,cy);ctx.stroke();}}
-  ctx.fillStyle=i===selBone?"#9dd29d":"#ffcf5c";ctx.fillRect(cx-3,cy-3,6,6);
+  ctx.fillStyle=i===selBone?"#8be08b":"#ffcf5c";ctx.fillRect(cx-3.5,cy-3.5,7,7);
  }
 }
 
@@ -1072,11 +1296,11 @@ function drawGrid(){
  gridUnit=u;
  if(overlays.grid){
   var cx=camera.targetX,cz=camera.targetZ,i0=Math.floor((cx-R)/u),i1=Math.ceil((cx+R)/u),j0=Math.floor((cz-R*1.6)/u),j1=Math.ceil((cz+R*1.6)/u);
-  if(i1-i0<=90&&j1-j0<=170){
+  if(i1-i0<=110&&j1-j0<=190){
    var sm=[],sM=[],sX=[],sZ=[];
    for(i=i0;i<=i1;i++)(i===0?sZ:i%10===0?sM:sm).push(i*u,j0*u,i*u,j1*u);
    for(j=j0;j<=j1;j++)(j===0?sX:j%10===0?sM:sm).push(i0*u,j*u,i1*u,j*u);
-   var sets=[sm,sM,sZ,sX],cols=["#474747","#606060",overlays.axes?"#4f79c7":"#474747",overlays.axes?"#c75852":"#474747"],wid=[1,1.15,overlays.axes?1.6:1,overlays.axes?1.6:1];
+   var sets=[sm,sM,sZ,sX],cols=["#4b4b4b","#646464",overlays.axes?"#5c8aff":"#4b4b4b",overlays.axes?"#ff5c6c":"#4b4b4b"],wid=[1,1.15,overlays.axes?1.6:1,overlays.axes?1.6:1];
    for(k=0;k<4;k++){
     L=sets[k];if(!L.length)continue;
     ctx.strokeStyle=cols[k];ctx.lineWidth=wid[k];ctx.beginPath();
@@ -1087,11 +1311,11 @@ function drawGrid(){
    }
   }
  }
- if(overlays.axes){projW(0,0,0);ctx.fillStyle="#9dd29d";ctx.beginPath();ctx.arc(PX,PY,3,0,Math.PI*2);ctx.fill();}
+ if(overlays.axes){projW(0,0,0);ctx.fillStyle="#8be08b";ctx.beginPath();ctx.arc(PX,PY,3.5,0,Math.PI*2);ctx.fill();}
  if(overlays.cursor){
   projW(cursor3D.x,cursor3D.y,cursor3D.z);
-  ctx.strokeStyle="#ff5c5c";ctx.lineWidth=1.6;ctx.beginPath();ctx.arc(PX,PY,8,0,Math.PI*2);
-  ctx.moveTo(PX-12,PY);ctx.lineTo(PX+12,PY);ctx.moveTo(PX,PY-12);ctx.lineTo(PX,PY+12);ctx.stroke();
+  ctx.strokeStyle="#ff5c5c";ctx.lineWidth=1.7;ctx.beginPath();ctx.arc(PX,PY,8,0,Math.PI*2);
+  ctx.moveTo(PX-13,PY);ctx.lineTo(PX+13,PY);ctx.moveTo(PX,PY-13);ctx.lineTo(PX,PY+13);ctx.stroke();
  }
 }
 function drawAnnotations3D(){
@@ -1155,9 +1379,10 @@ function drawFloorShadows(casters){
  }
 }
 
-/* ===== SCENE DRAW (flat typed buffers, sorted index list) ===== */
-var projX=new Float32Array(8192),projY=new Float32Array(8192),projZ=new Float32Array(8192),projUsed=0;
-var itFace=[],itBase=[],itDepth=[],itColor=[],itSel=[],itCount=0,order=[];
+/* ===== SCENE DRAW & PICKING ===== */
+var projX=new Float32Array(16384),projY=new Float32Array(16384),projZ=new Float32Array(16384),projUsed=0;
+var itFace=[],itBase=[],itDepth=[],itColor=[],itSel=[],itItemId=[],itCount=0,order=[];
+var pickTargets=[];
 function ensureProj(n){
  if(projUsed+n<=projX.length)return;
  var sz=projX.length*2;while(sz<projUsed+n)sz*=2;
@@ -1185,6 +1410,8 @@ function pushInstance(it,m,X,isAct,offX,mir,tm,w,h){
  }
  if(mxx<-30||mnx>w+30||mxy<-30||mny>h+30)return;
  projUsed+=nv;
+ projW(X.wx+offX,X.wy,X.wz);
+ pickTargets.push({id:it.id,sx:PX,sy:PY,z:PZ,r:Math.max(18,Math.min(60,(mxx-mnx)*0.35))});
  var wire=shadeMode==="wireframe"||blenderMode==="edit",F=m.faces,cull=m.cull&&shadeMode!=="xray";
  for(var fi=0;fi<F.length;fi++){
   var f=F[fi],vi=f.v,i0=base+vi[0];
@@ -1201,14 +1428,14 @@ function pushInstance(it,m,X,isAct,offX,mir,tm,w,h){
    if(needWorld){if(def){deform(ox,oy,oz);ox=DX;oy=DY;oz=DZ;}ox=ox*mir+offX;}
    col=shadeFace(f,X,tm,ox,oy,oz);
   }
-  itFace[itCount]=f;itBase[itCount]=base;itDepth[itCount]=mn*0.65+(sum/vn)*0.35;itColor[itCount]=col;itSel[itCount]=isAct;itCount++;
+  itFace[itCount]=f;itBase[itCount]=base;itDepth[itCount]=mn*0.65+(sum/vn)*0.35;itColor[itCount]=col;itSel[itCount]=isAct;itItemId[itCount]=it.id;itCount++;
  }
 }
 function cmpDepth(a,b){return itDepth[a]-itDepth[b];}
 function drawSceneItems(){
  prepFrame();
  var w=canvas.width,h=canvas.height,i,k,mainX=null,boneMdl=null,bonePose=null,casters=[];
- projUsed=0;itCount=0;
+ projUsed=0;itCount=0;pickTargets.length=0;
  var activeIt=getActiveSceneItem(),activeIsLight=isLightItem(activeIt);
  var list=[];
  for(i=0;i<sceneItems.length;i++){
@@ -1233,7 +1460,7 @@ function drawSceneItems(){
  }
  order.length=itCount;for(k=0;k<itCount;k++)order[k]=k;
  order.sort(cmpDepth);
- var wire=shadeMode==="wireframe"||blenderMode==="edit",xray=shadeMode==="xray",edges=overlays.edges&&itCount<420,editVerts=blenderMode==="edit"&&itCount<400;
+ var wire=shadeMode==="wireframe"||blenderMode==="edit",xray=shadeMode==="xray",edges=overlays.edges&&itCount<750,editVerts=blenderMode==="edit"&&itCount<500;
  if(xray)ctx.globalAlpha=0.45;
  for(k=0;k<itCount;k++){
   var q=order[k],f=itFace[q],base=itBase[q],vi=f.v,sel=itSel[q],n=vi.length;
@@ -1248,7 +1475,7 @@ function drawSceneItems(){
   }else{
    ctx.fillStyle=itColor[q];ctx.fill();
    if(overlays.wire){ctx.strokeStyle=sel?"#9ec5ff":"rgba(220,235,255,.42)";ctx.lineWidth=sel?1.1:0.75;ctx.stroke();}
-   else if(edges){ctx.strokeStyle=sel?"rgba(255,255,255,.18)":"rgba(0,0,0,.35)";ctx.lineWidth=0.55;ctx.stroke();}
+   else if(edges){ctx.strokeStyle=sel?"rgba(255,255,255,.22)":"rgba(0,0,0,.35)";ctx.lineWidth=0.55;ctx.stroke();}
   }
  }
  if(xray)ctx.globalAlpha=1;
@@ -1265,9 +1492,10 @@ function drawSceneItems(){
 function draw(){
  if(!ctx||!canvas.width||!canvas.height)return;
  var t0=Date.now();
- ctx.fillStyle=(shadeMode==="wireframe"||blenderMode==="edit")?"#262626":"#383838";
+ var bg=(shadeMode==="wireframe"||blenderMode==="edit")?"#242424":(lightingSettings.worldBg||"#393939");
+ ctx.fillStyle=bg;
  ctx.fillRect(0,0,canvas.width,canvas.height);
- prepCam();drawGrid();drawSceneItems();
+ prepCam();drawGrid();drawSceneItems();drawAxisGizmo();
  var t1=Date.now();drawCost=drawCost*0.8+(t1-t0)*0.2;lastDrawAt=t1;
  adaptQuality(t1);updateInfo();
 }
@@ -1289,7 +1517,7 @@ function syncShelfButtons(){
  $("toolScale").className="tool-btn"+(op==="scale"?(lt?" active":" armed"):"");
 }
 function syncOverlayUI(){
- setTxt("vpPerspLabel",(orthoView?"Orthographic":"User Perspective")+(blenderMode==="edit"?" · Edit Mode":blenderMode==="pose"?" · Pose Mode":""));
+ setTxt("vpPerspLabel",(orthoView?"Orthographic":"User Perspective")+(blenderMode==="edit"?" · Edit Mode":blenderMode==="pose"?" · Pose Mode":blenderMode==="sculpt"?" · Sculpt Mode":""));
  var m={ovGrid:"grid",ovAxes:"axes",ovCursor:"cursor",ovBones:"bones",ovBounds:"bounds",ovWire:"wire",ovEdges:"edges",ovNotes:"notes"};
  for(var id in m)if(Object.prototype.hasOwnProperty.call(m,id)){var e=$(id);if(e)e.checked=overlays[m[id]]!==false&&!!overlays[m[id]];}
  $("ovOrtho").checked=!!orthoView;
@@ -1316,7 +1544,7 @@ function syncModifierUI(){
  $("modWave").value=modifiers.wave;setTxt("modWaveVal",Number(modifiers.wave).toFixed(2));
  mBtn.textContent="Mirror X: "+(modifiers.mirrorX?"On":"Off");mBtn.className=modifiers.mirrorX?"mini active":"mini";
 }
-$("modArrayCount").oninput=function(){modifiers.arrayCount=Math.max(1,Math.min(6,Math.round(Number(this.value))));syncModifierUI();requestDraw();};
+$("modArrayCount").oninput=function(){modifiers.arrayCount=Math.max(1,Math.min(8,Math.round(Number(this.value))));syncModifierUI();requestDraw();};
 $("modArrayStep").oninput=function(){modifiers.arrayStep=Number(this.value);syncModifierUI();requestDraw();};
 $("modSubdiv").oninput=function(){modifiers.subdiv=Math.max(0,Math.min(2,Math.round(Number(this.value))));syncModifierUI();requestDraw();};
 $("modBevel").oninput=function(){modifiers.bevel=Number(this.value);syncModifierUI();requestDraw();};
@@ -1332,18 +1560,18 @@ $("modApplyBtn").onclick=function(){
 $("modResetBtn").onclick=function(){pushUndo();modifiers=defMods();syncModifierUI();requestDraw();say("Modifiers reset");};
 function applyRigPosePreset(name,map){
  var cur=getActiveSceneItem();
- if(!cur||isLightItem(cur)||cur.shape!=="model"||!model.bones.length){say("Select or add a Bone Person / rigged model first");return;}
+ if(!cur||isLightItem(cur)||cur.shape!=="model"||!model.bones.length){say("Select or add an Articulated Rig first");return;}
  pushUndo();
  for(var b=0;b<MAXB;b++){pose["q"+b+"x"]=0;pose["q"+b+"y"]=0;pose["q"+b+"z"]=0;}
  for(var k in map)if(Object.prototype.hasOwnProperty.call(map,k))pose[k]=map[k];
  objectChanged();syncBoneRot();say("Applied pose: "+name);
 }
-$("poseTPose").onclick=function(){applyRigPosePreset("T-Pose",{q2z:75,q4z:-75});};
-$("poseWave").onclick=function(){applyRigPosePreset("Wave",{q4z:-135,q5z:-45,q2z:25});};
-$("poseWalk").onclick=function(){applyRigPosePreset("Walk",{q2x:-35,q4x:35,q6x:35,q7x:-25,q8x:-35,q9x:-15});};
-$("poseCrouch").onclick=function(){applyRigPosePreset("Crouch",{y:-0.25,q0x:18,q6x:-45,q7x:75,q8x:-45,q9x:75});};
+$("poseTPose").onclick=function(){applyRigPosePreset("T-Pose",{q3z:75,q5z:-75});};
+$("poseWave").onclick=function(){applyRigPosePreset("Wave",{q5z:-130,q6z:-45,q3z:25});};
+$("poseWalk").onclick=function(){applyRigPosePreset("Walk",{q3x:-35,q5x:35,q7x:35,q8x:-25,q9x:-35,q10x:-15});};
+$("poseCrouch").onclick=function(){applyRigPosePreset("Crouch",{y:-0.25,q1x:18,q7x:-45,q8x:75,q9x:-45,q10x:75});};
 
-/* ===== LIGHTING CONTROLS ===== */
+/* ===== LIGHTING & WORLD CONTROLS ===== */
 function toggleAddedLightsMaster(){pushUndo();lightsEnabled=!lightsEnabled;syncLightUI();requestDraw();say(lightsEnabled?"Added lights turned On":"Added lights turned Off (kept in scene)");}
 function syncLightUI(skipOutliner){
  var vb=$("vpLightsToggleBtn"),tb=$("lightsMasterToggle");
@@ -1358,10 +1586,15 @@ function syncLightUI(skipOutliner){
   setVal("lightFalloff",l.falloff);setTxt("lightFalloffVal",Number(l.falloff).toFixed(3));
   setVal("lightX",l.x);setTxt("lightXval",Number(l.x).toFixed(2));setVal("lightY",l.y);setTxt("lightYval",Number(l.y).toFixed(2));setVal("lightZ",l.z);setTxt("lightZval",Number(l.z).toFixed(2));
  }
+ $("worldBgColor").value=lightingSettings.worldBg||"#393939";
  $("castShadowsChk").checked=lightingSettings.castShadows!==false;
  setVal("ambientInt",lightingSettings.ambient);setTxt("ambientVal",Number(lightingSettings.ambient).toFixed(2));
  setVal("specInt",lightingSettings.specular);setTxt("specVal",Number(lightingSettings.specular).toFixed(2));
  setVal("shininessValRange",lightingSettings.shininess);setTxt("shininessVal",Math.round(lightingSettings.shininess));
+ var rVal=typeof lightingSettings.roughness==="number"?lightingSettings.roughness:0.45;
+ var mVal=typeof lightingSettings.metallic==="number"?lightingSettings.metallic:0.1;
+ setVal("matRough",rVal);setTxt("matRoughVal",rVal.toFixed(2));
+ setVal("matMetal",mVal);setTxt("matMetalVal",mVal.toFixed(2));
  if(!skipOutliner)renderOutliner();
 }
 $("vpLightsToggleBtn").onclick=toggleAddedLightsMaster;$("lightsMasterToggle").onclick=toggleAddedLightsMaster;
@@ -1372,17 +1605,18 @@ $("lightPresetStudio").onclick=function(){
  pushUndo();var kept=[],i;for(i=0;i<sceneItems.length;i++)if(!isLightItem(sceneItems[i]))kept.push(sceneItems[i]);
  var kL=makeLightItem("directional","Key Light",{color:"#fff0dc",intensity:1.35,x:6,y:8,z:5}),fL=makeLightItem("point","Fill Light",{color:"#8cc8ff",intensity:1.1,x:-5,y:2,z:4}),rL=makeLightItem("point","Rim Light",{color:"#ff9e5e",intensity:1.5,x:0,y:4,z:-6});
  sceneItems=kept.concat([kL,fL,rL]);activeSceneId=kL.id;lightsEnabled=true;
- lightingSettings={ambient:0.34,specular:0.65,shininess:32,castShadows:lightingSettings.castShadows!==false};
- syncLightUI();requestDraw();say("Loaded 3-point Prisma lighting rig · Lights On");
+ lightingSettings.ambient=0.34;lightingSettings.specular=0.65;lightingSettings.shininess=32;
+ syncLightUI();requestDraw();say("Loaded 3-point lighting rig · Lights On");
 };
 $("lightReset").onclick=function(){
  pushUndo();var kept=[],i;for(i=0;i<sceneItems.length;i++)if(!isLightItem(sceneItems[i]))kept.push(sceneItems[i]);
  sceneItems=kept;var mi=getFirstModelItem();activeSceneId=mi?mi.id:"";syncActiveFromScene();
- lightsEnabled=true;lightingSettings=defaultLightingSettings();syncLightUI();requestDraw();say("Cleared extra lights · Entry lit ambient (1.00) restored");
+ lightsEnabled=true;lightingSettings=defaultLightingSettings();syncLightUI();requestDraw();say("Cleared extra lights · Entry lit restored");
 };
 $("lightType").onchange=function(){var li=getSelectedLightItem();if(!li)return;pushUndo();li.light.type=this.value;syncLightUI();requestDraw();};
 $("lightColor").oninput=function(){var li=getSelectedLightItem();if(!li)return;li.light.color=this.value;requestDraw();};
 $("showLightGizmo").onchange=function(){var li=getSelectedLightItem();if(!li)return;pushUndo();li.light.gizmo=!!this.checked;requestDraw();};
+$("worldBgColor").oninput=function(){lightingSettings.worldBg=this.value;requestDraw();};
 $("castShadowsChk").onchange=function(){pushUndo();lightingSettings.castShadows=!!this.checked;requestDraw();say("Shadows "+(lightingSettings.castShadows?"enabled":"disabled"));};
 ["lightInt","lightFalloff","lightX","lightY","lightZ"].forEach(function(id){
  var el=$(id);markSliderUndo(el);
@@ -1392,9 +1626,17 @@ $("castShadowsChk").onchange=function(){pushUndo();lightingSettings.castShadows=
   syncLightUI(true);requestDraw();
  };
 });
-["ambientInt","specInt","shininessValRange"].forEach(function(id){
+["ambientInt","specInt","shininessValRange","matRough","matMetal"].forEach(function(id){
  var el=$(id);markSliderUndo(el);
- el.oninput=function(){var v=Number(this.value);if(id==="ambientInt")lightingSettings.ambient=v;else if(id==="specInt")lightingSettings.specular=v;else lightingSettings.shininess=v;syncLightUI(true);requestDraw();};
+ el.oninput=function(){
+  var v=Number(this.value);
+  if(id==="ambientInt")lightingSettings.ambient=v;
+  else if(id==="specInt")lightingSettings.specular=v;
+  else if(id==="shininessValRange")lightingSettings.shininess=v;
+  else if(id==="matRough")lightingSettings.roughness=v;
+  else lightingSettings.metallic=v;
+  syncLightUI(true);requestDraw();
+ };
 });
 
 /* ===== KEYFRAMES ===== */
@@ -1435,7 +1677,7 @@ function copyCurrentKeyToOffset(d){
  setFrame(dst);say("Copied keyframe from "+src+" to "+dst);
 }
 
-/* ===== UI (writes only when values change) ===== */
+/* ===== UI ===== */
 function readCurrentCoords(){var cur=getActiveSceneItem();if(isLightItem(cur))return{x:cur.light.x,y:cur.light.y,z:cur.light.z};return{x:pose.x,y:pose.y,z:pose.z};}
 function updateUI(){
  if(typeof syncBoneRot==="function")syncBoneRot();
@@ -1522,7 +1764,7 @@ function cameraChanged(){
 }
 function stopPlayback(){playing=false;lastTime=0;lastRender=0;}
 
-/* ===== SHAPE SELECTION & SCENE BUTTONS ===== */
+/* ===== SHAPE & SCENE BUTTONS ===== */
 function selectShape(name){
  if(!objects[name])return;stopPlayback();
  var cur=getActiveSceneItem();
@@ -1537,7 +1779,8 @@ function selectShape(name){
 var shapeButtons=document.querySelectorAll("[data-shape]");
 for(var si=0;si<shapeButtons.length;si++)shapeButtons[si].onclick=function(){selectShape(this.getAttribute("data-shape"));};
 $("addSceneCube").onclick=function(){addSceneModel("cube");};$("addSceneSphere").onclick=function(){addSceneModel("circle");};$("addScenePrism").onclick=function(){addSceneModel("triangle");};
-$("addSceneCyl").onclick=function(){addSceneModel("cylinder");};$("addSceneCone").onclick=function(){addSceneModel("cone");};
+$("addSceneCyl").onclick=function(){addSceneModel("cylinder");};$("addSceneCone").onclick=function(){addSceneModel("cone");};$("addSceneTorus").onclick=function(){addSceneModel("torus");};
+
 function applyPresetToActiveOrScene(name,fn,defBone){
  var mdl=fn(),cur=getActiveSceneItem();
  if(cur&&!isLightItem(cur)){
@@ -1547,16 +1790,21 @@ function applyPresetToActiveOrScene(name,fn,defBone){
  }else addSceneModel("model",name,mdl);
 }
 $("spawnShadowRoom").onclick=function(){addSceneModel("model","Hollow Room",createHollowRoomModel());};
-$("spawnHouse").onclick=function(){addSceneModel("model","House",createHouseModel());};
-$("spawnPerson").onclick=function(){addSceneModel("model","Bone Person",createBonePersonModel());};
-$("spawnCrate").onclick=function(){addSceneModel("model","Crate",createCrateItemModel());};
-$("spawnLamp").onclick=function(){addSceneModel("model","Lamp",createLampItemModel());};
-$("spawnSword").onclick=function(){addSceneModel("model","Sword",createSwordItemModel());};
-if($("loadRoomPreset"))$("loadRoomPreset").onclick=function(){applyPresetToActiveOrScene("Hollow Room",createHollowRoomModel,-1);};
-if($("loadHousePreset"))$("loadHousePreset").onclick=function(){applyPresetToActiveOrScene("House",createHouseModel,-1);};
-if($("loadCratePreset"))$("loadCratePreset").onclick=function(){applyPresetToActiveOrScene("Crate",createCrateItemModel,-1);};
-if($("loadLampPreset"))$("loadLampPreset").onclick=function(){applyPresetToActiveOrScene("Lamp",createLampItemModel,-1);};
-if($("loadSwordPreset"))$("loadSwordPreset").onclick=function(){applyPresetToActiveOrScene("Sword",createSwordItemModel,-1);};
+$("spawnHouse").onclick=function(){addSceneModel("model","Cottage House",createHouseModel());};
+$("spawnPerson").onclick=function(){addSceneModel("model","Articulated Rig",createBonePersonModel());};
+$("spawnCrate").onclick=function(){addSceneModel("model","Reinforced Crate",createCrateItemModel());};
+$("spawnLamp").onclick=function(){addSceneModel("model","Desk Lamp",createLampItemModel());};
+$("spawnSword").onclick=function(){addSceneModel("model","Broadsword",createSwordItemModel());};
+$("spawnTree").onclick=function(){addSceneModel("model","Pine Tree",createTreeItemModel());};
+$("spawnTable").onclick=function(){addSceneModel("model","Workbench",createTableItemModel());};
+
+$("loadRoomPreset").onclick=function(){applyPresetToActiveOrScene("Hollow Room",createHollowRoomModel,-1);};
+$("loadHousePreset").onclick=function(){applyPresetToActiveOrScene("Cottage House",createHouseModel,-1);};
+$("loadCratePreset").onclick=function(){applyPresetToActiveOrScene("Reinforced Crate",createCrateItemModel,-1);};
+$("loadLampPreset").onclick=function(){applyPresetToActiveOrScene("Desk Lamp",createLampItemModel,-1);};
+$("loadSwordPreset").onclick=function(){applyPresetToActiveOrScene("Broadsword",createSwordItemModel,-1);};
+$("loadTreePreset").onclick=function(){applyPresetToActiveOrScene("Pine Tree",createTreeItemModel,-1);};
+$("loadTablePreset").onclick=function(){applyPresetToActiveOrScene("Workbench",createTableItemModel,-1);};
 
 /* TINT, CURSOR, NOTES */
 $("objTintColor").oninput=function(){var c=getActiveSceneItem();if(!c||isLightItem(c))return;c.tint=this.value;requestDraw();};
@@ -1622,12 +1870,12 @@ var zoomSlider=$("zoom");markSliderUndo(zoomSlider);
 zoomSlider.oninput=function(){camera.zoom=Math.pow(2,Number(this.value));cameraChanged();};
 $("zoomin").onclick=function(){pushUndo();camera.zoom=Math.min(1e6,camera.zoom*1.25);cameraChanged();};
 $("zoomout").onclick=function(){pushUndo();camera.zoom=Math.max(1e-4,camera.zoom/1.25);cameraChanged();};
-$("camleft").onclick=function(){pushUndo();camera.yaw-=0.15;cameraChanged();};
-$("camright").onclick=function(){pushUndo();camera.yaw+=0.15;cameraChanged();};
-$("camup").onclick=function(){pushUndo();camera.pitch=Math.min(1.3,camera.pitch+0.12);cameraChanged();};
-$("camdown").onclick=function(){pushUndo();camera.pitch=Math.max(-1.3,camera.pitch-0.12);cameraChanged();};
-$("camreset").onclick=function(){pushUndo();camera=newCamera();cameraChanged();};
-$("camfront").onclick=function(){pushUndo();camera.yaw=0;camera.pitch=0;cameraChanged();};
+$("camleft").onclick=function(){pushUndo();camera.yaw-=Math.PI*0.5;camera.pitch=0;cameraChanged();say("Left View (6)");};
+$("camright").onclick=function(){pushUndo();camera.yaw=Math.PI*0.5;camera.pitch=0;cameraChanged();say("Right View (3)");};
+$("camup").onclick=function(){pushUndo();camera.yaw=0;camera.pitch=Math.PI*0.48;cameraChanged();say("Top View (7)");};
+$("camdown").onclick=function(){pushUndo();camera.yaw=0;camera.pitch=-Math.PI*0.48;cameraChanged();say("Bottom View (2)");};
+$("camreset").onclick=function(){pushUndo();camera=newCamera();cameraChanged();say("Reset View (0)");};
+$("camfront").onclick=function(){pushUndo();camera.yaw=0;camera.pitch=0;cameraChanged();say("Front View (1)");};
 $("camframeAll").onclick=function(){
  pushUndo();var sx=0,sy=0,sz=0,cnt=0;
  for(var i=0;i<sceneItems.length;i++){var it=sceneItems[i];if(it.visible===false||isLightItem(it))continue;var p=it.id===activeSceneId?pose:it.pose;sx+=Number(p.x)||0;sy+=Number(p.y)||0;sz+=Number(p.z)||0;cnt++;}
@@ -1637,24 +1885,28 @@ $("camframeAll").onclick=function(){
 $("turntableBtn").onclick=function(){turntableActive=!turntableActive;syncTurntableUI();updateUI();say(turntableActive?"Turntable orbit started":"Turntable orbit stopped");};
 function setMove(v){moveView=!!v;$("moveMode").textContent="Move+Rotate: "+(moveView?"View Axes":"World Axes");draw();}
 $("moveMode").onclick=function(){setMove(!moveView);say("Move mode: "+(moveView?"View Axes":"World Axes"));};
-function setStretch(v){stretchWorld=!!v;$("stretchMode").textContent="Stretch: "+(stretchWorld?"World Axes":"Local Axes");draw();}
-$("stretchMode").onclick=function(){setStretch(!stretchWorld);say("Stretch mode: "+(stretchWorld?"World Axes":"Local Axes"));};
+function setStretch(v){stretchWorld=!!v;$("stretchMode").textContent="Scale: "+(stretchWorld?"World Axes":"Local Axes");draw();}
+$("stretchMode").onclick=function(){setStretch(!stretchWorld);say("Scale mode: "+(stretchWorld?"World Axes":"Local Axes"));};
 
-/* ===== INPUT: orbit/pan (pointer OR mouse/touch fallback), modal transform, hotkeys ===== */
+/* ===== WINDOWS MOUSE, TOUCH PINCH & BLENDER HOTKEYS ===== */
+var mobileTouchMode="orbit";
 (function(){
- var dragging=false,panMode=false,lastX=0,lastY=0,undoPushed=false,modalAxis=null,modalStartX=null,modalSnap=null,modalLightSnap=null;
+ var dragging=false,panMode=false,lastX=0,lastY=0,downX=0,downY=0,undoPushed=false;
+ var modalAxis=null,modalStartX=null,modalSnap=null,modalLightSnap=null;
+ var pinchDist=0;
+
  function opLabel(op){return op==="grab"?"Move":op==="rotate"?"Rotate":"Scale";}
  function armSideOperation(op){
   if(liveTransformActive)exitLiveTransform(true);
   armedShelfOp=op;modalAxis=null;modalStartX=null;syncShelfButtons();
-  showHud(opLabel(op)+" armed · Press X to start mouse transform, press X again to stop");say(opLabel(op)+" armed · Press X to move mouse, press X again to stop");
+  showHud(opLabel(op)+" armed · Press X (or G/R/S) to drag · Press X/Enter to apply · Esc to cancel");
  }
  function disarmSideOperation(){if(liveTransformActive)exitLiveTransform(true);armedShelfOp=null;modalAxis=null;modalStartX=null;syncShelfButtons();hideHud();}
- function enterLiveTransform(){
-  var op=armedShelfOp||"grab",cur=getActiveSceneItem();if(!cur)return;
+ function enterLiveTransform(opOverride){
+  var op=opOverride||armedShelfOp||"grab",cur=getActiveSceneItem();if(!cur)return;
   armedShelfOp=op;pushUndo();liveTransformActive=true;modalStartX=null;modalSnap=clonePose(pose);modalLightSnap=isLightItem(cur)?Object.assign({},cur.light):null;
   canvas.className="transforming";syncShelfButtons();
-  showHud(opLabel(op)+" ON ("+(modalAxis?modalAxis.toUpperCase():(op==="rotate"?"Y":"X"))+") · Move mouse · Press X again to stop");say(opLabel(op)+" started · Move mouse, then press X again to stop");
+  showHud(opLabel(op)+" ON ("+(modalAxis?modalAxis.toUpperCase():(op==="rotate"?"Y":"X"))+") · Move pointer · X/Enter to apply · Esc to cancel");
  }
  function exitLiveTransform(keep){
   if(!liveTransformActive)return;var cur=getActiveSceneItem();
@@ -1663,8 +1915,8 @@ $("stretchMode").onclick=function(){setStretch(!stretchWorld);say("Stretch mode:
    else if(modalSnap){pose=clonePose(modalSnap);objects[activeShape].pose=pose;syncSceneFromActive();}
   }else if($("autokey").checked){if(trackMode==="object")saveKey(true);else saveObjectKey();}
   liveTransformActive=false;modalStartX=null;modalSnap=null;modalLightSnap=null;canvas.className="";syncShelfButtons();
-  if(armedShelfOp){showHud(opLabel(armedShelfOp)+" stopped · Press X to move again");say("Stopped "+opLabel(armedShelfOp).toLowerCase()+" · Press X to move again");}
-  else{hideHud();say("Transform stopped");}
+  if(armedShelfOp){showHud(opLabel(armedShelfOp)+" stopped · Press X to transform again");say("Applied "+opLabel(armedShelfOp).toLowerCase());}
+  else{hideHud();say("Transform finished");}
   requestDraw();
  }
  function applyModalDelta(dx){
@@ -1674,19 +1926,30 @@ $("stretchMode").onclick=function(){setStretch(!stretchWorld);say("Stretch mode:
    var delta=maybeSnapValue(dx*0.02);
    if(modalLightSnap&&isLightItem(cur)){cur.light[ax]=Number((modalLightSnap[ax]+delta).toFixed(2));syncLightUI(true);}
    else{pose[ax]=Number((modalSnap[ax]+delta).toFixed(2));objects[activeShape].pose=pose;syncSceneFromActive();}
-   showHud("Move "+axL+": "+delta.toFixed(2)+" · Press X again to stop");
+   showHud("Move "+axL+": "+delta.toFixed(2)+" · X/Enter to apply");
   }else if(armedShelfOp==="rotate"){
    if(isLightItem(cur))return;
    var rk="r"+ax,deg=Math.round(dx*0.75);pose[rk]=((modalSnap[rk]+deg)%360+360)%360;objects[activeShape].pose=pose;syncSceneFromActive();
-   showHud("Rotate "+axL+": "+(deg>=0?"+":"")+deg+"° · Press X again to stop");
+   showHud("Rotate "+axL+": "+(deg>=0?"+":"")+deg+"° · X/Enter to apply");
   }else{
    if(isLightItem(cur))return;
    var fac=Math.max(0.1,Number((1+dx*0.01).toFixed(2)));
    if(modalAxis){var sk="scale"+modalAxis.toUpperCase();pose[sk]=Number(Math.max(0.1,modalSnap[sk]*fac).toFixed(2));}else pose.size=Number(Math.max(0.1,modalSnap.size*fac).toFixed(2));
-   objects[activeShape].pose=pose;syncSceneFromActive();showHud("Scale "+axL+": "+fac.toFixed(2)+"x · Press X again to stop");
+   objects[activeShape].pose=pose;syncSceneFromActive();showHud("Scale "+axL+": "+fac.toFixed(2)+"x · X/Enter to apply");
   }
   updateUI();requestDraw();
  }
+
+ function pickAtCanvas(cx,cy){
+  var rect=canvas.getBoundingClientRect(),sx=(cx-rect.left)*(canvas.width/Math.max(1,rect.width)),sy=(cy-rect.top)*(canvas.height/Math.max(1,rect.height));
+  var best=null,bestD=1e9;
+  for(var i=0;i<pickTargets.length;i++){
+   var t=pickTargets[i],dx=sx-t.sx,dy=sy-t.sy,dist=Math.sqrt(dx*dx+dy*dy);
+   if(dist<=t.r&&dist<bestD){bestD=dist;best=t;}
+  }
+  if(best&&best.id!==activeSceneId)selectSceneItem(best.id);
+ }
+
  $("toolSelect").onclick=function(){disarmSideOperation();say("Select / Orbit ready");};
  $("toolMove").onclick=function(){armSideOperation("grab");};
  $("toolRotate").onclick=function(){armSideOperation("rotate");};
@@ -1697,7 +1960,11 @@ $("stretchMode").onclick=function(){setStretch(!stretchWorld);say("Stretch mode:
  $("toolSideToggle").onclick=function(){if(openSection)toggleSection(openSection);else openTabSection("shape");};
  canvas.addEventListener("contextmenu",function(e){e.preventDefault();if(liveTransformActive)exitLiveTransform(false);});
 
- function down(x,y,shift,right){dragging=true;panMode=!!(shift||right);lastX=x;lastY=y;undoPushed=false;canvas.className=liveTransformActive?"transforming":"dragging";}
+ function down(x,y,shift,right){
+  dragging=true;downX=x;downY=y;
+  panMode=!!(shift||right||(isSmallScreen&&mobileTouchMode==="pan"));
+  lastX=x;lastY=y;undoPushed=false;canvas.className=liveTransformActive?"transforming":"dragging";
+ }
  function move(x,y,shift){
   if(liveTransformActive){if(modalStartX===null)modalStartX=x;applyModalDelta(x-modalStartX);}
   if(!dragging)return;
@@ -1711,31 +1978,87 @@ $("stretchMode").onclick=function(){setStretch(!stretchWorld);say("Stretch mode:
   }else{camera.yaw+=dx*0.0085;camera.pitch=Math.max(-1.45,Math.min(1.45,camera.pitch+dy*0.0085));}
   requestDraw();
  }
- function up(){
-  if(!dragging)return;dragging=false;panMode=false;canvas.className=liveTransformActive?"transforming":"";
+ function up(x,y){
+  if(!dragging)return;
+  var movedDist=Math.abs((x||lastX)-downX)+Math.abs((y||lastY)-downY);
+  dragging=false;panMode=false;canvas.className=liveTransformActive?"transforming":"";
+  if(movedDist<5&&!undoPushed&&typeof x==="number")pickAtCanvas(x,y);
   if(undoPushed){rememberCameraDraft();if(trackMode==="camera"&&$("autokey").checked)saveKey(true);updateUI();}
  }
+
  if(window.PointerEvent){
   canvas.addEventListener("pointerdown",function(e){down(e.clientX,e.clientY,e.shiftKey,e.button===2);if(canvas.setPointerCapture){try{canvas.setPointerCapture(e.pointerId);}catch(err){}}});
   window.addEventListener("pointermove",function(e){move(e.clientX,e.clientY,e.shiftKey);});
-  window.addEventListener("pointerup",up);window.addEventListener("pointercancel",up);
+  window.addEventListener("pointerup",function(e){up(e.clientX,e.clientY);});
+  window.addEventListener("pointercancel",function(){up();});
  }else{
   canvas.addEventListener("mousedown",function(e){down(e.clientX,e.clientY,e.shiftKey,e.button===2);});
   window.addEventListener("mousemove",function(e){move(e.clientX,e.clientY,e.shiftKey);});
-  window.addEventListener("mouseup",up);
-  canvas.addEventListener("touchstart",function(e){var t=e.touches[0];if(!t)return;e.preventDefault();down(t.clientX,t.clientY,false,false);},false);
-  window.addEventListener("touchmove",function(e){var t=e.touches[0];if(!t)return;move(t.clientX,t.clientY,false);},false);
-  window.addEventListener("touchend",up,false);window.addEventListener("touchcancel",up,false);
+  window.addEventListener("mouseup",function(e){up(e.clientX,e.clientY);});
  }
 
+ /* Two-finger pinch zoom for mobile phones & tablets */
+ canvas.addEventListener("touchstart",function(e){
+  if(e.touches.length===2){
+   dragging=false;
+   var dx=e.touches[0].clientX-e.touches[1].clientX,dy=e.touches[0].clientY-e.touches[1].clientY;
+   pinchDist=Math.sqrt(dx*dx+dy*dy)||1;
+  }else if(e.touches.length===1){
+   var t=e.touches[0];down(t.clientX,t.clientY,false,false);
+  }
+ },{passive:true});
+ canvas.addEventListener("touchmove",function(e){
+  if(e.touches.length===2){
+   e.preventDefault();
+   var dx=e.touches[0].clientX-e.touches[1].clientX,dy=e.touches[0].clientY-e.touches[1].clientY;
+   var d=Math.sqrt(dx*dx+dy*dy)||1;
+   if(pinchDist>0){
+    if(!undoPushed){pushUndo();undoPushed=true;}
+    camera.zoom=Math.min(1e6,Math.max(1e-4,camera.zoom*(d/pinchDist)));
+    cameraChanged();
+   }
+   pinchDist=d;
+  }else if(e.touches.length===1){
+   var t=e.touches[0];move(t.clientX,t.clientY,false);
+  }
+ },{passive:false});
+ canvas.addEventListener("touchend",function(e){if(e.touches.length<2)pinchDist=0;up();},{passive:true});
+
+ /* Windows & Blender Hotkeys */
  document.addEventListener("keydown",function(e){
   var tag=document.activeElement&&document.activeElement.tagName;if(tag==="INPUT"||tag==="TEXTAREA"||tag==="SELECT")return;
   var k=String(e.key||"").toLowerCase();
-  if(k==="x"&&!e.shiftKey&&!e.altKey&&!e.ctrlKey){if(liveTransformActive){exitLiveTransform(true);return;}if(armedShelfOp){enterLiveTransform();return;}}
+
+  if((e.ctrlKey||e.metaKey)&&k==="z"){e.preventDefault();if(e.shiftKey)goRedo();else goBack();return;}
+  if((e.ctrlKey||e.metaKey)&&k==="y"){e.preventDefault();goRedo();return;}
+  if((e.ctrlKey||e.metaKey)&&k==="a"){e.preventDefault();$("modApplyBtn").click();return;}
+
+  if(k==="tab"){
+   e.preventDefault();
+   var sel=$("blenderModeSel"),modes=["object","edit","pose","sculpt"];
+   sel.value=modes[(modes.indexOf(blenderMode)+1)%modes.length];
+   sel.onchange();return;
+  }
+
+  if(k==="x"&&!e.shiftKey&&!e.altKey&&!e.ctrlKey){
+   if(liveTransformActive){exitLiveTransform(true);return;}
+   if(armedShelfOp){enterLiveTransform();return;}
+  }
   if(liveTransformActive){
-   if(k==="escape"){exitLiveTransform(false);return;}if(k==="enter"){exitLiveTransform(true);return;}
+   if(k==="escape"){exitLiveTransform(false);return;}
+   if(k==="enter"){exitLiveTransform(true);return;}
    if(k==="x"||k==="y"||k==="z"){modalAxis=k;modalStartX=null;applyModalDelta(0);return;}
   }
+
+  /* Blender G / R / S direct hotkeys */
+  if(!e.altKey&&!e.ctrlKey&&!e.shiftKey){
+   if(k==="g"){armSideOperation("grab");enterLiveTransform("grab");return;}
+   if(k==="r"){armSideOperation("rotate");enterLiveTransform("rotate");return;}
+   if(k==="s"){armSideOperation("scale");enterLiveTransform("scale");return;}
+   if(k==="i"){saveKey(false);return;}
+   if(k==="q"){disarmSideOperation();say("Select / Orbit ready");return;}
+  }
+
   if(e.altKey&&k==="g"){e.preventDefault();pushUndo();pose.x=pose.y=pose.z=0;objectChanged();say("Cleared location (Alt+G)");return;}
   if(e.altKey&&k==="r"){e.preventDefault();pushUndo();pose.rx=pose.ry=pose.rz=0;objectChanged();say("Cleared rotation (Alt+R)");return;}
   if(e.altKey&&k==="s"){e.preventDefault();pushUndo();pose.scaleX=pose.scaleY=pose.scaleZ=1;pose.size=1;objectChanged();say("Cleared scale (Alt+S)");return;}
@@ -1753,18 +2076,67 @@ $("stretchMode").onclick=function(){setStretch(!stretchWorld);say("Stretch mode:
   else if(k==="h"){var ch=getActiveSceneItem();if(ch)toggleSceneVis(ch.id);}
   else if(e.shiftKey&&k==="d"){var cd=getActiveSceneItem();if(cd)dupSceneItem(cd.id);}
   else if(k==="escape")disarmSideOperation();
-  else if(e.key==="1"){pushUndo();camera.yaw=0;camera.pitch=0;cameraChanged();say("Front View (1)");}
-  else if(e.key==="2"){pushUndo();camera.yaw=0;camera.pitch=-Math.PI*0.48;cameraChanged();say("Bottom View (2)");}
-  else if(e.key==="3"){pushUndo();camera.yaw=Math.PI*0.5;camera.pitch=0;cameraChanged();say("Right View (3)");}
+  else if(e.key==="1")$("camfront").click();
+  else if(e.key==="2")$("camdown").click();
+  else if(e.key==="3")$("camright").click();
   else if(e.key==="5"){pushUndo();orthoView=!orthoView;syncOverlayUI();cameraChanged();say(orthoView?"Orthographic View (5)":"Perspective View (5)");}
-  else if(e.key==="6"){pushUndo();camera.yaw=-Math.PI*0.5;camera.pitch=0;cameraChanged();say("Left View (6)");}
-  else if(e.key==="7"){pushUndo();camera.yaw=0;camera.pitch=Math.PI*0.48;cameraChanged();say("Top View (7)");}
-  else if(e.key==="0"){pushUndo();camera=newCamera();cameraChanged();say("Reset View (0)");}
+  else if(e.key==="6")$("camleft").click();
+  else if(e.key==="7")$("camup").click();
+  else if(e.key==="0")$("camreset").click();
   else if(e.key==="."){
    var c=getActiveSceneItem();
    if(c){pushUndo();var mv=isLightItem(c)?{x:c.light.x,z:c.light.z}:movePosFor(pose);camera.targetX=mv.x;camera.targetY=isLightItem(c)?c.light.y:pose.y;camera.targetZ=mv.z;cameraChanged();say("Focused "+c.name);}
   }
  });
+})();
+
+/* Mobile Touch Joystick & Mode Buttons */
+(function(){
+ var base=$("joyBase"),knob=$("joyKnob");if(!base||!knob)return;
+ var joyActive=false,jx=0,jy=0,joyUndo=false;
+ $("mobOrbitBtn").onclick=function(){mobileTouchMode="orbit";this.className="active";$("mobPanBtn").className="";$("mobMoveObjBtn").className="";say("Touch mode: Orbit");};
+ $("mobPanBtn").onclick=function(){mobileTouchMode="pan";this.className="active";$("mobOrbitBtn").className="";$("mobMoveObjBtn").className="";say("Touch mode: Pan");};
+ $("mobMoveObjBtn").onclick=function(){mobileTouchMode="move";this.className="active";$("mobOrbitBtn").className="";$("mobPanBtn").className="";say("Touch mode: Move Selected with Stick");};
+
+ function setKnob(dx,dy){
+  var maxR=26,len=Math.sqrt(dx*dx+dy*dy);
+  if(len>maxR){dx=dx/len*maxR;dy=dy/len*maxR;}
+  knob.style.left=(27+dx)+"px";knob.style.top=(27+dy)+"px";
+  jx=dx/maxR;jy=dy/maxR;
+ }
+ base.addEventListener("touchstart",function(e){
+  e.stopPropagation();joyActive=true;joyUndo=false;
+  var r=base.getBoundingClientRect(),t=e.touches[0];
+  setKnob(t.clientX-(r.left+43),t.clientY-(r.top+43));
+ },{passive:true});
+ base.addEventListener("touchmove",function(e){
+  if(!joyActive)return;e.preventDefault();e.stopPropagation();
+  var r=base.getBoundingClientRect(),t=e.touches[0];
+  setKnob(t.clientX-(r.left+43),t.clientY-(r.top+43));
+ },{passive:false});
+ function endJoy(e){
+  if(e)e.stopPropagation();joyActive=false;joyUndo=false;setKnob(0,0);
+ }
+ base.addEventListener("touchend",endJoy,{passive:true});
+ base.addEventListener("touchcancel",endJoy,{passive:true});
+
+ setInterval(function(){
+  if(!joyActive||(!jx&&!jy))return;
+  if(!joyUndo){pushUndo();joyUndo=true;}
+  if(mobileTouchMode==="move"){
+   var cur=getActiveSceneItem();if(!cur)return;
+   var sp=finePos?0.025:0.08,dx=jx*sp,dz=jy*sp;
+   if(isLightItem(cur)){cur.light.x=Number(maybeSnapValue(cur.light.x+dx).toFixed(2));cur.light.z=Number(maybeSnapValue(cur.light.z+dz).toFixed(2));syncLightUI(true);}
+   else{pose.x=Number(maybeSnapValue(pose.x+dx).toFixed(2));pose.z=Number(maybeSnapValue(pose.z+dz).toFixed(2));objects[activeShape].pose=pose;syncSceneFromActive();}
+   updateUI();
+  }else if(mobileTouchMode==="pan"){
+   var ps=0.1/Math.max(camera.zoom,0.1);
+   camera.targetX+=jx*ps;camera.targetY-=jy*ps;syncPan();
+  }else{
+   camera.yaw+=jx*0.045;camera.pitch=Math.max(-1.45,Math.min(1.45,camera.pitch+jy*0.045));
+  }
+  requestDraw();
+ },30);
 })();
 
 /* ===== TIMELINE & PLAYBACK ===== */
@@ -1793,7 +2165,7 @@ function animationLoop(time){
  if(!lastTime)lastTime=time;
  var dt=Math.min((time-lastTime)/1000,0.1);lastTime=time;frame+=dt*fps;
  if(frame>=length){if($("loop").checked)frame=0;else{frame=length;playing=false;say("Animation finished");}}
- var gap=Math.max(1000/renderLimit,drawCost*1.15);
+ var gap=Math.max(1000/renderLimit,drawCost*0.5);
  if(!lastRender||time-lastRender>=gap||!playing){
   lastRender=time;pose=getObjectPose(frame);
   if(cameraKeys.length>1||trackMode==="camera")camera=getCameraPose(frame);
@@ -1804,19 +2176,19 @@ function animationLoop(time){
  if(playing)raf(animationLoop);
 }
 
-/* ===== SAVE / LOAD / RESET ===== */
+/* ===== SAVE / LOAD / OBJ EXPORT / RESET ===== */
 $("save").onclick=function(){
  try{
   objects[activeShape].pose=pose;objects[activeShape].keys=keys;syncSceneFromActive();
   var data={objects:objects,sceneItems:sceneItems,activeSceneId:activeSceneId,customMesh:exportCustom(),axesView:moveView,stretchWorld:stretchWorld,model:model,camera:camera,cameraKeys:cameraKeys,length:length,fps:fps,
    interpolation:interpolation,loop:$("loop").checked,lightingSettings:lightingSettings,lightsEnabled:lightsEnabled,modifiers:modifiers,cursor3D:cursor3D,shadeMode:shadeMode,
    snapGrid:snapGrid,orthoView:orthoView,turntableActive:turntableActive,overlays:overlays,annotations3D:annotations3D};
-  localStorage.setItem("cubeStudioProject75",JSON.stringify(data,function(k,v){return(k==="_rig"||k==="_rigKey"||k==="_tintM"||k==="_tintSrc")?undefined:v;}));say("Project saved");
+  localStorage.setItem("cubeStudioProject100",JSON.stringify(data,function(k,v){return(k==="_rig"||k==="_rigKey"||k==="_tintM"||k==="_tintSrc")?undefined:v;}));say("Project saved");
  }catch(e){say("Save failed");}
 };
 $("load").onclick=function(){
  try{
-  var raw=localStorage.getItem("cubeStudioProject75");if(!raw)throw Error("No project");
+  var raw=localStorage.getItem("cubeStudioProject100")||localStorage.getItem("cubeStudioProject75");if(!raw)throw Error("No project");
   var data=JSON.parse(raw);if(!data||!data.objects)throw Error("Invalid project");
   pushUndo();
   SHAPE_NAMES.forEach(function(n){var s=data.objects[n];if(s&&s.pose&&Array.isArray(s.keys))objects[n]={pose:clonePose(s.pose),keys:s.keys.map(function(k){return{frame:Number(k.frame)||0,pose:clonePose(k.pose)};})};});
@@ -1836,18 +2208,31 @@ $("load").onclick=function(){
   syncLightUI();$("timeline").max=length;syncActiveFromScene();selectShape(activeShape);setTrackMode("object");say("Project loaded");
  }catch(e){say("No saved project found");}
 };
+$("exportObjBtn").onclick=function(){
+ var cur=getActiveSceneItem();
+ var m=(cur&&!isLightItem(cur)&&activeShape==="model")?buildRigFor(model,pose):meshes[activeShape];
+ if(!m||!m.vertices.length){say("Nothing to export");return;}
+ var lines=["# Cube Studio X 10.0 OBJ Export"],i,j,v,f;
+ for(i=0;i<m.vertices.length;i++){v=m.vertices[i];lines.push("v "+(v[0]*pose.size).toFixed(4)+" "+(v[1]*pose.size).toFixed(4)+" "+(v[2]*pose.size).toFixed(4));}
+ for(i=0;i<m.faces.length;i++){f=m.faces[i].v;var row=["f"];for(j=0;j<f.length;j++)row.push(f[j]+1);lines.push(row.join(" "));}
+ var blob=new Blob([lines.join("\n")],{type:"text/plain"});
+ var url=URL.createObjectURL(blob),a=document.createElement("a");
+ a.href=url;a.download=(cur?cur.name.replace(/\s+/g,"_").toLowerCase():"model")+".obj";
+ document.body.appendChild(a);a.click();document.body.removeChild(a);setTimeout(function(){URL.revokeObjectURL(url);},1000);
+ say("Exported .OBJ file");
+};
 $("reset").onclick=function(){
  stopPlayback();pushUndo();setStretch(true);setMove(false);meshes.custom=emptyMesh();model={parts:[],bones:[]};selPart=-1;selBone=-1;
  lightsEnabled=true;lightingSettings=defaultLightingSettings();modifiers=defMods();cursor3D={x:0,y:0,z:0};annotations3D=[];
  shadeMode="solid";snapGrid=false;orthoView=false;turntableActive=false;overlays=defOverlays();
  syncOverlayUI();syncModifierUI();syncTurntableUI();
- objects={cube:newObject(),circle:newObject(),triangle:newObject(),custom:newObject(),model:newObject()};
+ objects={cube:newObject(),circle:newObject(),triangle:newObject(),torus:newObject(),custom:newObject(),model:newObject()};
  var ci=makeSceneItem("cube","Cube 1",0);sceneItems=[ci];activeSceneId=ci.id;syncActiveFromScene();
  camera=newCamera();cameraKeys=[{frame:0,camera:copyCamera(camera)}];cameraDraft=null;cameraDraftFrame=-1;
  length=120;fps=24;interpolation="smooth";frame=0;
  $("interpolation").value="smooth";$("loop").checked=false;$("autokey").checked=true;$("timeline").max=length;trackMode="object";
  $("objectTrack").className="selected";$("cameraTrack").className="";setTxt("trackDescription","Animate the selected object's position, rotation and size.");
- syncLightUI();selectShape("cube");say("Project reset · Entry lit ambient (1.00) active");
+ syncLightUI();selectShape("cube");say("Project reset · Entry lit restored");
 };
 
 /* ===== SECTIONS & POPOVERS ===== */
@@ -1877,7 +2262,7 @@ for(var ti=0;ti<tabEls.length;ti++)tabEls[ti].onclick=function(){toggleSection(t
  for(var i=0;i<sb.length;i++)sb[i].onclick=function(){setShadeMode(this.getAttribute("data-shade"));};
  snapBtn.onclick=function(){snapGrid=!snapGrid;snapBtn.textContent="Snap: "+(snapGrid?"On":"Off");snapBtn.className=snapGrid?"active":"";say(snapGrid?"Grid snap enabled (0.5)":"Grid snap disabled");};
  modeSel.onchange=function(){blenderMode=this.value;syncOverlayUI();draw();say("Mode: "+modeSel.options[modeSel.selectedIndex].text);};
- function bindChk(id,key,ortho){var el=$(id);if(!el)return;el.onchange=function(){pushUndo();if(ortho)orthoView=!!this.checked;else overlays[key]=!!this.checked;syncOverlayUI();draw();};}
+ function bindChk(id,key,ortho){var el=$(id);el.onchange=function(){pushUndo();if(ortho)orthoView=!!this.checked;else overlays[key]=!!this.checked;syncOverlayUI();draw();};}
  bindChk("ovGrid","grid");bindChk("ovAxes","axes");bindChk("ovCursor","cursor");bindChk("ovBones","bones");bindChk("ovBounds","bounds");bindChk("ovWire","wire");bindChk("ovEdges","edges");bindChk("ovNotes","notes");bindChk("ovOrtho","ortho",true);
  $("setCursorBtn").onclick=function(){
   var c=getActiveSceneItem();if(!c)return;pushUndo();
@@ -1886,14 +2271,14 @@ for(var ti=0;ti<tabEls.length;ti++)tabEls[ti].onclick=function(){toggleSection(t
  };
  $("snapToCursorBtn").onclick=function(){$("objOriginToCursorBtn").click();};
  $("cursorToSelBtn").onclick=function(){$("cursorToObjOriginBtn").click();};
- function qa(id,fn){var el=$(id);if(el)el.onclick=function(){qaPop.className="vp-popover left";fn();};}
+ function qa(id,fn){$(id).onclick=function(){qaPop.className="vp-popover left";fn();};}
  qa("qaCube",function(){addSceneModel("cube");});qa("qaSphere",function(){addSceneModel("circle");});qa("qaPrism",function(){addSceneModel("triangle");});
- qa("qaCyl",function(){addSceneModel("cylinder");});qa("qaCone",function(){addSceneModel("cone");});
+ qa("qaCyl",function(){addSceneModel("cylinder");});qa("qaCone",function(){addSceneModel("cone");});qa("qaTorus",function(){addSceneModel("torus");});
  qa("qaDir",function(){addSceneLight("directional");});qa("qaPoint",function(){addSceneLight("point");});
 })();
 
 /* ===== OBJ IMPORT ===== */
-var MAX_OBJ_FACES=2500;
+var MAX_OBJ_FACES=4000;
 function parseOBJ(text){
  var verts=[],faces=[],lines=String(text).split(/\r?\n/);
  for(var i=0;i<lines.length;i++){
@@ -1992,7 +2377,7 @@ function addPart(type){
  syncSceneFromActive();refreshBuild();say(type+" part added");
 }
 $("addCube").onclick=function(){addPart("cube");};$("addSphere").onclick=function(){addPart("circle");};$("addPrism").onclick=function(){addPart("triangle");};
-$("addCyl").onclick=function(){addPart("cylinder");};$("addCone").onclick=function(){addPart("cone");};
+$("addCyl").onclick=function(){addPart("cylinder");};$("addCone").onclick=function(){addPart("cone");};$("addTorus").onclick=function(){addPart("torus");};
 $("delPart").onclick=function(){if(selPart<0)return;pushUndo();model.parts.splice(selPart,1);syncSceneFromActive();refreshBuild();say("Part deleted");};
 $("partSel").onchange=function(){selPart=Number(this.value);refreshBuild();};
 $("partColor").onchange=function(){if(selPart>=0){pushUndo();model.parts[selPart].color=this.value;rigGen++;syncSceneFromActive();draw();}};
@@ -2010,7 +2395,7 @@ $("delBone").onclick=function(){
  pushUndo();for(var i=0;i<model.parts.length;i++)if(model.parts[i].bone===selBone)model.parts[i].bone=-1;
  model.bones.pop();selBone=model.bones.length-1;syncSceneFromActive();refreshBuild();say("Bone deleted");
 };
-function clonePart(p){return{type:p.type,p:p.p.slice(),s:p.s.slice(),r:p.r.slice(),color:p.color,bone:p.bone};}
+function clonePart(p){return{type:p.type,p:p.p.slice(),s:p.s.slice(),r:(p.r||[0,0,0]).slice(),color:p.color,bone:p.bone};}
 $("dupPart").onclick=function(){
  if(selPart<0)return;if(model.parts.length>=MAXP){say("Max "+MAXP+" parts");return;}
  pushUndo();var c=clonePart(model.parts[selPart]);c.p[0]+=0.3;model.parts.push(c);selPart=model.parts.length-1;syncSceneFromActive();refreshBuild();say("Part duplicated");
@@ -2025,13 +2410,13 @@ $("pivotPart").onclick=function(){
 };
 $("resetBone").onclick=function(){if(selBone<0)return;pushUndo();for(var n=0;n<3;n++)pose["q"+selBone+AX.charAt(n)]=0;objectChanged();syncBoneRot();};
 $("resetPose").onclick=function(){pushUndo();for(var b=0;b<MAXB;b++)for(var n=0;n<3;n++)pose["q"+b+AX.charAt(n)]=0;objectChanged();syncBoneRot();};
-if($("loadExample"))$("loadExample").onclick=function(){applyPresetToActiveOrScene("Bone Person",createBonePersonModel,2);};
+$("loadExample").onclick=function(){applyPresetToActiveOrScene("Articulated Rig",createBonePersonModel,2);};
 function importSavedModel(m){
  if(m&&Array.isArray(m.parts)&&Array.isArray(m.bones))model={parts:m.parts,bones:m.bones};else model={parts:[],bones:[]};
  selPart=model.parts.length?0:-1;selBone=model.bones.length?0:-1;syncSceneFromActive();refreshBuild();
 }
 
-/* ===== SLIDERS RE-CENTER (infinite range), PAN, ZOOM INFO ===== */
+/* ===== SLIDERS, PAN, ZOOM INFO & TURNTABLE ===== */
 var dragEl=null,panIds=["x","y","z"],tgtIds=["targetX","targetY","targetZ"],infoEl=null,lastInfo="";
 function fmtZ(z){return z>=1000||z<0.01?z.toExponential(1):z>=100?String(Math.round(z)):z>=10?z.toFixed(1):z.toFixed(2);}
 function recenter(id,val,span,label,step){
@@ -2050,8 +2435,8 @@ function isPanSlider(t){return t&&(t.id==="x"||t.id==="y"||t.id==="z"||t.id==="t
 ["mouseup","touchend","touchcancel","pointerup","change"].forEach(function(n){document.addEventListener(n,function(){if(dragEl){dragEl=null;syncPan();}},true);});
 function updateInfo(){
  if(!infoEl)infoEl=$("vpInfo");if(!infoEl)return;
- var z=camera.zoom,rel=Math.abs(z-1)<0.005?"Default view":z>1?fmtZ(z)+"x closer than default":fmtZ(1/z)+"x farther than default";
- var txt="Zoom "+fmtZ(z)+"x<br>"+rel+"<br>Distance "+fmtZ(24/z)+" units · Grid "+fmtZ(gridUnit)+(renderStat?"<br>"+renderStat:"");
+ var z=camera.zoom,rel=Math.abs(z-1)<0.005?"Default view":z>1?fmtZ(z)+"x closer":fmtZ(1/z)+"x farther";
+ var txt="Zoom "+fmtZ(z)+"x<br>"+rel+"<br>Dist "+fmtZ(24/z)+" · Grid "+fmtZ(gridUnit)+(renderStat?"<br>"+renderStat:"");
  if(txt!==lastInfo){lastInfo=txt;infoEl.innerHTML=txt;}
 }
 function panBy(dx,dy){
@@ -2062,63 +2447,23 @@ $("panL").onclick=function(){panBy(-1,0);};$("panR").onclick=function(){panBy(1,
 canvas.addEventListener("wheel",function(e){
  e.preventDefault();pushUndo();
  camera.zoom=Math.min(1e6,Math.max(1e-4,camera.zoom*(e.deltaY<0?1.15:1/1.15)));cameraChanged();
-},false);
+},{passive:false});
 
-/* ===== GAMEPAD (polled at a relaxed rate, only when API exists) ===== */
-var prevPad=[],armedSide=null,stickArmed=false,padUndoSaved=false,lastPoll=0,padBadge=$("padBadge"),padTag=$("padStateTag");
-window.addEventListener("gamepadconnected",function(e){
- var lb=(e.gamepad&&e.gamepad.id)?String(e.gamepad.id).slice(0,18):"Connected";
- padBadge.textContent="Pad: "+lb;padBadge.className="version pad-ok";padTag.textContent="Press X -> Left Stick";say("Gamepad connected · Press X (Cross) to toggle Stick Move");
-});
-window.addEventListener("gamepaddisconnected",function(){
- armedSide=null;stickArmed=false;padUndoSaved=false;hideHud();padBadge.textContent="Gamepad: Waiting";padBadge.className="version";padTag.textContent="Disconnected";say("Gamepad disconnected");
-});
-function dz(v){return Math.abs(v)<0.16?0:v;}
-function pressed(b){return!!b&&(!!b.pressed||(typeof b.value==="number"&&b.value>0.5));}
-function pollPad(dt){
- if(!navigator.getGamepads)return;
- var pads=navigator.getGamepads(),gp=null,i;
- for(i=0;i<pads.length;i++)if(pads[i]&&pads[i].connected){gp=pads[i];break;}
- if(!gp)return;
- if(padBadge.className.indexOf("pad-ok")<0){padBadge.textContent="Pad: "+String(gp.id||"DualShock 4").slice(0,18);padBadge.className="version pad-ok";}
- var btns=gp.buttons||[],side=null;
- if(pressed(btns[4])&&!prevPad[4])side="L1";else if(pressed(btns[5])&&!prevPad[5])side="R1";else if(pressed(btns[6])&&!prevPad[6])side="L2";else if(pressed(btns[7])&&!prevPad[7])side="R2";
- if(side){armedSide=side;stickArmed=false;padUndoSaved=false;padTag.textContent=side+" Armed · Press X";showHud("Pad "+side+" armed · Press X to start Stick Move");say(side+" armed · Press X (Cross), then move Left Stick");}
- var xNow=pressed(btns[0]);
- if(xNow&&!prevPad[0]){
-  if(armedSide){stickArmed=true;padUndoSaved=false;padTag.textContent="Stick Move ON ("+armedSide+"+X)";showHud("Stick Move ON · Move Left Stick · Press X again to stop");say("X pressed · Move Left Stick to move object");armedSide=null;}
-  else{
-   stickArmed=!stickArmed;padUndoSaved=false;
-   if(stickArmed){padTag.textContent="Stick Move ON";showHud("Stick Move ON · Move Left Stick · Press X again to stop");say("X pressed · Left Stick movement ON");}
-   else{padTag.textContent="Stick Move OFF";hideHud();say("X pressed · Left Stick movement OFF");}
-  }
- }
- var ax=gp.axes||[],lx=dz(ax[0]||0),ly=dz(ax[1]||0),cur=getActiveSceneItem(),moved=false;
- if(stickArmed&&(lx||ly)&&cur){
-  if(!padUndoSaved){pushUndo();padUndoSaved=true;}
-  var sp=(finePos?1.5:4.2)*dt,dx=lx*sp,dzv=ly*sp;
-  if(isLightItem(cur)){cur.light.x=Number(maybeSnapValue(cur.light.x+dx).toFixed(2));cur.light.z=Number(maybeSnapValue(cur.light.z+dzv).toFixed(2));syncLightUI(true);}
-  else{pose.x=Number(maybeSnapValue(pose.x+dx).toFixed(2));pose.z=Number(maybeSnapValue(pose.z+dzv).toFixed(2));objects[activeShape].pose=pose;syncSceneFromActive();}
-  moved=true;
- }else if(!lx&&!ly)padUndoSaved=false;
- for(var b=0;b<btns.length;b++)prevPad[b]=pressed(btns[b]);
- if(moved){updateUI();requestDraw();}
-}
 var lastTurn=0;
 setInterval(function(){
- var now=Date.now(),dt=lastPoll?Math.min(0.1,(now-lastPoll)/1000):0.06;lastPoll=now;
- pollPad(dt);
+ var now=Date.now();
  if(turntableActive&&!playing){
-  var td=lastTurn?Math.min(0.1,(now-lastTurn)/1000):0.06;camera.yaw=(camera.yaw+td*0.55)%(Math.PI*2);requestDraw();
+  var td=lastTurn?Math.min(0.1,(now-lastTurn)/1000):0.03;
+  camera.yaw=(camera.yaw+td*0.65)%(Math.PI*2);requestDraw();
  }
  lastTurn=now;
-},60);
+},33);
 
 /* ===== INIT ===== */
 syncOverlayUI();syncModifierUI();syncTurntableUI();syncShapeButtons();syncLightUI();refreshBuild();updateUI();renderTrack(true);
 resize(true);
 window.addEventListener("resize",function(){resize(false);});
-say("System Ready · Entry Lit · Blender UI");
+say("System Ready · Entry Lit · Blender Edition");
 </script>
 </body>
 </html>
