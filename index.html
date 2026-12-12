@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Blender 3D Web Studio - Blender 4.x Edition</title>
+<title>Blender 3D Web Studio - Blender 4.4 Edition</title>
 <style>
   * {
     box-sizing: border-box;
@@ -69,13 +69,14 @@
     height: 100%;
   }
   .ws-tab {
-    padding: 0 9px;
+    padding: 0 8px;
     height: 22px;
     line-height: 22px;
     color: #a6a6a6;
     border-radius: 3px 3px 0 0;
     cursor: pointer;
     margin-top: 4px;
+    white-space: nowrap;
   }
   .ws-tab:hover {
     background-color: #2b2b2b;
@@ -85,6 +86,7 @@
     background-color: #303030;
     color: #ffffff;
     font-weight: 500;
+    border-bottom: 2px solid #4772b3;
   }
   .scene-info-right {
     display: flex;
@@ -104,14 +106,14 @@
     background-color: #353535;
   }
 
-  /* Dropdown Menus */
+  /* Dropdown Menus & Popovers */
   .dropdown-menu {
     display: none;
     position: fixed;
     background-color: #232323;
     border: 1px solid #111;
     border-radius: 4px;
-    min-width: 215px;
+    min-width: 225px;
     z-index: 9999;
     box-shadow: 0 6px 16px rgba(0,0,0,0.75);
     padding: 4px 0;
@@ -120,7 +122,7 @@
     display: block;
   }
   .dropdown-item {
-    padding: 5px 14px;
+    padding: 5px 12px;
     color: #d9d9d9;
     display: flex;
     justify-content: space-between;
@@ -143,6 +145,106 @@
   }
   .dropdown-item:hover .shortcut-hint {
     color: #e0e0e0;
+  }
+
+  /* Blender 4.4 Viewport Visibility & Selectability Popover */
+  .vis-filter-header {
+    padding: 4px 10px;
+    font-size: 10.5px;
+    color: #ddd;
+    font-weight: 600;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .vis-col-icons {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: #b5b5b5;
+    font-size: 10px;
+    margin-right: 2px;
+  }
+  .vis-type-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 3px 10px;
+    color: #d0d0d0;
+    cursor: pointer;
+  }
+  .vis-type-row:hover {
+    background-color: #2f2f2f;
+  }
+  .vis-type-left {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .vis-type-toggles {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .vis-mini-btn {
+    width: 18px;
+    height: 18px;
+    border-radius: 2px;
+    border: 1px solid #383838;
+    background-color: #2b2b2b;
+    color: #ccc;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 10px;
+    padding: 0;
+  }
+  .vis-mini-btn:hover {
+    background-color: #3e3e3e;
+    color: #fff;
+  }
+  .vis-mini-btn.on {
+    background-color: #3b5985;
+    border-color: #557cb8;
+    color: #fff;
+  }
+  .vis-mini-btn.off {
+    background-color: #1f1f1f;
+    color: #666;
+    opacity: 0.65;
+  }
+
+  /* Blender 4.4 Gizmo & Overlays Extra Popover */
+  .extra-opts-popover {
+    display: none;
+    position: fixed;
+    background-color: #242424;
+    border: 1px solid #111;
+    border-radius: 4px;
+    min-width: 210px;
+    z-index: 9999;
+    box-shadow: 0 6px 16px rgba(0,0,0,0.75);
+    padding: 5px 0;
+  }
+  .extra-opts-popover.show {
+    display: block;
+  }
+  .popover-chk-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 4px 12px;
+    cursor: pointer;
+    color: #d4d4d4;
+  }
+  .popover-chk-row:hover {
+    background-color: #343434;
+    color: #fff;
+  }
+  .popover-chk-row input[type="checkbox"] {
+    accent-color: #4772b3;
+    cursor: pointer;
   }
 
   /* Main Workspace */
@@ -181,7 +283,7 @@
   .vp-left-controls, .vp-center-controls, .vp-right-controls {
     display: flex;
     align-items: center;
-    gap: 4px;
+    gap: 3px;
   }
   .mode-pill {
     background-color: #393939;
@@ -204,6 +306,13 @@
     padding: 1px;
     gap: 1px;
   }
+  .vp-split-btn {
+    display: inline-flex;
+    align-items: center;
+    background-color: #333;
+    border-radius: 2px;
+    overflow: hidden;
+  }
   .vp-icon-btn {
     background-color: #333;
     border: none;
@@ -212,13 +321,36 @@
     border-radius: 2px;
     cursor: pointer;
     font-size: 11px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
   }
   .vp-icon-btn:hover {
     background-color: #454545;
     color: #fff;
   }
   .vp-icon-btn.active {
-    background-color: #4670ad;
+    background-color: #4772b3;
+    color: #fff;
+  }
+  .vp-icon-btn.disabled-dim {
+    background-color: #252525;
+    color: #666;
+    opacity: 0.55;
+  }
+  .vp-arrow-btn {
+    background-color: #2c2c2c;
+    border: none;
+    border-left: 1px solid #1e1e1e;
+    color: #b8b8b8;
+    padding: 2px 3px;
+    cursor: pointer;
+    font-size: 9px;
+    line-height: 1;
+    height: 18px;
+  }
+  .vp-arrow-btn:hover {
+    background-color: #444;
     color: #fff;
   }
 
@@ -248,6 +380,9 @@
     text-shadow: 1px 1px 2px rgba(0,0,0,0.9);
     line-height: 1.4;
     z-index: 5;
+  }
+  #vp-overlay-info.hidden-overlay {
+    display: none;
   }
   #vp-overlay-info .dim {
     color: #b0b0b0;
@@ -286,7 +421,7 @@
     color: #fff;
   }
   .tool-btn.active {
-    background-color: #4670ad;
+    background-color: #4772b3;
     color: #fff;
   }
   .tool-sep {
@@ -398,8 +533,8 @@
 
   /* Outliner */
   #outliner-panel {
-    height: 30%;
-    min-height: 130px;
+    height: 32%;
+    min-height: 135px;
     background-color: #232323;
     border-bottom: 2px solid #141414;
     display: flex;
@@ -428,7 +563,7 @@
     border-radius: 3px;
     color: #ccc;
     padding: 2px 6px;
-    width: 115px;
+    width: 98px;
     font-size: 10px;
   }
   #outliner-tree {
@@ -458,6 +593,9 @@
     color: #ff9f43;
     font-weight: 500;
   }
+  .outliner-row.locked-row {
+    opacity: 0.7;
+  }
   .outliner-left {
     display: flex;
     align-items: center;
@@ -469,11 +607,12 @@
   .outliner-actions {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: 5px;
     color: #999;
   }
   .outliner-icon-act {
     cursor: pointer;
+    font-size: 10px;
   }
   .outliner-icon-act:hover {
     color: #fff;
@@ -521,7 +660,7 @@
     color: #fff;
   }
   .prop-tab-btn.active {
-    background-color: #4670ad;
+    background-color: #4772b3;
     color: #fff;
   }
   #prop-content {
@@ -701,7 +840,7 @@
     color: #fff;
   }
   .play-btn.active {
-    background-color: #4670ad;
+    background-color: #4772b3;
     color: #fff;
   }
   #timeline-track {
@@ -811,7 +950,7 @@
     display: none;
   }
 
-  /* Dense Blender Workstation Layout (v4) */
+  /* Dense Blender Workstation Layout */
   .pane-box {
     background-color: #242424;
     border: 1px solid #121212;
@@ -857,7 +996,7 @@
     cursor: pointer;
   }
   .mini-pill:hover { background-color: #484848; color: #fff; }
-  .mini-pill.active { background-color: #4670ad; color: #fff; }
+  .mini-pill.active { background-color: #4772b3; color: #fff; }
 
   #center-work-stack {
     flex: 1 1 auto;
@@ -951,7 +1090,7 @@
     color: #cfcfcf;
   }
   .brush-tile:hover { background-color: #3e3e3e; color: #fff; }
-  .brush-tile.active { background-color: #4670ad; color: #fff; }
+  .brush-tile.active { background-color: #4772b3; color: #fff; border-color: #2d4e80; }
 
   .script-box {
     flex: 1;
@@ -985,24 +1124,8 @@
     margin: 0 3px;
   }
 
-  /* Blender 4.x Authentic Default vs Active/Pressed States */
   .vp-icon-btn, .play-btn, .mini-pill, .blender-btn {
     transition: background-color 0.08s ease, color 0.08s ease, border-color 0.08s ease;
-  }
-  .vp-icon-btn.active, .play-btn.active, .mini-pill.active, .tool-btn.active, .prop-tab-btn.active {
-    background-color: #4772b3 !important;
-    color: #ffffff !important;
-    border-color: #2d4e80 !important;
-  }
-  .ws-tab.active {
-    background-color: #303030 !important;
-    color: #ffffff !important;
-    border-bottom: 2px solid #4772b3;
-  }
-  .brush-tile.active {
-    background-color: #4772b3 !important;
-    color: #ffffff !important;
-    border-color: #2d4e80 !important;
   }
   #sculpt-cursor-ring {
     position: absolute;
@@ -1014,7 +1137,6 @@
     display: none;
     z-index: 15;
   }
-
 </style>
 </head>
 <body>
@@ -1045,10 +1167,10 @@
         <div class="ws-tab" onclick="setWorkspace(this, 'UV Editing')">UV Editing</div>
         <div class="ws-tab" onclick="setWorkspace(this, 'Texture Paint')">Texture Paint</div>
         <div class="ws-tab" onclick="setWorkspace(this, 'Shading')">Shading</div>
-        <div class="ws-tab" onclick="setWorkspace(this, 'Lighting')">Lighting</div>
         <div class="ws-tab" onclick="setWorkspace(this, 'Animation')">Animation</div>
         <div class="ws-tab" onclick="setWorkspace(this, 'Rendering')">Rendering</div>
         <div class="ws-tab" onclick="setWorkspace(this, 'Compositing')">Compositing</div>
+        <div class="ws-tab" onclick="setWorkspace(this, 'Geometry Nodes')">Geometry Nodes</div>
         <div class="ws-tab" onclick="setWorkspace(this, 'Scripting')">Scripting</div>
       </div>
     </div>
@@ -1130,33 +1252,101 @@
     <div class="dropdown-item" onclick="addPrimitive('CONE')">Mesh → Cone</div>
     <div class="dropdown-item" onclick="addPrimitive('TORUS')">Mesh → Torus</div>
     <div class="dropdown-item" onclick="addPrimitive('PLANE')">Mesh → Plane</div>
-    <div class="dropdown-item" onclick="addMonkeyHeadPreset()">Mesh → Suzanne (Sculpt Head)</div>
+    <div class="dropdown-item" onclick="addMonkeyHeadPreset()">Mesh → Suzanne (Monkey Head)</div>
     <div class="dropdown-sep"></div>
     <div class="dropdown-item" onclick="triggerObjImport()">Import → Wavefront (.obj)</div>
   </div>
 
-  <div id="menu-vp-vis" class="dropdown-menu" style="min-width:230px;">
-    <div style="padding:4px 12px; font-size:10px; color:#aaa; font-weight:600; display:flex; justify-content:space-between;">
-      <span>Visibility &amp; Selectability</span>
-      <span style="font-size:9px; color:#888;">👁 Vis &nbsp; 🏹 Sel</span>
+  <!-- Blender 4.4 Selectability & Visibility Popover -->
+  <div id="menu-vp-vis" class="dropdown-menu" style="min-width:236px;">
+    <div class="vis-filter-header">
+      <span>Selectability &amp; Visibility</span>
+      <div class="vis-col-icons" title="Left: Viewport Visibility (Eye) | Right: Selectability (Arrow)">
+        <span>👁</span>
+        <span>🏹</span>
+      </div>
     </div>
     <div class="dropdown-sep"></div>
-    <div class="dropdown-item" onclick="toggleEntityType('MESH','visible',event)">
-      <span>Mesh Objects</span>
-      <span id="vis-icon-MESH">👁 Visible</span>
+    <div class="vis-type-row" onclick="toggleEntityType('MESH','visible',event)">
+      <div class="vis-type-left"><span>△</span><span>Mesh</span></div>
+      <div class="vis-type-toggles">
+        <button id="vis-btn-MESH" class="vis-mini-btn on" title="Toggle Mesh Visibility" onclick="toggleEntityType('MESH','visible',event)">👁</button>
+        <button id="sel-btn-MESH" class="vis-mini-btn on" title="Toggle Mesh Selectability" onclick="toggleEntityType('MESH','selectable',event)">🏹</button>
+      </div>
     </div>
-    <div class="dropdown-item" onclick="toggleEntityType('MESH','selectable',event)">
-      <span>Mesh Selectability</span>
-      <span id="sel-icon-MESH">🏹 Selectable</span>
+    <div class="vis-type-row" onclick="toggleEntityType('CURVE','visible',event)">
+      <div class="vis-type-left"><span>〰</span><span>Curve</span></div>
+      <div class="vis-type-toggles">
+        <button id="vis-btn-CURVE" class="vis-mini-btn on" title="Toggle Curve Visibility" onclick="toggleEntityType('CURVE','visible',event)">👁</button>
+        <button id="sel-btn-CURVE" class="vis-mini-btn on" title="Toggle Curve Selectability" onclick="toggleEntityType('CURVE','selectable',event)">🏹</button>
+      </div>
     </div>
-    <div class="dropdown-item" onclick="toggleEntityType('CAMERA','visible',event)">
-      <span>Camera Objects</span>
-      <span id="vis-icon-CAMERA">👁 Visible</span>
+    <div class="vis-type-row" onclick="toggleEntityType('EMPTY','visible',event)">
+      <div class="vis-type-left"><span>⌖</span><span>Empty</span></div>
+      <div class="vis-type-toggles">
+        <button id="vis-btn-EMPTY" class="vis-mini-btn on" title="Toggle Empty Visibility" onclick="toggleEntityType('EMPTY','visible',event)">👁</button>
+        <button id="sel-btn-EMPTY" class="vis-mini-btn on" title="Toggle Empty Selectability" onclick="toggleEntityType('EMPTY','selectable',event)">🏹</button>
+      </div>
     </div>
-    <div class="dropdown-item" onclick="toggleEntityType('LIGHT','visible',event)">
-      <span>Light Objects</span>
-      <span id="vis-icon-LIGHT">💡 Visible</span>
+    <div class="vis-type-row" onclick="toggleEntityType('CAMERA','visible',event)">
+      <div class="vis-type-left"><span>🎥</span><span>Camera</span></div>
+      <div class="vis-type-toggles">
+        <button id="vis-btn-CAMERA" class="vis-mini-btn on" title="Toggle Camera Visibility" onclick="toggleEntityType('CAMERA','visible',event)">👁</button>
+        <button id="sel-btn-CAMERA" class="vis-mini-btn on" title="Toggle Camera Selectability" onclick="toggleEntityType('CAMERA','selectable',event)">🏹</button>
+      </div>
     </div>
+    <div class="vis-type-row" onclick="toggleEntityType('LIGHT','visible',event)">
+      <div class="vis-type-left"><span>💡</span><span>Light</span></div>
+      <div class="vis-type-toggles">
+        <button id="vis-btn-LIGHT" class="vis-mini-btn on" title="Toggle Light Visibility" onclick="toggleEntityType('LIGHT','visible',event)">👁</button>
+        <button id="sel-btn-LIGHT" class="vis-mini-btn on" title="Toggle Light Selectability" onclick="toggleEntityType('LIGHT','selectable',event)">🏹</button>
+      </div>
+    </div>
+    <div class="dropdown-sep"></div>
+    <div class="dropdown-item" onclick="resetVisibilityAndSelectability(event)">
+      <span>Reset All Visibility &amp; Selectability</span>
+      <span class="shortcut-hint">All ON</span>
+    </div>
+  </div>
+
+  <!-- Blender 4.4 Gizmo Extra Options Popover -->
+  <div id="popover-gizmo-opts" class="extra-opts-popover">
+    <div style="padding:3px 12px; font-size:10px; font-weight:600; color:#bbb;">Viewport Gizmo Options</div>
+    <div class="dropdown-sep"></div>
+    <label class="popover-chk-row" onclick="event.stopPropagation()">
+      <span>Navigate (Axis Gizmo &amp; Zoom)</span>
+      <input type="checkbox" id="chk-gizmo-navigate" checked onchange="toggleGizmoSubOption('navigate', this.checked)">
+    </label>
+    <label class="popover-chk-row" onclick="event.stopPropagation()">
+      <span>Move / Rotate / Scale Axes</span>
+      <input type="checkbox" id="chk-gizmo-axes" checked onchange="toggleGizmoSubOption('axes', this.checked)">
+    </label>
+    <label class="popover-chk-row" onclick="event.stopPropagation()">
+      <span>Object Gizmos</span>
+      <input type="checkbox" id="chk-gizmo-object" checked onchange="toggleGizmoSubOption('object', this.checked)">
+    </label>
+  </div>
+
+  <!-- Blender 4.4 Overlays Extra Options Popover -->
+  <div id="popover-overlays-opts" class="extra-opts-popover">
+    <div style="padding:3px 12px; font-size:10px; font-weight:600; color:#bbb;">Viewport Overlays</div>
+    <div class="dropdown-sep"></div>
+    <label class="popover-chk-row" onclick="event.stopPropagation()">
+      <span>Outline Selected (Orange)</span>
+      <input type="checkbox" id="chk-ov-outline" checked onchange="toggleOverlaySubOption('outline', this.checked)">
+    </label>
+    <label class="popover-chk-row" onclick="event.stopPropagation()">
+      <span>Floor Grid &amp; Axis Lines</span>
+      <input type="checkbox" id="chk-ov-grid" checked onchange="toggleOverlaySubOption('grid', this.checked)">
+    </label>
+    <label class="popover-chk-row" onclick="event.stopPropagation()">
+      <span>Viewport Text &amp; Stats</span>
+      <input type="checkbox" id="chk-ov-text" checked onchange="toggleOverlaySubOption('text', this.checked)">
+    </label>
+    <label class="popover-chk-row" onclick="event.stopPropagation()">
+      <span>3D Transform Gizmo</span>
+      <input type="checkbox" id="chk-ov-gizmo" checked onchange="toggleOverlaySubOption('gizmo', this.checked)">
+    </label>
   </div>
 
   <div id="menu-vp-obj" class="dropdown-menu">
@@ -1202,10 +1392,24 @@
               <button id="btn-snap" class="vp-icon-btn" onclick="toggleSnap()" title="Toggle Grid Snap (0.5m)">🧲 Snap</button>
             </div>
             <div class="vp-right-controls">
-              <button id="btn-vis-filter" class="vp-icon-btn" onclick="openMenu('menu-vp-vis', this, event)" title="Object Visibility &amp; Selectability">👁▾</button>
-              <button id="btn-gizmo-toggle" class="vp-icon-btn active" onclick="toggleGizmos()" title="Toggle Viewport Gizmos (X Red, Y Green, Z Blue)">⌖</button>
-              <button id="btn-overlays" class="vp-icon-btn active" onclick="toggleOverlays()" title="Show Overlays (Grid, Outlines &amp; Gizmos)">Overlays</button>
-              <button id="btn-xray" class="vp-icon-btn" onclick="toggleXRay()" title="Toggle X-Ray Viewport Display">◫</button>
+              <!-- 1. Selectability & Visibility Popover Button -->
+              <button id="btn-vis-filter" class="vp-icon-btn" onclick="openMenu('menu-vp-vis', this, event)" title="Selectability &amp; Visibility">👁▾</button>
+
+              <!-- 2. Show Gizmo Split Button (Toggle + Extra Options Popover) -->
+              <div class="vp-split-btn" title="Show Gizmo &amp; Extra Options">
+                <button id="btn-gizmo-toggle" class="vp-icon-btn active" onclick="toggleGizmos()" title="Show Gizmo (X Red, Y Green, Z Blue)">⌖</button>
+                <button class="vp-arrow-btn" onclick="openExtraPopover('popover-gizmo-opts', this, event)" title="Gizmo Extra Options">▾</button>
+              </div>
+
+              <!-- 3. Show Overlays Split Button (Toggle + Extra Options Popover) -->
+              <div class="vp-split-btn" title="Show Overlays &amp; Extra Options">
+                <button id="btn-overlays" class="vp-icon-btn active" onclick="toggleOverlays()" title="Show Overlays (Selection Outline, Grid, Gizmos)">Overlays</button>
+                <button class="vp-arrow-btn" onclick="openExtraPopover('popover-overlays-opts', this, event)" title="Overlay Extra Options">▾</button>
+              </div>
+
+              <!-- 4. Toggle X-Ray Button -->
+              <button id="btn-xray" class="vp-icon-btn" onclick="toggleXRay()" title="Toggle X-Ray (See Through Objects)">◫</button>
+
               <div class="icon-btn-group" title="Viewport Shading Mode">
                 <button id="shade-wire" class="vp-icon-btn" onclick="setShadingMode('WIRE')" title="Wireframe">Wire</button>
                 <button id="shade-solid" class="vp-icon-btn active" onclick="setShadingMode('SOLID')" title="Solid">Solid</button>
@@ -1291,7 +1495,7 @@
 
             <div id="sculpt-cursor-ring"></div>
             <div id="vp-floating-controls">
-              <canvas id="axis-gizmo-canvas" width="72" height="72" title="Click to Snap Axis View"></canvas>
+              <canvas id="axis-gizmo-canvas" width="72" height="72" title="Axis Gizmo (X Red, Y Green, Z Blue) — Click to Snap View"></canvas>
               <button class="nav-circle-btn" onclick="zoomStep(-1.5)" title="Zoom In (+)">+</button>
               <button class="nav-circle-btn" onclick="zoomStep(1.5)" title="Zoom Out (-)">−</button>
               <button class="nav-circle-btn" onclick="fitViewportFull()" title="Fit Full Scene (Home)">⌂</button>
@@ -1380,7 +1584,7 @@
           </div>
           <textarea class="script-box" spellcheck="false">import bpy
 obj = bpy.context.active_object
-# Blender 4.x Viewport & Node Inspector
+# Blender 4.4 Viewport & Node Inspector
 print("Active:", obj.name if obj else "None")</textarea>
         </div>
       </div>
@@ -1395,8 +1599,9 @@ print("Active:", obj.name if obj else "None")</textarea>
           <div class="panel-title">
             <span style="color:#6ea8fe;">▤</span> Scene Collection
           </div>
-          <div style="display:flex; align-items:center; gap:4px;">
+          <div style="display:flex; align-items:center; gap:3px;">
             <button class="vp-icon-btn" onclick="addPrimitive('CUBE')" title="New Cube in Collection" style="padding:1px 5px; font-size:10px;">+ Add</button>
+            <button id="btn-outliner-vis-filter" class="vp-icon-btn" onclick="openMenu('menu-vp-vis', this, event)" title="Outliner Visibility &amp; Selectability Filter" style="padding:1px 4px; font-size:10px;">👁🏹</button>
             <input id="outliner-search" type="text" placeholder="Search..." oninput="renderOutliner()">
           </div>
         </div>
@@ -1659,6 +1864,8 @@ const gl = canvas.getContext('webgl', {
   powerPreference: 'high-performance'
 }) || canvas.getContext('experimental-webgl');
 
+const ENTITY_TYPES = ['MESH', 'CURVE', 'EMPTY', 'CAMERA', 'LIGHT'];
+
 const state = {
   objects: [],
   selectedId: null,
@@ -1669,8 +1876,10 @@ const state = {
   xrayEnabled: false,
   showGrid: true,
   snapEnabled: false,
-  typeVisibility: { MESH: true, CAMERA: true, LIGHT: true },
-  typeSelectable: { MESH: true, CAMERA: true, LIGHT: true },
+  typeVisibility: { MESH: true, CURVE: true, EMPTY: true, CAMERA: true, LIGHT: true },
+  typeSelectable: { MESH: true, CURVE: true, EMPTY: true, CAMERA: true, LIGHT: true },
+  gizmoOpts: { navigate: true, axes: true, object: true },
+  overlayOpts: { outline: true, grid: true, text: true, gizmo: true },
   activeTool: 'SELECT', // SELECT, CURSOR, MOVE, ROTATE, SCALE
   isOrtho: false,
   focalLength: 50,
@@ -1701,7 +1910,7 @@ function showToast(msg) {
   toastTimer = setTimeout(() => { el.style.display = 'none'; }, 1900);
 }
 
-// Fixed-position menu opener
+// Fixed-position menu & popover openers
 let activeMenuId = null;
 function openMenu(menuId, triggerEl, e) {
   e.stopPropagation();
@@ -1711,19 +1920,37 @@ function openMenu(menuId, triggerEl, e) {
   if (wasOpen) return;
 
   const rect = triggerEl.getBoundingClientRect();
-  menu.style.left = Math.min(window.innerWidth - 225, Math.max(4, rect.left)) + 'px';
+  const menuW = Math.max(225, menu.offsetWidth || 236);
+  menu.style.left = Math.min(window.innerWidth - menuW - 6, Math.max(4, rect.left)) + 'px';
   menu.style.top = (rect.bottom + 2) + 'px';
   menu.classList.add('show');
   activeMenuId = menuId;
+  if (menuId === 'menu-vp-vis') syncVisibilityPopoverUI();
+}
+
+function openExtraPopover(popId, triggerEl, e) {
+  e.stopPropagation();
+  const pop = document.getElementById(popId);
+  const wasOpen = (activeMenuId === popId && pop.classList.contains('show'));
+  closeAllMenus();
+  if (wasOpen) return;
+
+  const rect = triggerEl.getBoundingClientRect();
+  const popW = Math.max(210, pop.offsetWidth || 215);
+  pop.style.left = Math.min(window.innerWidth - popW - 6, Math.max(4, rect.left - popW + rect.width)) + 'px';
+  pop.style.top = (rect.bottom + 2) + 'px';
+  pop.classList.add('show');
+  activeMenuId = popId;
 }
 
 function closeAllMenus() {
   document.querySelectorAll('.dropdown-menu').forEach(m => m.classList.remove('show'));
+  document.querySelectorAll('.extra-opts-popover').forEach(p => p.classList.remove('show'));
   activeMenuId = null;
 }
 window.addEventListener('click', closeAllMenus);
 
-// Shaders with Blender Principled-style shading (BaseColor, Metallic, Roughness, Specular, Emission, Texture)
+// Shaders with Blender Principled-style shading, X-Ray alpha support & selection outline tint
 const VS_MESH = `
   attribute vec3 aPosition;
   attribute vec3 aNormal;
@@ -1762,21 +1989,22 @@ const FS_MESH = `
   uniform sampler2D uTexture;
   uniform bool uHasTexture;
   uniform bool uSelected;
+  uniform bool uShowOutline;
   uniform bool uUnlitWire;
   uniform float uSunPower;
   uniform float uAmbientPower;
+  uniform float uAlpha;
 
   void main() {
     if (uUnlitWire) {
-      vec3 wireCol = uSelected ? vec3(1.0, 0.62, 0.17) : vec3(0.09, 0.09, 0.09);
-      gl_FragColor = vec4(wireCol, 1.0);
+      vec3 wireCol = (uSelected && uShowOutline) ? vec3(1.0, 0.58, 0.14) : vec3(0.09, 0.09, 0.09);
+      gl_FragColor = vec4(wireCol, uAlpha);
       return;
     }
 
     vec3 albedo = uBaseColor;
     if (uHasTexture) {
       vec4 texColor = texture2D(uTexture, vTexCoord);
-      albedo = mix(uBaseColor, texColor.rgb, 0.85) * (uHasTexture ? 1.0 : 1.0);
       albedo = texColor.rgb;
     }
 
@@ -1805,10 +2033,10 @@ const FS_MESH = `
              + specTint * specAmt
              + albedo * uEmission;
 
-    if (uSelected) {
-      lit = mix(lit, vec3(1.0, 0.58, 0.15), 0.10);
+    if (uSelected && uShowOutline) {
+      lit = mix(lit, vec3(1.0, 0.56, 0.12), 0.14);
     }
-    gl_FragColor = vec4(lit, 1.0);
+    gl_FragColor = vec4(lit, uAlpha);
   }
 `;
 
@@ -1865,9 +2093,11 @@ const meshLoc = !gl ? {} : {
   uTexture: gl.getUniformLocation(meshProg, 'uTexture'),
   uHasTexture: gl.getUniformLocation(meshProg, 'uHasTexture'),
   uSelected: gl.getUniformLocation(meshProg, 'uSelected'),
+  uShowOutline: gl.getUniformLocation(meshProg, 'uShowOutline'),
   uUnlitWire: gl.getUniformLocation(meshProg, 'uUnlitWire'),
   uSunPower: gl.getUniformLocation(meshProg, 'uSunPower'),
-  uAmbientPower: gl.getUniformLocation(meshProg, 'uAmbientPower')
+  uAmbientPower: gl.getUniformLocation(meshProg, 'uAmbientPower'),
+  uAlpha: gl.getUniformLocation(meshProg, 'uAlpha')
 };
 
 const lineLoc = !gl ? {} : {
@@ -1983,10 +2213,15 @@ function buildGrid() {
     data.push(i, -size, 0, ...col, i, size, 0, ...col);
     data.push(-size, i, 0, ...col, size, i, 0, ...col);
   }
-  data.push(-size, 0, 0, 0.85, 0.25, 0.25, size, 0, 0, 0.85, 0.25, 0.25);
-  data.push(0, -size, 0, 0.25, 0.80, 0.25, 0, size, 0, 0.25, 0.80, 0.25);
+  // X axis Red, Y axis Green
+  data.push(-size, 0, 0, 0.90, 0.25, 0.25, size, 0, 0, 0.90, 0.25, 0.25);
+  data.push(0, -size, 0, 0.25, 0.85, 0.28, 0, size, 0, 0.25, 0.85, 0.28);
   const arr = new Float32Array(data);
-  if (gl) { gridBuffer = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, gridBuffer); gl.bufferData(gl.ARRAY_BUFFER, arr, gl.STATIC_DRAW); }
+  if (gl) {
+    gridBuffer = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, gridBuffer);
+    gl.bufferData(gl.ARRAY_BUFFER, arr, gl.STATIC_DRAW);
+  }
   gridVertCount = arr.length / 6;
 }
 buildGrid();
@@ -2145,16 +2380,35 @@ function evaluateModifiers(obj) {
   }
 }
 
+function inferEntityType(name, explicitType) {
+  if (explicitType && ENTITY_TYPES.includes(explicitType)) return explicitType;
+  const n = (name || '').toLowerCase();
+  if (n.startsWith('camera')) return 'CAMERA';
+  if (n.startsWith('light')) return 'LIGHT';
+  if (n.startsWith('curve') || n.startsWith('bezier') || n.startsWith('path')) return 'CURVE';
+  if (n.startsWith('empty')) return 'EMPTY';
+  return 'MESH';
+}
+
+function getEntityIcon(entityType) {
+  if (entityType === 'CAMERA') return '🎥';
+  if (entityType === 'LIGHT') return '💡';
+  if (entityType === 'CURVE') return '〰';
+  if (entityType === 'EMPTY') return '⌖';
+  return '△';
+}
+
 let objIdCounter = 1;
-function createSceneObject(name, positions, normals, uvs, colorHex = '#b8b8b8') {
+function createSceneObject(name, positions, normals, uvs, colorHex = '#b8b8b8', explicitType = null) {
   if (!uvs || uvs.length === 0) uvs = generateBoxUVs(positions, normals);
 
-  const inferredType = name.toLowerCase().startsWith('camera') ? 'CAMERA' : (name.toLowerCase().startsWith('light') ? 'LIGHT' : 'MESH');
+  const entityType = inferEntityType(name, explicitType);
   const obj = {
     id: objIdCounter++,
     name,
-    entityType: inferredType,
+    entityType,
     visible: true,
+    selectable: true,
     pos: [0, 0, 0],
     rot: [0, 0, 0],
     scl: [1, 1, 1],
@@ -2270,7 +2524,7 @@ function addPrimitive(type) {
 
   const count = state.objects.filter(o => o.name.startsWith(name)).length;
   const finalName = count > 0 ? `${name}.${String(count).padStart(3, '0')}` : name;
-  const obj = createSceneObject(finalName, new Float32Array(pos), new Float32Array(norm), new Float32Array(uv));
+  const obj = createSceneObject(finalName, new Float32Array(pos), new Float32Array(norm), new Float32Array(uv), '#b8b8b8', 'MESH');
   if (state.objects.length > 1) {
     obj.pos = [(state.objects.length - 1) * 2.2, 0, 0];
     updateUI();
@@ -2431,7 +2685,9 @@ function pushUndoSnapshot() {
     objects: state.objects.map(o => ({
       id: o.id,
       name: o.name,
+      entityType: o.entityType,
       visible: o.visible,
+      selectable: o.selectable,
       pos: [...o.pos],
       rot: [...o.rot],
       scl: [...o.scl],
@@ -2456,11 +2712,13 @@ function pushUndoSnapshot() {
 
 function restoreSnapshot(snap) {
   state.objects.forEach(o => {
-    gl.deleteBuffer(o.posBuf);
-    gl.deleteBuffer(o.normBuf);
-    gl.deleteBuffer(o.uvBuf);
-    gl.deleteBuffer(o.wireBuf);
-    if (o.texture) gl.deleteTexture(o.texture);
+    if (gl) {
+      gl.deleteBuffer(o.posBuf);
+      gl.deleteBuffer(o.normBuf);
+      gl.deleteBuffer(o.uvBuf);
+      gl.deleteBuffer(o.wireBuf);
+      if (o.texture) gl.deleteTexture(o.texture);
+    }
   });
   state.objects = [];
   snap.objects.forEach(d => {
@@ -2469,16 +2727,18 @@ function restoreSnapshot(snap) {
       new Float32Array(d.basePositions),
       new Float32Array(d.baseNormals),
       new Float32Array(d.baseUvs),
-      d.colorHex
+      d.colorHex,
+      d.entityType
     );
     obj.id = d.id;
-    obj.visible = d.visible;
+    obj.visible = d.visible !== false;
+    obj.selectable = d.selectable !== false;
     obj.pos = [...d.pos];
     obj.rot = [...d.rot];
     obj.scl = [...d.scl];
     obj.metallic = d.metallic || 0;
-    obj.roughness = d.roughness || 0.5;
-    obj.specular = d.specular || 0.5;
+    obj.roughness = d.roughness ?? 0.5;
+    obj.specular = d.specular ?? 0.5;
     obj.emission = d.emission || 0;
     obj.modifiers = d.modifiers || [];
     obj.keyframes = d.keyframes || [];
@@ -2497,7 +2757,8 @@ function undoAction() {
   const currentSnap = {
     selectedId: state.selectedId,
     objects: state.objects.map(o => ({
-      id: o.id, name: o.name, visible: o.visible, pos: [...o.pos], rot: [...o.rot], scl: [...o.scl],
+      id: o.id, name: o.name, entityType: o.entityType, visible: o.visible, selectable: o.selectable,
+      pos: [...o.pos], rot: [...o.rot], scl: [...o.scl],
       colorHex: o.colorHex, metallic: o.metallic, roughness: o.roughness, specular: o.specular, emission: o.emission,
       textureDataUrl: o.textureDataUrl, basePositions: Array.from(o.basePositions), baseNormals: Array.from(o.baseNormals),
       baseUvs: Array.from(o.baseUvs), modifiers: JSON.parse(JSON.stringify(o.modifiers || [])),
@@ -2515,7 +2776,8 @@ function redoAction() {
   const currentSnap = {
     selectedId: state.selectedId,
     objects: state.objects.map(o => ({
-      id: o.id, name: o.name, visible: o.visible, pos: [...o.pos], rot: [...o.rot], scl: [...o.scl],
+      id: o.id, name: o.name, entityType: o.entityType, visible: o.visible, selectable: o.selectable,
+      pos: [...o.pos], rot: [...o.rot], scl: [...o.scl],
       colorHex: o.colorHex, metallic: o.metallic, roughness: o.roughness, specular: o.specular, emission: o.emission,
       textureDataUrl: o.textureDataUrl, basePositions: Array.from(o.basePositions), baseNormals: Array.from(o.baseNormals),
       baseUvs: Array.from(o.baseUvs), modifiers: JSON.parse(JSON.stringify(o.modifiers || [])),
@@ -2531,12 +2793,14 @@ function redoAction() {
 function saveSceneJSON() {
   closeAllMenus();
   const data = {
-    version: 'blender-web-4.x',
+    version: 'blender-web-4.4',
     bgColor: state.bgColor,
     sunPower: state.sunPower,
     objects: state.objects.map(o => ({
       name: o.name,
+      entityType: o.entityType,
       visible: o.visible,
+      selectable: o.selectable,
       pos: o.pos,
       rot: o.rot,
       scl: o.scl,
@@ -2580,12 +2844,15 @@ function handleSceneFileSelected(e) {
       pushUndoSnapshot();
       while (state.objects.length) {
         const o = state.objects.pop();
-        gl.deleteBuffer(o.posBuf); gl.deleteBuffer(o.normBuf); gl.deleteBuffer(o.uvBuf); gl.deleteBuffer(o.wireBuf);
-        if (o.texture) gl.deleteTexture(o.texture);
+        if (gl) {
+          gl.deleteBuffer(o.posBuf); gl.deleteBuffer(o.normBuf); gl.deleteBuffer(o.uvBuf); gl.deleteBuffer(o.wireBuf);
+          if (o.texture) gl.deleteTexture(o.texture);
+        }
       }
       data.objects.forEach(d => {
-        const obj = createSceneObject(d.name, new Float32Array(d.basePositions), new Float32Array(d.baseNormals), new Float32Array(d.baseUvs), d.colorHex || '#b8b8b8');
+        const obj = createSceneObject(d.name, new Float32Array(d.basePositions), new Float32Array(d.baseNormals), new Float32Array(d.baseUvs), d.colorHex || '#b8b8b8', d.entityType);
         obj.visible = d.visible !== false;
+        obj.selectable = d.selectable !== false;
         obj.pos = d.pos || [0,0,0];
         obj.rot = d.rot || [0,0,0];
         obj.scl = d.scl || [1,1,1];
@@ -2613,7 +2880,9 @@ function parseAndLoadOBJ(objText, fileName) {
   pushUndoSnapshot();
   const rawV = [], rawVT = [], rawVN = [];
   const outPos = [], outNorm = [], outUV = [];
-  const lines = objText.split(/\r?\n/);
+  const lines = objText.split(/
+?
+/);
 
   function resolveIndex(idxStr, arrayLen) {
     const idx = parseInt(idxStr, 10);
@@ -2688,7 +2957,7 @@ function parseAndLoadOBJ(objText, fileName) {
   }
 
   const cleanName = fileName.replace(/\.obj$/i, '');
-  const obj = createSceneObject(cleanName, posArr, normArr, uvArr, '#c4c4c4');
+  const obj = createSceneObject(cleanName, posArr, normArr, uvArr, '#c4c4c4', 'MESH');
   const maxDim = Math.max(b.size[0], b.size[1], b.size[2]);
   if (maxDim > 25) obj.scl = [4.0 / maxDim, 4.0 / maxDim, 4.0 / maxDim];
   else if (maxDim < 0.05) obj.scl = [2.0 / maxDim, 2.0 / maxDim, 2.0 / maxDim];
@@ -2737,17 +3006,18 @@ function handleTextureFileSelected(e) {
 function applyImageUrlToObject(obj, dataUrl, label = 'Texture') {
   const img = new Image();
   img.onload = () => {
-    const tex = gl.createTexture();
-    gl.bindTexture(gl.TEXTURE_2D, tex);
-    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-
-    if (obj.texture) gl.deleteTexture(obj.texture);
-    obj.texture = tex;
+    if (gl) {
+      const tex = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      if (obj.texture) gl.deleteTexture(obj.texture);
+      obj.texture = tex;
+    }
     obj.textureDataUrl = dataUrl;
 
     if (state.shadingMode === 'SOLID' || state.shadingMode === 'WIRE') {
@@ -2791,7 +3061,7 @@ function clearSelectedTexture() {
   const obj = getSelectedObject();
   if (!obj) return;
   pushUndoSnapshot();
-  if (obj.texture) { gl.deleteTexture(obj.texture); obj.texture = null; }
+  if (gl && obj.texture) { gl.deleteTexture(obj.texture); obj.texture = null; }
   obj.textureDataUrl = null;
   updateUI();
   state.needsRender = true;
@@ -2801,7 +3071,7 @@ function clearSelectedTexture() {
 // Viewport Framing & Camera
 function fitViewportFull() {
   closeAllMenus();
-  const visibleObjs = state.objects.filter(o => o.visible);
+  const visibleObjs = state.objects.filter(o => isObjectVisibleInViewport(o));
   if (visibleObjs.length === 0) {
     state.camTarget = [0, 0, 0];
     state.camDistance = 6.5;
@@ -2863,6 +3133,12 @@ function getSelectedObject() {
 }
 
 function selectObject(id) {
+  const obj = state.objects.find(o => o.id === id);
+  if (!obj) return;
+  if (!isObjectSelectableInViewport(obj)) {
+    showToast(obj.name + ' is not selectable (check 🏹 / 👁 filter)');
+    return;
+  }
   state.selectedId = id;
   updateUI();
   state.needsRender = true;
@@ -2875,13 +3151,16 @@ function deleteSelected() {
   const idx = state.objects.findIndex(o => o.id === state.selectedId);
   if (idx !== -1) {
     const obj = state.objects[idx];
-    gl.deleteBuffer(obj.posBuf);
-    gl.deleteBuffer(obj.normBuf);
-    gl.deleteBuffer(obj.uvBuf);
-    gl.deleteBuffer(obj.wireBuf);
-    if (obj.texture) gl.deleteTexture(obj.texture);
+    if (gl) {
+      gl.deleteBuffer(obj.posBuf);
+      gl.deleteBuffer(obj.normBuf);
+      gl.deleteBuffer(obj.uvBuf);
+      gl.deleteBuffer(obj.wireBuf);
+      if (obj.texture) gl.deleteTexture(obj.texture);
+    }
     state.objects.splice(idx, 1);
-    state.selectedId = state.objects.length ? state.objects[state.objects.length - 1].id : null;
+    const nextSel = state.objects.slice().reverse().find(o => isObjectSelectableInViewport(o));
+    state.selectedId = nextSel ? nextSel.id : null;
     updateUI();
     state.needsRender = true;
     showToast('Deleted ' + obj.name);
@@ -2898,7 +3177,8 @@ function duplicateSelected() {
     new Float32Array(src.basePositions),
     new Float32Array(src.baseNormals),
     new Float32Array(src.baseUvs),
-    src.colorHex
+    src.colorHex,
+    src.entityType
   );
   copy.pos = [src.pos[0] + 1.5, src.pos[1], src.pos[2]];
   copy.rot = [...src.rot];
@@ -2969,6 +3249,8 @@ const gizmoCanvas = document.getElementById('axis-gizmo-canvas');
 const gCtx = gizmoCanvas.getContext('2d');
 function drawAxisGizmo() {
   gCtx.clearRect(0, 0, 72, 72);
+  if (!state.showGizmos || !state.showOverlays || !state.gizmoOpts.navigate) return;
+
   const cx = 36, cy = 36, r = 24;
   const cosP = Math.cos(state.camPitch), sinP = Math.sin(state.camPitch);
   const cosY = Math.cos(state.camYaw), sinY = Math.sin(state.camYaw);
@@ -3027,7 +3309,6 @@ if (typeof ResizeObserver !== 'undefined') {
 }
 window.addEventListener('resize', () => { syncCanvasSize(); state.needsRender = true; });
 
-
 const ctx2d = !gl ? canvas.getContext('2d') : null;
 function projectPoint2D(pt, viewProj, width, height) {
   const m = viewProj;
@@ -3044,13 +3325,15 @@ function projectPoint2D(pt, viewProj, width, height) {
     depth: (m[2]*x + m[6]*y + m[10]*z + m[14]) / clipW
   };
 }
+
 function renderFallback2D() {
   if (!ctx2d) return;
   const w = canvas.width, h = canvas.height;
   ctx2d.fillStyle = `rgb(${Math.round(state.bgColor[0]*255)},${Math.round(state.bgColor[1]*255)},${Math.round(state.bgColor[2]*255)})`;
   ctx2d.fillRect(0, 0, w, h);
   const { viewProj } = getCameraMatrices();
-  if (state.showOverlays && state.showGrid) {
+  const showGridNow = state.showOverlays && state.overlayOpts.grid && state.showGrid;
+  if (showGridNow) {
     ctx2d.lineWidth = 1;
     for (let i = -10; i <= 10; i++) {
       ctx2d.strokeStyle = (i === 0) ? '#555' : '#2e2e2e';
@@ -3061,8 +3344,9 @@ function renderFallback2D() {
     }
   }
   state.objects.forEach(obj => {
-    if (!isObjectSelectableInViewport(obj)) return;
+    if (!isObjectVisibleInViewport(obj)) return;
     const isSel = obj.id === state.selectedId;
+    const showOutline = isSel && state.showOverlays && state.overlayOpts.outline;
     const model = Mat4.compose(obj.pos, obj.rot, obj.scl);
     const p = obj.positions, n = obj.normals, faces = [];
     for (let i = 0; i < p.length; i += 9) {
@@ -3080,6 +3364,8 @@ function renderFallback2D() {
     }
     faces.sort((a, b) => b.avgDepth - a.avgDepth);
     const rgb = obj.colorRgb || [0.72, 0.72, 0.72];
+    ctx2d.save();
+    if (state.xrayEnabled) ctx2d.globalAlpha = 0.42;
     faces.forEach(f => {
       ctx2d.beginPath();
       ctx2d.moveTo(f.pts[0].sx, f.pts[0].sy);
@@ -3087,15 +3373,17 @@ function renderFallback2D() {
       ctx2d.lineTo(f.pts[2].sx, f.pts[2].sy);
       ctx2d.closePath();
       if (state.shadingMode !== 'WIRE') {
-        ctx2d.fillStyle = `rgb(${Math.min(255,Math.round(rgb[0]*255*f.light))},${Math.min(255,Math.round(rgb[1]*255*f.light))},${Math.min(255,Math.round(rgb[2]*255*f.light))})`;
+        const rCol = showOutline ? Math.min(255, Math.round(rgb[0]*255*f.light*0.85 + 40)) : Math.min(255,Math.round(rgb[0]*255*f.light));
+        ctx2d.fillStyle = `rgb(${rCol},${Math.min(255,Math.round(rgb[1]*255*f.light))},${Math.min(255,Math.round(rgb[2]*255*f.light))})`;
         ctx2d.fill();
       }
-      if (state.shadingMode === 'WIRE' || isSel) {
-        ctx2d.strokeStyle = isSel ? '#ff9f43' : '#181818';
-        ctx2d.lineWidth = isSel ? 1.2 : 0.7;
+      if (state.shadingMode === 'WIRE' || showOutline) {
+        ctx2d.strokeStyle = showOutline ? '#ff9f43' : '#181818';
+        ctx2d.lineWidth = showOutline ? 1.4 : 0.7;
         ctx2d.stroke();
       }
     });
+    ctx2d.restore();
   });
   drawAxisGizmo();
 }
@@ -3106,9 +3394,7 @@ function render() {
   if (state.isPlaying) {
     state.frame = (state.frame % 250) + 1;
     document.getElementById('frame-current-input').value = state.frame;
-    syncVisibilityPopoverUI();
-updateTimelineScrubber();
-updateBrushRadius(45);
+    updateTimelineScrubber();
     state.objects.forEach(o => {
       if (o.spinAnim) o.rot[2] = (o.rot[2] + 1.5) % 360;
       evaluateKeyframeAtFrame(o, state.frame);
@@ -3120,7 +3406,6 @@ updateBrushRadius(45);
     state.needsRender = true;
   }
 
-
   if (state.needsRender) {
     state.needsRender = false;
     if (!gl) { renderFallback2D(); requestAnimationFrame(render); return; }
@@ -3128,9 +3413,19 @@ updateBrushRadius(45);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     gl.enable(gl.DEPTH_TEST);
 
-    const { viewProj, eye } = getCameraMatrices();
+    if (state.xrayEnabled) {
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+      gl.depthMask(false);
+    } else {
+      gl.disable(gl.BLEND);
+      gl.depthMask(true);
+    }
 
-    if (state.showOverlays && state.showGrid) {
+    const { viewProj, eye } = getCameraMatrices();
+    const showGridNow = state.showOverlays && state.overlayOpts.grid && state.showGrid;
+
+    if (showGridNow) {
       gl.useProgram(lineProg);
       gl.uniformMatrix4fv(lineLoc.uViewProj, false, viewProj);
       gl.bindBuffer(gl.ARRAY_BUFFER, gridBuffer);
@@ -3146,9 +3441,12 @@ updateBrushRadius(45);
     gl.uniform3fv(meshLoc.uEyePos, eye);
     gl.uniform1f(meshLoc.uSunPower, state.sunPower);
     gl.uniform1f(meshLoc.uAmbientPower, state.ambientPower);
+    gl.uniform1f(meshLoc.uAlpha, state.xrayEnabled ? 0.42 : 1.0);
+
+    const outlineActive = state.showOverlays && state.overlayOpts.outline;
 
     state.objects.forEach(obj => {
-      if (!isObjectSelectableInViewport(obj)) return;
+      if (!isObjectVisibleInViewport(obj)) return;
       const model = Mat4.compose(obj.pos, obj.rot, obj.scl);
       const normalMat = Mat4.normalFromMat4(model);
       const isSelected = (obj.id === state.selectedId);
@@ -3161,6 +3459,7 @@ updateBrushRadius(45);
       gl.uniform1f(meshLoc.uSpecular, obj.specular ?? 0.5);
       gl.uniform1f(meshLoc.uEmission, obj.emission || 0.0);
       gl.uniform1i(meshLoc.uSelected, isSelected ? 1 : 0);
+      gl.uniform1i(meshLoc.uShowOutline, outlineActive ? 1 : 0);
 
       const useTex = (obj.texture !== null && (state.shadingMode === 'MATERIAL' || state.shadingMode === 'RENDERED'));
       gl.uniform1i(meshLoc.uHasTexture, useTex ? 1 : 0);
@@ -3187,7 +3486,7 @@ updateBrushRadius(45);
         gl.drawArrays(gl.TRIANGLES, 0, obj.vertCount);
       }
 
-      if (state.shadingMode === 'WIRE' || (isSelected && state.showOverlays)) {
+      if (state.shadingMode === 'WIRE' || (isSelected && outlineActive)) {
         gl.uniform1i(meshLoc.uUnlitWire, 1);
         gl.bindBuffer(gl.ARRAY_BUFFER, obj.wireBuf);
         gl.enableVertexAttribArray(meshLoc.aPosition);
@@ -3201,7 +3500,7 @@ updateBrushRadius(45);
     gl.depthMask(true);
     gl.disable(gl.BLEND);
     const selForGizmo = getSelectedObject();
-    if (selForGizmo && isObjectVisibleInViewport(selForGizmo) && state.showGizmos && state.showOverlays) {
+    if (selForGizmo && isObjectVisibleInViewport(selForGizmo) && state.showGizmos && state.gizmoOpts.axes && state.showOverlays && state.overlayOpts.gizmo) {
       draw3DTransformGizmo(selForGizmo, getCameraMatrices().viewProj);
     }
     drawAxisGizmo();
@@ -3209,7 +3508,6 @@ updateBrushRadius(45);
 
   requestAnimationFrame(render);
 }
-
 
 // Ray-AABB picking for 3D viewport object selection
 function rayIntersectsAABB(ro, rd, minB, maxB) {
@@ -3300,13 +3598,14 @@ function pickObjectAtScreen(clientX, clientY) {
 
 let gizmoLineBuf = gl ? gl.createBuffer() : null;
 function draw3DTransformGizmo(obj, viewProj) {
-  if (!gl || !gizmoLineBuf || !obj || !state.showOverlays || !state.showGizmos) return;
+  if (!gl || !gizmoLineBuf || !obj || !state.showOverlays || !state.overlayOpts.gizmo || !state.showGizmos || !state.gizmoOpts.axes) return;
   const len = Math.max(1.2, state.camDistance * 0.22);
   const ox = obj.pos[0], oy = obj.pos[1], oz = obj.pos[2];
+  // Blender axis color coding: X = Red, Y = Green, Z = Blue
   const verts = new Float32Array([
-    ox, oy, oz, 1.0, 0.28, 0.28,   ox + len, oy, oz, 1.0, 0.28, 0.28,
-    ox, oy, oz, 0.28, 0.90, 0.35,   ox, oy + len, oz, 0.28, 0.90, 0.35,
-    ox, oy, oz, 0.28, 0.62, 1.00,   ox, oy, oz + len, 0.28, 0.62, 1.00
+    ox, oy, oz, 1.0, 0.25, 0.25,   ox + len, oy, oz, 1.0, 0.25, 0.25,
+    ox, oy, oz, 0.25, 0.90, 0.30,   ox, oy + len, oz, 0.25, 0.90, 0.30,
+    ox, oy, oz, 0.25, 0.58, 1.00,   ox, oy, oz + len, 0.25, 0.58, 1.00
   ]);
   gl.disable(gl.DEPTH_TEST);
   gl.useProgram(lineProg);
@@ -3320,7 +3619,6 @@ function draw3DTransformGizmo(obj, viewProj) {
   gl.drawArrays(gl.LINES, 0, 6);
   gl.enable(gl.DEPTH_TEST);
 }
-
 
 function bevelSelectedMesh() {
   const obj = getSelectedObject();
@@ -3347,11 +3645,9 @@ function bevelSelectedMesh() {
     const ub = [srcUv[uIdx+2] || 0, srcUv[uIdx+3] || 0];
     const uc = [srcUv[uIdx+4] || 0, srcUv[uIdx+5] || 0];
 
-    // Inner beveled face
     nextPos.push(...ia, ...ib, ...ic);
     nextUv.push(...ua, ...ub, ...uc);
 
-    // Outer collar quads split into triangles
     const quads = [[a, b, ib, ia], [b, c, ic, ib], [c, a, ia, ic]];
     quads.forEach(q => {
       nextPos.push(...q[0], ...q[1], ...q[2], ...q[0], ...q[2], ...q[3]);
@@ -3398,7 +3694,6 @@ function addMonkeyHeadPreset() {
     }
   }
 
-  // Cranium + snout + ears + eye ridges
   addEllipsoidPart(0, 0, 0.1, 1.05, 0.95, 0.95, 18, 24);
   addEllipsoidPart(0, -0.78, -0.15, 0.62, 0.45, 0.48, 14, 18);
   addEllipsoidPart(-1.12, 0.05, 0.12, 0.24, 0.52, 0.58, 12, 16);
@@ -3408,10 +3703,10 @@ function addMonkeyHeadPreset() {
 
   const count = state.objects.filter(o => o.name.startsWith('Suzanne')).length;
   const finalName = count > 0 ? `Suzanne.${String(count).padStart(3, '0')}` : 'Suzanne';
-  const obj = createSceneObject(finalName, new Float32Array(pos), new Float32Array(norm), new Float32Array(uv), '#c2855a');
+  const obj = createSceneObject(finalName, new Float32Array(pos), new Float32Array(norm), new Float32Array(uv), '#c2855a', 'MESH');
   obj.roughness = 0.42;
   fitViewportFull();
-  showToast('Added ' + finalName + ' sculpted head');
+  showToast('Added ' + finalName + ' monkey head');
 }
 
 function subdivideSelectedMesh() {
@@ -3508,6 +3803,11 @@ canvas.addEventListener('mousedown', e => {
   downMouseX = e.clientX;
   downMouseY = e.clientY;
   if (e.button === 0 && state.interactionMode === 'SCULPT') {
+    const sel = getSelectedObject();
+    if (!sel || !isObjectSelectableInViewport(sel)) {
+      showToast('Select a selectable mesh object to sculpt');
+      return;
+    }
     pushUndoSnapshot();
     isSculpting = true;
     return;
@@ -3533,7 +3833,7 @@ window.addEventListener('mousemove', e => {
 
   if (isSculpting) {
     const obj = getSelectedObject();
-    if (obj) {
+    if (obj && isObjectSelectableInViewport(obj)) {
       applyLocalizedSculpt(obj, dx, dy, !!e.shiftKey);
     }
     return;
@@ -3612,6 +3912,7 @@ canvas.addEventListener('wheel', e => {
 }, { passive: false });
 
 gizmoCanvas.addEventListener('click', e => {
+  if (!state.showGizmos || !state.showOverlays || !state.gizmoOpts.navigate) return;
   const rect = gizmoCanvas.getBoundingClientRect();
   const x = e.clientX - rect.left - 36;
   const y = e.clientY - rect.top - 36;
@@ -3620,7 +3921,7 @@ gizmoCanvas.addEventListener('click', e => {
 });
 
 window.addEventListener('keydown', e => {
-  if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT') return;
+  if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT' || e.target.tagName === 'TEXTAREA') return;
   const k = e.key.toLowerCase();
   if ((e.ctrlKey || e.metaKey) && k === 'z') { e.preventDefault(); if (e.shiftKey) redoAction(); else undoAction(); return; }
   if ((e.ctrlKey || e.metaKey) && k === 'y') { e.preventDefault(); redoAction(); return; }
@@ -3670,7 +3971,7 @@ window.addEventListener('keydown', e => {
 function startModalTransform(mode) {
   closeAllMenus();
   const obj = getSelectedObject();
-  if (!obj) { showToast('Select an object first'); return; }
+  if (!obj || !isObjectSelectableInViewport(obj)) { showToast('Select a selectable object first'); return; }
   pushUndoSnapshot();
   state.modalAction = mode;
   state.axisConstraint = null;
@@ -3684,6 +3985,7 @@ function updateUI() {
   renderOutliner();
   renderModifiersUI();
   renderKeyframeMarkers();
+  syncOverlayTextVisibility();
   const obj = getSelectedObject();
   const totalTris = state.objects.reduce((acc, o) => acc + o.triCount, 0);
   const totalVerts = state.objects.reduce((acc, o) => acc + o.vertCount, 0);
@@ -3735,17 +4037,26 @@ function renderOutliner() {
 
   state.objects.forEach(obj => {
     if (query && !obj.name.toLowerCase().includes(query)) return;
+    const typeVis = state.typeVisibility[obj.entityType] !== false;
+    const typeSel = state.typeSelectable[obj.entityType] !== false;
+    const effVis = obj.visible && typeVis;
+    const effSel = obj.selectable && typeSel;
     const row = document.createElement('div');
-    row.className = 'outliner-row' + (obj.id === state.selectedId ? ' selected active-obj' : '');
+    row.className = 'outliner-row'
+      + (obj.id === state.selectedId ? ' selected active-obj' : '')
+      + (!effSel ? ' locked-row' : '');
     row.onclick = () => selectObject(obj.id);
     row.innerHTML = `
-      <div class="outliner-left">
-        <span style="color:#ff9f43;">△</span>
+      <div class="outliner-left" style="${!effVis ? 'opacity:0.48;' : ''}">
+        <span style="color:#ff9f43;">${getEntityIcon(obj.entityType)}</span>
         <span>${obj.name}</span>
       </div>
       <div class="outliner-actions">
-        <span class="outliner-icon-act" title="Toggle Visibility" onclick="toggleObjVisibility(${obj.id}, event)">
-          ${obj.visible ? '👁' : '🚫'}
+        <span class="outliner-icon-act" title="Toggle Object Selectability" onclick="toggleObjSelectable(${obj.id}, event)">
+          ${effSel ? '🏹' : '🔒'}
+        </span>
+        <span class="outliner-icon-act" title="Toggle Object Visibility" onclick="toggleObjVisibility(${obj.id}, event)">
+          ${effVis ? '👁' : '🚫'}
         </span>
       </div>
     `;
@@ -3760,7 +4071,22 @@ function toggleObjVisibility(id, e) {
     obj.visible = !obj.visible;
     renderOutliner();
     state.needsRender = true;
-    showToast(obj.name + (obj.visible ? ' shown' : ' hidden'));
+    showToast(obj.name + (obj.visible ? ' visible' : ' hidden'));
+  }
+}
+
+function toggleObjSelectable(id, e) {
+  e.stopPropagation();
+  const obj = state.objects.find(o => o.id === id);
+  if (obj) {
+    obj.selectable = !obj.selectable;
+    if (!obj.selectable && state.selectedId === obj.id) {
+      const fallback = state.objects.find(o => o.id !== obj.id && isObjectSelectableInViewport(o));
+      state.selectedId = fallback ? fallback.id : null;
+    }
+    updateUI();
+    state.needsRender = true;
+    showToast(obj.name + (obj.selectable ? ' selectable' : ' locked (non-selectable)'));
   }
 }
 
@@ -3868,7 +4194,7 @@ function setInteractionMode(mode) {
   updateSculptRing();
 }
 
-
+// Blender 4.4 Selectability, Visibility, Gizmos, Overlays & X-Ray Mechanics
 function isObjectVisibleInViewport(obj) {
   if (!obj || !obj.visible) return false;
   const t = obj.entityType || 'MESH';
@@ -3877,28 +4203,52 @@ function isObjectVisibleInViewport(obj) {
 
 function isObjectSelectableInViewport(obj) {
   if (!isObjectVisibleInViewport(obj)) return false;
+  if (obj.selectable === false) return false;
   const t = obj.entityType || 'MESH';
   return state.typeSelectable[t] !== false;
 }
 
 function syncVisibilityPopoverUI() {
-  const mVis = document.getElementById('vis-icon-MESH');
-  const mSel = document.getElementById('sel-icon-MESH');
-  const cVis = document.getElementById('vis-icon-CAMERA');
-  const lVis = document.getElementById('vis-icon-LIGHT');
-  if (mVis) mVis.textContent = state.typeVisibility.MESH ? '👁 Visible' : '🚫 Hidden';
-  if (mSel) mSel.textContent = state.typeSelectable.MESH ? '🏹 Selectable' : '🔒 Locked';
-  if (cVis) cVis.textContent = state.typeVisibility.CAMERA ? '👁 Visible' : '🚫 Hidden';
-  if (lVis) lVis.textContent = state.typeVisibility.LIGHT ? '💡 Visible' : '🚫 Hidden';
+  ENTITY_TYPES.forEach(t => {
+    const vBtn = document.getElementById('vis-btn-' + t);
+    const sBtn = document.getElementById('sel-btn-' + t);
+    if (vBtn) {
+      const vOn = state.typeVisibility[t] !== false;
+      vBtn.classList.toggle('on', vOn);
+      vBtn.classList.toggle('off', !vOn);
+    }
+    if (sBtn) {
+      const sOn = state.typeSelectable[t] !== false;
+      sBtn.classList.toggle('on', sOn);
+      sBtn.classList.toggle('off', !sOn);
+    }
+  });
+  const anyRestricted = ENTITY_TYPES.some(t => !state.typeVisibility[t] || !state.typeSelectable[t]);
+  const vpBtn = document.getElementById('btn-vis-filter');
+  if (vpBtn) vpBtn.classList.toggle('active', anyRestricted);
 }
 
 function toggleEntityType(entityType, prop, e) {
   if (e) e.stopPropagation();
   if (prop === 'visible') {
     state.typeVisibility[entityType] = !state.typeVisibility[entityType];
+    if (!state.typeVisibility[entityType]) {
+      const sel = getSelectedObject();
+      if (sel && sel.entityType === entityType) {
+        const nextSel = state.objects.find(o => isObjectSelectableInViewport(o));
+        state.selectedId = nextSel ? nextSel.id : null;
+      }
+    }
     showToast(`${entityType} visibility: ${state.typeVisibility[entityType] ? 'ON' : 'OFF'}`);
   } else {
     state.typeSelectable[entityType] = !state.typeSelectable[entityType];
+    if (!state.typeSelectable[entityType]) {
+      const sel = getSelectedObject();
+      if (sel && sel.entityType === entityType) {
+        const nextSel = state.objects.find(o => isObjectSelectableInViewport(o));
+        state.selectedId = nextSel ? nextSel.id : null;
+      }
+    }
     showToast(`${entityType} selectability: ${state.typeSelectable[entityType] ? 'ON' : 'OFF'}`);
   }
   syncVisibilityPopoverUI();
@@ -3906,12 +4256,38 @@ function toggleEntityType(entityType, prop, e) {
   state.needsRender = true;
 }
 
+function resetVisibilityAndSelectability(e) {
+  if (e) e.stopPropagation();
+  ENTITY_TYPES.forEach(t => {
+    state.typeVisibility[t] = true;
+    state.typeSelectable[t] = true;
+  });
+  state.objects.forEach(o => { o.visible = true; o.selectable = true; });
+  syncVisibilityPopoverUI();
+  updateUI();
+  state.needsRender = true;
+  showToast('All entity visibility & selectability enabled');
+}
+
 function toggleGizmos() {
   state.showGizmos = !state.showGizmos;
   const btn = document.getElementById('btn-gizmo-toggle');
   if (btn) btn.classList.toggle('active', state.showGizmos);
   state.needsRender = true;
-  showToast(state.showGizmos ? 'Gizmos ON (X Red, Y Green, Z Blue)' : 'Gizmos OFF');
+  showToast(state.showGizmos ? 'Show Gizmo ON (X Red, Y Green, Z Blue)' : 'Show Gizmo OFF');
+}
+
+function toggleGizmoSubOption(key, checked) {
+  state.gizmoOpts[key] = !!checked;
+  state.needsRender = true;
+  showToast(`Gizmo ${key}: ${checked ? 'ON' : 'OFF'}`);
+}
+
+function syncOverlayTextVisibility() {
+  const infoEl = document.getElementById('vp-overlay-info');
+  if (!infoEl) return;
+  const showText = state.showOverlays && state.overlayOpts.text;
+  infoEl.classList.toggle('hidden-overlay', !showText);
 }
 
 function toggleXRay() {
@@ -3919,14 +4295,23 @@ function toggleXRay() {
   const btn = document.getElementById('btn-xray');
   if (btn) btn.classList.toggle('active', state.xrayEnabled);
   state.needsRender = true;
-  showToast(state.xrayEnabled ? 'X-Ray Display ON' : 'X-Ray Display OFF');
+  showToast(state.xrayEnabled ? 'Toggle X-Ray ON (See-Through)' : 'Toggle X-Ray OFF');
 }
 
 function toggleOverlays() {
   state.showOverlays = !state.showOverlays;
-  document.getElementById('btn-overlays').classList.toggle('active', state.showOverlays);
+  const btn = document.getElementById('btn-overlays');
+  if (btn) btn.classList.toggle('active', state.showOverlays);
+  syncOverlayTextVisibility();
   state.needsRender = true;
-  showToast(state.showOverlays ? 'Overlays ON (Outlines & Grid)' : 'Overlays OFF (Clean Viewport — Selection still in Outliner)');
+  showToast(state.showOverlays ? 'Show Overlays ON (Outlines, Grid & Gizmos)' : 'Show Overlays OFF (Clean Viewport — Selection still in Outliner)');
+}
+
+function toggleOverlaySubOption(key, checked) {
+  state.overlayOpts[key] = !!checked;
+  syncOverlayTextVisibility();
+  state.needsRender = true;
+  showToast(`Overlay ${key}: ${checked ? 'ON' : 'OFF'}`);
 }
 
 function toggleGrid() {
@@ -3979,7 +4364,7 @@ function setActiveTool(tool) {
 
   if (tool === 'CURSOR') {
     const obj = getSelectedObject();
-    if (obj) {
+    if (obj && isObjectSelectableInViewport(obj)) {
       pushUndoSnapshot();
       obj.pos = [0, 0, 0];
       updateUI();
@@ -4020,7 +4405,7 @@ function openWorkspaceDrawer(wsName) {
   const obj = getSelectedObject();
 
   title.textContent = wsName + ' Workspace';
-  if (wsName === 'Shading' || wsName === 'UV Editing') {
+  if (wsName === 'Shading' || wsName === 'UV Editing' || wsName === 'Texture Paint') {
     body.innerHTML = `
       <button class="blender-btn primary" style="width:auto;" onclick="triggerTextureImport()">📂 Load Texture Image</button>
       <button class="blender-btn" style="width:auto;" onclick="applyProceduralCheckerTexture()">Checker UV Pattern</button>
@@ -4034,10 +4419,18 @@ function openWorkspaceDrawer(wsName) {
       <button class="blender-btn" style="width:auto;" onclick="addPrimitive('SPHERE')">+ Sphere</button>
       <button class="blender-btn" style="width:auto;" onclick="addPrimitive('CYLINDER')">+ Cylinder</button>
       <button class="blender-btn" style="width:auto;" onclick="addPrimitive('TORUS')">+ Torus</button>
+      <button class="blender-btn" style="width:auto;" onclick="addMonkeyHeadPreset()">+ Suzanne</button>
       <button class="blender-btn" style="width:auto;" onclick="snapSelectedToGrid()">Floor (Z=0)</button>
       <button class="blender-btn primary" style="width:auto;" onclick="triggerObjImport()">📥 Import .OBJ</button>
     `;
     drawer.classList.add('show');
+  } else if (wsName === 'Sculpting') {
+    setInteractionMode('SCULPT');
+    const bp = document.getElementById('brush-pane');
+    if (bp && !bp.classList.contains('open')) {
+      toggleExtraPane('brush-pane', document.getElementById('btn-toggle-brushes'));
+    }
+    drawer.classList.remove('show');
   } else if (wsName === 'Animation') {
     body.innerHTML = `
       <button class="blender-btn primary" style="width:auto;" onclick="insertKeyframe('LOCROT')">Insert Loc &amp; Rot Key (I)</button>
@@ -4046,18 +4439,31 @@ function openWorkspaceDrawer(wsName) {
       <span style="color:#aaa;">Frame: <b>${state.frame}</b> / 250</span>
     `;
     drawer.classList.add('show');
-  } else if (wsName === 'Rendering') {
+  } else if (wsName === 'Rendering' || wsName === 'Compositing') {
+    setShadingMode('RENDERED');
     state.needsRender = true;
     render();
     const dataUrl = canvas.toDataURL('image/png');
     body.innerHTML = `
       <img src="${dataUrl}" style="height:175px; border:1px solid #111; background:#111;">
       <div style="display:flex; flex-direction:column; gap:6px;">
-        <div style="color:#ccc;">Viewport Render Snapshot Ready</div>
+        <div style="color:#ccc;">Viewport ${wsName} Preview Ready</div>
         <button class="blender-btn primary" style="width:auto;" onclick="renderSnapshot()">💾 Download PNG Render</button>
       </div>
     `;
     drawer.classList.add('show');
+  } else if (wsName === 'Geometry Nodes') {
+    const np = document.getElementById('node-pane');
+    if (np && !np.classList.contains('open')) {
+      toggleExtraPane('node-pane', document.getElementById('btn-toggle-nodes'));
+    }
+    drawer.classList.remove('show');
+  } else if (wsName === 'Scripting') {
+    const sp = document.getElementById('script-pane');
+    if (sp && !sp.classList.contains('open')) {
+      toggleExtraPane('script-pane', document.getElementById('btn-toggle-script'));
+    }
+    drawer.classList.remove('show');
   } else {
     drawer.classList.remove('show');
   }
@@ -4072,17 +4478,21 @@ function setWorkspace(tabEl, name) {
   document.querySelectorAll('.ws-tab').forEach(t => t.classList.remove('active'));
   tabEl.classList.add('active');
   const btns = document.querySelectorAll('.prop-tab-btn');
-  if (name === 'Shading' || name === 'UV Editing') {
+  if (name === 'Shading' || name === 'UV Editing' || name === 'Texture Paint') {
     setShadingMode('MATERIAL');
     switchPropTab('MATERIAL', btns[2]);
     openWorkspaceDrawer(name);
   } else if (name === 'Modeling') {
     switchPropTab('OBJ_IMPORT', btns[3]);
     openWorkspaceDrawer(name);
+  } else if (name === 'Sculpting') {
+    openWorkspaceDrawer(name);
   } else if (name === 'Animation') {
     openWorkspaceDrawer(name);
-  } else if (name === 'Rendering') {
+  } else if (name === 'Rendering' || name === 'Compositing') {
     setShadingMode('RENDERED');
+    openWorkspaceDrawer(name);
+  } else if (name === 'Geometry Nodes' || name === 'Scripting') {
     openWorkspaceDrawer(name);
   } else {
     closeWorkspaceDrawer();
@@ -4122,7 +4532,6 @@ function setFrame(f) {
   updateUI();
   state.needsRender = true;
 }
-
 
 function renderTimelineRuler() {
   const track = document.getElementById('timeline-track');
@@ -4296,7 +4705,6 @@ function updateStatusText() {
   }
 }
 
-
 function selectBrush(el, brushName) {
   document.querySelectorAll('.brush-tile').forEach(b => b.classList.remove('active'));
   if (el) el.classList.add('active');
@@ -4359,7 +4767,6 @@ function applyLocalizedSculpt(obj, dx, dy, shiftInverted) {
   const deltaMag = ((dx - dy) * 0.008 + (Math.abs(dx) + Math.abs(dy)) * 0.002) * dirSign;
 
   let touched = false;
-  // Compute average neighbor/centroid for Smooth & Flatten
   let sumX = 0, sumY = 0, sumZ = 0, count = 0;
   for (let i = 0; i < p.length; i += 3) {
     sumX += p[i]; sumY += p[i+1]; sumZ += p[i+2]; count++;
@@ -4378,7 +4785,6 @@ function applyLocalizedSculpt(obj, dx, dy, shiftInverted) {
     const distPx = Math.hypot(proj.sx - cx, proj.sy - cy);
     if (distPx > rad) continue;
 
-    // Smooth falloff curve (1 at center -> 0 at edge)
     const t = 1 - (distPx / Math.max(1, rad));
     const falloff = t * t * (3 - 2 * t);
     touched = true;
@@ -4420,7 +4826,6 @@ function applyLocalizedSculpt(obj, dx, dy, shiftInverted) {
     }
   }
 
-  // Fallback if cursor missed mesh vertices directly: apply gentle localized brush so dragging always feels responsive
   if (!touched) {
     for (let i = 0; i < p.length; i += 3) {
       p[i]   += n[i] * deltaMag * 0.25;
@@ -4473,7 +4878,6 @@ function switchNodeGraph(mode, btn) {
   }
 }
 
-
 function toggleExtraPane(paneId, btn) {
   const pane = document.getElementById(paneId);
   if (!pane) return;
@@ -4509,46 +4913,32 @@ function updateNodeLinks() {
 }
 
 (function initDraggableNodes() {
-  let dragNode = null, offX = 0, offY = 0;
+  let dragNode = null, sx = 0, sy = 0, ox = 0, oy = 0;
   document.querySelectorAll('.blender-node-hdr').forEach(hdr => {
     hdr.style.cursor = 'grab';
     hdr.addEventListener('mousedown', e => {
-      const node = hdr.parentElement;
-      dragNode = node;
-      offX = e.clientX - node.offsetLeft;
-      offY = e.clientY - node.offsetTop;
+      dragNode = hdr.parentElement;
+      sx = e.clientX; sy = e.clientY;
+      ox = dragNode.offsetLeft; oy = dragNode.offsetTop;
       e.stopPropagation();
     });
   });
   window.addEventListener('mousemove', e => {
     if (!dragNode) return;
     const area = document.getElementById('node-canvas-area');
-    const maxX = Math.max(10, area.clientWidth - dragNode.offsetWidth - 8);
-    const maxY = Math.max(10, area.clientHeight - dragNode.offsetHeight - 8);
-    dragNode.style.left = Math.max(4, Math.min(maxX, e.clientX - offX)) + 'px';
-    dragNode.style.top = Math.max(4, Math.min(maxY, e.clientY - offY)) + 'px';
+    const nx = Math.max(4, Math.min(area.clientWidth - dragNode.offsetWidth - 4, ox + (e.clientX - sx)));
+    const ny = Math.max(4, Math.min(area.clientHeight - dragNode.offsetHeight - 4, oy + (e.clientY - sy)));
+    dragNode.style.left = nx + 'px';
+    dragNode.style.top = ny + 'px';
     updateNodeLinks();
   });
   window.addEventListener('mouseup', () => { dragNode = null; });
 })();
 
-
-// Boot
-syncCanvasSize();
 addPrimitive('CUBE');
-(function seedDefaultSceneItems() {
-  const camObj = createSceneObject('Camera', new Float32Array([-3.5,-3.2,2.2, -3.2,-2.9,2.5, -3.8,-2.9,2.5]), new Float32Array([0,0,1,0,0,1,0,0,1]), new Float32Array([0,0,1,0,0.5,1]), '#7f8c8d');
-  camObj.pos = [-3.2, -3.0, 2.2];
-  camObj.scl = [0.45, 0.45, 0.45];
-  const lightObj = createSceneObject('Light', new Float32Array([2.5,2.2,3.4, 2.8,2.2,3.4, 2.65,2.5,3.4]), new Float32Array([0,0,1,0,0,1,0,0,1]), new Float32Array([0,0,1,0,0.5,1]), '#f5b041');
-  lightObj.pos = [2.4, 2.0, 3.2];
-  lightObj.scl = [0.45, 0.45, 0.45];
-  const cube = state.objects.find(o => o.name === 'Cube');
-  if (cube) selectObject(cube.id);
-})();
-
+syncVisibilityPopoverUI();
 fitViewportFull();
-updateTimelineScrubber();
+renderTimelineRuler();
 requestAnimationFrame(render);
 </script>
 </body>
