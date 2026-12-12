@@ -816,9 +816,12 @@
     background-color: #242424;
     border: 1px solid #121212;
     border-radius: 3px;
-    display: flex;
+    display: none;
     flex-direction: column;
     overflow: hidden;
+  }
+  .pane-box.open {
+    display: flex;
   }
   .pane-header {
     height: 22px;
@@ -867,16 +870,19 @@
     padding: 2px;
   }
   #upper-split-row {
-    flex: 1.25 1 0;
+    flex: 1 1 auto;
     min-height: 0;
     display: flex;
     gap: 2px;
   }
   #lower-node-row {
-    flex: 0.85 1 0;
-    min-height: 120px;
-    display: flex;
+    display: none;
+    flex: 0.72 1 0;
+    min-height: 135px;
     gap: 2px;
+  }
+  #lower-node-row.open {
+    display: flex;
   }
   #node-canvas-area {
     flex: 1;
@@ -1149,6 +1155,9 @@
                 <button id="shade-mat" class="vp-icon-btn" onclick="setShadingMode('MATERIAL')" title="Material Preview (Textures)">Material</button>
                 <button id="shade-render" class="vp-icon-btn" onclick="setShadingMode('RENDERED')" title="Rendered">Rendered</button>
               </div>
+              <button id="btn-toggle-brushes" class="vp-icon-btn" onclick="toggleExtraPane('brush-pane', this)" title="Toggle Sculpt Brushes Pane">Brushes</button>
+              <button id="btn-toggle-nodes" class="vp-icon-btn" onclick="toggleExtraPane('node-pane', this)" title="Toggle Node Editor Pane">Nodes</button>
+              <button id="btn-toggle-script" class="vp-icon-btn" onclick="toggleExtraPane('script-pane', this)" title="Toggle Script / UV Pane">Script</button>
               <button class="vp-icon-btn" onclick="toggleNPanel()" title="Toggle Transform Sidebar (N)">N-Panel</button>
             </div>
           </div>
@@ -1234,7 +1243,7 @@
         </div>
 
         <!-- Sculpt / Brush & Quick Inspector Pane -->
-        <div class="pane-box" style="width: 178px; flex-shrink: 0;">
+        <div id="brush-pane" class="pane-box" style="width: 178px; flex-shrink: 0;">
           <div class="pane-header">
             <span>🎨 Brushes &amp; Mesh</span>
             <span style="color:#888;">Active</span>
@@ -1267,7 +1276,7 @@
 
       <!-- Lower Node Graph & UV/Map Pane -->
       <div id="lower-node-row">
-        <div class="pane-box" style="flex: 1.5; min-width: 0;">
+        <div id="node-pane" class="pane-box" style="flex: 1.5; min-width: 0;">
           <div class="pane-header">
             <div style="display:flex; gap:6px; align-items:center;">
               <span id="node-tree-label">🧩 Geometry Nodes — Mesh Eval</span>
@@ -1306,7 +1315,7 @@
           </div>
         </div>
 
-        <div class="pane-box" style="width: 245px; flex-shrink: 0;">
+        <div id="script-pane" class="pane-box" style="width: 245px; flex-shrink: 0;">
           <div class="pane-header">
             <span>🗺 UV / Texture &amp; Script</span>
             <button class="mini-pill" onclick="applyProceduralCheckerTexture()">Checker</button>
@@ -4206,6 +4215,65 @@ function switchNodeGraph(mode, btn) {
     document.getElementById('n3-s2').textContent = 'Material';
   }
 }
+
+
+function toggleExtraPane(paneId, btn) {
+  const pane = document.getElementById(paneId);
+  if (!pane) return;
+  const willOpen = !pane.classList.contains('open');
+  pane.classList.toggle('open', willOpen);
+  if (btn) btn.classList.toggle('active', willOpen);
+
+  const nodeOpen = document.getElementById('node-pane').classList.contains('open');
+  const scriptOpen = document.getElementById('script-pane').classList.contains('open');
+  document.getElementById('lower-node-row').classList.toggle('open', nodeOpen || scriptOpen);
+
+  setTimeout(() => {
+    syncCanvasSize();
+    state.needsRender = true;
+    updateNodeLinks();
+  }, 10);
+}
+
+function updateNodeLinks() {
+  const n1 = document.getElementById('node-1');
+  const n2 = document.getElementById('node-2');
+  const n3 = document.getElementById('node-3');
+  const svg = document.getElementById('node-links-svg');
+  if (!n1 || !n2 || !n3 || !svg) return;
+  const x1 = n1.offsetLeft + n1.offsetWidth, y1 = n1.offsetTop + 26;
+  const x2 = n2.offsetLeft, y2 = n2.offsetTop + 26;
+  const x2r = n2.offsetLeft + n2.offsetWidth, y2r = n2.offsetTop + 26;
+  const x3 = n3.offsetLeft, y3 = n3.offsetTop + 26;
+  svg.innerHTML = `
+    <path d="M ${x1} ${y1} C ${(x1+x2)/2} ${y1}, ${(x1+x2)/2} ${y2}, ${x2} ${y2}" stroke="#68d391" stroke-width="2" fill="none"/>
+    <path d="M ${x2r} ${y2r} C ${(x2r+x3)/2} ${y2r}, ${(x2r+x3)/2} ${y3}, ${x3} ${y3}" stroke="#63b3ed" stroke-width="2" fill="none"/>
+  `;
+}
+
+(function initDraggableNodes() {
+  let dragNode = null, offX = 0, offY = 0;
+  document.querySelectorAll('.blender-node-hdr').forEach(hdr => {
+    hdr.style.cursor = 'grab';
+    hdr.addEventListener('mousedown', e => {
+      const node = hdr.parentElement;
+      dragNode = node;
+      offX = e.clientX - node.offsetLeft;
+      offY = e.clientY - node.offsetTop;
+      e.stopPropagation();
+    });
+  });
+  window.addEventListener('mousemove', e => {
+    if (!dragNode) return;
+    const area = document.getElementById('node-canvas-area');
+    const maxX = Math.max(10, area.clientWidth - dragNode.offsetWidth - 8);
+    const maxY = Math.max(10, area.clientHeight - dragNode.offsetHeight - 8);
+    dragNode.style.left = Math.max(4, Math.min(maxX, e.clientX - offX)) + 'px';
+    dragNode.style.top = Math.max(4, Math.min(maxY, e.clientY - offY)) + 'px';
+    updateNodeLinks();
+  });
+  window.addEventListener('mouseup', () => { dragNode = null; });
+})();
 
 // Boot
 syncCanvasSize();
