@@ -245,6 +245,7 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:3px;bac
 <span class="vp-sep"></span>
 <button type="button" id="vpLightsToggleBtn" class="active">Lights: On</button>
 <button type="button" id="snapGridBtn">Snap: Off</button>
+<button type="button" id="fastLodBtn" class="active" title="Decimate dense meshes only while dragging">Fast Drag: On</button>
 <button type="button" id="overlayBtn">Overlays</button>
 <div id="overlayPopover" class="vp-popover">
 <div class="pop-title">Viewport Overlays</div>
@@ -1427,9 +1428,12 @@ function drawFloorShadows(casters){
 }
 
 /* ===== SCENE DRAW & PICKING ===== */
-var projX=new Float32Array(16384),projY=new Float32Array(16384),projZ=new Float32Array(16384),projUsed=0;
-var itFace=[],itBase=[],itDepth=[],itColor=[],itSel=[],itItemId=[],itCount=0,order=[];
+var projX=new Float32Array(65536),projY=new Float32Array(65536),projZ=new Float32Array(65536),projUsed=0;
+var MAX_IT_CAP=131072;
+var itFace=new Array(MAX_IT_CAP),itBase=new Int32Array(MAX_IT_CAP),itDepth=new Float32Array(MAX_IT_CAP),itColor=new Array(MAX_IT_CAP),itSel=new Uint8Array(MAX_IT_CAP),itItemId=new Array(MAX_IT_CAP),itCount=0,order=new Int32Array(MAX_IT_CAP);
 var pickTargets=[];
+var fastDragLod=true;
+var isPointerDragging=false;
 function ensureProj(n){
  if(projUsed+n<=projX.length)return;
  var sz=projX.length*2;while(sz<projUsed+n)sz*=2;
@@ -1460,7 +1464,8 @@ function pushInstance(it,m,X,isAct,offX,mir,tm,w,h){
  projW(X.wx+offX,X.wy,X.wz);
  pickTargets.push({id:it.id,sx:PX,sy:PY,z:PZ,r:Math.max(18,Math.min(60,(mxx-mnx)*0.35))});
  var wire=shadeMode==="wireframe"||blenderMode==="edit",F=m.faces,cull=m.cull&&shadeMode!=="xray";
- for(var fi=0;fi<F.length;fi++){
+ var stepStride=(fastDragLod&&isPointerDragging&&F.length>10000)?Math.max(1,Math.floor(F.length/9000)):1;
+ for(var fi=0;fi<F.length&&itCount<MAX_IT_CAP;fi+=stepStride){
   var f=F[fi],vi=f.v,i0=base+vi[0];
   if(cull){
    var i1=base+vi[1],i2=base+vi[2];
@@ -1505,15 +1510,16 @@ function drawSceneItems(){
   }
   drawBoundsBox(e.X,e.p,e.isAct);
  }
- order.length=itCount;for(k=0;k<itCount;k++)order[k]=k;
- order.sort(cmpDepth);
+ for(k=0;k<itCount;k++)order[k]=k;
+ var activeOrder=order.subarray(0,itCount);
+ activeOrder.sort(cmpDepth);
  var wire=shadeMode==="wireframe"||blenderMode==="edit",xray=shadeMode==="xray",edges=overlays.edges&&itCount<2200&&!wire,editVerts=blenderMode==="edit"&&itCount<500;
  if(xray)ctx.globalAlpha=0.45;
  var lastFill="",fastDraw=itCount>8000;
  if(wire){
   ctx.lineWidth=1.0;
   for(k=0;k<itCount;k++){
-   var q=order[k],f=itFace[q],base=itBase[q],vi=f.v,sel=itSel[q],n=vi.length;
+   var q=activeOrder[k],f=itFace[q],base=itBase[q],vi=f.v,sel=itSel[q],n=vi.length;
    ctx.beginPath();ctx.moveTo(projX[base+vi[0]],projY[base+vi[0]]);
    for(var j=1;j<n;j++)ctx.lineTo(projX[base+vi[j]],projY[base+vi[j]]);
    ctx.closePath();
@@ -1523,7 +1529,7 @@ function drawSceneItems(){
   }
  }else if(xray){
   for(k=0;k<itCount;k++){
-   var q=order[k],f=itFace[q],base=itBase[q],vi=f.v,sel=itSel[q],n=vi.length;
+   var q=activeOrder[k],f=itFace[q],base=itBase[q],vi=f.v,sel=itSel[q],n=vi.length;
    ctx.beginPath();ctx.moveTo(projX[base+vi[0]],projY[base+vi[0]]);
    for(var j=1;j<n;j++)ctx.lineTo(projX[base+vi[j]],projY[base+vi[j]]);
    ctx.closePath();
@@ -1537,7 +1543,7 @@ function drawSceneItems(){
   var doStroke=!fastDraw&&(overlays.wire||edges);
   if(doStroke)ctx.lineWidth=overlays.wire?0.85:0.55;
   for(k=0;k<itCount;k++){
-   var q=order[k],f=itFace[q],base=itBase[q],vi=f.v,sel=itSel[q],n=vi.length;
+   var q=activeOrder[k],f=itFace[q],base=itBase[q],vi=f.v,sel=itSel[q],n=vi.length;
    ctx.beginPath();ctx.moveTo(projX[base+vi[0]],projY[base+vi[0]]);
    for(var j=1;j<n;j++)ctx.lineTo(projX[base+vi[j]],projY[base+vi[j]]);
    ctx.closePath();
@@ -2085,7 +2091,7 @@ var mobileTouchMode="orbit";
  canvas.addEventListener("contextmenu",function(e){e.preventDefault();if(liveTransformActive)exitLiveTransform(false);});
 
  function down(x,y,shift,right){
-  dragging=true;downX=x;downY=y;
+  dragging=true;isPointerDragging=true;downX=x;downY=y;
   panMode=!!(shift||right||(isSmallScreen&&mobileTouchMode==="pan"));
   lastX=x;lastY=y;undoPushed=false;canvas.className=liveTransformActive?"transforming":"dragging";
  }
@@ -2105,7 +2111,7 @@ var mobileTouchMode="orbit";
  function up(x,y){
   if(!dragging)return;
   var movedDist=Math.abs((x||lastX)-downX)+Math.abs((y||lastY)-downY);
-  dragging=false;panMode=false;canvas.className=liveTransformActive?"transforming":"";
+  dragging=false;isPointerDragging=false;requestDraw();panMode=false;canvas.className=liveTransformActive?"transforming":"";
   if(movedDist<5&&!undoPushed&&typeof x==="number")pickAtCanvas(x,y);
   if(undoPushed){rememberCameraDraft();if(trackMode==="camera"&&$("autokey").checked)saveKey(true);updateUI();}
  }
@@ -2123,7 +2129,7 @@ var mobileTouchMode="orbit";
 
  canvas.addEventListener("touchstart",function(e){
   if(e.touches.length===2){
-   dragging=false;
+   dragging=false;isPointerDragging=false;requestDraw();
    var dx=e.touches[0].clientX-e.touches[1].clientX,dy=e.touches[0].clientY-e.touches[1].clientY;
    pinchDist=Math.sqrt(dx*dx+dy*dy)||1;
   }else if(e.touches.length===1){
@@ -2416,6 +2422,7 @@ for(var ti=0;ti<tabEls.length;ti++)tabEls[ti].onclick=function(){toggleSection(t
  var sb=document.querySelectorAll("#shadeBar [data-shade]");
  for(var i=0;i<sb.length;i++)sb[i].onclick=function(){setShadeMode(this.getAttribute("data-shade"));};
  snapBtn.onclick=function(){snapGrid=!snapGrid;snapBtn.textContent="Snap: "+(snapGrid?"On":"Off");snapBtn.className=snapGrid?"active":"";say(snapGrid?"Grid snap enabled (0.5)":"Grid snap disabled");};
+ var lodBtn=$("fastLodBtn");if(lodBtn)lodBtn.onclick=function(){fastDragLod=!fastDragLod;lodBtn.textContent="Fast Drag: "+(fastDragLod?"On":"Off");lodBtn.className=fastDragLod?"active":"";draw();say("Fast Drag LOD "+(fastDragLod?"enabled":"disabled"));};
  modeSel.onchange=function(){blenderMode=this.value;syncOverlayUI();draw();say("Mode: "+modeSel.options[modeSel.selectedIndex].text);};
  function bindChk(id,key,ortho){var el=$(id);el.onchange=function(){pushUndo();if(ortho)orthoView=!!this.checked;else overlays[key]=!!this.checked;syncOverlayUI();draw();};}
  bindChk("ovGrid","grid");bindChk("ovAxes","axes");bindChk("ovCursor","cursor");bindChk("ovBones","bones");bindChk("ovBounds","bounds");bindChk("ovWire","wire");bindChk("ovEdges","edges");bindChk("ovNotes","notes");bindChk("ovOrtho","ortho",true);
