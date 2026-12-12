@@ -2880,9 +2880,7 @@ function parseAndLoadOBJ(objText, fileName) {
   pushUndoSnapshot();
   const rawV = [], rawVT = [], rawVN = [];
   const outPos = [], outNorm = [], outUV = [];
-  const lines = objText.split(/
-?
-/);
+  const lines = objText.split(/\r?\n/);
 
   function resolveIndex(idxStr, arrayLen) {
     const idx = parseInt(idxStr, 10);
@@ -4913,32 +4911,30 @@ function updateNodeLinks() {
 }
 
 (function initDraggableNodes() {
-  let dragNode = null, sx = 0, sy = 0, ox = 0, oy = 0;
-  document.querySelectorAll('.blender-node-hdr').forEach(hdr => {
-    hdr.style.cursor = 'grab';
-    hdr.addEventListener('mousedown', e => {
-      dragNode = hdr.parentElement;
-      sx = e.clientX; sy = e.clientY;
-      ox = dragNode.offsetLeft; oy = dragNode.offsetTop;
+  let dragNode = null, ox = 0, oy = 0;
+  document.querySelectorAll('.blender-node').forEach(node => {
+    node.addEventListener('mousedown', e => {
+      dragNode = node;
+      ox = e.clientX - node.offsetLeft;
+      oy = e.clientY - node.offsetTop;
       e.stopPropagation();
     });
   });
   window.addEventListener('mousemove', e => {
     if (!dragNode) return;
     const area = document.getElementById('node-canvas-area');
-    const nx = Math.max(4, Math.min(area.clientWidth - dragNode.offsetWidth - 4, ox + (e.clientX - sx)));
-    const ny = Math.max(4, Math.min(area.clientHeight - dragNode.offsetHeight - 4, oy + (e.clientY - sy)));
-    dragNode.style.left = nx + 'px';
-    dragNode.style.top = ny + 'px';
+    const maxX = Math.max(0, area.clientWidth - dragNode.offsetWidth);
+    const maxY = Math.max(0, area.clientHeight - dragNode.offsetHeight);
+    dragNode.style.left = Math.max(0, Math.min(maxX, e.clientX - ox)) + 'px';
+    dragNode.style.top = Math.max(0, Math.min(maxY, e.clientY - oy)) + 'px';
     updateNodeLinks();
   });
   window.addEventListener('mouseup', () => { dragNode = null; });
 })();
 
 addPrimitive('CUBE');
-syncVisibilityPopoverUI();
-fitViewportFull();
 renderTimelineRuler();
+fitViewportFull();
 requestAnimationFrame(render);
 </script>
 </body>
