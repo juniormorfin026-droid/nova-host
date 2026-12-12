@@ -12,7 +12,7 @@ body{display:flex;flex-direction:column}
 /* Top Header */
 header{flex:0 0 34px;min-height:34px;display:flex;align-items:center;justify-content:space-between;padding:2px 10px;background:#222222;border-bottom:1px solid #111111}
 .brand{display:flex;align-items:center}
-.logo,.gate-logo{background:#e87d0d;color:#fff;font-weight:700;display:flex;align-items:center;justify-content:center;border-radius:5px}
+.logo{background:#e87d0d;color:#fff;font-weight:700;display:flex;align-items:center;justify-content:center;border-radius:5px}
 .logo{width:22px;height:22px;font-size:13px;margin-right:8px}
 .brandname{font-size:12px;font-weight:600;color:#ececec}
 .topright{display:flex;align-items:center;flex-wrap:wrap;gap:6px}
@@ -155,17 +155,6 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:3px;bac
 .status{flex:1;color:#c2c2c2;padding:2px 0;font-size:11px}
 .footer{color:#7d7d7d;font-size:10px;white-space:nowrap}
 
-/* Gate */
-#ceoGate{position:fixed;left:0;top:0;right:0;bottom:0;z-index:99999;display:flex;align-items:center;justify-content:center;padding:20px;background:#181818}
-.gate-card{width:100%;max-width:380px;padding:24px 20px;text-align:center;background:#282828;border:1px solid #141414;border-radius:10px}
-.gate-logo{width:54px;height:54px;margin:0 auto 14px;border-radius:10px;font-size:26px}
-.gate-title{font-size:18px;font-weight:bold;letter-spacing:1.5px}
-.gate-subtitle{margin:8px 0 18px;color:#bdbdbd;font-size:11px;line-height:1.6}
-#ceoPassword{width:100%;padding:12px;border-radius:6px;border:1px solid #484848;background:#161616;color:#fff;font-size:20px;text-align:center;letter-spacing:8px;text-transform:lowercase}
-#ceoUnlock{width:100%;margin:12px 0 0;padding:12px;font-size:12px}
-#ceoError{min-height:16px;margin-top:10px;color:#e8a0a0;font-size:11px}
-.gate-footer{margin-top:16px;color:#7d7d7d;font-size:10px;letter-spacing:1.5px}
-
 /* Mobile & Touch Layout */
 @media(max-width:850px){
  #stage{flex-direction:column}
@@ -184,14 +173,6 @@ input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:3px;bac
 </style>
 </head>
 <body>
-<div id="ceoGate"><div class="gate-card">
-<div class="gate-logo">C</div><div class="gate-title">CEO Access</div>
-<div class="gate-subtitle">Cube Studio X<br>Enter your 4-character access code</div>
-<input id="ceoPassword" type="text" maxlength="4" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="5j7w">
-<button id="ceoUnlock" class="primary" type="button">Unlock Editor</button>
-<div id="ceoError"></div><div class="gate-footer">Authorized Access Only</div>
-</div></div>
-
 <header>
 <div class="brand"><div class="logo">C</div><div class="brandname">Cube Studio · Blender Edition</div></div>
 <div class="topright">
@@ -620,38 +601,6 @@ function $(id){return document.getElementById(id);}
 if(typeof Object.assign!=="function"){Object.assign=function(t){for(var i=1;i<arguments.length;i++){var o=arguments[i];if(o)for(var k in o)if(Object.prototype.hasOwnProperty.call(o,k))t[k]=o[k];}return t;};}
 var raf=window.requestAnimationFrame||window.webkitRequestAnimationFrame||function(f){return setTimeout(function(){f(Date.now());},16);};
 
-/* ACCESS GATE */
-(function(){
- var code="5j7w";
- var gate=document.getElementById("ceoGate");
- var input=document.getElementById("ceoPassword");
- var error=document.getElementById("ceoError");
- var btn=document.getElementById("ceoUnlock");
-
- function handleUnlock(){
-  if(!input||!gate)return;
-  var entered=String(input.value||"").replace(/\s+/g,"").toLowerCase();
-  if(entered===code){
-   gate.style.display="none";
-   if(error)error.textContent="";
-   try{if(typeof resize==="function")resize(true);}catch(err){}
-  }else{
-   if(error)error.textContent="Incorrect code · Try again";
-   input.value="";
-   input.focus();
-  }
- }
-
- if(btn)btn.onclick=handleUnlock;
- if(input){
-  input.onkeydown=function(e){
-   e=e||window.event;
-   var kc=e.keyCode||e.which;
-   if(e.key==="Enter"||kc===13)handleUnlock();
-  };
- }
-})();
-
 /* ===== WINDOWS & PS4 ADAPTIVE SCALING (DIRTY-FLAGGED, NO IDLE REDRAW LAG) ===== */
 var isTouchDevice=("ontouchstart" in window)||(navigator.maxTouchPoints>0);
 var isSmallScreen=window.innerWidth<=850;
@@ -693,7 +642,7 @@ var tlCanvas=$("tlCanvas"),tlCtx=tlCanvas.getContext("2d");
 var activeShape="cube",trackMode="object",frame=0,fps=24;
 var MAX_FRAME=1e9,MIN_FRAME=-1e9;
 var tlPxPerFrame=12,tlCenterFrame=45;
-var playing=false,lastTime=0,lastRender=0,interpolation="smooth";
+var playing=false,lastTime=0,lastIdleTime=0,lastRender=0,interpolation="smooth";
 var moveView=false,stretchWorld=true,finePos=false;
 var shadeMode="solid",snapGrid=false,orthoView=false,turntableActive=false,blenderMode="object";
 var armedShelfOp=null,liveTransformActive=false;
@@ -2359,8 +2308,8 @@ $("play").onclick=function(){if(playing)return;playing=true;lastTime=0;lastRende
 $("pause").onclick=function(){stopPlayback();say("Paused");};
 
 function idlePoll(now){
- var dt=lastTime?Math.min((now-lastTime)/1000,0.05):0.016;
- lastTime=now;
+ var dt=lastIdleTime?Math.min((now-lastIdleTime)/1000,0.05):0.016;
+ lastIdleTime=now;
  pollPs4Gamepad(dt);
  if(!playing)raf(idlePoll);
 }
@@ -2923,49 +2872,53 @@ $("addBone").onclick=function(){
  if(model.bones.length>=MAXB){say("Max 12 bones");return;}
  pushUndo();cur.shape="model";activeShape="model";
  model.bones.push({name:"Bone "+(model.bones.length+1),p:[0,0,0],parent:selBone});
- selBone=model.bones.length-1;syncSceneFromActive();syncShapeButtons();refreshBuild();say("Added bone");
+ selBone=model.bones.length-1;syncSceneFromActive();syncShapeButtons();refreshBuild();say("Added "+model.bones[selBone].name);
 };
 $("delBone").onclick=function(){
- var last=model.bones.length-1,i;if(last<0)return;pushUndo();model.bones.pop();
- for(i=0;i<model.parts.length;i++)if(model.parts[i].bone===last)model.parts[i].bone=-1;
- for(i=0;i<model.bones.length;i++)if(model.bones[i].parent===last)model.bones[i].parent=-1;
+ var cur=getActiveSceneItem();if(!cur||isLightItem(cur)||!model.bones.length)return;
+ pushUndo();var last=model.bones.length-1;model.bones.pop();
+ for(var i=0;i<model.parts.length;i++)if(model.parts[i].bone===last)model.parts[i].bone=-1;else if(model.parts[i].bone>last)model.parts[i].bone--;
  if(selBone>=model.bones.length)selBone=model.bones.length-1;syncSceneFromActive();refreshBuild();say("Deleted last bone");
 };
 $("boneSel").onchange=function(){selBone=Number(this.value);refreshBuild();};
 $("boneParent").onchange=function(){
- if(selBone<0)return;var v=Number(this.value);if(v===selBone)return;pushUndo();model.bones[selBone].parent=v;rigGen++;syncSceneFromActive();draw();
+ if(selBone<0)return;var p=Number(this.value),g=0,w=p;
+ while(w>=0&&g<MAXB+2){if(w===selBone){say("Parent loop blocked");refreshBuild();return;}w=model.bones[w]?model.bones[w].parent:-1;g++;}
+ pushUndo();model.bones[selBone].parent=p;rigGen++;syncSceneFromActive();draw();
 };
-$("pivotPart").onclick=function(){if(selPart<0||selBone<0)return;pushUndo();model.bones[selBone].p=model.parts[selPart].p.slice();rigGen++;syncSceneFromActive();refreshBuild();say("Joint snapped to part");};
-$("resetBone").onclick=function(){if(selBone<0)return;pushUndo();pose["q"+selBone+"x"]=pose["q"+selBone+"y"]=pose["q"+selBone+"z"]=0;objectChanged();syncBoneRot();};
-$("resetPose").onclick=function(){pushUndo();for(var b=0;b<MAXB;b++){pose["q"+b+"x"]=0;pose["q"+b+"y"]=0;pose["q"+b+"z"]=0;}objectChanged();syncBoneRot();};
-$("loadExample").onclick=function(){applyPresetToActiveOrScene("Articulated Rig",createBonePersonModel,0);};
+$("pivotPart").onclick=function(){
+ if(selPart<0||selBone<0)return;pushUndo();var pt0=model.parts[selPart].p;model.bones[selBone].p=[pt0[0],pt0[1],pt0[2]];rigGen++;syncSceneFromActive();refreshBuild();say("Joint moved to part");
+};
+$("resetBone").onclick=function(){
+ if(selBone<0)return;pushUndo();pose["q"+selBone+"x"]=0;pose["q"+selBone+"y"]=0;pose["q"+selBone+"z"]=0;objectChanged();syncBoneRot();say("Reset bone pose");
+};
+$("resetPose").onclick=function(){
+ pushUndo();for(var b=0;b<MAXB;b++){pose["q"+b+"x"]=0;pose["q"+b+"y"]=0;pose["q"+b+"z"]=0;}
+ objectChanged();syncBoneRot();say("Reset all bone poses");
+};
+$("loadExample").onclick=function(){applyPresetToActiveOrScene("Articulated Rig",createBonePersonModel,3);};
 function importSavedModel(m){
  if(m&&Array.isArray(m.parts)&&Array.isArray(m.bones)){
-  model={parts:m.parts.slice(0,MAXP).map(function(q){return{type:meshes[q.type]?q.type:"cube",p:(q.p||[0,0,0]).slice(0,3),s:(q.s||[0.4,0.4,0.4]).slice(0,3),r:(q.r||[0,0,0]).slice(0,3),color:PCOL[q.color]?q.color:"red",bone:typeof q.bone==="number"?q.bone:-1};}),
-   bones:m.bones.slice(0,MAXB).map(function(b,i){return{name:String(b.name||"Bone "+(i+1)),p:(b.p||[0,0,0]).slice(0,3),parent:typeof b.parent==="number"?b.parent:-1};})};
-  selPart=model.parts.length?0:-1;selBone=model.bones.length?0:-1;
+  model=cloneModelData(m);selPart=model.parts.length?0:-1;selBone=model.bones.length?0:-1;
  }else{model={parts:[],bones:[]};selPart=-1;selBone=-1;}
- syncSceneFromActive();refreshBuild();
-}
-function syncPan(){
- $("panL").className=finePos?"mini active":"mini";$("panR").className=finePos?"mini active":"mini";
- $("panU").className=finePos?"mini active":"mini";$("panD").className=finePos?"mini active":"mini";
-}
-function fmtZ(z){return z>=100?Math.round(z).toString():z>=10?z.toFixed(1):z>=0.01?z.toFixed(2):z.toFixed(4);}
-function updateInfo(){
- var cur=getActiveSceneItem(),co=readCurrentCoords(),lc=0,i;
- for(i=0;i<sceneItems.length;i++)if(isLightItem(sceneItems[i]))lc++;
- var fTxt="F:"+Math.round(frame);
- var pTxt=(cur&&isLightItem(cur))?("LPos:"+co.x.toFixed(1)+","+co.y.toFixed(1)+","+co.z.toFixed(1)):("Pos:"+co.x.toFixed(1)+","+co.y.toFixed(1)+","+co.z.toFixed(1)+" Rot:"+Math.round(pose.rx)+"°,"+Math.round(pose.ry)+"°,"+Math.round(pose.rz)+"° Sz:"+pose.size.toFixed(2));
- var zTxt="Zoom:"+fmtZ(camera.zoom)+"x";
- var lTxt=lightsEnabled?(lc+"L"):("Off("+lc+")");
- var info=fTxt+" | "+pTxt+" | "+zTxt+" | "+lTxt+(renderStat?" | "+renderStat:"");
- setTxt("vpInfo",info);
+ rigGen++;refreshBuild();
 }
 
-/* ===== STARTUP ===== */
-syncOverlayUI();syncModifierUI();syncTurntableUI();syncActiveFromScene();syncShapeButtons();syncLightUI();refreshBuild();updateUI();resize(true);
+/* ===== INFO & INIT ===== */
+function syncPan(){
+ setVal("targetX",camera.targetX);setVal("targetY",camera.targetY);setVal("targetZ",camera.targetZ);
+ setTxt("targetXval",camera.targetX.toFixed(1));setTxt("targetYval",camera.targetY.toFixed(1));setTxt("targetZval",camera.targetZ.toFixed(1));
+}
+function fmtZ(z){return z>=1000?z.toFixed(0):z>=10?z.toFixed(1):z>=0.1?z.toFixed(2):z.toFixed(3);}
+function updateInfo(){
+ var cur=getActiveSceneItem(),co=readCurrentCoords();
+ setTxt("vpInfo","Frame "+Math.round(frame).toLocaleString()+" (Infinite) · Pos ("+co.x.toFixed(2)+", "+co.y.toFixed(2)+", "+co.z.toFixed(2)+") · Zoom "+fmtZ(camera.zoom)+"x · "+renderStat);
+}
+
+syncOverlayUI();syncModifierUI();syncTurntableUI();syncLightUI();syncShapeButtons();
+updateUI();resize(true);
 setTimeout(function(){resize(true);},60);
+window.addEventListener("resize",function(){resize(true);});
 })();
 </script>
 </body>
