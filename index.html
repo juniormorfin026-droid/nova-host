@@ -931,6 +931,7 @@
     <div class="dropdown-item" onclick="normalizeSelectedScale()">Normalize Scale</div>
     <div class="dropdown-sep"></div>
     <div class="dropdown-item" onclick="applyAllModifiersToMesh()">Apply Modifiers to Mesh</div>
+    <div class="dropdown-item" onclick="subdivideSelectedMesh()">Subdivide Mesh (x4 Tris)</div>
     <div class="dropdown-sep"></div>
     <div class="dropdown-item" onclick="duplicateSelected()">Duplicate <span class="shortcut-hint">Shift+D</span></div>
     <div class="dropdown-item" onclick="deleteSelected()">Delete <span class="shortcut-hint">X</span></div>
@@ -2795,10 +2796,172 @@ function render() {
       }
     });
 
+    const selForGizmo = getSelectedObject();
+    if (selForGizmo && selForGizmo.visible) {
+      draw3DTransformGizmo(selForGizmo, getCameraMatrices().viewProj);
+    }
     drawAxisGizmo();
   }
 
   requestAnimationFrame(render);
+}
+
+
+// Ray-AABB picking for 3D viewport object selection
+function rayIntersectsAABB(ro, rd, minB, maxB) {
+  let tmin = 0.001, tmax = 1e6;
+  for (let i = 0; i < 3; i++) {
+    const dir = rd[i];
+    if (Math.abs(dir) < 1e-7) {
+      if (ro[i] < minB[i] || ro[i] > maxB[i]) return null;
+    } else {
+      let t1 = (minB[i] - ro[i]) / dir;
+      let t2 = (maxB[i] - ro[i]) / dir;
+      if (t1 > t2) { const tmp = t1; t1 = t2; t2 = tmp; }
+      if (t1 > tmin) tmin = t1;
+      if (t2 < tmax) tmax = t2;
+      if (tmin > tmax) return null;
+    }
+  }
+  return tmin;
+}
+
+function getRayFromScreen(clientX, clientY) {
+  const rect = canvas.getBoundingClientRect();
+  const ndcX = ((clientX - rect.left) / Math.max(rect.width, 1)) * 2 - 1;
+  const ndcY = -(((clientY - rect.top) / Math.max(rect.height, 1)) * 2 - 1);
+
+  const cosP = Math.cos(state.camPitch), sinP = Math.sin(state.camPitch);
+  const cosY = Math.cos(state.camYaw), sinY = Math.sin(state.camYaw);
+  const eye = [
+    state.camTarget[0] + state.camDistance * cosP * cosY,
+    state.camTarget[1] + state.camDistance * cosP * sinY,
+    state.camTarget[2] + state.camDistance * sinP
+  ];
+
+  let fx = state.camTarget[0] - eye[0], fy = state.camTarget[1] - eye[1], fz = state.camTarget[2] - eye[2];
+  let fl = Math.hypot(fx, fy, fz) || 1;
+  fx /= fl; fy /= fl; fz /= fl;
+
+  let rx = fy * 1 - fz * 0, ry = fz * 0 - fx * 1, rz = fx * 0 - fy * 0;
+  let rl = Math.hypot(rx, ry, rz) || 1;
+  rx /= rl; ry /= rl; rz /= rl;
+
+  const ux = ry * fz - rz * fy;
+  const uy = rz * fx - rx * fz;
+  const uz = rx * fy - ry * fx;
+
+  const aspect = Math.max(rect.width, 1) / Math.max(rect.height, 1);
+  const tanHalfFov = Math.tan(fovFromFocalLength(state.focalLength) * 0.5);
+  const scaleY = state.isOrtho ? (state.camDistance * 0.45) : tanHalfFov;
+  const scaleX = scaleY * aspect;
+
+  if (state.isOrtho) {
+    const ox = eye[0] + rx * (ndcX * scaleX) + ux * (ndcY * scaleY);
+    const oy = eye[1] + ry * (ndcX * scaleX) + uy * (ndcY * scaleY);
+    const oz = eye[2] + rz * (ndcX * scaleX) + uz * (ndcY * scaleY);
+    return { origin: [ox, oy, oz], dir: [fx, fy, fz] };
+  } else {
+    const dx = fx + rx * (ndcX * scaleX) + ux * (ndcY * scaleY);
+    const dy = fy + ry * (ndcX * scaleX) + uy * (ndcY * scaleY);
+    const dz = fz + rz * (ndcX * scaleX) + uz * (ndcY * scaleY);
+    const dl = Math.hypot(dx, dy, dz) || 1;
+    return { origin: eye, dir: [dx / dl, dy / dl, dz / dl] };
+  }
+}
+
+function pickObjectAtScreen(clientX, clientY) {
+  const ray = getRayFromScreen(clientX, clientY);
+  let bestObj = null;
+  let bestDist = Infinity;
+
+  state.objects.forEach(obj => {
+    if (!obj.visible) return;
+    const b = obj.bounds;
+    const sx = Math.abs(obj.scl[0]), sy = Math.abs(obj.scl[1]), sz = Math.abs(obj.scl[2]);
+    const cx = obj.pos[0] + b.center[0] * sx;
+    const cy = obj.pos[1] + b.center[1] * sy;
+    const cz = obj.pos[2] + b.center[2] * sz;
+    const hx = Math.max(0.25, b.size[0] * sx * 0.5);
+    const hy = Math.max(0.25, b.size[1] * sy * 0.5);
+    const hz = Math.max(0.25, b.size[2] * sz * 0.5);
+    const t = rayIntersectsAABB(ray.origin, ray.dir, [cx - hx, cy - hy, cz - hz], [cx + hx, cy + hy, cz + hz]);
+    if (t !== null && t < bestDist) {
+      bestDist = t;
+      bestObj = obj;
+    }
+  });
+  return bestObj;
+}
+
+let gizmoLineBuf = gl ? gl.createBuffer() : null;
+function draw3DTransformGizmo(obj, viewProj) {
+  if (!gl || !gizmoLineBuf || !obj || !state.showOverlays) return;
+  const len = Math.max(1.2, state.camDistance * 0.22);
+  const ox = obj.pos[0], oy = obj.pos[1], oz = obj.pos[2];
+  const verts = new Float32Array([
+    ox, oy, oz, 1.0, 0.28, 0.28,   ox + len, oy, oz, 1.0, 0.28, 0.28,
+    ox, oy, oz, 0.28, 0.90, 0.35,   ox, oy + len, oz, 0.28, 0.90, 0.35,
+    ox, oy, oz, 0.28, 0.62, 1.00,   ox, oy, oz + len, 0.28, 0.62, 1.00
+  ]);
+  gl.disable(gl.DEPTH_TEST);
+  gl.useProgram(lineProg);
+  gl.uniformMatrix4fv(lineLoc.uViewProj, false, viewProj);
+  gl.bindBuffer(gl.ARRAY_BUFFER, gizmoLineBuf);
+  gl.bufferData(gl.ARRAY_BUFFER, verts, gl.DYNAMIC_DRAW);
+  gl.enableVertexAttribArray(lineLoc.aPosition);
+  gl.vertexAttribPointer(lineLoc.aPosition, 3, gl.FLOAT, false, 24, 0);
+  gl.enableVertexAttribArray(lineLoc.aColor);
+  gl.vertexAttribPointer(lineLoc.aColor, 3, gl.FLOAT, false, 24, 12);
+  gl.drawArrays(gl.LINES, 0, 6);
+  gl.enable(gl.DEPTH_TEST);
+}
+
+function subdivideSelectedMesh() {
+  const obj = getSelectedObject();
+  if (!obj) { showToast('Select an object first'); return; }
+  pushUndoSnapshot();
+  const srcPos = obj.basePositions;
+  const srcUv = obj.baseUvs;
+  const nextPos = [];
+  const nextUv = [];
+
+  for (let i = 0; i < srcPos.length; i += 9) {
+    const a = [srcPos[i], srcPos[i+1], srcPos[i+2]];
+    const b = [srcPos[i+3], srcPos[i+4], srcPos[i+5]];
+    const c = [srcPos[i+6], srcPos[i+7], srcPos[i+8]];
+
+    const ab = [(a[0]+b[0])*0.5, (a[1]+b[1])*0.5, (a[2]+b[2])*0.5];
+    const bc = [(b[0]+c[0])*0.5, (b[1]+c[1])*0.5, (b[2]+c[2])*0.5];
+    const ca = [(c[0]+a[0])*0.5, (c[1]+a[1])*0.5, (c[2]+a[2])*0.5];
+
+    const uIdx = (i / 9) * 6;
+    const ua = [srcUv[uIdx] || 0, srcUv[uIdx+1] || 0];
+    const ub = [srcUv[uIdx+2] || 0, srcUv[uIdx+3] || 0];
+    const uc = [srcUv[uIdx+4] || 0, srcUv[uIdx+5] || 0];
+    const uab = [(ua[0]+ub[0])*0.5, (ua[1]+ub[1])*0.5];
+    const ubc = [(ub[0]+uc[0])*0.5, (ub[1]+uc[1])*0.5];
+    const uca = [(uc[0]+ua[0])*0.5, (uc[1]+ua[1])*0.5];
+
+    const tris = [
+      [a, ab, ca, ua, uab, uca],
+      [ab, b, bc, uab, ub, ubc],
+      [ca, bc, c, uca, ubc, uc],
+      [ab, bc, ca, uab, ubc, uca]
+    ];
+    tris.forEach(t => {
+      nextPos.push(...t[0], ...t[1], ...t[2]);
+      nextUv.push(...t[3], ...t[4], ...t[5]);
+    });
+  }
+
+  obj.basePositions = new Float32Array(nextPos);
+  obj.baseUvs = new Float32Array(nextUv);
+  obj.baseNormals = recomputeNormals(obj.basePositions);
+  evaluateModifiers(obj);
+  updateUI();
+  state.needsRender = true;
+  showToast('Subdivided ' + obj.name + ' (' + obj.triCount.toLocaleString() + ' tris)');
 }
 
 // Mouse Orbit/Pan/Sculpt/Modal Transform
@@ -2806,6 +2969,7 @@ let isOrbiting = false;
 let isPanning = false;
 let isSculpting = false;
 let lastMouseX = 0, lastMouseY = 0;
+let downMouseX = 0, downMouseY = 0;
 
 canvas.addEventListener('contextmenu', e => e.preventDefault());
 
@@ -2813,6 +2977,8 @@ canvas.addEventListener('mousedown', e => {
   closeAllMenus();
   lastMouseX = e.clientX;
   lastMouseY = e.clientY;
+  downMouseX = e.clientX;
+  downMouseY = e.clientY;
 
   if (state.modalAction && e.button === 0) {
     state.modalAction = null;
@@ -2854,6 +3020,8 @@ window.addEventListener('mousemove', e => {
   const dy = e.clientY - lastMouseY;
   lastMouseX = e.clientX;
   lastMouseY = e.clientY;
+  downMouseX = e.clientX;
+  downMouseY = e.clientY;
 
   if (isSculpting) {
     const obj = getSelectedObject();
@@ -2924,7 +3092,15 @@ window.addEventListener('mousemove', e => {
   }
 });
 
-window.addEventListener('mouseup', () => {
+window.addEventListener('mouseup', e => {
+  const movedDist = Math.hypot((e.clientX || lastMouseX) - downMouseX, (e.clientY || lastMouseY) - downMouseY);
+  if (isOrbiting && movedDist < 4 && e.target === canvas && state.interactionMode === 'OBJECT' && !state.modalAction) {
+    const picked = pickObjectAtScreen(e.clientX, e.clientY);
+    if (picked) {
+      selectObject(picked.id);
+      showToast('Selected ' + picked.name);
+    }
+  }
   isOrbiting = false;
   isPanning = false;
   isSculpting = false;
