@@ -3991,7 +3991,30 @@ function setFrame(f) {
   state.needsRender = true;
 }
 
+
+function renderTimelineRuler() {
+  const track = document.getElementById('timeline-track');
+  if (!track) return;
+  let ruler = document.getElementById('timeline-ruler-ticks');
+  if (!ruler) {
+    ruler = document.createElement('div');
+    ruler.id = 'timeline-ruler-ticks';
+    ruler.style.cssText = 'position:absolute;top:0;left:0;right:0;height:14px;pointer-events:none;font-size:9px;color:#9a9a9a;';
+    track.insertBefore(ruler, track.firstChild);
+  }
+  const spanW = Math.max(10, track.clientWidth - 36);
+  let html = '';
+  for (let f = 0; f <= 250; f += 20) {
+    const x = 16 + (f / 250) * spanW;
+    html += `<span style="position:absolute;left:${x}px;top:1px;transform:translateX(-50%);">${f}</span>`;
+    html += `<span style="position:absolute;left:${x}px;top:11px;width:1px;height:4px;background:#555;"></span>`;
+  }
+  ruler.innerHTML = html;
+}
+window.addEventListener('resize', renderTimelineRuler);
+
 function updateTimelineScrubber() {
+  renderTimelineRuler();
   const track = document.getElementById('timeline-track');
   const pct = (state.frame - 1) / 249;
   const x = 16 + pct * Math.max(10, track.clientWidth - 36);
@@ -4247,9 +4270,21 @@ function updateNodeLinks() {
   window.addEventListener('mouseup', () => { dragNode = null; });
 })();
 
+
 // Boot
 syncCanvasSize();
 addPrimitive('CUBE');
+(function seedDefaultSceneItems() {
+  const camObj = createSceneObject('Camera', new Float32Array([-3.5,-3.2,2.2, -3.2,-2.9,2.5, -3.8,-2.9,2.5]), new Float32Array([0,0,1,0,0,1,0,0,1]), new Float32Array([0,0,1,0,0.5,1]), '#7f8c8d');
+  camObj.pos = [-3.2, -3.0, 2.2];
+  camObj.scl = [0.45, 0.45, 0.45];
+  const lightObj = createSceneObject('Light', new Float32Array([2.5,2.2,3.4, 2.8,2.2,3.4, 2.65,2.5,3.4]), new Float32Array([0,0,1,0,0,1,0,0,1]), new Float32Array([0,0,1,0,0.5,1]), '#f5b041');
+  lightObj.pos = [2.4, 2.0, 3.2];
+  lightObj.scl = [0.45, 0.45, 0.45];
+  const cube = state.objects.find(o => o.name === 'Cube');
+  if (cube) selectObject(cube.id);
+})();
+
 fitViewportFull();
 updateTimelineScrubber();
 requestAnimationFrame(render);
