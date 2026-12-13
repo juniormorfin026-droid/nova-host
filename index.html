@@ -1121,17 +1121,20 @@
   .ws-tab-add:hover{background:#393939;color:#fff}
   .scene-info-right{gap:5px;padding-right:3px}
   #top-bar .workspace-tabs{overflow:hidden;min-width:0}
-  .blender-add-menu{min-width:200px;max-height:min(82vh, 720px);overflow-y:auto;overflow-x:visible;padding:4px 0;background:#232323;border:1px solid #101010;border-radius:4px;box-shadow:0 8px 24px rgba(0,0,0,0.8)}
+  .blender-add-menu{min-width:200px;max-height:min(82vh, 720px);overflow:visible;padding:4px 0;background:#232323;border:1px solid #101010;border-radius:4px;box-shadow:0 8px 24px rgba(0,0,0,0.8)}
   .add-menu-title{padding:4px 10px 5px;color:#ddd;font-weight:600;border-bottom:1px solid #171717}
   .add-menu-search{height:27px;display:flex;align-items:center;gap:7px;margin:4px 6px;padding:0 7px;background:#1d1d1d;border:1px solid #101010;border-radius:3px;color:#aaa}
   .add-menu-search input{width:100%;min-width:0;background:transparent;border:0;outline:0;color:#eee;font-size:11px}
-  .add-menu-category{height:21px;padding:0 9px;display:flex;align-items:center;gap:7px;position:relative;color:#ddd;cursor:default;white-space:nowrap}
+  .add-menu-category{height:21px;padding:0 9px;display:flex;align-items:center;gap:7px;position:relative;color:#ddd;cursor:pointer;white-space:nowrap}
   .add-menu-category>span:nth-child(2){flex:1}
   .add-menu-category>b{font-size:13px;font-weight:400;color:#aaa}
-  .add-menu-category:hover{background:#4772a8;color:white}
+  .add-menu-category:hover,
+  .add-menu-category.open{background:#4772a8;color:white}
   .add-cat-icon{width:14px;text-align:center;color:#bbb;font-size:12px}
   .add-submenu{display:none;position:absolute;left:calc(100% - 2px);top:-4px;min-width:210px;max-height:min(70vh, 560px);overflow-y:auto;padding:4px 0;background:#232323;border:1px solid #101010;border-radius:4px;box-shadow:0 8px 24px rgba(0,0,0,0.8);z-index:10005}
-  .add-menu-category:hover>.add-submenu,.add-menu-category:focus-within>.add-submenu{display:block}
+  .add-menu-category:hover>.add-submenu,
+  .add-menu-category.open>.add-submenu,
+  .add-menu-category:focus-within>.add-submenu{display:block}
   .add-menu-item{min-height:21px;padding:2px 10px;display:flex;align-items:center;gap:8px;color:#dcdcdc;cursor:pointer;white-space:nowrap;font-size:11px}
   .add-menu-item:hover{background:#4772a8;color:#fff}
   .add-menu-item span{flex:1}
@@ -1149,7 +1152,7 @@
   .last-op-row select{text-align:left}
   .last-op-row input[type="checkbox"]{width:auto;justify-self:start;accent-color:#4772b3;cursor:pointer}
   .last-op-note{color:#888;font-size:9px;line-height:1.35}
-  @media(max-width:900px){.scene-info-right span{display:none}.workspace-tabs{margin-left:3px!important}.ws-tab{padding:0 5px!important}.blender-add-menu{max-height:65vh;overflow-y:auto}.add-submenu{left:auto;right:100%}}
+  @media(max-width:900px){.scene-info-right span{display:none}.workspace-tabs{margin-left:3px!important}.ws-tab{padding:0 5px!important}.blender-add-menu{max-height:65vh;overflow:visible}.add-submenu{left:auto;right:100%}}
 
   .properties-editor-header{justify-content:flex-start;gap:7px;padding:0 7px;background:#292929}
   .properties-editor-type{color:#b9c5d1;font-size:14px;width:17px;text-align:center}
@@ -2936,9 +2939,31 @@ function openExtraPopover(popId, triggerEl, e) {
 function closeAllMenus() {
   document.querySelectorAll('.dropdown-menu').forEach(m => m.classList.remove('show'));
   document.querySelectorAll('.extra-opts-popover').forEach(p => p.classList.remove('show'));
+  document.querySelectorAll('.add-menu-category.open').forEach(c => c.classList.remove('open'));
   activeMenuId = null;
 }
 window.addEventListener('click', closeAllMenus);
+
+// Click-to-open support for Add menu categories (also helps on touch devices)
+document.addEventListener('DOMContentLoaded', () => {
+  const addMenu = document.getElementById('menu-vp-add');
+  if (!addMenu) return;
+  addMenu.addEventListener('click', (e) => {
+    const cat = e.target.closest('.add-menu-category');
+    if (!cat || e.target.closest('.add-submenu')) return;
+    e.stopPropagation();
+    const wasOpen = cat.classList.contains('open');
+    // close other open categories
+    addMenu.querySelectorAll('.add-menu-category.open').forEach(c => {
+      if (c !== cat) c.classList.remove('open');
+    });
+    if (wasOpen) {
+      cat.classList.remove('open');
+    } else {
+      cat.classList.add('open');
+    }
+  });
+});
 
 const VS_MESH = `
   attribute vec3 aPosition;
@@ -2994,6 +3019,7 @@ const FS_MESH = `
   uniform int uRenderEngine;
   uniform int uWbLighting;
   uniform bool uWbCavity;
+  uniform bool uWbShadow;
   uniform bool uAoEnabled;
   uniform float uAoFactor;
   uniform bool uBloomEnabled;
@@ -3137,6 +3163,40 @@ const FS_MESH = `
       lit += lit * bloomAmt;
     }
 
+    // Soft ground + contact shadows (Workbench style)
+    if (uWbShadow) {
+      // Main key light direction (matches lighting)
+      vec3 shadowLightDir = normalize(vec3(0.55, -0.65, 0.85));
+      
+      // Height above approximate ground plane (Y-up in world)
+      float height = max(vWorldPos.y, 0.0);
+      
+      // Projected shadow offset on the ground
+      float shadowDist = height / max(abs(shadowLightDir.y), 0.15);
+      vec2 shadowOffset = shadowLightDir.xz * shadowDist * 0.55;
+      
+      // Soft falloff based on height (higher objects = softer / lighter shadows)
+      float heightFalloff = clamp(1.0 - height * 0.45, 0.15, 1.0);
+      
+      // Contact shadow near the surface
+      float contact = smoothstep(0.55, 0.0, height) * 0.55;
+      
+      // Soft ambient occlusion style darkening under the object
+      float softShadow = heightFalloff * 0.42 + contact;
+      
+      // Also darken based on facing away from light (helps silhouette)
+      float NdotL = max(dot(N, shadowLightDir), 0.0);
+      float facingDark = (1.0 - NdotL) * 0.18 * heightFalloff;
+      
+      float totalShadow = clamp(softShadow + facingDark, 0.0, 0.72);
+      lit *= (1.0 - totalShadow);
+      
+      // Extra darkening very close to the ground plane for a nicer contact shadow
+      if (height < 0.35) {
+        lit *= mix(0.55, 1.0, smoothstep(0.0, 0.35, height));
+      }
+    }
+
     if (uSelected && uShowOutline) {
       lit = mix(lit, vec3(1.0, 0.56, 0.12), 0.14);
     }
@@ -3218,6 +3278,7 @@ const meshLoc = !gl ? {} : {
   uRenderEngine: gl.getUniformLocation(meshProg, 'uRenderEngine'),
   uWbLighting: gl.getUniformLocation(meshProg, 'uWbLighting'),
   uWbCavity: gl.getUniformLocation(meshProg, 'uWbCavity'),
+  uWbShadow: gl.getUniformLocation(meshProg, 'uWbShadow'),
   uAoEnabled: gl.getUniformLocation(meshProg, 'uAoEnabled'),
   uAoFactor: gl.getUniformLocation(meshProg, 'uAoFactor'),
   uBloomEnabled: gl.getUniformLocation(meshProg, 'uBloomEnabled'),
@@ -5964,6 +6025,7 @@ function renderFrame() {
   gl.uniform1i(meshLoc.uRenderEngine, engineInt);
   gl.uniform1i(meshLoc.uWbLighting, wbLightInt);
   gl.uniform1i(meshLoc.uWbCavity, state.renderEngine.engine === 'WORKBENCH' && state.renderEngine.wbCavity ? 1 : 0);
+  gl.uniform1i(meshLoc.uWbShadow, state.renderEngine.wbShadow ? 1 : 0);
   gl.uniform1i(meshLoc.uAoEnabled, state.renderEngine.aoEnabled ? 1 : 0);
   gl.uniform1f(meshLoc.uAoFactor, state.renderEngine.aoFactor ?? 1.0);
   gl.uniform1i(meshLoc.uBloomEnabled, state.renderEngine.bloomEnabled ? 1 : 0);
