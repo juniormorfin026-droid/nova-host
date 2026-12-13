@@ -1262,6 +1262,111 @@ body[data-mode="SCULPT"] #last-operation-panel { left: 90px; }
 .add-menu-item b { color: #999; font-weight: normal; }
 .add-menu-item:hover b { color: #fff; }
 
+
+  .blender-engine-trigger {
+    width: 100%;
+    height: 22px;
+    background: linear-gradient(180deg, #4b4b4b 0%, #3f3f3f 100%);
+    color: #f0f0f0;
+    border: 1px solid #191919;
+    border-radius: 3px;
+    padding: 0 8px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    cursor: pointer;
+    font-size: 11px;
+  }
+  .blender-engine-trigger:hover {
+    background: linear-gradient(180deg, #565656 0%, #484848 100%);
+    color: #ffffff;
+  }
+  .blender-engine-menu {
+    display: none;
+    position: fixed;
+    min-width: 196px;
+    background-color: #1f1f1f;
+    border: 1px solid #0e0e0e;
+    border-radius: 4px;
+    padding: 4px 0;
+    z-index: 10010;
+    box-shadow: 0 8px 22px rgba(0,0,0,0.82);
+  }
+  .blender-engine-menu.show {
+    display: block;
+  }
+  .blender-engine-option {
+    padding: 5px 12px;
+    color: #e2e2e2;
+    font-size: 11px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .blender-engine-option:hover,
+  .blender-engine-option.selected {
+    background-color: #4670ad;
+    color: #ffffff;
+  }
+  .blender-engine-option u {
+    text-underline-offset: 2px;
+  }
+  .blender-engine-sep {
+    height: 1px;
+    background-color: #343434;
+    margin: 4px 0;
+  }
+  .blender-engine-footer {
+    padding: 5px 12px 6px;
+    color: #b8b8b8;
+    font-size: 11px;
+    cursor: default;
+  }
+  .render-sub-box {
+    margin-top: 6px;
+    background-color: #2c2c2c;
+    border: 1px solid #1d1d1d;
+    border-radius: 3px;
+    padding: 6px;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+  .render-sub-title {
+    font-weight: 600;
+    color: #e2e2e2;
+    font-size: 10.5px;
+    padding-bottom: 3px;
+    border-bottom: 1px solid #3a3a3a;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .render-ctl-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    font-size: 10.5px;
+    color: #cccccc;
+  }
+  .render-ctl-row label {
+    min-width: 78px;
+    color: #b5b5b5;
+  }
+  .render-ctl-row input[type="range"] {
+    flex: 1;
+    accent-color: #4772b3;
+    cursor: pointer;
+  }
+  .render-ctl-val {
+    min-width: 34px;
+    text-align: right;
+    color: #f0f0f0;
+    font-variant-numeric: tabular-nums;
+  }
+
 </style>
 <style>
 
@@ -2165,7 +2270,7 @@ print("Active:", obj.name if obj else "None")</textarea>
           <div id="prop-tabs">
             <button class="prop-tab-btn" onclick="switchPropTab('TOOL', this)" title="Active Tool and Workspace Settings">🛠</button>
             <div class="prop-tab-sep"></div>
-            <button class="prop-tab-btn" onclick="switchPropTab('WORLD', this)" title="Render Properties (Cycles / EEVEE)">📷</button>
+            <button class="prop-tab-btn" onclick="switchPropTab('RENDER', this)" title="Render Properties (Eevee / Workbench / Cycles)">📷</button>
             <button class="prop-tab-btn" onclick="switchPropTab('OUTPUT', this)" title="Output Properties">🖨</button>
             <button class="prop-tab-btn" onclick="switchPropTab('VIEWLAYER', this)" title="View Layer Properties">📑</button>
             <button class="prop-tab-btn" onclick="switchPropTab('SCENE', this)" title="Scene Properties">🎬</button>
@@ -2417,7 +2522,27 @@ print("Active:", obj.name if obj else "None")</textarea>
               </div>
             </div>
 
-            <!-- TAB 5: WORLD & RENDER -->
+            
+            <!-- TAB: RENDER PROPERTIES -->
+            <div id="tab-RENDER" class="prop-tab-pane" style="display:none;">
+              <div class="prop-section">
+                <div class="prop-section-header">▼ Render</div>
+                <div class="prop-section-body">
+                  <div class="prop-row">
+                    <div class="prop-label">Render Engine</div>
+                    <div style="flex:1; position:relative;">
+                      <button id="render-engine-trigger" type="button" class="blender-engine-trigger" onclick="toggleRenderEngineMenu(event)">
+                        <span id="render-engine-label">Eevee</span>
+                        <span>▾</span>
+                      </button>
+                    </div>
+                  </div>
+                  <div id="render-engine-settings"></div>
+                </div>
+              </div>
+            </div>
+
+<!-- TAB 5: WORLD & RENDER -->
             <div id="tab-WORLD" class="prop-tab-pane" style="display:none;">
               <div class="prop-section">
                 <div class="prop-section-header">▼ World Environment</div>
@@ -2556,7 +2681,30 @@ const state = {
   modalStartMouse: [0, 0],
   modalOrigTransform: null,
   undoStack: [],
-  redoStack: []
+  redoStack: [],
+  renderEngine: 'EEVEE',
+  renderSettings: {
+    EEVEE: {
+      shadows: true,
+      shadowSoftness: 0.5,
+      ao: true,
+      aoFactor: 0.45,
+      quality: 'Normal'
+    },
+    CYCLES: {
+      samples: 64,
+      denoising: true,
+      bounceLight: 1.15,
+      quality: 'High'
+    },
+    WORKBENCH: {
+      lighting: 'Studio',
+      cavity: true,
+      cavityStrength: 0.65,
+      shadows: true,
+      colorMode: 'Material'
+    }
+  }
 };
 
 let toastTimer = null;
@@ -4586,8 +4734,22 @@ function renderScene() {
   gl.useProgram(meshProg);
   gl.uniformMatrix4fv(meshLoc.uViewProj, false, viewProj);
   gl.uniform3fv(meshLoc.uEyePos, eye);
-  gl.uniform1f(meshLoc.uSunPower, state.sunPower);
-  gl.uniform1f(meshLoc.uAmbientPower, state.ambientPower);
+  const _eng = state.renderEngine || 'EEVEE';
+  const _ecfg = (state.renderSettings && state.renderSettings[_eng]) || {};
+  let _sunMult = 1.0, _ambMult = 1.0;
+  if (_eng === 'CYCLES') {
+    _sunMult = 1.15 * (Number(_ecfg.bounceLight) || 1.0);
+    _ambMult = 0.85 * (Number(_ecfg.bounceLight) || 1.0);
+  } else if (_eng === 'WORKBENCH') {
+    if (_ecfg.lighting === 'Flat') { _sunMult = 0.25; _ambMult = 1.45; }
+    else if (_ecfg.lighting === 'MatCap') { _sunMult = 1.25; _ambMult = 0.95; }
+    else { _sunMult = 1.05; _ambMult = 1.05; }
+    if (_ecfg.cavity) _ambMult *= (1.0 - 0.18 * (Number(_ecfg.cavityStrength) || 0));
+  } else {
+    if (_ecfg.ao) _ambMult *= (1.0 - 0.22 * (Number(_ecfg.aoFactor) || 0));
+  }
+  gl.uniform1f(meshLoc.uSunPower, state.sunPower * _sunMult);
+  gl.uniform1f(meshLoc.uAmbientPower, state.ambientPower * _ambMult);
   gl.uniform1i(meshLoc.uShowOutline, (state.showOverlays && state.overlayOpts.outline) ? 1 : 0);
 
   const effectiveWire = (state.shadingMode === 'WIRE') || (state.interactionMode === 'WIREFRAME');
@@ -6390,7 +6552,196 @@ loop();
     else if(e.key==='Escape'){e.preventDefault();closeOperatorSearch();}
   };
 })();
+
+function getEngineDisplayName(eng) {
+  if (eng === 'CYCLES') return 'Cycles';
+  if (eng === 'WORKBENCH') return 'Workbench';
+  return 'Eevee';
+}
+
+function toggleRenderEngineMenu(e) {
+  if (e) e.stopPropagation();
+  const menu = document.getElementById('render-engine-menu');
+  const trig = document.getElementById('render-engine-trigger');
+  if (!menu || !trig) return;
+  const isOpen = menu.classList.contains('show');
+  closeAllMenus();
+  if (!isOpen) {
+    const r = trig.getBoundingClientRect();
+    menu.style.left = Math.max(8, Math.min(window.innerWidth - 208, r.left)) + 'px';
+    menu.style.top = Math.min(window.innerHeight - 135, r.bottom + 3) + 'px';
+    menu.classList.add('show');
+  }
+}
+
+function selectRenderEngine(eng) {
+  if (!['EEVEE', 'WORKBENCH', 'CYCLES'].includes(eng)) return;
+  state.renderEngine = eng;
+  syncRenderEngineUI();
+  const menu = document.getElementById('render-engine-menu');
+  if (menu) menu.classList.remove('show');
+  state.needsRender = true;
+  if (typeof renderScene === 'function') renderScene();
+  showToast('Render Engine: ' + getEngineDisplayName(eng));
+}
+
+function updateRenderSetting(eng, key, val) {
+  if (!state.renderSettings[eng]) return;
+  state.renderSettings[eng][key] = val;
+  renderEngineSettingsPanel();
+  state.needsRender = true;
+  if (typeof renderScene === 'function') renderScene();
+}
+
+function renderEngineSettingsPanel() {
+  const host = document.getElementById('render-engine-settings');
+  if (!host) return;
+  const eng = state.renderEngine || 'EEVEE';
+  const cfg = state.renderSettings[eng] || {};
+
+  if (eng === 'EEVEE') {
+    host.innerHTML = `
+      <div class="render-sub-box">
+        <div class="render-sub-title"><span>Eevee Viewport & Render</span><span>Real-Time</span></div>
+        <div class="render-ctl-row">
+          <label>Shadows</label>
+          <input type="checkbox" ${cfg.shadows ? 'checked' : ''} onchange="updateRenderSetting('EEVEE','shadows',this.checked)">
+        </div>
+        <div class="render-ctl-row">
+          <label>Shadow Soft</label>
+          <input type="range" min="0" max="1" step="0.05" value="${cfg.shadowSoftness}" oninput="updateRenderSetting('EEVEE','shadowSoftness',parseFloat(this.value))">
+          <span class="render-ctl-val">${Number(cfg.shadowSoftness).toFixed(2)}</span>
+        </div>
+        <div class="render-ctl-row">
+          <label>Ambient Occl.</label>
+          <input type="checkbox" ${cfg.ao ? 'checked' : ''} onchange="updateRenderSetting('EEVEE','ao',this.checked)">
+        </div>
+        <div class="render-ctl-row">
+          <label>AO Factor</label>
+          <input type="range" min="0" max="1" step="0.05" value="${cfg.aoFactor}" oninput="updateRenderSetting('EEVEE','aoFactor',parseFloat(this.value))">
+          <span class="render-ctl-val">${Number(cfg.aoFactor).toFixed(2)}</span>
+        </div>
+        <div class="render-ctl-row">
+          <label>Quality</label>
+          <select class="blender-select" style="flex:1;" onchange="updateRenderSetting('EEVEE','quality',this.value)">
+            <option value="Draft" ${cfg.quality==='Draft'?'selected':''}>Draft</option>
+            <option value="Normal" ${cfg.quality==='Normal'?'selected':''}>Normal</option>
+            <option value="High" ${cfg.quality==='High'?'selected':''}>High</option>
+          </select>
+        </div>
+      </div>`;
+  } else if (eng === 'CYCLES') {
+    host.innerHTML = `
+      <div class="render-sub-box">
+        <div class="render-sub-title"><span>Cycles Path Tracing</span><span>Raytraced</span></div>
+        <div class="render-ctl-row">
+          <label>Samples</label>
+          <input type="range" min="16" max="256" step="16" value="${cfg.samples}" oninput="updateRenderSetting('CYCLES','samples',parseInt(this.value,10))">
+          <span class="render-ctl-val">${cfg.samples}</span>
+        </div>
+        <div class="render-ctl-row">
+          <label>Denoising</label>
+          <input type="checkbox" ${cfg.denoising ? 'checked' : ''} onchange="updateRenderSetting('CYCLES','denoising',this.checked)">
+        </div>
+        <div class="render-ctl-row">
+          <label>GI Bounce</label>
+          <input type="range" min="0.5" max="2.5" step="0.05" value="${cfg.bounceLight}" oninput="updateRenderSetting('CYCLES','bounceLight',parseFloat(this.value))">
+          <span class="render-ctl-val">${Number(cfg.bounceLight).toFixed(2)}</span>
+        </div>
+        <div class="render-ctl-row">
+          <label>Quality</label>
+          <select class="blender-select" style="flex:1;" onchange="updateRenderSetting('CYCLES','quality',this.value)">
+            <option value="Low" ${cfg.quality==='Low'?'selected':''}>Low</option>
+            <option value="Medium" ${cfg.quality==='Medium'?'selected':''}>Medium</option>
+            <option value="High" ${cfg.quality==='High'?'selected':''}>High</option>
+            <option value="Ultra" ${cfg.quality==='Ultra'?'selected':''}>Ultra</option>
+          </select>
+        </div>
+      </div>`;
+  } else {
+    host.innerHTML = `
+      <div class="render-sub-box">
+        <div class="render-sub-title"><span>Workbench Look-Dev</span><span>Modeling</span></div>
+        <div class="render-ctl-row">
+          <label>Lighting</label>
+          <select class="blender-select" style="flex:1;" onchange="updateRenderSetting('WORKBENCH','lighting',this.value)">
+            <option value="Studio" ${cfg.lighting==='Studio'?'selected':''}>Studio</option>
+            <option value="MatCap" ${cfg.lighting==='MatCap'?'selected':''}>MatCap</option>
+            <option value="Flat" ${cfg.lighting==='Flat'?'selected':''}>Flat</option>
+          </select>
+        </div>
+        <div class="render-ctl-row">
+          <label>Cavity</label>
+          <input type="checkbox" ${cfg.cavity ? 'checked' : ''} onchange="updateRenderSetting('WORKBENCH','cavity',this.checked)">
+        </div>
+        <div class="render-ctl-row">
+          <label>Cavity Str.</label>
+          <input type="range" min="0" max="1" step="0.05" value="${cfg.cavityStrength}" oninput="updateRenderSetting('WORKBENCH','cavityStrength',parseFloat(this.value))">
+          <span class="render-ctl-val">${Number(cfg.cavityStrength).toFixed(2)}</span>
+        </div>
+        <div class="render-ctl-row">
+          <label>Shadows</label>
+          <input type="checkbox" ${cfg.shadows ? 'checked' : ''} onchange="updateRenderSetting('WORKBENCH','shadows',this.checked)">
+        </div>
+        <div class="render-ctl-row">
+          <label>Color</label>
+          <select class="blender-select" style="flex:1;" onchange="updateRenderSetting('WORKBENCH','colorMode',this.value)">
+            <option value="Material" ${cfg.colorMode==='Material'?'selected':''}>Material</option>
+            <option value="Object" ${cfg.colorMode==='Object'?'selected':''}>Object</option>
+            <option value="Single" ${cfg.colorMode==='Single'?'selected':''}>Single</option>
+          </select>
+        </div>
+      </div>`;
+  }
+}
+
+function syncRenderEngineUI() {
+  const eng = state.renderEngine || 'EEVEE';
+  const lbl = document.getElementById('render-engine-label');
+  if (lbl) lbl.textContent = getEngineDisplayName(eng);
+  ['EEVEE', 'WORKBENCH', 'CYCLES'].forEach(k => {
+    const el = document.getElementById('engine-opt-' + k);
+    if (el) el.classList.toggle('selected', k === eng);
+  });
+  renderEngineSettingsPanel();
+}
+
+window.addEventListener('keydown', (ev) => {
+  const menu = document.getElementById('render-engine-menu');
+  if (menu && menu.classList.contains('show')) {
+    const k = (ev.key || '').toLowerCase();
+    if (k === 'e') { ev.preventDefault(); selectRenderEngine('EEVEE'); }
+    else if (k === 'w') { ev.preventDefault(); selectRenderEngine('WORKBENCH'); }
+    else if (k === 'c') { ev.preventDefault(); selectRenderEngine('CYCLES'); }
+    else if (k === 'escape') { menu.classList.remove('show'); }
+  }
+});
+
+window.addEventListener('click', () => {
+  const menu = document.getElementById('render-engine-menu');
+  if (menu && menu.classList.contains('show')) menu.classList.remove('show');
+});
+
+document.addEventListener('DOMContentLoaded', () => {
+  syncRenderEngineUI();
+});
+
 </script>
+
+
+<div id="render-engine-menu" class="blender-engine-menu" onclick="event.stopPropagation()">
+  <div id="engine-opt-EEVEE" class="blender-engine-option selected" onclick="selectRenderEngine('EEVEE')">
+    <span><u>E</u>evee</span>
+  </div>
+  <div id="engine-opt-WORKBENCH" class="blender-engine-option" onclick="selectRenderEngine('WORKBENCH')">
+    <span><u>W</u>orkbench</span>
+  </div>
+  <div id="engine-opt-CYCLES" class="blender-engine-option" onclick="selectRenderEngine('CYCLES')">
+    <span><u>C</u>ycles</span>
+  </div>
+  <div class="blender-engine-sep"></div>
+  <div class="blender-engine-footer">Engine</div>
+</div>
 
 </body>
 </html>
