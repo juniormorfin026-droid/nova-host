@@ -4886,6 +4886,7 @@ function applyLocalizedSculpt(obj, dx, dy, shiftInverted) {
   if (!obj || state.interactionMode !== 'SCULPT') return;
   const p = obj.basePositions;
   const n = obj.baseNormals;
+  if (!p || !n || p.length < 9 || n.length !== p.length) return;
   const { viewProj } = getCameraMatrices();
   const w = canvas.width, h = canvas.height;
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -4956,13 +4957,14 @@ function applyLocalizedSculpt(obj, dx, dy, shiftInverted) {
     }
   }
 
-  if (!touched) {
-    for (let i = 0; i < p.length; i += 3) {
-      p[i]   += n[i] * deltaMag * 0.25;
-      p[i+1] += n[i+1] * deltaMag * 0.25;
-      p[i+2] += n[i+2] * deltaMag * 0.25;
-    }
-  }
+  // Never deform the whole mesh when the brush has not hit any vertices.
+  // The previous fallback moved every vertex, which stretched the entire model
+  // whenever the brush cursor was over empty space or the projection missed.
+  if (!touched) return;
+
+  // Refresh face normals after deformation so subsequent strokes use the
+  // updated mesh surface rather than stale normals from before the stroke.
+  obj.baseNormals = recomputeNormals(p);
 
   evaluateModifiers(obj);
   updateUI();
