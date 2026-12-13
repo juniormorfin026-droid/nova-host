@@ -3163,36 +3163,45 @@ const FS_MESH = `
       lit += lit * bloomAmt;
     }
 
-    // Light-driven soft shadows (only when light is at an angle)
+    // Workbench-style directional shadow
+    // Blender Workbench uses an artificial directional shadow (not tied to scene lights)
+    // It darkens surfaces that face away from a shadow direction + projects a soft ground shadow
     if (uWbShadow) {
-      // Same key light direction used by the main lighting
-      vec3 L = normalize(vec3(0.55, -0.65, 0.85));
+      // Dedicated shadow direction (Workbench "Light Direction")
+      // Pointing mostly from upper-right / slightly forward — classic Blender viewport look
+      vec3 shadowDir = normalize(vec3(0.48, -0.72, 0.50));
       
-      // How much this surface faces the light (0 = fully in shadow, 1 = fully lit)
-      float NdotL = max(dot(N, L), 0.0);
+      // 1. Self / surface shadow (faces pointing away from the shadow light get darker)
+      float NdotS = max(dot(N, -shadowDir), 0.0);   // how much the face points toward the shadow light
+      float selfShadow = 1.0 - smoothstep(0.05, 0.55, NdotS);
+      selfShadow = pow(selfShadow, 1.35);            // slightly harder terminator like Workbench
       
-      // Classic Lambert shadow term — surfaces facing away from the light get darker
-      float lambertShadow = 1.0 - NdotL;
-      
-      // How "sideways" the light is (0 = light straight overhead, 1 = light very low / long shadows)
-      float lightAngle = 1.0 - abs(L.y);          // higher when light is more horizontal
-      float angleStrength = smoothstep(0.15, 0.75, lightAngle);
-      
-      // Soft contact shadow near the ground (stronger when light is at an angle)
+      // 2. Soft projected ground shadow (the blob under the object)
+      // Approximate height above ground (Y-up)
       float height = max(vWorldPos.y, 0.0);
-      float contact = smoothstep(0.6, 0.0, height) * 0.55 * angleStrength;
       
-      // Combine:
-      //  - lambert term (dark side of the object)
-      //  - contact term (under the object, only when light is angled)
-      float totalShadow = clamp(lambertShadow * 0.38 * angleStrength + contact, 0.0, 0.65);
+      // How long the shadow is based on the vertical component of the light
+      float shadowLength = 1.0 / max(0.18, -shadowDir.y);
       
-      lit *= (1.0 - totalShadow);
+      // Project the point onto the ground along the shadow direction
+      vec3 groundPos = vWorldPos - shadowDir * (height * shadowLength);
       
-      // Extra soft darkening right under the object when light is low
-      if (height < 0.4 && angleStrength > 0.2) {
-        lit *= mix(0.62, 1.0, smoothstep(0.0, 0.4, height));
-      }
+      // Soft circular falloff on the ground plane
+      float distFromOrigin = length(groundPos.xz);
+      // The "core" of the shadow is tighter under the object, soft edges further out
+      float core = smoothstep(1.6, 0.15, distFromOrigin + height * 0.9);
+      float softEdge = smoothstep(2.8, 0.4, distFromOrigin + height * 1.4);
+      float groundShadow = mix(softEdge * 0.35, core * 0.72, 0.65);
+      
+      // Only apply strong ground shadow near the floor
+      groundShadow *= smoothstep(1.8, 0.0, height);
+      
+      // Final combination (Workbench-like darkness)
+      float totalShadow = clamp(selfShadow * 0.42 + groundShadow * 0.58, 0.0, 0.78);
+      
+      // Darkness control (matches Blender's "Darkness" slider concept)
+      float darkness = 0.85;
+      lit *= mix(1.0, 1.0 - totalShadow, darkness);
     }
 
     if (uSelected && uShowOutline) {
