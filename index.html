@@ -3252,70 +3252,64 @@ const FS_MESH = `
       lit += lit * bloomAmt;
     }
 
-    // Proper light-driven planar shadow (Blender-like)
-    // Shadow appears only when a light exists, and is cast on the opposite side of the light.
+    // Proper light-driven planar shadow (Z-up coordinate system)
+    // Casts a soft blob shadow on the ground plane (Z ≈ 0) opposite the light.
     if (uWbShadow && uLightCount > 0) {
       vec3 Lpos = uLightPos[0];
       int Ltype = uLightType[0];
-      
-      // Direction of light rays (from light toward the scene)
+
+      // Light direction used for self-shadow on the object surface
       vec3 lightRay;
       if (Ltype == 1) {
-        // Sun light - position is a direction
+        // Sun: position is treated as a direction
         lightRay = normalize(Lpos);
       } else {
-        // Point / Spot / Area - rays go outward from the light position
-        // We use direction from light to the fragment for self-shadow,
-        // and from light to a point above the origin for the ground blob.
         lightRay = normalize(vWorldPos - Lpos);
       }
-      
-      // ========== 1. Self shadow on the object ==========
+
+      // 1. Self-shadow (darker faces pointing away from the light)
       float NdotL = max(dot(N, -lightRay), 0.0);
       float selfShadow = pow(1.0 - smoothstep(0.0, 0.65, NdotL), 1.15);
-      
-      // ========== 2. Projected soft shadow on the ground ==========
-      // We project a shadow from an approximate object height (1.0 unit) 
-      // using the light direction. This creates a blob on the opposite side of the light.
-      
+
+      // 2. Projected soft shadow on the ground (XY plane, Z = 0)
       vec3 lightDirForGround;
       if (Ltype == 1) {
         lightDirForGround = normalize(Lpos);
       } else {
-        // Direction from light toward the world center (where the cube usually is)
-        lightDirForGround = normalize(vec3(0.0, 0.5, 0.0) - Lpos);
+        // Direction from light toward a point slightly above the origin (cube center)
+        lightDirForGround = normalize(vec3(0.0, 0.0, 0.6) - Lpos);
       }
-      
-      // Only cast if the light is above the ground
+
       float groundShadow = 0.0;
-      if (lightDirForGround.y < -0.05) {
-        // How far the shadow is projected on the ground
-        float t = 0.85 / max(0.08, -lightDirForGround.y);  // 0.85 ≈ object center height
-        vec2 shadowCenter = lightDirForGround.xz * t;       // position of the shadow blob center
-        
+      // Only cast when the light is above the ground (positive Z)
+      if (lightDirForGround.z < -0.05) {
+        // Project from approximate object height (0.85 units)
+        float t = 0.85 / max(0.08, -lightDirForGround.z);
+        vec2 shadowCenter = lightDirForGround.xy * t;
+
         // Distance of this ground fragment from the shadow center
-        float dist = length(vWorldPos.xz - shadowCenter);
-        
+        float dist = length(vWorldPos.xy - shadowCenter);
+
         // Soft circular falloff
-        float radius = 1.1 + t * 0.25;
-        float core = 1.0 - smoothstep(0.0, radius * 0.45, dist);
-        float outer = 1.0 - smoothstep(0.0, radius * 1.4, dist);
-        groundShadow = mix(outer * 0.5, core * 1.0, 0.7);
-        
-        // Fade when fragment is high above ground
-        groundShadow *= smoothstep(1.8, 0.0, max(vWorldPos.y, 0.0));
+        float radius = 1.15 + t * 0.28;
+        float core = 1.0 - smoothstep(0.0, radius * 0.42, dist);
+        float outer = 1.0 - smoothstep(0.0, radius * 1.35, dist);
+        groundShadow = mix(outer * 0.55, core * 1.0, 0.72);
+
+        // Fade the shadow as the fragment rises above the ground
+        groundShadow *= smoothstep(1.6, 0.0, max(vWorldPos.z, 0.0));
       }
-      
-      // Angle strength (stronger when light is lower)
-      float angleStr = smoothstep(0.02, 0.7, 1.0 - abs(lightDirForGround.y));
-      
+
+      // Stronger shadows when the light is lower in the sky
+      float angleStr = smoothstep(0.02, 0.75, 1.0 - abs(lightDirForGround.z));
+
       float total = clamp(
-        selfShadow * 0.38 * (0.5 + 0.5 * angleStr) +
-        groundShadow * 0.95 * (0.55 + 0.45 * angleStr),
-        0.0, 0.92
+        selfShadow * 0.40 * (0.45 + 0.55 * angleStr) +
+        groundShadow * 1.05 * (0.50 + 0.50 * angleStr),
+        0.0, 0.94
       );
-      
-      lit *= (1.0 - total * 0.93);
+
+      lit *= (1.0 - total * 0.95);
     }
 
     if (uSelected && uShowOutline) {
@@ -6238,7 +6232,7 @@ function renderFrame() {
     lightColArr[idx * 3] = rgb[0];
     lightColArr[idx * 3 + 1] = rgb[1];
     lightColArr[idx * 3 + 2] = rgb[2];
-    lightEnergyArr[idx] = lo.lightEnergy ?? 2.5;
+    lightEnergyArr[idx] = lo.lightEnergy ?? 1000;
     lightTypeArr[idx] = lo.lightType === 'SUN' ? 1 : lo.lightType === 'SPOT' ? 2 : lo.lightType === 'AREA' ? 3 : 0;
   });
 
@@ -7248,7 +7242,20 @@ function initDefaultScene() {
     showToast('WebGL unavailable in this browser context');
     return;
   }
-  addPrimitive('CUBE', { skipOffset: true, baseName: 'Cube' });
+  // Ground plane so shadows have something to land on
+  addPrimitive('PLANE', { skipOffset: true, baseName: 'Plane' });
+  // Default cube sitting on the plane
+  const cube = addPrimitive('CUBE', { skipOffset: true, baseName: 'Cube' });
+  if (cube) {
+    cube.pos = [0, 0, 1.0]; // sit on the plane (Z-up)
+  }
+  // Point light above and to the side so a clear shadow is cast
+  const light = addHelperEntity('LIGHT', 'PointLight', 'POINT');
+  if (light) {
+    light.pos = [3.0, -2.5, 4.5];
+    light.lightEnergy = 1200;
+    light.useShadow = true;
+  }
   fitViewportFull();
   syncRenderEngineUI();
   updateUI();
