@@ -3163,37 +3163,35 @@ const FS_MESH = `
       lit += lit * bloomAmt;
     }
 
-    // Soft ground + contact shadows (Workbench style)
+    // Light-driven soft shadows (only when light is at an angle)
     if (uWbShadow) {
-      // Main key light direction (matches lighting)
-      vec3 shadowLightDir = normalize(vec3(0.55, -0.65, 0.85));
+      // Same key light direction used by the main lighting
+      vec3 L = normalize(vec3(0.55, -0.65, 0.85));
       
-      // Height above approximate ground plane (Y-up in world)
+      // How much this surface faces the light (0 = fully in shadow, 1 = fully lit)
+      float NdotL = max(dot(N, L), 0.0);
+      
+      // Classic Lambert shadow term — surfaces facing away from the light get darker
+      float lambertShadow = 1.0 - NdotL;
+      
+      // How "sideways" the light is (0 = light straight overhead, 1 = light very low / long shadows)
+      float lightAngle = 1.0 - abs(L.y);          // higher when light is more horizontal
+      float angleStrength = smoothstep(0.15, 0.75, lightAngle);
+      
+      // Soft contact shadow near the ground (stronger when light is at an angle)
       float height = max(vWorldPos.y, 0.0);
+      float contact = smoothstep(0.6, 0.0, height) * 0.55 * angleStrength;
       
-      // Projected shadow offset on the ground
-      float shadowDist = height / max(abs(shadowLightDir.y), 0.15);
-      vec2 shadowOffset = shadowLightDir.xz * shadowDist * 0.55;
+      // Combine:
+      //  - lambert term (dark side of the object)
+      //  - contact term (under the object, only when light is angled)
+      float totalShadow = clamp(lambertShadow * 0.38 * angleStrength + contact, 0.0, 0.65);
       
-      // Soft falloff based on height (higher objects = softer / lighter shadows)
-      float heightFalloff = clamp(1.0 - height * 0.45, 0.15, 1.0);
-      
-      // Contact shadow near the surface
-      float contact = smoothstep(0.55, 0.0, height) * 0.55;
-      
-      // Soft ambient occlusion style darkening under the object
-      float softShadow = heightFalloff * 0.42 + contact;
-      
-      // Also darken based on facing away from light (helps silhouette)
-      float NdotL = max(dot(N, shadowLightDir), 0.0);
-      float facingDark = (1.0 - NdotL) * 0.18 * heightFalloff;
-      
-      float totalShadow = clamp(softShadow + facingDark, 0.0, 0.72);
       lit *= (1.0 - totalShadow);
       
-      // Extra darkening very close to the ground plane for a nicer contact shadow
-      if (height < 0.35) {
-        lit *= mix(0.55, 1.0, smoothstep(0.0, 0.35, height));
+      // Extra soft darkening right under the object when light is low
+      if (height < 0.4 && angleStrength > 0.2) {
+        lit *= mix(0.62, 1.0, smoothstep(0.0, 0.4, height));
       }
     }
 
