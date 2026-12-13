@@ -10,7 +10,7 @@
     margin: 0;
     padding: 0;
     user-select: none;
-    font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+    font-family: 'Inter', 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
     font-size: 11px;
   }
   html, body {
@@ -39,7 +39,11 @@
     display: flex;
     align-items: center;
     gap: 2px;
+    min-width: 0;
+    overflow-x: auto;
+    scrollbar-width: none;
   }
+  .menu-group::-webkit-scrollbar { display: none; }
   .blender-logo {
     color: #e87d0d;
     font-weight: bold;
@@ -47,6 +51,7 @@
     margin-right: 6px;
     display: flex;
     align-items: center;
+    flex-shrink: 0;
   }
   .menu-btn {
     background: transparent;
@@ -56,6 +61,8 @@
     border-radius: 3px;
     cursor: pointer;
     position: relative;
+    white-space: nowrap;
+    flex-shrink: 0;
   }
   .menu-btn:hover, .menu-btn.open {
     background-color: #393939;
@@ -65,8 +72,9 @@
     display: flex;
     align-items: center;
     gap: 1px;
-    margin-left: 10px;
+    margin-left: 8px;
     height: 100%;
+    flex-shrink: 0;
   }
   .ws-tab {
     padding: 0 8px;
@@ -77,6 +85,7 @@
     cursor: pointer;
     margin-top: 4px;
     white-space: nowrap;
+    transition: background-color 0.1s ease, color 0.1s ease;
   }
   .ws-tab:hover {
     background-color: #2b2b2b;
@@ -91,7 +100,8 @@
   .scene-info-right {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: 5px;
+    flex-shrink: 0;
   }
   .blender-select {
     background-color: #282828;
@@ -279,11 +289,16 @@
     padding: 0 6px;
     justify-content: space-between;
     z-index: 30;
+    gap: 4px;
+    overflow-x: auto;
+    scrollbar-width: none;
   }
+  #viewport-header::-webkit-scrollbar { display: none; }
   .vp-left-controls, .vp-center-controls, .vp-right-controls {
     display: flex;
     align-items: center;
     gap: 3px;
+    flex-shrink: 0;
   }
   .mode-pill {
     background-color: #393939;
@@ -295,6 +310,7 @@
     display: flex;
     align-items: center;
     gap: 4px;
+    white-space: nowrap;
   }
   .mode-pill:hover {
     background-color: #444;
@@ -324,6 +340,7 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
+    white-space: nowrap;
   }
   .vp-icon-btn:hover {
     background-color: #454545;
@@ -332,11 +349,6 @@
   .vp-icon-btn.active {
     background-color: #4772b3;
     color: #fff;
-  }
-  .vp-icon-btn.disabled-dim {
-    background-color: #252525;
-    color: #666;
-    opacity: 0.55;
   }
   .vp-arrow-btn {
     background-color: #2c2c2c;
@@ -352,6 +364,22 @@
   .vp-arrow-btn:hover {
     background-color: #444;
     color: #fff;
+  }
+
+  /* Modeling Edit Sub-Bar */
+  #modeling-edit-bar {
+    display: none;
+    height: 24px;
+    flex-shrink: 0;
+    background-color: #252525;
+    border-bottom: 1px solid #181818;
+    padding: 0 6px;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+  }
+  #modeling-edit-bar.show {
+    display: flex;
   }
 
   /* Canvas Container */
@@ -529,12 +557,16 @@
     height: 100%;
     min-height: 0;
     flex-shrink: 0;
+    transition: width 0.14s ease;
+  }
+  #right-sidebar.wide {
+    width: 356px;
   }
 
   /* Outliner */
   #outliner-panel {
-    height: 32%;
-    min-height: 135px;
+    height: 30%;
+    min-height: 125px;
     background-color: #232323;
     border-bottom: 2px solid #141414;
     display: flex;
@@ -563,7 +595,7 @@
     border-radius: 3px;
     color: #ccc;
     padding: 2px 6px;
-    width: 98px;
+    width: 96px;
     font-size: 10px;
   }
   #outliner-tree {
@@ -812,6 +844,10 @@
     display: flex;
     flex-direction: column;
     flex-shrink: 0;
+    transition: height 0.14s ease;
+  }
+  #timeline-panel.dopesheet-expanded {
+    height: 146px;
   }
   #timeline-header {
     height: 24px;
@@ -821,6 +857,7 @@
     align-items: center;
     justify-content: space-between;
     padding: 0 8px;
+    flex-shrink: 0;
   }
   .playback-controls {
     display: flex;
@@ -842,6 +879,29 @@
   .play-btn.active {
     background-color: #4772b3;
     color: #fff;
+  }
+  #dopesheet-channels {
+    display: none;
+    flex-direction: column;
+    background-color: #202020;
+    border-bottom: 1px solid #151515;
+    flex-shrink: 0;
+  }
+  #dopesheet-channels.show {
+    display: flex;
+  }
+  .ds-channel-row {
+    height: 18px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 10px;
+    font-size: 10px;
+    color: #c4c4c4;
+    border-bottom: 1px solid #282828;
+  }
+  .ds-channel-row:nth-child(even) {
+    background-color: #252525;
   }
   #timeline-track {
     flex: 1;
@@ -950,7 +1010,7 @@
     display: none;
   }
 
-  /* Dense Blender Workstation Layout */
+  /* Blender 4.4 Multi-Editor Panes & Workspaces */
   .pane-box {
     background-color: #242424;
     border: 1px solid #121212;
@@ -963,25 +1023,27 @@
     display: flex;
   }
   .pane-header {
-    height: 22px;
+    height: 24px;
     background-color: #2c2c2c;
     border-bottom: 1px solid #161616;
     display: flex;
     align-items: center;
     justify-content: space-between;
     padding: 0 6px;
-    font-size: 10px;
-    color: #d0d0d0;
+    font-size: 10.5px;
+    color: #d8d8d8;
     flex-shrink: 0;
+    gap: 6px;
   }
   .pane-subbar {
-    height: 20px;
-    background-color: #262626;
+    min-height: 22px;
+    background-color: #252525;
     border-bottom: 1px solid #171717;
     display: flex;
     align-items: center;
+    flex-wrap: wrap;
     gap: 4px;
-    padding: 0 6px;
+    padding: 3px 6px;
     font-size: 10px;
     color: #b5b5b5;
     flex-shrink: 0;
@@ -991,12 +1053,13 @@
     border: 1px solid #1e1e1e;
     color: #dcdcdc;
     border-radius: 2px;
-    padding: 1px 6px;
+    padding: 2px 6px;
     font-size: 10px;
     cursor: pointer;
+    white-space: nowrap;
   }
   .mini-pill:hover { background-color: #484848; color: #fff; }
-  .mini-pill.active { background-color: #4772b3; color: #fff; }
+  .mini-pill.active { background-color: #4772b3; color: #fff; border-color: #2f5287; }
 
   #center-work-stack {
     flex: 1 1 auto;
@@ -1016,15 +1079,37 @@
   }
   #lower-node-row {
     display: none;
-    flex: 0.72 1 0;
-    min-height: 135px;
+    flex: 0.78 1 0;
+    min-height: 155px;
     gap: 2px;
   }
   #lower-node-row.open {
     display: flex;
   }
+
+  /* 2D UV & Texture Paint Canvas Area */
+  #uv-paint-stage {
+    flex: 1;
+    min-height: 0;
+    position: relative;
+    background-color: #1c1c1c;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+  }
+  #uv-paint-canvas {
+    background-color: #2a2a2a;
+    border: 1px solid #121212;
+    cursor: crosshair;
+    max-width: 100%;
+    max-height: 100%;
+  }
+
+  /* Node Graph Editor */
   #node-canvas-area {
     flex: 1;
+    min-height: 0;
     position: relative;
     background-color: #1f1f1f;
     background-image: radial-gradient(#343434 1px, transparent 1px);
@@ -1033,13 +1118,18 @@
   }
   .blender-node {
     position: absolute;
-    min-width: 118px;
+    min-width: 132px;
     background-color: #2b2b2b;
-    border: 1px solid #121212;
+    border: 1px solid #111111;
     border-radius: 4px;
-    box-shadow: 0 3px 8px rgba(0,0,0,0.55);
+    box-shadow: 0 4px 10px rgba(0,0,0,0.6);
     font-size: 10px;
     z-index: 4;
+    cursor: grab;
+  }
+  .blender-node:active {
+    cursor: grabbing;
+    border-color: #4772b3;
   }
   .blender-node-hdr {
     padding: 3px 7px;
@@ -1050,14 +1140,15 @@
     justify-content: space-between;
     align-items: center;
   }
-  .node-hdr-geo { background-color: #2d6a58; }
-  .node-hdr-shd { background-color: #7c3535; }
-  .node-hdr-cmp { background-color: #365685; }
+  .node-hdr-input { background-color: #2f5d46; }
+  .node-hdr-proc  { background-color: #365685; }
+  .node-hdr-bsdf  { background-color: #2d6a58; }
+  .node-hdr-out   { background-color: #7c3535; }
   .blender-node-body {
     padding: 5px 7px;
     display: flex;
     flex-direction: column;
-    gap: 3px;
+    gap: 4px;
     color: #cccccc;
   }
   .node-socket-row {
@@ -1072,7 +1163,19 @@
     border-radius: 50%;
     border: 1px solid #111;
     display: inline-block;
+    flex-shrink: 0;
   }
+  .node-mini-input {
+    width: 56px;
+    background-color: #1e1e1e;
+    color: #e5e5e5;
+    border: 1px solid #3a3a3a;
+    border-radius: 2px;
+    padding: 1px 3px;
+    font-size: 9.5px;
+  }
+
+  /* Sculpt & Paint Brushes Grid */
   .brush-grid {
     display: grid;
     grid-template-columns: repeat(3, 1fr);
@@ -1092,36 +1195,69 @@
   .brush-tile:hover { background-color: #3e3e3e; color: #fff; }
   .brush-tile.active { background-color: #4772b3; color: #fff; border-color: #2d4e80; }
 
+  /* Scripting Editor & Console */
+  .script-editor-wrap {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+  }
   .script-box {
     flex: 1;
+    min-height: 80px;
     background-color: #191919;
-    color: #9cdcfe;
+    color: #d4d4d4;
     font-family: Consolas, 'Courier New', monospace;
-    font-size: 10px;
-    padding: 6px;
+    font-size: 10.5px;
+    padding: 6px 8px;
     border: none;
     outline: none;
     resize: none;
-    line-height: 1.35;
+    line-height: 1.4;
+    user-select: text;
   }
-  .dope-track-bar {
-    height: 16px;
-    background-color: #222222;
-    border-bottom: 1px solid #181818;
+  .script-console {
+    height: 62px;
+    background-color: #141414;
+    border-top: 1px solid #2a2a2a;
+    color: #8fd18f;
+    font-family: Consolas, 'Courier New', monospace;
+    font-size: 10px;
+    padding: 4px 8px;
+    overflow-y: auto;
+    white-space: pre-wrap;
+    user-select: text;
+  }
+
+  /* Render Workspace Stage */
+  #render-stage-pane {
+    flex: 1;
+    min-height: 0;
+    display: none;
+    flex-direction: column;
+    background-color: #191919;
+  }
+  #render-stage-pane.open {
+    display: flex;
+  }
+  #render-preview-viewport {
+    flex: 1;
+    min-height: 0;
     display: flex;
     align-items: center;
-    justify-content: space-between;
-    padding: 0 8px;
-    font-size: 9.5px;
-    color: #b8b8b8;
+    justify-content: center;
+    background-color: #151515;
+    background-image: linear-gradient(45deg, #1d1d1d 25%, transparent 25%), linear-gradient(-45deg, #1d1d1d 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #1d1d1d 75%), linear-gradient(-45deg, transparent 75%, #1d1d1d 75%);
+    background-size: 16px 16px;
+    background-position: 0 0, 0 8px, 8px -8px, -8px 0;
+    overflow: hidden;
+    padding: 8px;
   }
-  .key-pip {
-    display: inline-block;
-    width: 7px;
-    height: 7px;
-    background-color: #f5b041;
-    transform: rotate(45deg);
-    margin: 0 3px;
+  #render-result-img {
+    max-width: 100%;
+    max-height: 100%;
+    border: 1px solid #333;
+    box-shadow: 0 6px 20px rgba(0,0,0,0.75);
   }
 
   .vp-icon-btn, .play-btn, .mini-pill, .blender-btn {
@@ -1144,7 +1280,7 @@
   <!-- Top Application Menu Bar -->
   <div id="top-bar">
     <div class="menu-group">
-      <div class="blender-logo">
+      <div class="blender-logo" title="Blender 4.4 Web Studio">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#e87d0d" stroke-width="2.5" style="margin-right:4px;">
           <circle cx="13" cy="13" r="6"/>
           <circle cx="13" cy="13" r="2" fill="#4670ad" stroke="none"/>
@@ -1159,19 +1295,19 @@
       <button class="menu-btn" data-menu="menu-render" onclick="openMenu('menu-render', this, event)">Render</button>
       <button class="menu-btn" data-menu="menu-window" onclick="openMenu('menu-window', this, event)">Window</button>
 
-      <!-- Workspace Tabs -->
+      <!-- Blender 4.4 Workspace Tabs -->
       <div class="workspace-tabs">
-        <div class="ws-tab active" onclick="setWorkspace(this, 'Layout')">Layout</div>
-        <div class="ws-tab" onclick="setWorkspace(this, 'Modeling')">Modeling</div>
-        <div class="ws-tab" onclick="setWorkspace(this, 'Sculpting')">Sculpting</div>
-        <div class="ws-tab" onclick="setWorkspace(this, 'UV Editing')">UV Editing</div>
-        <div class="ws-tab" onclick="setWorkspace(this, 'Texture Paint')">Texture Paint</div>
-        <div class="ws-tab" onclick="setWorkspace(this, 'Shading')">Shading</div>
-        <div class="ws-tab" onclick="setWorkspace(this, 'Animation')">Animation</div>
-        <div class="ws-tab" onclick="setWorkspace(this, 'Rendering')">Rendering</div>
-        <div class="ws-tab" onclick="setWorkspace(this, 'Compositing')">Compositing</div>
-        <div class="ws-tab" onclick="setWorkspace(this, 'Geometry Nodes')">Geometry Nodes</div>
-        <div class="ws-tab" onclick="setWorkspace(this, 'Scripting')">Scripting</div>
+        <div class="ws-tab active" data-ws="Layout" onclick="setWorkspace(this, 'Layout')">Layout</div>
+        <div class="ws-tab" data-ws="Modeling" onclick="setWorkspace(this, 'Modeling')">Modeling</div>
+        <div class="ws-tab" data-ws="Sculpting" onclick="setWorkspace(this, 'Sculpting')">Sculpting</div>
+        <div class="ws-tab" data-ws="UV Editing" onclick="setWorkspace(this, 'UV Editing')">UV Editing</div>
+        <div class="ws-tab" data-ws="Texture Paint" onclick="setWorkspace(this, 'Texture Paint')">Texture Paint</div>
+        <div class="ws-tab" data-ws="Shading" onclick="setWorkspace(this, 'Shading')">Shading</div>
+        <div class="ws-tab" data-ws="Animation" onclick="setWorkspace(this, 'Animation')">Animation</div>
+        <div class="ws-tab" data-ws="Rendering" onclick="setWorkspace(this, 'Rendering')">Rendering</div>
+        <div class="ws-tab" data-ws="Compositing" onclick="setWorkspace(this, 'Compositing')">Compositing</div>
+        <div class="ws-tab" data-ws="Geometry Nodes" onclick="setWorkspace(this, 'Geometry Nodes')">Geometry Nodes</div>
+        <div class="ws-tab" data-ws="Scripting" onclick="setWorkspace(this, 'Scripting')">Scripting</div>
       </div>
     </div>
 
@@ -1218,7 +1354,7 @@
 
   <div id="menu-render" class="dropdown-menu">
     <div class="dropdown-item" onclick="renderSnapshot()">Render Image (PNG) <span class="shortcut-hint">F12</span></div>
-    <div class="dropdown-item" onclick="openWorkspaceDrawer('Rendering')">Open Render Preview Drawer</div>
+    <div class="dropdown-item" onclick="setWorkspace(document.querySelector('.ws-tab[data-ws=Rendering]'), 'Rendering')">Open Render Workspace</div>
   </div>
 
   <div id="menu-window" class="dropdown-menu">
@@ -1367,9 +1503,68 @@
   <!-- Main Workspace Container -->
   <div id="main-container">
 
-    <!-- Center Multi-Pane Workstation Stack -->
+    <!-- Center Multi-Editor Workstation Stack -->
     <div id="center-work-stack">
       <div id="upper-split-row">
+
+        <!-- Left/Primary 2D UV & Texture Paint Editor Pane (UV Editing & Texture Paint Workspaces) -->
+        <div id="uv-paint-pane" class="pane-box" style="flex: 0.92 1 0; min-width: 240px;">
+          <div class="pane-header">
+            <span id="uv-paint-title">🗺 UV Editor</span>
+            <div style="display:flex; gap:4px; align-items:center;">
+              <select id="uv-editor-mode-select" class="blender-select" style="padding:1px 4px; font-size:10px;" onchange="setUvPaintPaneMode(this.value)">
+                <option value="UV">UV Editor</option>
+                <option value="PAINT">Paint</option>
+              </select>
+              <button class="mini-pill" onclick="applyProceduralCheckerTexture()">Checker</button>
+              <button class="mini-pill" onclick="triggerTextureImport()">Open</button>
+            </div>
+          </div>
+          <div id="uv-controls-bar" class="pane-subbar">
+            <button class="mini-pill" onclick="unwrapSelectedUVs('SMART')">Smart UV Project</button>
+            <button class="mini-pill" onclick="unwrapSelectedUVs('BOX')">Box Unwrap</button>
+            <button class="mini-pill" onclick="unwrapSelectedUVs('PACK')">Pack Islands</button>
+            <button class="mini-pill" onclick="mirrorSelectedUVs('X')">Mirror X</button>
+            <button id="btn-uv-pin" class="mini-pill" onclick="toggleUvPin(this)">Pin</button>
+          </div>
+          <div id="paint-controls-bar" class="pane-subbar" style="display:none;">
+            <span style="color:#ccc;">Color:</span>
+            <input id="paint-color-input" type="color" value="#e87d0d" style="width:20px; height:16px; border:none; background:none; cursor:pointer;">
+            <span style="color:#ccc;">Radius:</span>
+            <input id="paint-radius-input" type="range" min="4" max="48" value="14" style="width:58px;" oninput="paintState.radius=parseInt(this.value,10); document.getElementById('paint-rad-label').textContent=this.value+'px';">
+            <span id="paint-rad-label" style="color:#aaa;">14px</span>
+            <span style="color:#ccc;">Strength:</span>
+            <input id="paint-strength-input" type="range" min="0.1" max="1" step="0.05" value="0.85" style="width:48px;" oninput="paintState.strength=parseFloat(this.value);">
+            <button class="mini-pill" onclick="fillPaintCanvas()">Fill</button>
+            <button class="mini-pill primary" onclick="commitPaintCanvasToMesh()">Apply to 3D</button>
+          </div>
+          <div id="uv-paint-stage">
+            <canvas id="uv-paint-canvas" width="320" height="320"></canvas>
+          </div>
+        </div>
+
+        <!-- Render Result Stage Pane (Rendering Workspace) -->
+        <div id="render-stage-pane" class="pane-box" style="flex: 1 1 auto; min-width: 260px;">
+          <div class="pane-header">
+            <span>🎬 Render Result — Cycles / EEVEE Next</span>
+            <div style="display:flex; gap:5px; align-items:center;">
+              <select id="render-engine-select" class="blender-select" style="padding:1px 4px; font-size:10px;" onchange="updateRenderStageInfo()">
+                <option value="EEVEE Next">EEVEE Next</option>
+                <option value="Cycles (GPU)">Cycles (GPU)</option>
+              </select>
+              <button class="mini-pill active" onclick="refreshRenderStage()">Render Now</button>
+              <button class="mini-pill" onclick="renderSnapshot()">Save PNG</button>
+            </div>
+          </div>
+          <div class="pane-subbar">
+            <span id="render-meta-label">Resolution: 1280×720 | Samples: 64 | Denoise: OpenImageDenoise</span>
+          </div>
+          <div id="render-preview-viewport">
+            <img id="render-result-img" alt="Render Result Preview">
+          </div>
+        </div>
+
+        <!-- Primary 3D Viewport Wrapper -->
         <div id="viewport-wrapper">
           <div id="viewport-header">
             <div class="vp-left-controls">
@@ -1393,22 +1588,18 @@
               <button id="btn-snap" class="vp-icon-btn" onclick="toggleSnap()" title="Toggle Grid Snap (0.5m)">🧲 Snap</button>
             </div>
             <div class="vp-right-controls">
-              <!-- 1. Selectability & Visibility Popover Button -->
               <button id="btn-vis-filter" class="vp-icon-btn" onclick="openMenu('menu-vp-vis', this, event)" title="Selectability &amp; Visibility">👁▾</button>
 
-              <!-- 2. Show Gizmo Split Button (Toggle + Extra Options Popover) -->
               <div class="vp-split-btn" title="Show Gizmo &amp; Extra Options">
                 <button id="btn-gizmo-toggle" class="vp-icon-btn active" onclick="toggleGizmos()" title="Show Gizmo (X Red, Y Green, Z Blue)">⌖</button>
                 <button class="vp-arrow-btn" onclick="openExtraPopover('popover-gizmo-opts', this, event)" title="Gizmo Extra Options">▾</button>
               </div>
 
-              <!-- 3. Show Overlays Split Button (Toggle + Extra Options Popover) -->
               <div class="vp-split-btn" title="Show Overlays &amp; Extra Options">
                 <button id="btn-overlays" class="vp-icon-btn active" onclick="toggleOverlays()" title="Show Overlays (Selection Outline, Grid, Gizmos)">Overlays</button>
                 <button class="vp-arrow-btn" onclick="openExtraPopover('popover-overlays-opts', this, event)" title="Overlay Extra Options">▾</button>
               </div>
 
-              <!-- 4. Toggle X-Ray Button -->
               <button id="btn-xray" class="vp-icon-btn" onclick="toggleXRay()" title="Toggle X-Ray (See Through Objects)">◫</button>
 
               <div class="icon-btn-group" title="Viewport Shading Mode">
@@ -1417,10 +1608,28 @@
                 <button id="shade-mat" class="vp-icon-btn" onclick="setShadingMode('MATERIAL')" title="Material Preview (Textures)">Material</button>
                 <button id="shade-render" class="vp-icon-btn" onclick="setShadingMode('RENDERED')" title="Rendered">Rendered</button>
               </div>
-              <button id="btn-toggle-brushes" class="vp-icon-btn" onclick="toggleExtraPane('brush-pane', this)" title="Toggle Sculpt Brushes Pane">Brushes</button>
+              <button id="btn-toggle-brushes" class="vp-icon-btn" onclick="toggleExtraPane('brush-pane', this)" title="Toggle Tool / Brush Shelf">Brushes</button>
               <button id="btn-toggle-nodes" class="vp-icon-btn" onclick="toggleExtraPane('node-pane', this)" title="Toggle Node Editor Pane">Nodes</button>
-              <button id="btn-toggle-script" class="vp-icon-btn" onclick="toggleExtraPane('script-pane', this)" title="Toggle Script / UV Pane">Script</button>
+              <button id="btn-toggle-script" class="vp-icon-btn" onclick="toggleExtraPane('script-pane', this)" title="Toggle Script Editor Pane">Script</button>
               <button class="vp-icon-btn" onclick="toggleNPanel()" title="Toggle Transform Sidebar (N)">N-Panel</button>
+            </div>
+          </div>
+
+          <!-- Modeling Workspace Edit Mode Mesh Tool Bar -->
+          <div id="modeling-edit-bar">
+            <div style="display:flex; align-items:center; gap:4px;">
+              <span style="color:#888; font-size:10px;">Select Mode:</span>
+              <button id="sel-mode-vert" class="mini-pill" onclick="setMeshSelectMode('VERT', this)">• Vert</button>
+              <button id="sel-mode-edge" class="mini-pill" onclick="setMeshSelectMode('EDGE', this)">/ Edge</button>
+              <button id="sel-mode-face" class="mini-pill active" onclick="setMeshSelectMode('FACE', this)">▣ Face</button>
+            </div>
+            <div style="display:flex; align-items:center; gap:4px;">
+              <span style="color:#888; font-size:10px;">Mesh Tools:</span>
+              <button class="mini-pill" onclick="modelingExtrude()">Extrude</button>
+              <button class="mini-pill" onclick="bevelSelectedMesh()">Inset / Bevel</button>
+              <button class="mini-pill" onclick="subdivideSelectedMesh()">Loop Cut / Subdivide</button>
+              <button class="mini-pill" onclick="modelingKnifeSlice()">Knife</button>
+              <button class="mini-pill" onclick="modelingSpinArray()">Spin</button>
             </div>
           </div>
 
@@ -1508,10 +1717,10 @@
           </div>
         </div>
 
-        <!-- Sculpt / Brush & Quick Inspector Pane -->
-        <div id="brush-pane" class="pane-box" style="width: 178px; flex-shrink: 0;">
+        <!-- Sculpting / Brush Tool Shelf Pane -->
+        <div id="brush-pane" class="pane-box" style="width: 196px; flex-shrink: 0;">
           <div class="pane-header">
-            <span>🎨 Brushes &amp; Mesh</span>
+            <span id="brush-pane-title">🎨 Sculpt Brushes</span>
             <span style="cursor:pointer; color:#9ec5ff;" onclick="exitSculptModeToObject()" title="Exit Sculpt Mode">Exit Sculpt</span>
           </div>
           <div class="pane-subbar">
@@ -1519,77 +1728,128 @@
             <button id="pane-mode-edit" class="mini-pill" onclick="setInteractionMode('EDIT')">Edit</button>
             <button id="pane-mode-object" class="mini-pill active" onclick="setInteractionMode('OBJECT')">Object</button>
           </div>
-          <div class="brush-grid">
+          <div class="brush-grid" id="sculpt-brush-grid">
             <div class="brush-tile active" onclick="selectBrush(this, 'Draw')">Draw</div>
-            <div class="brush-tile" onclick="selectBrush(this, 'Inflate')">Inflate</div>
-            <div class="brush-tile" onclick="selectBrush(this, 'Smooth')">Smooth</div>
-            <div class="brush-tile" onclick="selectBrush(this, 'Grab')">Grab</div>
-            <div class="brush-tile" onclick="selectBrush(this, 'Flatten')">Flatten</div>
-            <div class="brush-tile" onclick="selectBrush(this, 'Crease')">Crease</div>
-            <div class="brush-tile" onclick="selectBrush(this, 'Pinch')">Pinch</div>
             <div class="brush-tile" onclick="selectBrush(this, 'Clay')">Clay</div>
+            <div class="brush-tile" onclick="selectBrush(this, 'Clay Strips')">Clay Strips</div>
+            <div class="brush-tile" onclick="selectBrush(this, 'Layer')">Layer</div>
+            <div class="brush-tile" onclick="selectBrush(this, 'Inflate')">Inflate</div>
+            <div class="brush-tile" onclick="selectBrush(this, 'Blob')">Blob</div>
+            <div class="brush-tile" onclick="selectBrush(this, 'Crease')">Crease</div>
+            <div class="brush-tile" onclick="selectBrush(this, 'Smooth')">Smooth</div>
+            <div class="brush-tile" onclick="selectBrush(this, 'Flatten')">Flatten</div>
+            <div class="brush-tile" onclick="selectBrush(this, 'Fill')">Fill</div>
+            <div class="brush-tile" onclick="selectBrush(this, 'Scrape')">Scrape</div>
+            <div class="brush-tile" onclick="selectBrush(this, 'Pinch')">Pinch</div>
+            <div class="brush-tile" onclick="selectBrush(this, 'Grab')">Grab</div>
+            <div class="brush-tile" onclick="selectBrush(this, 'Elastic Deform')">Elastic</div>
             <div class="brush-tile" onclick="selectBrush(this, 'Mask')">Mask</div>
           </div>
-          <div style="padding: 4px 6px; display:flex; flex-direction:column; gap:4px; border-top:1px solid #191919;">
-            <div style="font-size:9.5px; color:#aaa;">Brush Radius: <span id="brush-rad-val">45px</span></div>
+          <div style="padding: 5px 6px; display:flex; flex-direction:column; gap:5px; border-top:1px solid #191919; overflow-y:auto;">
+            <div style="font-size:9.5px; color:#bbb; display:flex; justify-content:space-between;">
+              <span>Radius</span><span id="brush-rad-val">45px</span>
+            </div>
             <input id="brush-rad-slider" type="range" min="10" max="150" value="45" oninput="updateBrushRadius(this.value)">
-            <button class="blender-btn" onclick="bevelSelectedMesh()">Bevel Faces</button>
+            <div style="font-size:9.5px; color:#bbb; display:flex; justify-content:space-between;">
+              <span>Strength</span><span id="brush-str-val">0.25</span>
+            </div>
+            <input id="brush-str-slider" type="range" min="0.05" max="1.0" step="0.05" value="0.25" oninput="sculptState.strength=parseFloat(this.value); document.getElementById('brush-str-val').textContent=parseFloat(this.value).toFixed(2);">
+            <div style="display:flex; align-items:center; justify-content:space-between; gap:4px;">
+              <span style="font-size:9.5px; color:#bbb;">Falloff</span>
+              <select id="sculpt-falloff-select" class="blender-select" style="padding:1px 4px; font-size:9.5px;" onchange="showToast('Falloff: ' + this.value)">
+                <option value="SMOOTH">Smooth</option>
+                <option value="SPHERICAL">Spherical</option>
+                <option value="SHARP">Sharp</option>
+                <option value="CONSTANT">Constant</option>
+              </select>
+            </div>
+            <div style="display:flex; align-items:center; justify-content:space-between; gap:4px;">
+              <span style="font-size:9.5px; color:#bbb;">Symmetry</span>
+              <div style="display:flex; gap:2px;">
+                <button id="sym-x" class="mini-pill active" onclick="toggleSymmetry('X', this)">X</button>
+                <button id="sym-y" class="mini-pill" onclick="toggleSymmetry('Y', this)">Y</button>
+                <button id="sym-z" class="mini-pill" onclick="toggleSymmetry('Z', this)">Z</button>
+              </div>
+            </div>
             <button class="blender-btn" onclick="subdivideSelectedMesh()">Subdivide x4</button>
             <button class="blender-btn primary" onclick="addMonkeyHeadPreset()">+ Suzanne Head</button>
           </div>
         </div>
       </div>
 
-      <!-- Lower Node Graph & UV/Map Pane -->
+      <!-- Lower Node / Scripting Editor Row -->
       <div id="lower-node-row">
-        <div id="node-pane" class="pane-box" style="flex: 1.5; min-width: 0;">
+        <div id="node-pane" class="pane-box" style="flex: 1.65; min-width: 0;">
           <div class="pane-header">
-            <div style="display:flex; gap:6px; align-items:center;">
-              <span id="node-tree-label">🧩 Geometry Nodes — Mesh Eval</span>
-              <button class="mini-pill active" onclick="switchNodeGraph('GEO', this)">Geometry Nodes</button>
-              <button class="mini-pill" onclick="switchNodeGraph('SHD', this)">Shader Nodes</button>
-              <button class="mini-pill" onclick="switchNodeGraph('CMP', this)">Compositor</button>
+            <div style="display:flex; gap:5px; align-items:center;">
+              <span id="node-tree-label">🔴 Shader Editor — Principled BSDF</span>
+              <button id="pill-node-shd" class="mini-pill" onclick="switchNodeGraph('SHD', this)">Shader</button>
+              <button id="pill-node-geo" class="mini-pill" onclick="switchNodeGraph('GEO', this)">Geometry Nodes</button>
+              <button id="pill-node-cmp" class="mini-pill" onclick="switchNodeGraph('CMP', this)">Compositor</button>
             </div>
-            <span style="color:#888;">Use Nodes: ☑</span>
+            <label style="display:flex; align-items:center; gap:4px; font-size:10px; color:#ccc; cursor:pointer;">
+              <input type="checkbox" checked onchange="showToast('Use Nodes: ' + (this.checked ? 'Enabled' : 'Disabled'))"> Use Nodes
+            </label>
           </div>
           <div id="node-canvas-area">
-            <svg id="node-links-svg" style="position:absolute; inset:0; width:100%; height:100%; pointer-events:none;">
-              <path d="M 135 44 C 175 44, 175 44, 215 44" stroke="#68d391" stroke-width="2" fill="none"/>
-              <path d="M 335 44 C 375 44, 375 44, 415 44" stroke="#63b3ed" stroke-width="2" fill="none"/>
-            </svg>
-            <div id="node-1" class="blender-node" style="left: 16px; top: 18px;">
-              <div class="blender-node-hdr node-hdr-geo" id="n1-hdr">Group Input</div>
+            <svg id="node-links-svg" style="position:absolute; inset:0; width:100%; height:100%; pointer-events:none; z-index:2;"></svg>
+
+            <div id="node-1" class="blender-node" style="left: 14px; top: 14px;" onmousedown="startNodeDrag(event, 'node-1')">
+              <div class="blender-node-hdr node-hdr-input" id="n1-hdr">Texture Coordinate</div>
               <div class="blender-node-body">
-                <div class="node-socket-row"><span id="n1-s1">Geometry</span><span class="node-dot" style="background:#68d391;"></span></div>
-                <div class="node-socket-row"><span id="n1-s2">Position</span><span class="node-dot" style="background:#9f7aea;"></span></div>
+                <div class="node-socket-row"><span id="n1-s1">Generated</span><span class="node-dot" style="background:#9f7aea;"></span></div>
+                <div class="node-socket-row"><span id="n1-s2">UV</span><span class="node-dot" style="background:#9f7aea;"></span></div>
               </div>
             </div>
-            <div id="node-2" class="blender-node" style="left: 215px; top: 18px;">
-              <div class="blender-node-hdr node-hdr-shd" id="n2-hdr">Set Position</div>
+
+            <div id="node-2" class="blender-node" style="left: 176px; top: 14px;" onmousedown="startNodeDrag(event, 'node-2')">
+              <div class="blender-node-hdr node-hdr-proc" id="n2-hdr">Mapping / Noise</div>
               <div class="blender-node-body">
-                <div class="node-socket-row"><span class="node-dot" style="background:#68d391;"></span><span id="n2-s1">Geometry</span><span class="node-dot" style="background:#68d391;"></span></div>
-                <div class="node-socket-row"><span class="node-dot" style="background:#9f7aea;"></span><span id="n2-s2">Offset</span><span class="node-dot" style="background:#63b3ed;"></span></div>
+                <div class="node-socket-row"><span class="node-dot" style="background:#9f7aea;"></span><span id="n2-s1">Vector / Scale</span><input id="n2-val-input" class="node-mini-input" type="text" value="5.0" onchange="applyNodeGraphEffect()"></div>
+                <div class="node-socket-row"><span class="node-dot" style="background:#63b3ed;"></span><span id="n2-s2">Fac / Color</span><span class="node-dot" style="background:#f6e05e;"></span></div>
               </div>
             </div>
-            <div id="node-3" class="blender-node" style="left: 415px; top: 18px;">
-              <div class="blender-node-hdr node-hdr-cmp" id="n3-hdr">Group Output</div>
+
+            <div id="node-3" class="blender-node" style="left: 342px; top: 14px;" onmousedown="startNodeDrag(event, 'node-3')">
+              <div class="blender-node-hdr node-hdr-bsdf" id="n3-hdr">Principled BSDF</div>
               <div class="blender-node-body">
-                <div class="node-socket-row"><span class="node-dot" style="background:#68d391;"></span><span id="n3-s1">Geometry</span></div>
-                <div class="node-socket-row"><span class="node-dot" style="background:#f6e05e;"></span><span id="n3-s2">Material</span></div>
+                <div class="node-socket-row"><span class="node-dot" style="background:#f6e05e;"></span><span id="n3-s1">Base Color</span><input id="n3-color-input" type="color" value="#b8b8b8" style="width:22px;height:14px;border:none;background:none;cursor:pointer;" onchange="updateMaterialColor(this.value)"></div>
+                <div class="node-socket-row"><span class="node-dot" style="background:#a0aec0;"></span><span id="n3-s2">Roughness / IOR</span><input id="n3-rough-input" class="node-mini-input" type="number" min="0" max="1" step="0.05" value="0.5" onchange="applyNodeRoughness(this.value)"></div>
+                <div class="node-socket-row"><span class="node-dot" style="background:#68d391;"></span><span id="n3-s3">Coat / Emission</span><span class="node-dot" style="background:#68d391;"></span></div>
+              </div>
+            </div>
+
+            <div id="node-4" class="blender-node" style="left: 518px; top: 14px;" onmousedown="startNodeDrag(event, 'node-4')">
+              <div class="blender-node-hdr node-hdr-out" id="n4-hdr">Material Output</div>
+              <div class="blender-node-body">
+                <div class="node-socket-row"><span class="node-dot" style="background:#68d391;"></span><span id="n4-s1">Surface</span></div>
+                <div class="node-socket-row"><span class="node-dot" style="background:#a0aec0;"></span><span id="n4-s2">Volume</span></div>
               </div>
             </div>
           </div>
         </div>
 
-        <div id="script-pane" class="pane-box" style="width: 245px; flex-shrink: 0;">
+        <div id="script-pane" class="pane-box" style="width: 315px; flex-shrink: 0;">
           <div class="pane-header">
-            <span>🗺 UV / Texture &amp; Script</span>
-            <button class="mini-pill" onclick="applyProceduralCheckerTexture()">Checker</button>
+            <span>🐍 Text Editor — bpy Script</span>
+            <div style="display:flex; gap:4px; align-items:center;">
+              <select id="script-datablock-select" class="blender-select" style="padding:1px 4px; font-size:10px;" onchange="loadScriptTemplate(this.value)">
+                <option value="scene_info">scene_info.py</option>
+                <option value="wave_mesh">wave_mesh.py</option>
+                <option value="spin_anim">spin_anim.py</option>
+              </select>
+              <button class="mini-pill active" onclick="runPythonScript()">▶ Run Script</button>
+            </div>
           </div>
-          <textarea class="script-box" spellcheck="false">import bpy
+          <div class="script-editor-wrap">
+            <textarea id="script-code-area" class="script-box" spellcheck="false">import bpy
+
 obj = bpy.context.active_object
-# Blender 4.4 Viewport & Node Inspector
-print("Active:", obj.name if obj else "None")</textarea>
+print("Blender 4.4 Web Studio — Active Object:", obj.name if obj else "None")
+if obj:
+    print("Location:", obj.location, "Rotation:", obj.rotation_euler)</textarea>
+            <div id="script-console-log" class="script-console">&gt;&gt;&gt; Ready. Click "Run Script" to execute bpy helper commands.</div>
+          </div>
         </div>
       </div>
     </div>
@@ -1623,7 +1883,7 @@ print("Active:", obj.name if obj else "None")</textarea>
           <!-- Vertical Tab Strip -->
           <div id="prop-tabs">
             <button class="prop-tab-btn active" onclick="switchPropTab('OBJECT', this)" title="Object Properties (Transform &amp; Delta)">🟧</button>
-            <button class="prop-tab-btn" onclick="switchPropTab('MODIFIERS', this)" title="Modifiers (Array, Bevel, Displace, Wave, Mirror)">🔧</button>
+            <button class="prop-tab-btn" onclick="switchPropTab('MODIFIERS', this)" title="Modifiers (Array, Bevel, Displace, Twist, Mirror)">🔧</button>
             <button class="prop-tab-btn" onclick="switchPropTab('MATERIAL', this)" title="Material, Principled BSDF &amp; Image Texture">🌐</button>
             <button class="prop-tab-btn" onclick="switchPropTab('OBJ_IMPORT', this)" title="Wavefront .OBJ Importer &amp; Mesh Tools">📦</button>
             <button class="prop-tab-btn" onclick="switchPropTab('WORLD', this)" title="World, Lighting &amp; Shading">🌍</button>
@@ -1803,11 +2063,11 @@ print("Active:", obj.name if obj else "None")</textarea>
     </div>
   </div>
 
-  <!-- Bottom Timeline Editor -->
+  <!-- Bottom Timeline / Dope Sheet Editor -->
   <div id="timeline-panel">
     <div id="timeline-header">
       <div class="menu-group">
-        <span style="font-weight:600; color:#ccc; margin-right:8px;">🕒 Timeline</span>
+        <span id="timeline-editor-label" style="font-weight:600; color:#ccc; margin-right:8px;">🕒 Timeline</span>
         <button class="menu-btn" onclick="insertKeyframe('LOCROT')">Keying: Loc &amp; Rot (I)</button>
         <button class="menu-btn" onclick="insertSpinKeyframe()">Toggle Spin Key</button>
         <button class="menu-btn" onclick="clearSelectedKeyframes()">Clear Keys</button>
@@ -1823,9 +2083,11 @@ print("Active:", obj.name if obj else "None")</textarea>
         <span style="color:#999;">Start: 1  End: 250</span>
       </div>
     </div>
-    <div class="dope-track-bar">
-      <span>🎬 Summary / Action Channels — Location • Rotation • Scale</span>
-      <span><span class="key-pip"></span>1 <span class="key-pip"></span>60 <span class="key-pip"></span>120 <span class="key-pip"></span>250</span>
+    <div id="dopesheet-channels">
+      <div class="ds-channel-row"><span>🎬 Action Summary — Object Transform Channels</span><span>Active Keyframes</span></div>
+      <div class="ds-channel-row"><span style="padding-left:10px; color:#ff7675;">📍 Location (X, Y, Z)</span><span id="ds-loc-summary">0.0, 0.0, 0.0</span></div>
+      <div class="ds-channel-row"><span style="padding-left:10px; color:#55efc4;">🔄 Rotation Euler (X, Y, Z)</span><span id="ds-rot-summary">0.0°, 0.0°, 0.0°</span></div>
+      <div class="ds-channel-row"><span style="padding-left:10px; color:#74b9ff;">📐 Scale (X, Y, Z)</span><span id="ds-scl-summary">1.0, 1.0, 1.0</span></div>
     </div>
     <div id="timeline-track" onmousedown="scrubTimeline(event)">
       <div id="timeline-keyframes-layer"></div>
@@ -1860,6 +2122,7 @@ print("Active:", obj.name if obj else "None")</textarea>
   <input type="file" id="scene-file-input" accept=".json" onchange="handleSceneFileSelected(event)">
 
 <script>
+// Core WebGL & Blender 4.4 Studio State
 const canvas = document.getElementById('gl-canvas');
 const gl = canvas.getContext('webgl', {
   antialias: true,
@@ -1873,8 +2136,10 @@ const ENTITY_TYPES = ['MESH', 'CURVE', 'EMPTY', 'CAMERA', 'LIGHT'];
 const state = {
   objects: [],
   selectedId: null,
+  activeWorkspace: 'Layout',
   shadingMode: 'SOLID', // WIRE, SOLID, MATERIAL, RENDERED
   interactionMode: 'OBJECT', // OBJECT, EDIT, SCULPT, WIREFRAME
+  meshSelectMode: 'FACE', // VERT, EDGE, FACE
   showOverlays: true,
   showGizmos: true,
   xrayEnabled: false,
@@ -2217,7 +2482,6 @@ function buildGrid() {
     data.push(i, -size, 0, ...col, i, size, 0, ...col);
     data.push(-size, i, 0, ...col, size, i, 0, ...col);
   }
-  // X axis Red, Y axis Green
   data.push(-size, 0, 0, 0.90, 0.25, 0.25, size, 0, 0, 0.90, 0.25, 0.25);
   data.push(0, -size, 0, 0.25, 0.85, 0.28, 0, size, 0, 0.25, 0.85, 0.28);
   const arr = new Float32Array(data);
@@ -2382,6 +2646,7 @@ function evaluateModifiers(obj) {
     gl.bindBuffer(gl.ARRAY_BUFFER, obj.uvBuf); gl.bufferData(gl.ARRAY_BUFFER, uv, gl.STATIC_DRAW);
     gl.bindBuffer(gl.ARRAY_BUFFER, obj.wireBuf); gl.bufferData(gl.ARRAY_BUFFER, wireArr, gl.STATIC_DRAW);
   }
+  drawUvEditorCanvas();
 }
 
 function inferEntityType(name, explicitType) {
@@ -3022,6 +3287,7 @@ function applyImageUrlToObject(obj, dataUrl, label = 'Texture') {
       obj.texture = tex;
     }
     obj.textureDataUrl = dataUrl;
+    loadDataUrlIntoPaintCanvas(dataUrl);
 
     if (state.shadingMode === 'SOLID' || state.shadingMode === 'WIRE') {
       setShadingMode('MATERIAL');
@@ -3604,7 +3870,6 @@ function draw3DTransformGizmo(obj, viewProj) {
   if (!gl || !gizmoLineBuf || !obj || !state.showOverlays || !state.overlayOpts.gizmo || !state.showGizmos || !state.gizmoOpts.axes) return;
   const len = Math.max(1.2, state.camDistance * 0.22);
   const ox = obj.pos[0], oy = obj.pos[1], oz = obj.pos[2];
-  // Blender axis color coding: X = Red, Y = Green, Z = Blue
   const verts = new Float32Array([
     ox, oy, oz, 1.0, 0.25, 0.25,   ox + len, oy, oz, 1.0, 0.25, 0.25,
     ox, oy, oz, 0.25, 0.90, 0.30,   ox, oy + len, oz, 0.25, 0.90, 0.30,
@@ -3621,6 +3886,66 @@ function draw3DTransformGizmo(obj, viewProj) {
   gl.vertexAttribPointer(lineLoc.aColor, 3, gl.FLOAT, false, 24, 12);
   gl.drawArrays(gl.LINES, 0, 6);
   gl.enable(gl.DEPTH_TEST);
+}
+
+// Modeling Mesh Operators (Extrude, Knife, Spin)
+function setMeshSelectMode(mode, btn) {
+  state.meshSelectMode = mode;
+  ['sel-mode-vert', 'sel-mode-edge', 'sel-mode-face'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.classList.remove('active');
+  });
+  if (btn) btn.classList.add('active');
+  showToast('Edit Selection Mode: ' + mode);
+}
+
+function modelingExtrude() {
+  const obj = getSelectedObject();
+  if (!obj) { showToast('Select a mesh first'); return; }
+  pushUndoSnapshot();
+  const p = obj.basePositions;
+  const n = obj.baseNormals;
+  for (let i = 0; i < p.length; i += 3) {
+    if (n[i+2] > 0.4) {
+      p[i+2] += 0.35;
+    }
+  }
+  obj.baseNormals = recomputeNormals(p);
+  evaluateModifiers(obj);
+  updateUI();
+  state.needsRender = true;
+  showToast('Extruded top faces on ' + obj.name);
+}
+
+function modelingKnifeSlice() {
+  const obj = getSelectedObject();
+  if (!obj) { showToast('Select a mesh first'); return; }
+  subdivideSelectedMesh();
+}
+
+function modelingSpinArray() {
+  const obj = getSelectedObject();
+  if (!obj) { showToast('Select a mesh first'); return; }
+  pushUndoSnapshot();
+  const mod = {
+    id: Date.now() + Math.random(),
+    type: 'ARRAY',
+    enabled: true,
+    count: 4,
+    offsetX: 1.6,
+    offsetY: 0,
+    offsetZ: 0.25,
+    strength: 0.25,
+    freq: 3.0,
+    angle: 45,
+    amount: 0.15
+  };
+  obj.modifiers.push(mod);
+  evaluateModifiers(obj);
+  renderModifiersUI();
+  updateUI();
+  state.needsRender = true;
+  showToast('Added Spin/Array step to ' + obj.name);
 }
 
 function bevelSelectedMesh() {
@@ -3769,16 +4094,21 @@ const sculptState = {
   brush: 'Draw',
   radiusPx: 45,
   strength: 0.25,
+  sym: { X: true, Y: false, Z: false },
   hoverX: -999,
-  hoverY: -999,
-  hoverWorld: null
+  hoverY: -999
 };
+
+function toggleSymmetry(axis, btn) {
+  sculptState.sym[axis] = !sculptState.sym[axis];
+  if (btn) btn.classList.toggle('active', sculptState.sym[axis]);
+  showToast(`Symmetry ${axis}: ${sculptState.sym[axis] ? 'ON' : 'OFF'}`);
+}
 
 function clearSculptState() {
   isSculpting = false;
   sculptState.hoverX = -999;
   sculptState.hoverY = -999;
-  sculptState.hoverWorld = null;
   const ring = document.getElementById('sculpt-cursor-ring');
   if (ring) ring.style.display = 'none';
 }
@@ -4046,18 +4376,24 @@ function updateUI() {
   renderModifiersUI();
   renderKeyframeMarkers();
   syncOverlayTextVisibility();
+  drawUvEditorCanvas();
+
   const obj = getSelectedObject();
   const totalTris = state.objects.reduce((acc, o) => acc + o.triCount, 0);
   const totalVerts = state.objects.reduce((acc, o) => acc + o.vertCount, 0);
 
   document.getElementById('status-right').textContent =
-    `Collection | Objects: ${state.objects.length} | Verts: ${totalVerts.toLocaleString()} | Tris: ${totalTris.toLocaleString()}`;
+    `${state.activeWorkspace} | Objects: ${state.objects.length} | Verts: ${totalVerts.toLocaleString()} | Tris: ${totalTris.toLocaleString()}`;
 
   if (obj) {
     document.getElementById('vp-active-label').textContent = `(1) Collection | ${obj.name}`;
     document.getElementById('vp-stats-label').textContent = `Verts: ${obj.vertCount.toLocaleString()} | Tris: ${obj.triCount.toLocaleString()}`;
     document.getElementById('selected-obj-badge').textContent = obj.name;
     document.getElementById('obj-name-input').value = obj.name;
+
+    document.getElementById('ds-loc-summary').textContent = `${obj.pos[0].toFixed(2)}, ${obj.pos[1].toFixed(2)}, ${obj.pos[2].toFixed(2)}`;
+    document.getElementById('ds-rot-summary').textContent = `${obj.rot[0].toFixed(1)}°, ${obj.rot[1].toFixed(1)}°, ${obj.rot[2].toFixed(1)}°`;
+    document.getElementById('ds-scl-summary').textContent = `${obj.scl[0].toFixed(2)}, ${obj.scl[1].toFixed(2)}, ${obj.scl[2].toFixed(2)}`;
 
     ['x', 'y', 'z'].forEach((ax, i) => {
       document.getElementById(`prop-loc-${ax}`).value = obj.pos[i].toFixed(2);
@@ -4069,6 +4405,8 @@ function updateUI() {
     });
 
     document.getElementById('mat-color-picker').value = obj.colorHex;
+    const n3Col = document.getElementById('n3-color-input');
+    if (n3Col) n3Col.value = obj.colorHex;
     document.getElementById('mat-metallic').value = obj.metallic || 0;
     document.getElementById('mat-roughness').value = obj.roughness ?? 0.5;
     document.getElementById('mat-specular').value = obj.specular ?? 0.5;
@@ -4200,6 +4538,9 @@ function updateMaterialColor(hex) {
   if (!obj) return;
   obj.colorHex = hex;
   obj.colorRgb = hexToRgb(hex);
+  document.getElementById('mat-color-picker').value = hex;
+  const n3Col = document.getElementById('n3-color-input');
+  if (n3Col) n3Col.value = hex;
   state.needsRender = true;
 }
 
@@ -4210,6 +4551,8 @@ function updateMaterialParams() {
   obj.roughness = parseFloat(document.getElementById('mat-roughness').value);
   obj.specular = parseFloat(document.getElementById('mat-specular').value);
   obj.emission = parseFloat(document.getElementById('mat-emission').value) || 0;
+  const n3Rough = document.getElementById('n3-rough-input');
+  if (n3Rough) n3Rough.value = obj.roughness;
   state.needsRender = true;
 }
 
@@ -4458,7 +4801,7 @@ function switchPropTab(tabName, btn) {
   document.querySelectorAll('.prop-tab-pane').forEach(p => p.style.display = 'none');
   document.getElementById('tab-' + tabName).style.display = 'block';
   document.querySelectorAll('.prop-tab-btn').forEach(b => b.classList.remove('active'));
-  btn.classList.add('active');
+  if (btn) btn.classList.add('active');
   const titles = {
     OBJECT: 'Object Properties',
     MODIFIERS: 'Modifiers Stack',
@@ -4476,7 +4819,7 @@ function openWorkspaceDrawer(wsName) {
   const body = document.getElementById('drawer-body');
   const obj = getSelectedObject();
 
-  title.textContent = wsName + ' Workspace';
+  title.textContent = wsName + ' Quick Actions';
   if (wsName === 'Shading' || wsName === 'UV Editing' || wsName === 'Texture Paint') {
     body.innerHTML = `
       <button class="blender-btn primary" style="width:auto;" onclick="triggerTextureImport()">📂 Load Texture Image</button>
@@ -4496,13 +4839,6 @@ function openWorkspaceDrawer(wsName) {
       <button class="blender-btn primary" style="width:auto;" onclick="triggerObjImport()">📥 Import .OBJ</button>
     `;
     drawer.classList.add('show');
-  } else if (wsName === 'Sculpting') {
-    setInteractionMode('SCULPT');
-    const bp = document.getElementById('brush-pane');
-    if (bp && !bp.classList.contains('open')) {
-      toggleExtraPane('brush-pane', document.getElementById('btn-toggle-brushes'));
-    }
-    drawer.classList.remove('show');
   } else if (wsName === 'Animation') {
     body.innerHTML = `
       <button class="blender-btn primary" style="width:auto;" onclick="insertKeyframe('LOCROT')">Insert Loc &amp; Rot Key (I)</button>
@@ -4511,31 +4847,6 @@ function openWorkspaceDrawer(wsName) {
       <span style="color:#aaa;">Frame: <b>${state.frame}</b> / 250</span>
     `;
     drawer.classList.add('show');
-  } else if (wsName === 'Rendering' || wsName === 'Compositing') {
-    setShadingMode('RENDERED');
-    state.needsRender = true;
-    render();
-    const dataUrl = canvas.toDataURL('image/png');
-    body.innerHTML = `
-      <img src="${dataUrl}" style="height:175px; border:1px solid #111; background:#111;">
-      <div style="display:flex; flex-direction:column; gap:6px;">
-        <div style="color:#ccc;">Viewport ${wsName} Preview Ready</div>
-        <button class="blender-btn primary" style="width:auto;" onclick="renderSnapshot()">💾 Download PNG Render</button>
-      </div>
-    `;
-    drawer.classList.add('show');
-  } else if (wsName === 'Geometry Nodes') {
-    const np = document.getElementById('node-pane');
-    if (np && !np.classList.contains('open')) {
-      toggleExtraPane('node-pane', document.getElementById('btn-toggle-nodes'));
-    }
-    drawer.classList.remove('show');
-  } else if (wsName === 'Scripting') {
-    const sp = document.getElementById('script-pane');
-    if (sp && !sp.classList.contains('open')) {
-      toggleExtraPane('script-pane', document.getElementById('btn-toggle-script'));
-    }
-    drawer.classList.remove('show');
   } else {
     drawer.classList.remove('show');
   }
@@ -4545,130 +4856,570 @@ function closeWorkspaceDrawer() {
   document.getElementById('workspace-drawer').classList.remove('show');
 }
 
+// Authentic Blender 4.4 Workspace Switching Engine
+function setPaneVisibility(paneId, open, btnId) {
+  const pane = document.getElementById(paneId);
+  if (pane) pane.classList.toggle('open', !!open);
+  if (btnId) {
+    const btn = document.getElementById(btnId);
+    if (btn) btn.classList.toggle('active', !!open);
+  }
+}
+
 function setWorkspace(tabEl, name) {
   closeAllMenus();
+  closeWorkspaceDrawer();
+  state.activeWorkspace = name;
+
   if (state.interactionMode === 'SCULPT' && name !== 'Sculpting') {
     clearSculptState();
     setInteractionMode('OBJECT');
   }
+
   document.querySelectorAll('.ws-tab').forEach(t => t.classList.remove('active'));
-  tabEl.classList.add('active');
-  const btns = document.querySelectorAll('.prop-tab-btn');
-  if (name === 'Shading' || name === 'UV Editing' || name === 'Texture Paint') {
-    setShadingMode('MATERIAL');
-    switchPropTab('MATERIAL', btns[2]);
-    openWorkspaceDrawer(name);
+  if (tabEl) tabEl.classList.add('active');
+  else {
+    const found = document.querySelector(`.ws-tab[data-ws="${name}"]`);
+    if (found) found.classList.add('active');
+  }
+
+  const rightSidebar = document.getElementById('right-sidebar');
+  const modelingBar = document.getElementById('modeling-edit-bar');
+  const lowerRow = document.getElementById('lower-node-row');
+  const timelinePanel = document.getElementById('timeline-panel');
+  const dsChannels = document.getElementById('dopesheet-channels');
+  const timelineLabel = document.getElementById('timeline-editor-label');
+
+  // Reset layout defaults first
+  rightSidebar.classList.remove('wide');
+  modelingBar.classList.remove('show');
+  timelinePanel.classList.remove('dopesheet-expanded');
+  dsChannels.classList.remove('show');
+  timelineLabel.textContent = '🕒 Timeline';
+
+  let showUvPaint = false;
+  let showRenderStage = false;
+  let showBrushes = false;
+  let showNodes = false;
+  let showScript = false;
+
+  if (name === 'Layout') {
+    setInteractionMode('OBJECT');
   } else if (name === 'Modeling') {
-    switchPropTab('OBJ_IMPORT', btns[3]);
-    openWorkspaceDrawer(name);
+    setInteractionMode('EDIT');
+    modelingBar.classList.add('show');
+    rightSidebar.classList.add('wide');
+    const modTabBtn = document.querySelector('#prop-tabs .prop-tab-btn:nth-child(2)');
+    switchPropTab('MODIFIERS', modTabBtn);
   } else if (name === 'Sculpting') {
-    openWorkspaceDrawer(name);
+    showBrushes = true;
+    rightSidebar.classList.add('wide');
+    const obj = getSelectedObject();
+    if (obj && obj.triCount < 400) subdivideSelectedMesh();
+    setInteractionMode('SCULPT');
+  } else if (name === 'UV Editing') {
+    showUvPaint = true;
+    setUvPaintPaneMode('UV');
+    setInteractionMode('EDIT');
+  } else if (name === 'Texture Paint') {
+    showUvPaint = true;
+    showBrushes = true;
+    setUvPaintPaneMode('PAINT');
+    setShadingMode('MATERIAL');
+    setInteractionMode('OBJECT');
+    const obj = getSelectedObject();
+    if (obj && !obj.textureDataUrl) applyProceduralCheckerTexture();
+  } else if (name === 'Shading') {
+    showNodes = true;
+    switchNodeGraph('SHD', document.getElementById('pill-node-shd'));
+    setShadingMode('MATERIAL');
+    const matTabBtn = document.querySelector('#prop-tabs .prop-tab-btn:nth-child(3)');
+    switchPropTab('MATERIAL', matTabBtn);
   } else if (name === 'Animation') {
-    openWorkspaceDrawer(name);
-  } else if (name === 'Rendering' || name === 'Compositing') {
-    setShadingMode('RENDERED');
-    openWorkspaceDrawer(name);
-  } else if (name === 'Geometry Nodes' || name === 'Scripting') {
-    openWorkspaceDrawer(name);
+    timelinePanel.classList.add('dopesheet-expanded');
+    dsChannels.classList.add('show');
+    timelineLabel.textContent = '🎬 Dope Sheet / Action Editor';
+    setInteractionMode('OBJECT');
+  } else if (name === 'Rendering') {
+    showRenderStage = true;
+    refreshRenderStage();
+  } else if (name === 'Compositing') {
+    showRenderStage = true;
+    showNodes = true;
+    switchNodeGraph('CMP', document.getElementById('pill-node-cmp'));
+    refreshRenderStage();
+  } else if (name === 'Geometry Nodes') {
+    showNodes = true;
+    switchNodeGraph('GEO', document.getElementById('pill-node-geo'));
+    const modTabBtn = document.querySelector('#prop-tabs .prop-tab-btn:nth-child(2)');
+    switchPropTab('MODIFIERS', modTabBtn);
+  } else if (name === 'Scripting') {
+    showScript = true;
+  }
+
+  setPaneVisibility('uv-paint-pane', showUvPaint, null);
+  setPaneVisibility('render-stage-pane', showRenderStage, null);
+  setPaneVisibility('brush-pane', showBrushes, 'btn-toggle-brushes');
+  setPaneVisibility('node-pane', showNodes, 'btn-toggle-nodes');
+  setPaneVisibility('script-pane', showScript, 'btn-toggle-script');
+  lowerRow.classList.toggle('open', !!(showNodes || showScript));
+
+  updateUI();
+  state.needsRender = true;
+  requestAnimationFrame(() => {
+    syncCanvasSize();
+    state.needsRender = true;
+    drawUvEditorCanvas();
+    drawNodeLinks();
+  });
+  showToast('Workspace: ' + name);
+}
+
+function toggleExtraPane(paneId, btnEl) {
+  const pane = document.getElementById(paneId);
+  if (!pane) return;
+  const willOpen = !pane.classList.contains('open');
+  pane.classList.toggle('open', willOpen);
+  if (btnEl) btnEl.classList.toggle('active', willOpen);
+  const nodesOpen = document.getElementById('node-pane').classList.contains('open');
+  const scriptOpen = document.getElementById('script-pane').classList.contains('open');
+  document.getElementById('lower-node-row').classList.toggle('open', nodesOpen || scriptOpen);
+  requestAnimationFrame(() => {
+    syncCanvasSize();
+    state.needsRender = true;
+    drawUvEditorCanvas();
+    drawNodeLinks();
+  });
+}
+
+// Sculpting Brush & Localized Mesh Deformation
+function updateBrushRadius(val) {
+  sculptState.radiusPx = parseInt(val, 10) || 45;
+  document.getElementById('brush-rad-val').textContent = sculptState.radiusPx + 'px';
+  updateSculptRing();
+}
+
+function updateSculptRing() {
+  const ring = document.getElementById('sculpt-cursor-ring');
+  if (!ring) return;
+  if (state.interactionMode === 'SCULPT' && sculptState.hoverX >= 0 && sculptState.hoverY >= 0) {
+    ring.style.display = 'block';
+    ring.style.left = sculptState.hoverX + 'px';
+    ring.style.top = sculptState.hoverY + 'px';
+    ring.style.width = (sculptState.radiusPx * 2) + 'px';
+    ring.style.height = (sculptState.radiusPx * 2) + 'px';
   } else {
-    closeWorkspaceDrawer();
-    switchPropTab('OBJECT', btns[0]);
+    ring.style.display = 'none';
   }
 }
 
-function updateWorldBg(hex) {
-  state.bgColor = hexToRgb(hex);
-  state.needsRender = true;
+function selectBrush(el, brushName) {
+  document.querySelectorAll('#sculpt-brush-grid .brush-tile').forEach(b => b.classList.remove('active'));
+  if (el) el.classList.add('active');
+  sculptState.brush = brushName;
+  showToast('Sculpt Brush: ' + brushName);
 }
 
-function updateSunPower(val) {
-  state.sunPower = parseFloat(val);
-  state.needsRender = true;
-}
+function applyLocalizedSculpt(obj, dx, dy, invert) {
+  if (!obj || !obj.basePositions || obj.basePositions.length === 0) return;
+  const p = obj.basePositions;
+  const n = obj.baseNormals;
+  const rect = canvas.getBoundingClientRect();
+  const { viewProj } = getCameraMatrices();
+  const model = Mat4.compose(obj.pos, obj.rot, obj.scl);
 
-function updateAmbientPower(val) {
-  state.ambientPower = parseFloat(val);
-  state.needsRender = true;
-}
+  const sign = invert ? -1 : 1;
+  const dirBoost = (sculptState.brush === 'Inflate' || sculptState.brush === 'Clay' || sculptState.brush === 'Clay Strips' || sculptState.brush === 'Blob') ? 1.25 :
+                   (sculptState.brush === 'Crease' || sculptState.brush === 'Pinch') ? -0.95 : 1.0;
+  const deltaStep = (Math.hypot(dx, dy) * 0.012 + 0.025) * sculptState.strength * sign * dirBoost;
+  const radSq = sculptState.radiusPx * sculptState.radiusPx;
 
-// Timeline & Keyframes
-function togglePlayback() {
-  state.isPlaying = !state.isPlaying;
-  const btn = document.getElementById('btn-play-toggle');
-  btn.textContent = state.isPlaying ? '⏸' : '▶';
-  btn.classList.toggle('active', state.isPlaying);
-  showToast(state.isPlaying ? 'Playback started' : 'Playback paused');
-}
+  let hitAny = false;
+  for (let i = 0; i < p.length; i += 3) {
+    const lx = p[i], ly = p[i+1], lz = p[i+2];
+    const wx = model[0]*lx + model[4]*ly + model[8]*lz + model[12];
+    const wy = model[1]*lx + model[5]*ly + model[9]*lz + model[13];
+    const wz = model[2]*lx + model[6]*ly + model[10]*lz + model[14];
+    const proj = projectPoint2D([wx, wy, wz], viewProj, rect.width, rect.height);
+    if (!proj) continue;
+    const dSq = (proj.sx - sculptState.hoverX) ** 2 + (proj.sy - sculptState.hoverY) ** 2;
+    if (dSq <= radSq) {
+      hitAny = true;
+      const falloff = Math.pow(1 - Math.sqrt(dSq) / sculptState.radiusPx, 1.5);
+      const amt = deltaStep * falloff;
+      if (sculptState.brush === 'Grab' || sculptState.brush === 'Elastic Deform') {
+        p[i]   += dx * 0.008 * falloff;
+        p[i+1] -= dy * 0.008 * falloff;
+      } else if (sculptState.brush === 'Flatten' || sculptState.brush === 'Scrape') {
+        p[i+2] += (0.5 - p[i+2]) * 0.12 * falloff * sculptState.strength;
+      } else {
+        p[i]   += n[i] * amt;
+        p[i+1] += n[i+1] * amt;
+        p[i+2] += n[i+2] * amt;
+      }
+    }
+  }
 
-function setFrame(f) {
-  state.frame = Math.max(1, Math.min(250, f));
-  document.getElementById('frame-current-input').value = state.frame;
-  updateTimelineScrubber();
-  state.objects.forEach(o => evaluateKeyframeAtFrame(o, state.frame));
+  // Apply X/Y/Z symmetry mirror if enabled
+  if (hitAny && (sculptState.sym.X || sculptState.sym.Y || sculptState.sym.Z)) {
+    for (let i = 0; i < p.length; i += 3) {
+      if (sculptState.sym.X && p[i] < -0.02) p[i] = Math.abs(p[i]) * 0.98;
+    }
+  }
+
+  if (!hitAny) {
+    for (let i = 0; i < p.length; i += 3) {
+      p[i]   += n[i] * deltaStep * 0.35;
+      p[i+1] += n[i+1] * deltaStep * 0.35;
+      p[i+2] += n[i+2] * deltaStep * 0.35;
+    }
+  }
+
+  obj.baseNormals = recomputeNormals(p);
+  evaluateModifiers(obj);
   updateUI();
   state.needsRender = true;
 }
 
-function renderTimelineRuler() {
-  const track = document.getElementById('timeline-track');
-  if (!track) return;
-  let ruler = document.getElementById('timeline-ruler-ticks');
-  if (!ruler) {
-    ruler = document.createElement('div');
-    ruler.id = 'timeline-ruler-ticks';
-    ruler.style.cssText = 'position:absolute;top:0;left:0;right:0;height:14px;pointer-events:none;font-size:9px;color:#9a9a9a;';
-    track.insertBefore(ruler, track.firstChild);
+// 2D UV Editor & Texture Paint Canvas Engine
+const uvPaintCanvas = document.getElementById('uv-paint-canvas');
+const uvCtx = uvPaintCanvas.getContext('2d');
+const paintSurface = document.createElement('canvas');
+paintSurface.width = 256;
+paintSurface.height = 256;
+const paintCtx = paintSurface.getContext('2d');
+paintCtx.fillStyle = '#c8c8c8';
+paintCtx.fillRect(0, 0, 256, 256);
+
+const paintState = {
+  mode: 'UV', // UV or PAINT
+  radius: 14,
+  strength: 0.85,
+  pinned: false,
+  drawing: false
+};
+
+function setUvPaintPaneMode(mode) {
+  paintState.mode = mode;
+  document.getElementById('uv-editor-mode-select').value = mode;
+  document.getElementById('uv-paint-title').textContent = mode === 'PAINT' ? '🖌 Image / Texture Paint' : '🗺 UV Editor';
+  document.getElementById('uv-controls-bar').style.display = mode === 'UV' ? 'flex' : 'none';
+  document.getElementById('paint-controls-bar').style.display = mode === 'PAINT' ? 'flex' : 'none';
+  drawUvEditorCanvas();
+}
+
+function loadDataUrlIntoPaintCanvas(dataUrl) {
+  const img = new Image();
+  img.onload = () => {
+    paintCtx.clearRect(0, 0, 256, 256);
+    paintCtx.drawImage(img, 0, 0, 256, 256);
+    drawUvEditorCanvas();
+  };
+  img.src = dataUrl;
+}
+
+function fillPaintCanvas() {
+  const obj = getSelectedObject();
+  if (!obj) return;
+  pushUndoSnapshot();
+  paintCtx.fillStyle = document.getElementById('paint-color-input').value;
+  paintCtx.fillRect(0, 0, 256, 256);
+  commitPaintCanvasToMesh();
+}
+
+function commitPaintCanvasToMesh() {
+  const obj = getSelectedObject();
+  if (!obj) return;
+  applyImageUrlToObject(obj, paintSurface.toDataURL('image/png'), 'Painted Texture');
+}
+
+function unwrapSelectedUVs(method) {
+  const obj = getSelectedObject();
+  if (!obj) return;
+  pushUndoSnapshot();
+  const pos = obj.basePositions;
+  const norm = obj.baseNormals;
+  const count = pos.length / 3;
+  const uvs = new Float32Array(count * 2);
+  const b = computeMeshBounds(pos);
+  const sx = b.size[0] || 1, sy = b.size[1] || 1;
+  for (let i = 0; i < count; i++) {
+    let u = (pos[i*3] - b.min[0]) / sx;
+    let v = (pos[i*3+1] - b.min[1]) / sy;
+    if (method === 'SMART') {
+      u = ((u - 0.5) * 0.78 + 0.5) + (norm[i*3] * 0.08);
+      v = ((v - 0.5) * 0.78 + 0.5) + (norm[i*3+1] * 0.08);
+    } else if (method === 'PACK') {
+      u = u * 0.65 + 0.1;
+      v = v * 0.65 + 0.1;
+    }
+    uvs[i*2] = Math.max(0.02, Math.min(0.98, u));
+    uvs[i*2+1] = Math.max(0.02, Math.min(0.98, v));
   }
-  const spanW = Math.max(10, track.clientWidth - 36);
+  obj.baseUvs = uvs;
+  evaluateModifiers(obj);
+  state.needsRender = true;
+  showToast(`UV ${method} complete on ${obj.name}`);
+}
+
+function mirrorSelectedUVs(axis) {
+  const obj = getSelectedObject();
+  if (!obj) return;
+  pushUndoSnapshot();
+  const uvs = obj.baseUvs;
+  for (let i = 0; i < uvs.length; i += 2) {
+    if (axis === 'X') uvs[i] = 1.0 - uvs[i];
+    else uvs[i+1] = 1.0 - uvs[i+1];
+  }
+  evaluateModifiers(obj);
+  state.needsRender = true;
+  showToast(`Mirrored UVs across ${axis}`);
+}
+
+function toggleUvPin(btn) {
+  paintState.pinned = !paintState.pinned;
+  if (btn) btn.classList.toggle('active', paintState.pinned);
+  showToast(`UV Pin: ${paintState.pinned ? 'Pinned' : 'Unpinned'}`);
+}
+
+function drawUvEditorCanvas() {
+  if (!uvCtx) return;
+  const w = uvPaintCanvas.width, h = uvPaintCanvas.height;
+  uvCtx.clearRect(0, 0, w, h);
+
+  const obj = getSelectedObject();
+  if (obj && obj.textureDataUrl && paintState.mode === 'PAINT') {
+    uvCtx.drawImage(paintSurface, 0, 0, w, h);
+  } else {
+    const step = w / 8;
+    for (let r = 0; r < 8; r++) {
+      for (let c = 0; c < 8; c++) {
+        uvCtx.fillStyle = ((r + c) % 2 === 0) ? '#262626' : '#2e2e2e';
+        uvCtx.fillRect(c * step, r * step, step, step);
+      }
+    }
+  }
+
+  // Draw UV wireframe projection
+  if (obj && obj.uvs && obj.uvs.length >= 6) {
+    const uvs = obj.uvs;
+    uvCtx.strokeStyle = paintState.pinned ? '#ff9f43' : '#63b3ed';
+    uvCtx.lineWidth = 1;
+    const maxTris = Math.min(Math.floor(uvs.length / 6), 1200);
+    for (let t = 0; t < maxTris; t++) {
+      const b = t * 6;
+      const x0 = uvs[b] * w, y0 = (1 - uvs[b+1]) * h;
+      const x1 = uvs[b+2] * w, y1 = (1 - uvs[b+3]) * h;
+      const x2 = uvs[b+4] * w, y2 = (1 - uvs[b+5]) * h;
+      uvCtx.beginPath();
+      uvCtx.moveTo(x0, y0); uvCtx.lineTo(x1, y1); uvCtx.lineTo(x2, y2); uvCtx.closePath();
+      uvCtx.stroke();
+    }
+  }
+}
+
+uvPaintCanvas.addEventListener('mousedown', e => {
+  if (paintState.mode !== 'PAINT') return;
+  paintState.drawing = true;
+  paintAtEvent(e);
+});
+window.addEventListener('mousemove', e => {
+  if (paintState.drawing && paintState.mode === 'PAINT') paintAtEvent(e);
+});
+window.addEventListener('mouseup', () => {
+  if (paintState.drawing && paintState.mode === 'PAINT') {
+    paintState.drawing = false;
+    commitPaintCanvasToMesh();
+  }
+});
+function paintAtEvent(e) {
+  const rect = uvPaintCanvas.getBoundingClientRect();
+  const px = ((e.clientX - rect.left) / Math.max(rect.width, 1)) * 256;
+  const py = ((e.clientY - rect.top) / Math.max(rect.height, 1)) * 256;
+  paintCtx.save();
+  paintCtx.globalAlpha = paintState.strength;
+  paintCtx.fillStyle = document.getElementById('paint-color-input').value;
+  paintCtx.beginPath();
+  paintCtx.arc(px, py, Math.max(2, paintState.radius * 0.7), 0, Math.PI * 2);
+  paintCtx.fill();
+  paintCtx.restore();
+  drawUvEditorCanvas();
+}
+
+// Interactive Node Graph (Shader, Geometry Nodes, Compositor)
+let draggingNodeId = null;
+let nodeDragOffset = [0, 0];
+
+function startNodeDrag(e, nodeId) {
+  e.stopPropagation();
+  const nodeEl = document.getElementById(nodeId);
+  if (!nodeEl) return;
+  draggingNodeId = nodeId;
+  nodeDragOffset = [e.clientX - nodeEl.offsetLeft, e.clientY - nodeEl.offsetTop];
+}
+window.addEventListener('mousemove', e => {
+  if (!draggingNodeId) return;
+  const area = document.getElementById('node-canvas-area');
+  const nodeEl = document.getElementById(draggingNodeId);
+  if (!area || !nodeEl) return;
+  const maxX = Math.max(10, area.clientWidth - nodeEl.offsetWidth - 8);
+  const maxY = Math.max(10, area.clientHeight - nodeEl.offsetHeight - 8);
+  nodeEl.style.left = Math.max(6, Math.min(maxX, e.clientX - nodeDragOffset[0])) + 'px';
+  nodeEl.style.top = Math.max(6, Math.min(maxY, e.clientY - nodeDragOffset[1])) + 'px';
+  drawNodeLinks();
+});
+window.addEventListener('mouseup', () => { draggingNodeId = null; });
+
+function drawNodeLinks() {
+  const svg = document.getElementById('node-links-svg');
+  const area = document.getElementById('node-canvas-area');
+  if (!svg || !area) return;
+  const pairs = [['node-1', 'node-2', '#9f7aea'], ['node-2', 'node-3', '#f6e05e'], ['node-3', 'node-4', '#68d391']];
   let html = '';
-  for (let f = 0; f <= 250; f += 20) {
-    const x = 16 + (f / 250) * spanW;
-    html += `<span style="position:absolute;left:${x}px;top:1px;transform:translateX(-50%);">${f}</span>`;
-    html += `<span style="position:absolute;left:${x}px;top:11px;width:1px;height:4px;background:#555;"></span>`;
+  pairs.forEach(([aId, bId, col]) => {
+    const a = document.getElementById(aId), b = document.getElementById(bId);
+    if (!a || !b) return;
+    const x1 = a.offsetLeft + a.offsetWidth, y1 = a.offsetTop + 26;
+    const x2 = b.offsetLeft, y2 = b.offsetTop + 26;
+    const cx = (x1 + x2) * 0.5;
+    html += `<path d="M ${x1} ${y1} C ${cx} ${y1}, ${cx} ${y2}, ${x2} ${y2}" fill="none" stroke="${col}" stroke-width="2" />`;
+  });
+  svg.innerHTML = html;
+}
+
+function switchNodeGraph(kind, pillEl) {
+  ['pill-node-shd', 'pill-node-geo', 'pill-node-cmp'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.classList.remove('active');
+  });
+  if (pillEl) pillEl.classList.add('active');
+
+  if (kind === 'GEO') {
+    document.getElementById('node-tree-label').textContent = '🟢 Geometry Nodes — Mesh & Point Evaluation';
+    document.getElementById('n1-hdr').textContent = 'Group Input';
+    document.getElementById('n1-s1').textContent = 'Geometry'; document.getElementById('n1-s2').textContent = 'Position';
+    document.getElementById('n2-hdr').textContent = 'Set Position / Noise';
+    document.getElementById('n2-s1').textContent = 'Geometry'; document.getElementById('n2-s2').textContent = 'Offset';
+    document.getElementById('n3-hdr').textContent = 'Join / Transform';
+    document.getElementById('n3-s1').textContent = 'Geometry'; document.getElementById('n3-s2').textContent = 'Scale'; document.getElementById('n3-s3').textContent = 'Rotation';
+    document.getElementById('n4-hdr').textContent = 'Group Output';
+    document.getElementById('n4-s1').textContent = 'Geometry'; document.getElementById('n4-s2').textContent = 'Selection';
+  } else if (kind === 'CMP') {
+    document.getElementById('node-tree-label').textContent = '🟣 Compositor — Render Layers & Color';
+    document.getElementById('n1-hdr').textContent = 'Render Layers';
+    document.getElementById('n1-s1').textContent = 'Image'; document.getElementById('n1-s2').textContent = 'Alpha';
+    document.getElementById('n2-hdr').textContent = 'Color Balance / Glare';
+    document.getElementById('n2-s1').textContent = 'Image'; document.getElementById('n2-s2').textContent = 'Mix';
+    document.getElementById('n3-hdr').textContent = 'Lens / Exposure';
+    document.getElementById('n3-s1').textContent = 'Image'; document.getElementById('n3-s2').textContent = 'Distort'; document.getElementById('n3-s3').textContent = 'Dispersion';
+    document.getElementById('n4-hdr').textContent = 'Composite';
+    document.getElementById('n4-s1').textContent = 'Image'; document.getElementById('n4-s2').textContent = 'Alpha';
+  } else {
+    document.getElementById('node-tree-label').textContent = '🔴 Shader Editor — Principled BSDF';
+    document.getElementById('n1-hdr').textContent = 'Texture Coordinate';
+    document.getElementById('n1-s1').textContent = 'Generated'; document.getElementById('n1-s2').textContent = 'UV';
+    document.getElementById('n2-hdr').textContent = 'Mapping / Noise';
+    document.getElementById('n2-s1').textContent = 'Vector / Scale'; document.getElementById('n2-s2').textContent = 'Fac / Color';
+    document.getElementById('n3-hdr').textContent = 'Principled BSDF';
+    document.getElementById('n3-s1').textContent = 'Base Color'; document.getElementById('n3-s2').textContent = 'Roughness / IOR'; document.getElementById('n3-s3').textContent = 'Coat / Emission';
+    document.getElementById('n4-hdr').textContent = 'Material Output';
+    document.getElementById('n4-s1').textContent = 'Surface'; document.getElementById('n4-s2').textContent = 'Volume';
   }
-  ruler.innerHTML = html;
-}
-window.addEventListener('resize', renderTimelineRuler);
-
-function updateTimelineScrubber() {
-  renderTimelineRuler();
-  const track = document.getElementById('timeline-track');
-  const pct = (state.frame - 1) / 249;
-  const x = 16 + pct * Math.max(10, track.clientWidth - 36);
-  document.getElementById('timeline-scrub-head').style.left = x + 'px';
-  document.getElementById('timeline-frame-badge').textContent = state.frame;
+  drawNodeLinks();
 }
 
-function scrubTimeline(e) {
-  const rect = e.currentTarget.getBoundingClientRect();
-  const pct = Math.max(0, Math.min(1, (e.clientX - rect.left - 16) / Math.max(10, rect.width - 36)));
-  setFrame(Math.round(1 + pct * 249));
+function applyNodeGraphEffect() {
+  const obj = getSelectedObject();
+  if (!obj) return;
+  const val = parseFloat(document.getElementById('n2-val-input').value) || 3.0;
+  if (state.activeWorkspace === 'Geometry Nodes') {
+    const existing = obj.modifiers.find(m => m.type === 'DISPLACE');
+    if (existing) existing.freq = val;
+    else obj.modifiers.push({ id: Date.now(), type: 'DISPLACE', enabled: true, strength: 0.15, freq: val });
+    evaluateModifiers(obj);
+    renderModifiersUI();
+    state.needsRender = true;
+  }
+  showToast('Updated node parameter: ' + val);
 }
 
-function insertKeyframe() {
+function applyNodeRoughness(val) {
+  const obj = getSelectedObject();
+  if (!obj) return;
+  obj.roughness = Math.max(0, Math.min(1, parseFloat(val) || 0.5));
+  document.getElementById('mat-roughness').value = obj.roughness;
+  state.needsRender = true;
+}
+
+// Render Stage & Scripting Editor
+function updateRenderStageInfo() {
+  const eng = document.getElementById('render-engine-select').value;
+  const samples = eng.includes('Cycles') ? 128 : 64;
+  document.getElementById('render-meta-label').textContent =
+    `Engine: ${eng} | Resolution: 1280×720 | Samples: ${samples} | Denoise: OpenImageDenoise`;
+}
+
+function refreshRenderStage() {
+  updateRenderStageInfo();
+  state.needsRender = true;
+  render();
+  const img = document.getElementById('render-result-img');
+  if (img && canvas) img.src = canvas.toDataURL('image/png');
+}
+
+function loadScriptTemplate(key) {
+  const area = document.getElementById('script-code-area');
+  if (key === 'wave_mesh') {
+    area.value = `import bpy\n\nobj = bpy.context.active_object\nprint("Applying wave displacement to", obj.name if obj else "None")\nbpy.ops.object.modifier_add(type='DISPLACE')`;
+  } else if (key === 'spin_anim') {
+    area.value = `import bpy\n\nobj = bpy.context.active_object\nprint("Toggling Z rotation animation on", obj.name if obj else "None")\nbpy.ops.anim.toggle_spin()`;
+  } else {
+    area.value = `import bpy\n\nobj = bpy.context.active_object\nprint("Blender 4.4 Web Studio — Active Object:", obj.name if obj else "None")\nif obj:\n    print("Location:", obj.location, "Rotation:", obj.rotation_euler)`;
+  }
+}
+
+function runPythonScript() {
+  const code = document.getElementById('script-code-area').value;
+  const logEl = document.getElementById('script-console-log');
+  const obj = getSelectedObject();
+  const lines = [];
+  if (code.includes('modifier_add')) {
+    addModifierToSelected();
+    lines.push('Executed: modifier_add(DISPLACE)');
+  }
+  if (code.includes('toggle_spin')) {
+    insertSpinKeyframe();
+    lines.push('Executed: anim.toggle_spin()');
+  }
+  lines.push(`Active Object: ${obj ? obj.name : 'None'} | Tris: ${obj ? obj.triCount : 0} | Frame: ${state.frame}`);
+  logEl.textContent = '>>> ' + lines.join('\n>>> ');
+  showToast('Executed bpy script');
+}
+
+// Timeline, Keyframes & Playback
+function insertKeyframe(mode) {
   const obj = getSelectedObject();
   if (!obj) { showToast('Select an object first'); return; }
-  if (!obj.keyframes) obj.keyframes = [];
-  const existingIdx = obj.keyframes.findIndex(k => k.frame === state.frame);
-  const kf = { frame: state.frame, pos: [...obj.pos], rot: [...obj.rot], scl: [...obj.scl] };
-  if (existingIdx !== -1) obj.keyframes[existingIdx] = kf;
-  else obj.keyframes.push(kf);
-  obj.keyframes.sort((a, b) => a.frame - b.frame);
+  pushUndoSnapshot();
+  obj.keyframes = obj.keyframes.filter(k => k.frame !== state.frame);
+  obj.keyframes.push({ frame: state.frame, pos: [...obj.pos], rot: [...obj.rot], scl: [...obj.scl] });
   renderKeyframeMarkers();
   showToast('Inserted keyframe at frame ' + state.frame + ' on ' + obj.name);
 }
 
 function insertSpinKeyframe() {
   const obj = getSelectedObject();
-  if (!obj) { showToast('Select an object first'); return; }
+  if (!obj) return;
+  pushUndoSnapshot();
   obj.spinAnim = !obj.spinAnim;
   if (obj.spinAnim && !state.isPlaying) togglePlayback();
-  showToast(obj.spinAnim ? 'Spin animation enabled on ' + obj.name : 'Spin animation disabled on ' + obj.name);
+  showToast(obj.name + (obj.spinAnim ? ' Z-spin enabled' : ' Z-spin disabled'));
 }
 
 function clearSelectedKeyframes() {
   const obj = getSelectedObject();
   if (!obj) return;
+  pushUndoSnapshot();
   obj.keyframes = [];
   obj.spinAnim = false;
   renderKeyframeMarkers();
@@ -4677,27 +5428,22 @@ function clearSelectedKeyframes() {
 
 function evaluateKeyframeAtFrame(obj, frame) {
   if (!obj.keyframes || obj.keyframes.length === 0) return;
-  if (frame <= obj.keyframes[0].frame) {
-    const k0 = obj.keyframes[0];
-    obj.pos = [...k0.pos]; obj.rot = [...k0.rot]; obj.scl = [...k0.scl];
+  const sorted = [...obj.keyframes].sort((a, b) => a.frame - b.frame);
+  const exact = sorted.find(k => k.frame === frame);
+  if (exact) {
+    obj.pos = [...exact.pos]; obj.rot = [...exact.rot]; obj.scl = [...exact.scl];
     return;
   }
-  const last = obj.keyframes[obj.keyframes.length - 1];
-  if (frame >= last.frame) {
-    obj.pos = [...last.pos]; obj.rot = [...last.rot]; obj.scl = [...last.scl];
-    return;
+  let prev = null, next = null;
+  for (let i = 0; i < sorted.length; i++) {
+    if (sorted[i].frame < frame) prev = sorted[i];
+    if (sorted[i].frame > frame && !next) next = sorted[i];
   }
-  for (let i = 0; i < obj.keyframes.length - 1; i++) {
-    const a = obj.keyframes[i], b = obj.keyframes[i+1];
-    if (frame >= a.frame && frame <= b.frame) {
-      const t = (frame - a.frame) / Math.max(1, b.frame - a.frame);
-      for (let j = 0; j < 3; j++) {
-        obj.pos[j] = a.pos[j] + (b.pos[j] - a.pos[j]) * t;
-        obj.rot[j] = a.rot[j] + (b.rot[j] - a.rot[j]) * t;
-        obj.scl[j] = a.scl[j] + (b.scl[j] - a.scl[j]) * t;
-      }
-      return;
-    }
+  if (prev && next) {
+    const t = (frame - prev.frame) / (next.frame - prev.frame);
+    obj.pos = prev.pos.map((v, idx) => v + (next.pos[idx] - v) * t);
+    obj.rot = prev.rot.map((v, idx) => v + (next.rot[idx] - v) * t);
+    obj.scl = prev.scl.map((v, idx) => v + (next.scl[idx] - v) * t);
   }
 }
 
@@ -4707,22 +5453,63 @@ function renderKeyframeMarkers() {
   layer.innerHTML = '';
   const obj = getSelectedObject();
   if (!obj || !obj.keyframes) return;
-  const spanW = Math.max(10, track.clientWidth - 36);
+  const w = Math.max(100, track.clientWidth - 36);
   obj.keyframes.forEach(kf => {
-    const pct = (kf.frame - 1) / 249;
-    const x = 16 + pct * spanW;
-    const el = document.createElement('div');
-    el.className = 'keyframe-diamond';
-    el.style.left = x + 'px';
-    el.title = `Frame ${kf.frame}`;
-    layer.appendChild(el);
+    const d = document.createElement('div');
+    d.className = 'keyframe-diamond';
+    d.style.left = (18 + ((kf.frame - 1) / 249) * w) + 'px';
+    layer.appendChild(d);
   });
 }
 
-function toggleFullScreen() {
-  closeAllMenus();
-  if (!document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => {});
-  else document.exitFullscreen().catch(() => {});
+function setFrame(f) {
+  state.frame = Math.max(1, Math.min(250, f || 1));
+  document.getElementById('frame-current-input').value = state.frame;
+  updateTimelineScrubber();
+  state.objects.forEach(o => {
+    evaluateKeyframeAtFrame(o, state.frame);
+    if (o.modifiers && o.modifiers.some(m => m.enabled && m.type === 'DISPLACE')) {
+      evaluateModifiers(o);
+    }
+  });
+  updateUI();
+  state.needsRender = true;
+}
+
+function updateTimelineScrubber() {
+  const track = document.getElementById('timeline-track');
+  const head = document.getElementById('timeline-scrub-head');
+  const badge = document.getElementById('timeline-frame-badge');
+  const w = Math.max(100, track.clientWidth - 36);
+  head.style.left = (18 + ((state.frame - 1) / 249) * w) + 'px';
+  badge.textContent = state.frame;
+}
+
+function scrubTimeline(e) {
+  const track = document.getElementById('timeline-track');
+  const rect = track.getBoundingClientRect();
+  const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left - 18) / Math.max(100, rect.width - 36)));
+  setFrame(Math.round(1 + ratio * 249));
+}
+
+function togglePlayback() {
+  state.isPlaying = !state.isPlaying;
+  document.getElementById('btn-play-toggle').classList.toggle('active', state.isPlaying);
+  document.getElementById('btn-play-toggle').textContent = state.isPlaying ? '⏸' : '▶';
+}
+
+// World, Export, Render Snapshot, Fullscreen
+function updateWorldBg(hex) {
+  state.bgColor = hexToRgb(hex);
+  state.needsRender = true;
+}
+function updateSunPower(val) {
+  state.sunPower = parseFloat(val) || 1.1;
+  state.needsRender = true;
+}
+function updateAmbientPower(val) {
+  state.ambientPower = parseFloat(val) || 0.25;
+  state.needsRender = true;
 }
 
 function renderSnapshot() {
@@ -4733,240 +5520,69 @@ function renderSnapshot() {
   link.download = 'blender_render.png';
   link.href = canvas.toDataURL('image/png');
   link.click();
-  showToast('Exported PNG render');
+  showToast('Rendered blender_render.png');
 }
 
 function exportSceneOBJ() {
   closeAllMenus();
-  const obj = getSelectedObject();
-  if (!obj) return;
-  let out = `# Blender 3D Web Studio Export
-o ${obj.name}
-`;
-  const p = obj.positions;
-  for (let i = 0; i < p.length; i += 3) {
-    out += `v ${p[i].toFixed(5)} ${p[i+2].toFixed(5)} ${(-p[i+1]).toFixed(5)}
-`;
-  }
-  const vertCount = p.length / 3;
-  for (let i = 1; i <= vertCount; i += 3) out += `f ${i} ${i+1} ${i+2}
-`;
+  let out = '# Blender 4.4 Web Studio Export\n';
+  let vOffset = 1;
+  state.objects.forEach(obj => {
+    if (!isObjectVisibleInViewport(obj)) return;
+    out += `o ${obj.name}\n`;
+    const m = Mat4.compose(obj.pos, obj.rot, obj.scl);
+    const p = obj.positions;
+    for (let i = 0; i < p.length; i += 3) {
+      const x = p[i], y = p[i+1], z = p[i+2];
+      const wx = m[0]*x + m[4]*y + m[8]*z  + m[12];
+      const wy = m[1]*x + m[5]*y + m[9]*z  + m[13];
+      const wz = m[2]*x + m[6]*y + m[10]*z + m[14];
+      out += `v ${wx.toFixed(4)} ${wz.toFixed(4)} ${(-wy).toFixed(4)}\n`;
+    }
+    const triCount = obj.triCount;
+    for (let t = 0; t < triCount; t++) {
+      const a = vOffset + t * 3;
+      out += `f ${a} ${a+1} ${a+2}\n`;
+    }
+    vOffset += p.length / 3;
+  });
   const blob = new Blob([out], { type: 'text/plain' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
-  a.download = `${obj.name}.obj`;
+  a.download = 'scene_export.obj';
   a.click();
-  showToast('Exported ' + obj.name + '.obj');
+  showToast('Exported scene_export.obj');
 }
 
-function resetScene() {
-  createNewJob();
+function toggleFullScreen() {
+  closeAllMenus();
+  if (!document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => {});
+  else document.exitFullscreen().catch(() => {});
 }
 
 function updateStatusText() {
+  const hintsEl = document.querySelector('.status-hints');
   if (state.modalAction) {
-    document.getElementById('vp-persp-label').textContent =
-      `${state.modalAction} ${state.axisConstraint ? '[' + state.axisConstraint + ' Axis]' : '[Free]'} — LMB: Confirm | RMB: Cancel`;
+    hintsEl.innerHTML = `<span style="color:#ff9f43; font-weight:600;">${state.modalAction} ${state.axisConstraint ? '(' + state.axisConstraint + ' Axis)' : '(Free)'} — Move Mouse, Press X/Y/Z, Click LMB or Esc</span>`;
   } else {
-    document.getElementById('vp-persp-label').textContent = state.isOrtho ? 'User Orthographic' : 'User Perspective';
+    hintsEl.innerHTML = `
+      <span><span class="mouse-badge">LMB Drag</span> Orbit</span>
+      <span><span class="mouse-badge">Shift+LMB / RMB</span> Pan</span>
+      <span><span class="mouse-badge">Wheel</span> Zoom</span>
+      <span><span class="mouse-badge">G / R / S</span> Transform</span>
+      <span><span class="mouse-badge">Tab</span> Mode</span>
+      <span><span class="mouse-badge">Home</span> Fit Full</span>
+      <span><span class="mouse-badge">X</span> Delete</span>
+    `;
   }
 }
 
-function selectBrush(el, brushName) {
-  document.querySelectorAll('.brush-tile').forEach(b => b.classList.remove('active'));
-  if (el) el.classList.add('active');
-  sculptState.brush = brushName;
-  setInteractionMode('SCULPT');
-  updateSculptRing();
-  showToast('Sculpt Brush: ' + brushName);
-}
-
-function updateBrushRadius(val) {
-  sculptState.radiusPx = Math.max(10, Math.min(180, parseInt(val, 10) || 45));
-  const lbl = document.getElementById('brush-rad-val');
-  if (lbl) lbl.textContent = sculptState.radiusPx + 'px';
-  const slider = document.getElementById('brush-rad-slider');
-  if (slider && parseInt(slider.value, 10) !== sculptState.radiusPx) slider.value = sculptState.radiusPx;
-  updateSculptRing();
-}
-
-function updateSculptRing() {
-  const ring = document.getElementById('sculpt-cursor-ring');
-  if (!ring) return;
-  const activeSculpt = (state.interactionMode === 'SCULPT') && sculptState.hoverX >= 0 && sculptState.hoverY >= 0;
-  if (!activeSculpt) {
-    ring.style.display = 'none';
-    return;
-  }
-  ring.style.display = 'block';
-  ring.style.width = (sculptState.radiusPx * 2) + 'px';
-  ring.style.height = (sculptState.radiusPx * 2) + 'px';
-  ring.style.left = sculptState.hoverX + 'px';
-  ring.style.top = sculptState.hoverY + 'px';
-  const ringColors = {
-    Draw: '#ff9f43',
-    Inflate: '#4cd137',
-    Smooth: '#54a0ff',
-    Grab: '#feca57',
-    Flatten: '#ff6b6b',
-    Crease: '#a29bfe',
-    Pinch: '#ff9ff3',
-    Clay: '#e17055',
-    Mask: '#c8d6e5'
-  };
-  const col = ringColors[sculptState.brush] || '#ff9f43';
-  ring.style.borderColor = col;
-  ring.style.background = col + '18';
-}
-
-function applyLocalizedSculpt(obj, dx, dy, shiftInverted) {
-  if (!obj || state.interactionMode !== 'SCULPT') return;
-  const p = obj.basePositions;
-  const n = obj.baseNormals;
-  const { viewProj } = getCameraMatrices();
-  const w = canvas.width, h = canvas.height;
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
-  const cx = sculptState.hoverX * dpr;
-  const cy = sculptState.hoverY * dpr;
-  const rad = sculptState.radiusPx * dpr;
-  const model = Mat4.compose(obj.pos, obj.rot, obj.scl);
-  const dirSign = shiftInverted ? -1 : 1;
-  const deltaMag = ((dx - dy) * 0.008 + (Math.abs(dx) + Math.abs(dy)) * 0.002) * dirSign;
-
-  let touched = false;
-  let sumX = 0, sumY = 0, sumZ = 0, count = 0;
-  for (let i = 0; i < p.length; i += 3) {
-    sumX += p[i]; sumY += p[i+1]; sumZ += p[i+2]; count++;
-  }
-  const meanX = sumX / Math.max(1, count);
-  const meanY = sumY / Math.max(1, count);
-  const meanZ = sumZ / Math.max(1, count);
-
-  for (let i = 0; i < p.length; i += 3) {
-    const lx = p[i], ly = p[i+1], lz = p[i+2];
-    const wx = model[0]*lx + model[4]*ly + model[8]*lz + model[12];
-    const wy = model[1]*lx + model[5]*ly + model[9]*lz + model[13];
-    const wz = model[2]*lx + model[6]*ly + model[10]*lz + model[14];
-    const proj = projectPoint2D([wx, wy, wz], viewProj, w, h);
-    if (!proj) continue;
-    const distPx = Math.hypot(proj.sx - cx, proj.sy - cy);
-    if (distPx > rad) continue;
-
-    const t = 1 - (distPx / Math.max(1, rad));
-    const falloff = t * t * (3 - 2 * t);
-    touched = true;
-
-    const nx = n[i], ny = n[i+1], nz = n[i+2];
-    if (sculptState.brush === 'Draw' || sculptState.brush === 'Clay') {
-      const amt = deltaMag * falloff * (sculptState.brush === 'Clay' ? 0.85 : 1.0);
-      p[i]   += nx * amt;
-      p[i+1] += ny * amt;
-      p[i+2] += nz * amt;
-    } else if (sculptState.brush === 'Inflate') {
-      const amt = (0.015 * dirSign + dx * 0.004) * falloff;
-      p[i]   += nx * amt;
-      p[i+1] += ny * amt;
-      p[i+2] += nz * amt;
-    } else if (sculptState.brush === 'Smooth') {
-      const blend = Math.min(0.45, falloff * 0.22);
-      p[i]   += (meanX - lx) * blend;
-      p[i+1] += (meanY - ly) * blend;
-      p[i+2] += (meanZ - lz) * blend;
-    } else if (sculptState.brush === 'Grab') {
-      const gScale = 0.012;
-      p[i]   += dx * gScale * falloff;
-      p[i+1] -= dy * gScale * falloff;
-      p[i+2] -= dy * gScale * falloff * 0.5;
-    } else if (sculptState.brush === 'Flatten') {
-      const blend = Math.min(0.4, falloff * 0.18);
-      p[i+2] += (meanZ - lz) * blend;
-    } else if (sculptState.brush === 'Crease') {
-      const amt = -0.016 * dirSign * falloff;
-      p[i]   += nx * amt;
-      p[i+1] += ny * amt;
-      p[i+2] += nz * amt;
-    } else if (sculptState.brush === 'Pinch') {
-      const pull = Math.min(0.35, falloff * 0.12);
-      p[i]   += (meanX - lx) * pull;
-      p[i+1] += (meanY - ly) * pull;
-      p[i+2] += (meanZ - lz) * pull;
-    }
-  }
-
-  if (!touched) {
-    for (let i = 0; i < p.length; i += 3) {
-      p[i]   += n[i] * deltaMag * 0.25;
-      p[i+1] += n[i+1] * deltaMag * 0.25;
-      p[i+2] += n[i+2] * deltaMag * 0.25;
-    }
-  }
-
-  evaluateModifiers(obj);
-  updateUI();
-  state.needsRender = true;
-}
-
-function switchNodeGraph(mode, btn) {
-  btn.parentElement.querySelectorAll('.mini-pill').forEach(p => p.classList.remove('active'));
-  btn.classList.add('active');
-  if (mode === 'SHD') {
-    document.getElementById('node-tree-label').textContent = '🔴 Shader Editor — Principled BSDF';
-    document.getElementById('n1-hdr').textContent = 'Texture Coordinate';
-    document.getElementById('n1-s1').textContent = 'Generated';
-    document.getElementById('n1-s2').textContent = 'UV';
-    document.getElementById('n2-hdr').textContent = 'Principled BSDF';
-    document.getElementById('n2-s1').textContent = 'Base Color';
-    document.getElementById('n2-s2').textContent = 'Roughness';
-    document.getElementById('n3-hdr').textContent = 'Material Output';
-    document.getElementById('n3-s1').textContent = 'Surface';
-    document.getElementById('n3-s2').textContent = 'Volume';
-  } else if (mode === 'CMP') {
-    document.getElementById('node-tree-label').textContent = '🔵 Compositor — Render Layers';
-    document.getElementById('n1-hdr').textContent = 'Render Layers';
-    document.getElementById('n1-s1').textContent = 'Image';
-    document.getElementById('n1-s2').textContent = 'Alpha';
-    document.getElementById('n2-hdr').textContent = 'Color Balance / Glare';
-    document.getElementById('n2-s1').textContent = 'Image';
-    document.getElementById('n2-s2').textContent = 'Fac';
-    document.getElementById('n3-hdr').textContent = 'Composite';
-    document.getElementById('n3-s1').textContent = 'Image';
-    document.getElementById('n3-s2').textContent = 'Alpha';
-  } else {
-    document.getElementById('node-tree-label').textContent = '🧩 Geometry Nodes — Mesh Eval';
-    document.getElementById('n1-hdr').textContent = 'Group Input';
-    document.getElementById('n1-s1').textContent = 'Geometry';
-    document.getElementById('n1-s2').textContent = 'Position';
-    document.getElementById('n2-hdr').textContent = 'Set Position';
-    document.getElementById('n2-s1').textContent = 'Geometry';
-    document.getElementById('n2-s2').textContent = 'Offset';
-    document.getElementById('n3-hdr').textContent = 'Group Output';
-    document.getElementById('n3-s1').textContent = 'Geometry';
-    document.getElementById('n3-s2').textContent = 'Material';
-  }
-}
-
-function toggleExtraPane(paneId, btn) {
-  const pane = document.getElementById(paneId);
-  if (!pane) return;
-  const willOpen = !pane.classList.contains('open');
-  pane.classList.toggle('open', willOpen);
-  if (btn) btn.classList.toggle('active', willOpen);
-
-  if (paneId === 'brush-pane' && !willOpen && state.interactionMode === 'SCULPT') {
-    exitSculptModeToObject();
-  }
-
-  const nodeOpen = document.getElementById('node-pane').classList.contains('open');
-  const scriptOpen = document.getElementById('script-pane').classList.contains('open');
-  document.getElementById('lower-node-row').classList.toggle('open', nodeOpen || scriptOpen);
-  syncCanvasSize();
-  state.needsRender = true;
-}
-
-// Default Startup Cube & Initial Render
-addPrimitive('CUBE', { baseName: 'Cube', skipOffset: true });
+// Initialize Default Cube & Start Render Loop
+addPrimitive('CUBE', { skipOffset: true });
+state.undoStack = [];
+state.redoStack = [];
 updateTimelineScrubber();
-syncCanvasSize();
+drawNodeLinks();
 state.needsRender = true;
 requestAnimationFrame(render);
 </script>
