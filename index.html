@@ -1137,6 +1137,21 @@
     display: none;
     z-index: 15;
   }
+
+  /* Blender-style F3 operator search */
+  #operator-search-backdrop { position:fixed; inset:0; z-index:12000; display:none; background:rgba(0,0,0,.28); align-items:flex-start; justify-content:center; padding-top:min(18vh,150px); }
+  #operator-search-backdrop.show { display:flex; }
+  #operator-search { width:min(520px,calc(100vw - 28px)); max-height:min(460px,70vh); display:flex; flex-direction:column; background:#292929; border:1px solid #111; border-radius:5px; box-shadow:0 12px 38px rgba(0,0,0,.75); overflow:hidden; }
+  #operator-search-head { display:flex; align-items:center; gap:9px; padding:10px 12px; background:#202020; border-bottom:1px solid #111; color:#aaa; }
+  #operator-search-head span { color:#e6e6e6; font-size:12px; }
+  #operator-search-input { flex:1; min-width:0; background:#363636; color:#fff; border:1px solid #555; border-radius:3px; outline:none; padding:8px 10px; font-size:13px; user-select:text; }
+  #operator-search-input:focus { border-color:#668ec4; }
+  #operator-search-results { overflow:auto; padding:4px 0; }
+  .operator-search-item { width:100%; border:0; background:transparent; color:#ddd; padding:8px 12px; text-align:left; display:flex; align-items:center; justify-content:space-between; cursor:pointer; }
+  .operator-search-item:hover,.operator-search-item.active { background:#426b9f; color:#fff; }
+  .operator-search-item small { color:#aaa; font-size:10px; }
+  .operator-search-empty { padding:18px 12px; color:#999; text-align:center; }
+  #operator-search-foot { padding:6px 10px; border-top:1px solid #171717; color:#888; font-size:10px; background:#222; }
 </style>
 <style>
 
@@ -1983,6 +1998,14 @@ print("Active:", obj.name if obj else "None")</textarea>
 
   <!-- Toast Banner -->
   <div id="toast-msg"></div>
+  <div id="operator-search-backdrop" onclick="if(event.target===this)closeOperatorSearch()" aria-hidden="true">
+    <div id="operator-search" role="dialog" aria-modal="true" aria-label="Search Blender commands">
+      <div id="operator-search-head"><span>Search</span><input id="operator-search-input" type="text" autocomplete="off" spellcheck="false" placeholder="Search commands..." oninput="renderOperatorSearch()" onkeydown="handleOperatorSearchKey(event)"></div>
+      <div id="operator-search-results"></div>
+      <div id="operator-search-foot">↑ ↓ Select&nbsp;&nbsp; Enter Run&nbsp;&nbsp; Esc Close</div>
+    </div>
+  </div>
+
 
   <!-- Hidden File Inputs -->
   <input type="file" id="obj-file-input" accept=".obj" onchange="handleObjFileSelected(event)">
@@ -4114,7 +4137,71 @@ gizmoCanvas.addEventListener('click', e => {
   else setCameraPreset(y < 0 ? 'TOP' : 'FRONT');
 });
 
+
+// F3 command search, modeled after Blender's operator search popup.
+const operatorCommands = [
+  {name:'Add Cube', group:'Add Mesh', run:()=>addPrimitive('CUBE')},
+  {name:'Add UV Sphere', group:'Add Mesh', run:()=>addPrimitive('SPHERE')},
+  {name:'Add Cylinder', group:'Add Mesh', run:()=>addPrimitive('CYLINDER')},
+  {name:'Add Cone', group:'Add Mesh', run:()=>addPrimitive('CONE')},
+  {name:'Add Plane', group:'Add Mesh', run:()=>addPrimitive('PLANE')},
+  {name:'Frame All', group:'View', run:()=>fitViewportFull()},
+  {name:'Frame Selected', group:'View', run:()=>focusSelected()},
+  {name:'Front View', group:'View', run:()=>setCameraPreset('FRONT')},
+  {name:'Right View', group:'View', run:()=>setCameraPreset('RIGHT')},
+  {name:'Top View', group:'View', run:()=>setCameraPreset('TOP')},
+  {name:'Toggle Perspective / Orthographic', group:'View', run:()=>toggleOrthoPersp()},
+  {name:'Toggle Overlays', group:'Viewport', run:()=>toggleOverlays()},
+  {name:'Toggle X-Ray', group:'Viewport', run:()=>toggleXRay()},
+  {name:'Wireframe View', group:'Viewport Shading', run:()=>setShadingMode('WIRE')},
+  {name:'Solid View', group:'Viewport Shading', run:()=>setShadingMode('SOLID')},
+  {name:'Material Preview', group:'Viewport Shading', run:()=>setShadingMode('MATERIAL')},
+  {name:'Rendered View', group:'Viewport Shading', run:()=>setShadingMode('RENDERED')},
+  {name:'Object Mode', group:'Modes', run:()=>setInteractionMode('OBJECT')},
+  {name:'Edit Mode', group:'Modes', run:()=>setInteractionMode('EDIT')},
+  {name:'Sculpt Mode', group:'Modes', run:()=>setInteractionMode('SCULPT')},
+  {name:'Undo', group:'Edit', run:()=>undoAction()},
+  {name:'Redo', group:'Edit', run:()=>redoAction()},
+  {name:'Duplicate Objects', group:'Object', run:()=>duplicateSelected()},
+  {name:'Delete Objects', group:'Object', run:()=>deleteSelected()},
+  {name:'Save Project JSON', group:'File', run:()=>saveSceneJSON()},
+  {name:'Load Project JSON', group:'File', run:()=>triggerSceneLoad()},
+  {name:'Export Wavefront OBJ', group:'File', run:()=>exportSceneOBJ()}
+];
+let operatorSearchMatches = [], operatorSearchIndex = 0;
+function openOperatorSearch(){
+  closeAllMenus(); const back=document.getElementById('operator-search-backdrop');
+  back.classList.add('show'); back.setAttribute('aria-hidden','false');
+  const input=document.getElementById('operator-search-input'); input.value='';
+  operatorSearchIndex=0; renderOperatorSearch(); requestAnimationFrame(()=>input.focus());
+}
+function closeOperatorSearch(){
+  const back=document.getElementById('operator-search-backdrop');
+  if(!back) return; back.classList.remove('show'); back.setAttribute('aria-hidden','true');
+}
+function renderOperatorSearch(){
+  const q=(document.getElementById('operator-search-input').value||'').trim().toLowerCase();
+  operatorSearchMatches=operatorCommands.filter(c=>(c.name+' '+c.group).toLowerCase().includes(q));
+  operatorSearchIndex=Math.max(0,Math.min(operatorSearchIndex,operatorSearchMatches.length-1));
+  const list=document.getElementById('operator-search-results');
+  if(!operatorSearchMatches.length){list.innerHTML='<div class="operator-search-empty">No matching commands</div>';return;}
+  list.innerHTML=operatorSearchMatches.map((c,i)=>`<button class="operator-search-item ${i===operatorSearchIndex?'active':''}" data-index="${i}" onclick="runOperatorSearchCommand(${i})"><span>${c.name}</span><small>${c.group}</small></button>`).join('');
+  list.querySelector('.active')?.scrollIntoView({block:'nearest'});
+}
+function runOperatorSearchCommand(index){
+  const command=operatorSearchMatches[index]; if(!command)return; closeOperatorSearch();
+  try{command.run();}catch(err){console.error('Operator failed:',command.name,err);showToast('Could not run: '+command.name);}
+}
+function handleOperatorSearchKey(e){
+  if(e.key==='ArrowDown'){e.preventDefault();operatorSearchIndex=Math.min(operatorSearchMatches.length-1,operatorSearchIndex+1);renderOperatorSearch();}
+  else if(e.key==='ArrowUp'){e.preventDefault();operatorSearchIndex=Math.max(0,operatorSearchIndex-1);renderOperatorSearch();}
+  else if(e.key==='Enter'){e.preventDefault();runOperatorSearchCommand(operatorSearchIndex);}
+  else if(e.key==='Escape'){e.preventDefault();closeOperatorSearch();}
+}
+
 window.addEventListener('keydown', e => {
+  if (e.key === 'F3') { e.preventDefault(); openOperatorSearch(); return; }
+  if (document.getElementById('operator-search-backdrop')?.classList.contains('show')) return;
   if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT' || e.target.tagName === 'TEXTAREA') return;
   const k = e.key.toLowerCase();
   if ((e.ctrlKey || e.metaKey) && k === 'z') { e.preventDefault(); if (e.shiftKey) redoAction(); else undoAction(); return; }
