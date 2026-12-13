@@ -4220,709 +4220,240 @@ function drawViewportTransformGizmos() {
       const ad = g.axisData[ax];
       const isHi = (activeHandle === ax);
       const col = isHi ? axisHiColors[ax] : axisColors[ax];
-      const startX = g.c2d.x + ad.ux * 13;
-      const startY = g.c2d.y + ad.uy * 13;
+      const startX = g.c2d.x + ad.ux * 9;
+      const startY = g.c2d.y + ad.uy * 9;
 
+      goCtx.strokeStyle = col;
+      goCtx.lineWidth = isHi ? 3.2 : 2.2;
       goCtx.beginPath();
       goCtx.moveTo(startX, startY);
       goCtx.lineTo(ad.tip2.x, ad.tip2.y);
-      goCtx.strokeStyle = col;
-      goCtx.lineWidth = isHi ? 3.2 : 2.3;
       goCtx.stroke();
 
-      const angle = Math.atan2(ad.tip2.y - g.c2d.y, ad.tip2.x - g.c2d.x);
-      goCtx.save();
-      goCtx.translate(ad.tip2.x, ad.tip2.y);
-      goCtx.rotate(angle);
-      goCtx.fillStyle = col;
+      const ang = Math.atan2(ad.uy, ad.ux);
       if (g.tool === 'MOVE') {
-        // Sharp Blender 3D arrow cone
+        const coneLen = 10, coneHalf = 5.2;
+        const bx = ad.tip2.x - Math.cos(ang) * coneLen;
+        const by = ad.tip2.y - Math.sin(ang) * coneLen;
+        const lx = bx - Math.sin(ang) * coneHalf;
+        const ly = by + Math.cos(ang) * coneHalf;
+        const rx = bx + Math.sin(ang) * coneHalf;
+        const ry = by - Math.cos(ang) * coneHalf;
+
+        goCtx.fillStyle = col;
         goCtx.beginPath();
-        goCtx.moveTo(8, 0);
-        goCtx.lineTo(-6, -4.8);
-        goCtx.lineTo(-4, 0);
-        goCtx.lineTo(-6, 4.8);
+        goCtx.moveTo(ad.tip2.x + Math.cos(ang) * 3, ad.tip2.y + Math.sin(ang) * 3);
+        goCtx.lineTo(lx, ly);
+        goCtx.lineTo(rx, ry);
         goCtx.closePath();
         goCtx.fill();
       } else {
-        // Blender 3D scale cube handle
-        const sz = isHi ? 5.2 : 4.2;
-        goCtx.fillRect(-sz, -sz, sz * 2, sz * 2);
-        goCtx.strokeStyle = '#111';
+        // Scale cube block tip
+        goCtx.save();
+        goCtx.translate(ad.tip2.x, ad.tip2.y);
+        goCtx.rotate(ang);
+        goCtx.fillStyle = col;
+        goCtx.fillRect(-4.5, -4.5, 9, 9);
+        goCtx.strokeStyle = '#181818';
         goCtx.lineWidth = 1;
-        goCtx.strokeRect(-sz, -sz, sz * 2, sz * 2);
+        goCtx.strokeRect(-4.5, -4.5, 9, 9);
+        goCtx.restore();
       }
-      goCtx.restore();
     });
   } else if (g.tool === 'ROTATE') {
-    // Draw outer white trackball ring
     const outerR = Math.max(g.axisData.X.len2D, g.axisData.Y.len2D, g.axisData.Z.len2D) * 1.12;
+    goCtx.strokeStyle = (activeHandle === 'FREE') ? '#ffffff' : 'rgba(210, 210, 210, 0.35)';
+    goCtx.lineWidth = (activeHandle === 'FREE') ? 2.2 : 1.2;
     goCtx.beginPath();
     goCtx.arc(g.c2d.x, g.c2d.y, outerR, 0, Math.PI * 2);
-    goCtx.strokeStyle = activeHandle === 'FREE' ? '#ffffff' : 'rgba(235, 235, 235, 0.42)';
-    goCtx.lineWidth = activeHandle === 'FREE' ? 2.2 : 1.3;
     goCtx.stroke();
 
-    // Draw X, Y, Z rotation circles
     ['X', 'Y', 'Z'].forEach(ax => {
       const ring = g.rings[ax];
       if (!ring || ring.pts.length < 2) return;
       const isHi = (activeHandle === ax);
+      goCtx.strokeStyle = isHi ? axisHiColors[ax] : ring.col;
+      goCtx.lineWidth = isHi ? 3.0 : 1.9;
       goCtx.beginPath();
       goCtx.moveTo(ring.pts[0].x, ring.pts[0].y);
-      for (let i = 1; i < ring.pts.length; i++) {
-        goCtx.lineTo(ring.pts[i].x, ring.pts[i].y);
-      }
-      goCtx.strokeStyle = isHi ? axisHiColors[ax] : axisColors[ax];
-      goCtx.lineWidth = isHi ? 3.2 : 2.1;
+      for (let i = 1; i < ring.pts.length; i++) goCtx.lineTo(ring.pts[i].x, ring.pts[i].y);
       goCtx.stroke();
     });
   }
 
-  // Center white ring + 3D cursor reticle
+  // Center white handle & 3D Cursor reticle
+  goCtx.fillStyle = (activeHandle === 'FREE') ? '#ffffff' : 'rgba(235, 235, 235, 0.9)';
+  goCtx.strokeStyle = '#222';
+  goCtx.lineWidth = 1.5;
   goCtx.beginPath();
-  goCtx.arc(g.c2d.x, g.c2d.y, 13, 0, Math.PI * 2);
-  goCtx.strokeStyle = activeHandle === 'FREE' ? '#ffe082' : 'rgba(255, 255, 255, 0.85)';
-  goCtx.lineWidth = activeHandle === 'FREE' ? 2.4 : 1.5;
+  goCtx.arc(g.c2d.x, g.c2d.y, (activeHandle === 'FREE') ? 6.5 : 5, 0, Math.PI * 2);
+  goCtx.fill();
   goCtx.stroke();
 
-  draw3DCursorReticle(goCtx, g.c2d.x, g.c2d.y);
-
-  // Active drag HUD line & constraint readout
-  if (activeGizmoDrag) {
-    goCtx.setLineDash([4, 3]);
-    goCtx.beginPath();
-    goCtx.moveTo(g.c2d.x, g.c2d.y);
-    goCtx.lineTo(activeGizmoDrag.currMouse[0], activeGizmoDrag.currMouse[1]);
-    goCtx.strokeStyle = '#ff9f43';
-    goCtx.lineWidth = 1.4;
-    goCtx.stroke();
-    goCtx.setLineDash([]);
+  if (g.tool === 'MOVE') {
+    draw3DCursorReticle(goCtx, g.c2d.x + 22, g.c2d.y + 18);
   }
 
   goCtx.restore();
 }
 
-const gizmoCanvas = document.getElementById('axis-gizmo-canvas');
-const gCtx = gizmoCanvas.getContext('2d');
-
-function drawAxisGizmo() {
-  const w = gizmoCanvas.width, h = gizmoCanvas.height;
-  gCtx.clearRect(0, 0, w, h);
-  if (!state.showGizmos || !state.gizmoOpts.navigate) return;
-
-  const cx = w / 2, cy = h / 2, len = 24;
-  const axes = [
-    { name: 'X', vec: [1, 0, 0], col: '#ef4444', preset: 'RIGHT' },
-    { name: 'Y', vec: [0, 1, 0], col: '#22c55e', preset: 'FRONT' },
-    { name: 'Z', vec: [0, 0, 1], col: '#3b82f6', preset: 'TOP' }
-  ];
-  const cosP = Math.cos(state.camPitch), sinP = Math.sin(state.camPitch);
-  const cosY = Math.cos(state.camYaw), sinY = Math.sin(state.camYaw);
-  const right = [-sinY, cosY, 0];
-  const up = [-sinP * cosY, -sinP * sinY, cosP];
-  const fwd = [cosP * cosY, cosP * sinY, sinP];
-
-  const projected = axes.map(a => {
-    const x2d = a.vec[0]*right[0] + a.vec[1]*right[1] + a.vec[2]*right[2];
-    const y2d = a.vec[0]*up[0] + a.vec[1]*up[1] + a.vec[2]*up[2];
-    const zDepth = a.vec[0]*fwd[0] + a.vec[1]*fwd[1] + a.vec[2]*fwd[2];
-    return { ...a, px: cx + x2d * len, py: cy - y2d * len, zDepth };
-  }).sort((a, b) => a.zDepth - b.zDepth);
-
-  gCtx.fillStyle = 'rgba(255,255,255,0.06)';
-  gCtx.beginPath();
-  gCtx.arc(cx, cy, 31, 0, Math.PI * 2);
-  gCtx.fill();
-
-  projected.forEach(a => {
-    gCtx.strokeStyle = a.col;
-    gCtx.lineWidth = 2;
-    gCtx.beginPath();
-    gCtx.moveTo(cx, cy);
-    gCtx.lineTo(a.px, a.py);
-    gCtx.stroke();
-
-    gCtx.fillStyle = a.col;
-    gCtx.beginPath();
-    gCtx.arc(a.px, a.py, 7.5, 0, Math.PI * 2);
-    gCtx.fill();
-
-    gCtx.fillStyle = '#111';
-    gCtx.font = 'bold 9px sans-serif';
-    gCtx.textAlign = 'center';
-    gCtx.textBaseline = 'middle';
-    gCtx.fillText(a.name, a.px, a.py + 0.5);
-  });
-}
-
-gizmoCanvas.addEventListener('click', e => {
-  if (!state.showGizmos || !state.gizmoOpts.navigate) return;
-  const rect = gizmoCanvas.getBoundingClientRect();
-  const mx = e.clientX - rect.left - 36;
-  const my = e.clientY - rect.top - 36;
-  if (Math.abs(mx) > Math.abs(my)) {
-    setCameraPreset(mx > 0 ? 'RIGHT' : 'FRONT');
-  } else {
-    setCameraPreset(my < 0 ? 'TOP' : 'PERSP');
-  }
-});
-
-// Render Scene
-function renderScene() {
-  if (!gl) return;
-  const rect = canvas.getBoundingClientRect();
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
-  const w = Math.max(1, Math.floor(rect.width * dpr));
-  const h = Math.max(1, Math.floor(rect.height * dpr));
-  if (canvas.width !== w || canvas.height !== h) {
-    canvas.width = w;
-    canvas.height = h;
-    gl.viewport(0, 0, w, h);
-  }
-
-  gl.clearColor(state.bgColor[0], state.bgColor[1], state.bgColor[2], 1.0);
-  gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-  gl.enable(gl.DEPTH_TEST);
-
-  const { viewProj, eye } = getCameraMatrices();
-
-  // Floor Grid (controlled by showGrid AND showOverlays AND overlayOpts.grid)
-  if (state.showGrid && state.showOverlays && state.overlayOpts.grid) {
-    gl.useProgram(lineProg);
-    gl.uniformMatrix4fv(lineLoc.uViewProj, false, viewProj);
-    gl.bindBuffer(gl.ARRAY_BUFFER, gridBuffer);
-    gl.enableVertexAttribArray(lineLoc.aPosition);
-    gl.vertexAttribPointer(lineLoc.aPosition, 3, gl.FLOAT, false, 24, 0);
-    gl.enableVertexAttribArray(lineLoc.aColor);
-    gl.vertexAttribPointer(lineLoc.aColor, 3, gl.FLOAT, false, 24, 12);
-    gl.drawArrays(gl.LINES, 0, gridVertCount);
-  }
-
-  // X-Ray Blending
-  if (state.xrayEnabled) {
-    gl.enable(gl.BLEND);
-    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-    gl.depthMask(false);
-  } else {
-    gl.disable(gl.BLEND);
-    gl.depthMask(true);
-  }
-
-  // Render Objects (respecting per-object AND type visibility)
-  gl.useProgram(meshProg);
-  gl.uniformMatrix4fv(meshLoc.uViewProj, false, viewProj);
-  gl.uniform3fv(meshLoc.uEyePos, eye);
-  gl.uniform1f(meshLoc.uSunPower, state.sunPower);
-  gl.uniform1f(meshLoc.uAmbientPower, state.ambientPower);
-  gl.uniform1i(meshLoc.uShowOutline, (state.showOverlays && state.overlayOpts.outline) ? 1 : 0);
-
-  state.objects.forEach(obj => {
-    if (!isObjectVisibleInViewport(obj)) return;
-    const isSel = (obj.id === state.selectedId);
-    const model = Mat4.compose(obj.pos, obj.rot, obj.scl);
-    const normalMat = Mat4.normalFromMat4(model);
-
-    gl.uniformMatrix4fv(meshLoc.uModel, false, model);
-    gl.uniformMatrix3fv(meshLoc.uNormalMat, false, normalMat);
-    gl.uniform3fv(meshLoc.uBaseColor, obj.colorRgb);
-    gl.uniform1f(meshLoc.uMetallic, obj.metallic);
-    gl.uniform1f(meshLoc.uRoughness, obj.roughness);
-    gl.uniform1f(meshLoc.uSpecular, obj.specular);
-    gl.uniform1f(meshLoc.uEmission, obj.emission);
-    gl.uniform1i(meshLoc.uSelected, isSel ? 1 : 0);
-    gl.uniform1f(meshLoc.uAlpha, state.xrayEnabled ? 0.45 : 1.0);
-
-    const useTex = (obj.texture && (state.shadingMode === 'MATERIAL' || state.shadingMode === 'RENDERED'));
-    gl.uniform1i(meshLoc.uHasTexture, useTex ? 1 : 0);
-    if (useTex) {
-      gl.activeTexture(gl.TEXTURE0);
-      gl.bindTexture(gl.TEXTURE_2D, obj.texture);
-      gl.uniform1i(meshLoc.uTexture, 0);
-    }
-
-    if (state.shadingMode !== 'WIRE' && state.interactionMode !== 'WIREFRAME') {
-      gl.uniform1i(meshLoc.uUnlitWire, 0);
-      gl.bindBuffer(gl.ARRAY_BUFFER, obj.posBuf);
-      gl.enableVertexAttribArray(meshLoc.aPosition);
-      gl.vertexAttribPointer(meshLoc.aPosition, 3, gl.FLOAT, false, 0, 0);
-
-      gl.bindBuffer(gl.ARRAY_BUFFER, obj.normBuf);
-      gl.enableVertexAttribArray(meshLoc.aNormal);
-      gl.vertexAttribPointer(meshLoc.aNormal, 3, gl.FLOAT, false, 0, 0);
-
-      gl.bindBuffer(gl.ARRAY_BUFFER, obj.uvBuf);
-      gl.enableVertexAttribArray(meshLoc.aTexCoord);
-      gl.vertexAttribPointer(meshLoc.aTexCoord, 2, gl.FLOAT, false, 0, 0);
-
-      gl.drawArrays(gl.TRIANGLES, 0, obj.vertCount);
-    }
-
-    const showSelectionWire = isSel && state.showOverlays && state.overlayOpts.outline;
-    if (state.shadingMode === 'WIRE' || state.interactionMode === 'WIREFRAME' || state.interactionMode === 'EDIT' || showSelectionWire) {
-      gl.uniform1i(meshLoc.uUnlitWire, 1);
-      gl.bindBuffer(gl.ARRAY_BUFFER, obj.wireBuf);
-      gl.enableVertexAttribArray(meshLoc.aPosition);
-      gl.vertexAttribPointer(meshLoc.aPosition, 3, gl.FLOAT, false, 0, 0);
-      gl.disableVertexAttribArray(meshLoc.aNormal);
-      gl.disableVertexAttribArray(meshLoc.aTexCoord);
-      gl.drawArrays(gl.LINES, 0, obj.wireVertCount);
-    }
-  });
-
-  gl.depthMask(true);
-  gl.disable(gl.BLEND);
-  drawAxisGizmo();
-  drawViewportTransformGizmos();
-}
-
-// Viewport Mouse Interaction (Orbit, Pan, Zoom, Modal Transform, Interactive 3D Gizmo Dragging & Sculpting)
-let isDragging = false;
-let dragMode = null; // 'ORBIT', 'PAN', 'GIZMO'
-let lastMouse = [0, 0];
-
-function getViewportMousePos(e) {
-  const rect = canvas.getBoundingClientRect();
-  return [e.clientX - rect.left, e.clientY - rect.top];
-}
-
-canvas.addEventListener('mousedown', e => {
-  closeAllMenus();
-  const [mx, my] = getViewportMousePos(e);
-
-  if (state.modalAction) {
-    state.modalAction = null;
-    state.axisConstraint = null;
-    updateUI();
-    showToast('Confirmed Transform');
-    return;
-  }
-
-  // Sculpt mode brush stroke on LMB
-  if (state.interactionMode === 'SCULPT' && e.button === 0 && !e.shiftKey && !e.ctrlKey && !e.altKey) {
-    const obj = getSelectedObject();
-    if (obj) {
-      pushUndoSnapshot();
-      isSculpting = true;
-      lastSculptMouse = [mx, my];
-      applySculptStroke(mx, my, 0, 0);
-      return;
-    }
-  }
-
-  // Check if user clicked an interactive 3D Viewport Gizmo handle (Move / Rotate / Scale)
-  if (e.button === 0 && !e.shiftKey && !e.altKey) {
-    const hitAxis = hitTestViewportGizmo(mx, my);
-    const obj = getSelectedObject();
-    if (hitAxis && obj) {
-      pushUndoSnapshot();
-      const g = getViewportGizmoHandles();
-      isDragging = true;
-      dragMode = 'GIZMO';
-      activeGizmoDrag = {
-        tool: state.activeTool,
-        axis: hitAxis,
-        startMouse: [mx, my],
-        currMouse: [mx, my],
-        origPos: [...obj.pos],
-        origRot: [...obj.rot],
-        origScl: [...obj.scl],
-        center2D: [g.c2d.x, g.c2d.y],
-        axisData: g.axisData
-      };
-      const labelMap = {
-        MOVE: 'Move',
-        ROTATE: 'Rotate',
-        SCALE: 'Scale'
-      };
-      showToast(`${labelMap[state.activeTool]} (${hitAxis === 'FREE' ? 'Free' : hitAxis})`);
-      state.needsRender = true;
-      return;
-    }
-  }
-
-  isDragging = true;
-  lastMouse = [e.clientX, e.clientY];
-  if (e.button === 2 || e.shiftKey || e.button === 1) dragMode = 'PAN';
-  else dragMode = 'ORBIT';
-});
-
-window.addEventListener('mousemove', e => {
-  const [mx, my] = getViewportMousePos(e);
-
-  if (state.interactionMode === 'SCULPT') {
-    const ring = document.getElementById('sculpt-cursor-ring');
-    const rect = canvas.getBoundingClientRect();
-    const inside = e.clientX >= rect.left && e.clientX <= rect.right && e.clientY >= rect.top && e.clientY <= rect.bottom;
-    ring.style.display = inside ? 'block' : 'none';
-    if (inside) {
-      const r = sculptState.radius * 2;
-      ring.style.width = r + 'px';
-      ring.style.height = r + 'px';
-      ring.style.left = mx + 'px';
-      ring.style.top = my + 'px';
-    }
-    if (isSculpting) {
-      const dx = mx - lastSculptMouse[0];
-      const dy = my - lastSculptMouse[1];
-      lastSculptMouse = [mx, my];
-      applySculptStroke(mx, my, dx, dy);
-      return;
-    }
-  }
-
-  // Handle interactive 3D Transform Gizmo drag
-  if (isDragging && dragMode === 'GIZMO' && activeGizmoDrag) {
-    const obj = getSelectedObject();
-    if (!obj) return;
-    activeGizmoDrag.currMouse = [mx, my];
-    const dx = mx - activeGizmoDrag.startMouse[0];
-    const dy = my - activeGizmoDrag.startMouse[1];
-    const ax = activeGizmoDrag.axis;
-
-    if (activeGizmoDrag.tool === 'MOVE') {
-      const worldPerPx = (state.camDistance * 0.0022);
-      const axes = getGizmoAxisVectors(obj);
-      if (ax === 'X' || ax === 'Y' || ax === 'Z') {
-        const ad = activeGizmoDrag.axisData[ax];
-        const projPx = dx * ad.ux + dy * ad.uy;
-        let delta = projPx * worldPerPx;
-        if (state.snapEnabled) delta = Math.round(delta * 2) / 2;
-        obj.pos = [
-          activeGizmoDrag.origPos[0] + axes[ax][0] * delta,
-          activeGizmoDrag.origPos[1] + axes[ax][1] * delta,
-          activeGizmoDrag.origPos[2] + axes[ax][2] * delta
-        ];
-      } else if (ax === 'XY' || ax === 'YZ' || ax === 'XZ') {
-        const a1 = ax[0], a2 = ax[1];
-        const ad1 = activeGizmoDrag.axisData[a1], ad2 = activeGizmoDrag.axisData[a2];
-        let d1 = (dx * ad1.ux + dy * ad1.uy) * worldPerPx;
-        let d2 = (dx * ad2.ux + dy * ad2.uy) * worldPerPx;
-        if (state.snapEnabled) { d1 = Math.round(d1 * 2) / 2; d2 = Math.round(d2 * 2) / 2; }
-        obj.pos = [
-          activeGizmoDrag.origPos[0] + axes[a1][0] * d1 + axes[a2][0] * d2,
-          activeGizmoDrag.origPos[1] + axes[a1][1] * d1 + axes[a2][1] * d2,
-          activeGizmoDrag.origPos[2] + axes[a1][2] * d1 + axes[a2][2] * d2
-        ];
-      } else {
-        // FREE view-plane move
-        const cosY = Math.cos(state.camYaw), sinY = Math.sin(state.camYaw);
-        const right = [-sinY, cosY, 0];
-        const moveX = (right[0] * dx) * worldPerPx;
-        const moveY = (right[1] * dx) * worldPerPx;
-        const moveZ = (-dy) * worldPerPx;
-        obj.pos = [
-          activeGizmoDrag.origPos[0] + moveX,
-          activeGizmoDrag.origPos[1] + moveY,
-          activeGizmoDrag.origPos[2] + moveZ
-        ];
-      }
-    } else if (activeGizmoDrag.tool === 'ROTATE') {
-      const cx = activeGizmoDrag.center2D[0], cy = activeGizmoDrag.center2D[1];
-      const a0 = Math.atan2(activeGizmoDrag.startMouse[1] - cy, activeGizmoDrag.startMouse[0] - cx);
-      const a1 = Math.atan2(my - cy, mx - cx);
-      let deg = ((a1 - a0) * 180) / Math.PI;
-      if (state.snapEnabled) deg = Math.round(deg / 5) * 5;
-
-      if (ax === 'X') {
-        obj.rot = [activeGizmoDrag.origRot[0] + deg, activeGizmoDrag.origRot[1], activeGizmoDrag.origRot[2]];
-      } else if (ax === 'Y') {
-        obj.rot = [activeGizmoDrag.origRot[0], activeGizmoDrag.origRot[1] + deg, activeGizmoDrag.origRot[2]];
-      } else if (ax === 'Z') {
-        obj.rot = [activeGizmoDrag.origRot[0], activeGizmoDrag.origRot[1], activeGizmoDrag.origRot[2] - deg];
-      } else {
-        // Trackball free rotation
-        obj.rot = [
-          activeGizmoDrag.origRot[0] + dy * 0.65,
-          activeGizmoDrag.origRot[1],
-          activeGizmoDrag.origRot[2] + dx * 0.65
-        ];
-      }
-    } else if (activeGizmoDrag.tool === 'SCALE') {
-      if (ax === 'X' || ax === 'Y' || ax === 'Z') {
-        const ad = activeGizmoDrag.axisData[ax];
-        const projPx = dx * ad.ux + dy * ad.uy;
-        let factor = Math.max(0.05, 1 + projPx * 0.008);
-        if (state.snapEnabled) factor = Math.max(0.1, Math.round(factor * 10) / 10);
-        const idx = ax === 'X' ? 0 : ax === 'Y' ? 1 : 2;
-        const nextScl = [...activeGizmoDrag.origScl];
-        nextScl[idx] = activeGizmoDrag.origScl[idx] * factor;
-        obj.scl = nextScl;
-      } else if (ax === 'XY' || ax === 'YZ' || ax === 'XZ') {
-        const a1 = ax[0], a2 = ax[1];
-        const ad1 = activeGizmoDrag.axisData[a1], ad2 = activeGizmoDrag.axisData[a2];
-        const projPx = ((dx * ad1.ux + dy * ad1.uy) + (dx * ad2.ux + dy * ad2.uy)) * 0.5;
-        let factor = Math.max(0.05, 1 + projPx * 0.008);
-        const i1 = a1 === 'X' ? 0 : a1 === 'Y' ? 1 : 2;
-        const i2 = a2 === 'X' ? 0 : a2 === 'Y' ? 1 : 2;
-        const nextScl = [...activeGizmoDrag.origScl];
-        nextScl[i1] = activeGizmoDrag.origScl[i1] * factor;
-        nextScl[i2] = activeGizmoDrag.origScl[i2] * factor;
-        obj.scl = nextScl;
-      } else {
-        let factor = Math.max(0.05, 1 + (dx - dy) * 0.006);
-        obj.scl = activeGizmoDrag.origScl.map(v => v * factor);
-      }
-    }
-
-    updateUI();
-    state.needsRender = true;
-    return;
-  }
-
-  // Hover highlight for 3D Transform Gizmo handles
-  if (!isDragging && !state.modalAction && state.interactionMode !== 'SCULPT') {
-    const rect = canvas.getBoundingClientRect();
-    const inside = e.clientX >= rect.left && e.clientX <= rect.right && e.clientY >= rect.top && e.clientY <= rect.bottom;
-    const nextHover = inside ? hitTestViewportGizmo(mx, my) : null;
-    if (nextHover !== hoveredGizmoHandle) {
-      hoveredGizmoHandle = nextHover;
-      canvas.style.cursor = nextHover ? 'pointer' : 'default';
-      state.needsRender = true;
-    }
-  }
-
-  if (state.modalAction && state.modalOrigTransform) {
-    const obj = getSelectedObject();
-    if (!obj) return;
-    const dx = (e.clientX - state.modalStartMouse[0]) * 0.012;
-    const dy = (e.clientY - state.modalStartMouse[1]) * 0.012;
-    const orig = state.modalOrigTransform;
-
-    if (state.modalAction === 'MOVE') {
-      let mxDelta = dx, myDelta = -dy, mzDelta = -dy;
-      if (state.snapEnabled) {
-        mxDelta = Math.round(mxDelta * 2) / 2;
-        myDelta = Math.round(myDelta * 2) / 2;
-        mzDelta = Math.round(mzDelta * 2) / 2;
-      }
-      if (state.axisConstraint === 'X') obj.pos = [orig.pos[0] + mxDelta, orig.pos[1], orig.pos[2]];
-      else if (state.axisConstraint === 'Y') obj.pos = [orig.pos[0], orig.pos[1] + myDelta, orig.pos[2]];
-      else if (state.axisConstraint === 'Z') obj.pos = [orig.pos[0], orig.pos[1], orig.pos[2] + mzDelta];
-      else obj.pos = [orig.pos[0] + mxDelta, orig.pos[1] + myDelta, orig.pos[2]];
-    } else if (state.modalAction === 'ROTATE') {
-      let deg = (e.clientX - state.modalStartMouse[0]) * 0.6;
-      if (state.snapEnabled) deg = Math.round(deg / 5) * 5;
-      if (state.axisConstraint === 'X') obj.rot = [orig.rot[0] + deg, orig.rot[1], orig.rot[2]];
-      else if (state.axisConstraint === 'Y') obj.rot = [orig.rot[0], orig.rot[1] + deg, orig.rot[2]];
-      else obj.rot = [orig.rot[0], orig.rot[1], orig.rot[2] + deg];
-    } else if (state.modalAction === 'SCALE') {
-      let factor = Math.max(0.05, 1 + (e.clientX - state.modalStartMouse[0]) * 0.008);
-      if (state.snapEnabled) factor = Math.round(factor * 10) / 10;
-      if (state.axisConstraint === 'X') obj.scl = [orig.scl[0] * factor, orig.scl[1], orig.scl[2]];
-      else if (state.axisConstraint === 'Y') obj.scl = [orig.scl[0], orig.scl[1] * factor, orig.scl[2]];
-      else if (state.axisConstraint === 'Z') obj.scl = [orig.scl[0], orig.scl[1], orig.scl[2] * factor];
-      else obj.scl = [orig.scl[0] * factor, orig.scl[1] * factor, orig.scl[2] * factor];
-    }
-    updateUI();
-    state.needsRender = true;
-    return;
-  }
-
-  if (!isDragging) return;
-  const dx = e.clientX - lastMouse[0];
-  const dy = e.clientY - lastMouse[1];
-  lastMouse = [e.clientX, e.clientY];
-
-  if (dragMode === 'ORBIT') {
-    state.camYaw -= dx * 0.0075;
-    state.camPitch = Math.max(-1.52, Math.min(1.52, state.camPitch + dy * 0.0075));
-  } else if (dragMode === 'PAN') {
-    const panScale = state.camDistance * 0.0014;
-    const cosY = Math.cos(state.camYaw), sinY = Math.sin(state.camYaw);
-    state.camTarget[0] += sinY * dx * panScale;
-    state.camTarget[1] -= cosY * dx * panScale;
-    state.camTarget[2] += dy * panScale;
-  }
-  state.needsRender = true;
-});
-
-window.addEventListener('mouseup', () => {
-  isDragging = false;
-  dragMode = null;
-  if (activeGizmoDrag) {
-    activeGizmoDrag = null;
-    state.needsRender = true;
-  }
-  isSculpting = false;
-});
-canvas.addEventListener('contextmenu', e => e.preventDefault());
-canvas.addEventListener('wheel', e => {
-  e.preventDefault();
-  zoomStep(e.deltaY > 0 ? 1.15 : -1.15);
-}, { passive: false });
-
-function zoomStep(delta) {
-  state.camDistance = Math.max(0.8, Math.min(250, state.camDistance * (delta > 0 ? 1.12 : 0.88)));
-  state.needsRender = true;
-}
-
-function setCameraPreset(preset) {
-  closeAllMenus();
-  if (preset === 'FRONT') { state.camYaw = -Math.PI / 2; state.camPitch = 0.0; }
-  else if (preset === 'RIGHT') { state.camYaw = 0.0; state.camPitch = 0.0; }
-  else if (preset === 'TOP') { state.camYaw = -Math.PI / 2; state.camPitch = 1.50; }
-  else { state.camYaw = 0.785; state.camPitch = 0.52; }
-  state.needsRender = true;
-}
-
-function toggleOrthoPersp() {
-  closeAllMenus();
-  state.isOrtho = !state.isOrtho;
-  document.getElementById('vp-persp-label').textContent = state.isOrtho ? 'User Orthographic' : 'User Perspective';
-  state.needsRender = true;
-}
-
-// Keyboard Shortcuts (Blender Hotkeys)
-window.addEventListener('keydown', e => {
-  if (['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement.tagName)) return;
-  const key = e.key.toLowerCase();
-
-  if ((e.ctrlKey || e.metaKey) && key === 'z') { e.preventDefault(); undoAction(); return; }
-  if ((e.ctrlKey || e.metaKey) && key === 'y') { e.preventDefault(); redoAction(); return; }
-  if ((e.ctrlKey || e.metaKey) && key === 'n') { e.preventDefault(); createNewJob(); return; }
-
-  if (key === 'tab') {
-    e.preventDefault();
-    setInteractionMode(state.interactionMode === 'OBJECT' ? 'EDIT' : 'OBJECT');
-  } else if (key === 'home') {
-    e.preventDefault();
-    fitViewportFull();
-  } else if (key === '.') {
-    focusSelected();
-  } else if (key === 'n') {
-    toggleNPanel();
-  } else if (key === 'g') {
-    startModalTransform('MOVE');
-  } else if (key === 'r') {
-    startModalTransform('ROTATE');
-  } else if (key === 's') {
-    startModalTransform('SCALE');
-  } else if (key === 'w') {
-    setActiveTool('SELECT');
-  } else if (key === 'x' || key === 'delete') {
-    if (state.modalAction) {
-      state.axisConstraint = 'X';
-      showToast('Axis Constraint: X');
-    } else {
-      deleteSelected();
-    }
-  } else if (key === 'y' && state.modalAction) {
-    state.axisConstraint = 'Y';
-    showToast('Axis Constraint: Y');
-  } else if (key === 'z') {
-    if (state.modalAction) {
-      state.axisConstraint = 'Z';
-      showToast('Axis Constraint: Z');
-    } else if (e.altKey) {
-      toggleXRay();
-    } else {
-      setShadingMode(state.shadingMode === 'WIRE' ? 'SOLID' : 'WIRE');
-    }
-  } else if (key === 'escape') {
-    if (state.modalAction && state.modalOrigTransform) {
-      const obj = getSelectedObject();
-      if (obj) {
-        obj.pos = [...state.modalOrigTransform.pos];
-        obj.rot = [...state.modalOrigTransform.rot];
-        obj.scl = [...state.modalOrigTransform.scl];
-      }
-      state.modalAction = null;
-      state.axisConstraint = null;
-      updateUI();
-      state.needsRender = true;
-      showToast('Cancelled Transform');
-    }
-    closeAllMenus();
-  } else if (key === ' ' || key === 'spacebar') {
-    e.preventDefault();
-    togglePlayback();
-  } else if (key === 'i') {
-    insertKeyframe('LOCROT');
-  } else if (e.shiftKey && key === 'd') {
-    e.preventDefault();
-    duplicateSelected();
-  } else if (key === '1') {
-    setCameraPreset('FRONT');
-  } else if (key === '3') {
-    setCameraPreset('RIGHT');
-  } else if (key === '7') {
-    setCameraPreset('TOP');
-  } else if (key === '5') {
-    toggleOrthoPersp();
-  } else if (key === 'f12') {
-    e.preventDefault();
-    renderSnapshot();
-  }
-});
-
-function startModalTransform(action) {
-  closeAllMenus();
+function applyGizmoDrag(clientX, clientY) {
+  if (!activeGizmoDrag) return;
   const obj = getSelectedObject();
-  if (!obj) { showToast('Select an object first'); return; }
-  pushUndoSnapshot();
-  state.modalAction = action;
-  state.axisConstraint = null;
-  state.modalStartMouse = [...lastMouse];
-  state.modalOrigTransform = { pos: [...obj.pos], rot: [...obj.rot], scl: [...obj.scl] };
-  showToast(`${action}: Move mouse (X/Y/Z axis, Click confirm, Esc cancel)`);
-}
+  if (!obj) return;
 
-function setActiveTool(tool) {
-  state.activeTool = tool;
-  document.querySelectorAll('#tool-shelf .tool-btn').forEach(b => b.classList.remove('active'));
-  const btn = document.getElementById('tool-' + tool.toLowerCase());
-  if (btn) btn.classList.add('active');
-  if (tool === 'CURSOR') {
-    const obj = getSelectedObject();
-    if (obj) {
-      pushUndoSnapshot();
-      obj.pos = [0, 0, 0];
-      updateUI();
-      state.needsRender = true;
-      showToast('Snapped ' + obj.name + ' to Origin');
+  const dx = clientX - activeGizmoDrag.startMouse[0];
+  const dy = clientY - activeGizmoDrag.startMouse[1];
+  const ax = activeGizmoDrag.axis;
+  const axes = getGizmoAxisVectors(obj);
+  const scaleFactor = Math.max(0.004, state.camDistance * 0.0022);
+
+  if (activeGizmoDrag.tool === 'MOVE') {
+    let mx = 0, my = 0, mz = 0;
+    if (ax === 'FREE') {
+      // Screen-aligned move
+      const cosY = Math.cos(state.camYaw), sinY = Math.sin(state.camYaw);
+      const rightX = -sinY, rightY = cosY;
+      const upX = -cosY * Math.sin(state.camPitch), upY = -sinY * Math.sin(state.camPitch), upZ = Math.cos(state.camPitch);
+      mx = (dx * rightX - dy * upX) * scaleFactor;
+      my = (dx * rightY - dy * upY) * scaleFactor;
+      mz = (-dy * upZ) * scaleFactor;
+    } else if (ax === 'XY' || ax === 'YZ' || ax === 'XZ') {
+      const cosY = Math.cos(state.camYaw), sinY = Math.sin(state.camYaw);
+      const right = [-sinY, cosY, 0];
+      const up = [-cosY * Math.sin(state.camPitch), -sinY * Math.sin(state.camPitch), Math.cos(state.camPitch)];
+      const screenMove = [dx * right[0] - dy * up[0], dx * right[1] - dy * up[1], -dy * up[2]];
+      const p1 = ax === 'XY' ? axes.X : (ax === 'YZ' ? axes.Y : axes.X);
+      const p2 = ax === 'XY' ? axes.Y : (ax === 'YZ' ? axes.Z : axes.Z);
+      const d1 = (screenMove[0]*p1[0] + screenMove[1]*p1[1] + screenMove[2]*p1[2]) * scaleFactor;
+      const d2 = (screenMove[0]*p2[0] + screenMove[1]*p2[1] + screenMove[2]*p2[2]) * scaleFactor;
+      mx = p1[0]*d1 + p2[0]*d2;
+      my = p1[1]*d1 + p2[1]*d2;
+      mz = p1[2]*d1 + p2[2]*d2;
+    } else {
+      const ad = activeGizmoDrag.axisData?.[ax];
+      const projPx = ad ? (dx * ad.ux + dy * ad.uy) : (ax === 'X' ? dx : (ax === 'Y' ? -dx : -dy));
+      const dist = projPx * scaleFactor;
+      const dir = axes[ax];
+      mx = dir[0] * dist;
+      my = dir[1] * dist;
+      mz = dir[2] * dist;
     }
-  } else if (tool === 'MOVE' || tool === 'ROTATE' || tool === 'SCALE') {
-    const obj = getSelectedObject();
-    if (obj) {
-      showToast(`${tool} Gizmo active — drag X/Y/Z handles in viewport`);
+
+    let nx = activeGizmoDrag.origPos[0] + mx;
+    let ny = activeGizmoDrag.origPos[1] + my;
+    let nz = activeGizmoDrag.origPos[2] + mz;
+    if (state.snapEnabled) {
+      nx = Math.round(nx / 0.5) * 0.5;
+      ny = Math.round(ny / 0.5) * 0.5;
+      nz = Math.round(nz / 0.5) * 0.5;
+    }
+    obj.pos = [nx, ny, nz];
+  } else if (activeGizmoDrag.tool === 'ROTATE') {
+    const c = activeGizmoDrag.center2D;
+    const a0 = Math.atan2(activeGizmoDrag.startMouse[1] - c.y, activeGizmoDrag.startMouse[0] - c.x);
+    const a1 = Math.atan2(clientY - c.y, clientX - c.x);
+    let deg = ((a1 - a0) * 180) / Math.PI;
+    if (state.snapEnabled) deg = Math.round(deg / 15) * 15;
+    if (ax === 'X') obj.rot[0] = activeGizmoDrag.origRot[0] + deg;
+    else if (ax === 'Y') obj.rot[1] = activeGizmoDrag.origRot[1] + deg;
+    else if (ax === 'Z') obj.rot[2] = activeGizmoDrag.origRot[2] + deg;
+    else {
+      obj.rot[1] = activeGizmoDrag.origRot[1] + deg;
+      obj.rot[2] = activeGizmoDrag.origRot[2] + deg * 0.5;
+    }
+  } else if (activeGizmoDrag.tool === 'SCALE') {
+    let sDelta = 1 + (dx - dy) * 0.008;
+    if (state.snapEnabled) sDelta = Math.max(0.1, Math.round(sDelta / 0.1) * 0.1);
+    if (ax === 'FREE') {
+      obj.scl = [
+        Math.max(0.05, activeGizmoDrag.origScl[0] * sDelta),
+        Math.max(0.05, activeGizmoDrag.origScl[1] * sDelta),
+        Math.max(0.05, activeGizmoDrag.origScl[2] * sDelta)
+      ];
+    } else if (ax === 'X') {
+      obj.scl[0] = Math.max(0.05, activeGizmoDrag.origScl[0] * sDelta);
+    } else if (ax === 'Y') {
+      obj.scl[1] = Math.max(0.05, activeGizmoDrag.origScl[1] * sDelta);
+    } else if (ax === 'Z') {
+      obj.scl[2] = Math.max(0.05, activeGizmoDrag.origScl[2] * sDelta);
+    } else if (ax === 'XY') {
+      obj.scl[0] = Math.max(0.05, activeGizmoDrag.origScl[0] * sDelta);
+      obj.scl[1] = Math.max(0.05, activeGizmoDrag.origScl[1] * sDelta);
+    } else if (ax === 'YZ') {
+      obj.scl[1] = Math.max(0.05, activeGizmoDrag.origScl[1] * sDelta);
+      obj.scl[2] = Math.max(0.05, activeGizmoDrag.origScl[2] * sDelta);
+    } else if (ax === 'XZ') {
+      obj.scl[0] = Math.max(0.05, activeGizmoDrag.origScl[0] * sDelta);
+      obj.scl[2] = Math.max(0.05, activeGizmoDrag.origScl[2] * sDelta);
     }
   }
+
+  updateUI();
   state.needsRender = true;
 }
 
-// Blender 4.4 Per-Object & Type Visibility / Selectability System
+/* ============================================================================
+   BLENDER 4.4 VISIBILITY (👁) & SELECTABILITY (🏹) FILTERING
+   ============================================================================ */
 function isObjectVisibleInViewport(obj) {
-  if (!obj || obj.visible === false) return false;
-  const typeVis = state.typeVisibility[obj.entityType];
-  return typeVis !== false;
+  if (!obj) return false;
+  if (obj.visible === false) return false;
+  const t = obj.entityType || 'MESH';
+  return state.typeVisibility[t] !== false;
 }
 
 function isObjectSelectableInViewport(obj) {
+  if (!obj) return false;
   if (!isObjectVisibleInViewport(obj)) return false;
   if (obj.selectable === false) return false;
-  const typeSel = state.typeSelectable[obj.entityType];
-  return typeSel !== false;
+  const t = obj.entityType || 'MESH';
+  return state.typeSelectable[t] !== false;
+}
+
+function syncVisibilityPopoverUI() {
+  ENTITY_TYPES.forEach(t => {
+    const vBtn = document.getElementById('vis-btn-' + t);
+    const sBtn = document.getElementById('sel-btn-' + t);
+    const vOn = state.typeVisibility[t] !== false;
+    const sOn = state.typeSelectable[t] !== false;
+    if (vBtn) {
+      vBtn.className = 'vis-mini-btn ' + (vOn ? 'on' : 'off');
+      vBtn.style.opacity = vOn ? '1' : '0.45';
+    }
+    if (sBtn) {
+      sBtn.className = 'vis-mini-btn ' + (sOn ? 'on' : 'off');
+      sBtn.style.opacity = sOn ? '1' : '0.45';
+    }
+  });
 }
 
 function toggleEntityType(entityType, prop, e) {
   if (e) e.stopPropagation();
   if (prop === 'visible') {
     state.typeVisibility[entityType] = !state.typeVisibility[entityType];
-  } else if (prop === 'selectable') {
+    if (!state.typeVisibility[entityType]) {
+      const sel = getSelectedObject();
+      if (sel && sel.entityType === entityType) {
+        const fallback = state.objects.find(o => isObjectSelectableInViewport(o));
+        state.selectedId = fallback ? fallback.id : null;
+      }
+    }
+    showToast(`${entityType} Viewport Visibility: ${state.typeVisibility[entityType] ? 'ON' : 'OFF'}`);
+  } else {
     state.typeSelectable[entityType] = !state.typeSelectable[entityType];
-  }
-  // Deselect active object if it became hidden or unselectable
-  const cur = getSelectedObject();
-  if (cur && !isObjectSelectableInViewport(cur)) {
-    const next = state.objects.find(o => isObjectSelectableInViewport(o));
-    state.selectedId = next ? next.id : null;
+    if (!state.typeSelectable[entityType]) {
+      const sel = getSelectedObject();
+      if (sel && sel.entityType === entityType) {
+        const fallback = state.objects.find(o => isObjectSelectableInViewport(o));
+        state.selectedId = fallback ? fallback.id : null;
+      }
+    }
+    showToast(`${entityType} Selectability: ${state.typeSelectable[entityType] ? 'ON' : 'OFF'}`);
   }
   syncVisibilityPopoverUI();
   updateUI();
   state.needsRender = true;
-  const stateLabel = (prop === 'visible' ? state.typeVisibility[entityType] : state.typeSelectable[entityType]) ? 'ON' : 'OFF';
-  showToast(`${entityType} ${prop === 'visible' ? 'Visibility' : 'Selectability'}: ${stateLabel}`);
 }
 
 function resetVisibilityAndSelectability(e) {
@@ -4936,32 +4467,18 @@ function resetVisibilityAndSelectability(e) {
     o.selectable = true;
   });
   syncVisibilityPopoverUI();
+  closeAllMenus();
   updateUI();
   state.needsRender = true;
-  showToast('All object types visible & selectable');
-}
-
-function syncVisibilityPopoverUI() {
-  let anyFiltered = false;
-  ENTITY_TYPES.forEach(t => {
-    const vOn = state.typeVisibility[t] !== false;
-    const sOn = state.typeSelectable[t] !== false;
-    if (!vOn || !sOn) anyFiltered = true;
-    const vb = document.getElementById('vis-btn-' + t);
-    const sb = document.getElementById('sel-btn-' + t);
-    if (vb) { vb.classList.toggle('on', vOn); vb.classList.toggle('off', !vOn); }
-    if (sb) { sb.classList.toggle('on', sOn); sb.classList.toggle('off', !sOn); }
-  });
-  const filterBtn = document.getElementById('btn-vis-filter');
-  if (filterBtn) filterBtn.classList.toggle('active', anyFiltered);
+  showToast('All Object Types Visible & Selectable');
 }
 
 function toggleObjectVisibility(id, e) {
-  e.stopPropagation();
+  if (e) e.stopPropagation();
   const obj = state.objects.find(o => o.id === id);
   if (!obj) return;
   obj.visible = !obj.visible;
-  if (!isObjectSelectableInViewport(obj) && state.selectedId === id) {
+  if (!obj.visible && state.selectedId === id) {
     const next = state.objects.find(o => isObjectSelectableInViewport(o));
     state.selectedId = next ? next.id : null;
   }
@@ -4969,8 +4486,8 @@ function toggleObjectVisibility(id, e) {
   state.needsRender = true;
 }
 
-function toggleObjectSelectability(id, e) {
-  e.stopPropagation();
+function toggleObjectSelectable(id, e) {
+  if (e) e.stopPropagation();
   const obj = state.objects.find(o => o.id === id);
   if (!obj) return;
   obj.selectable = !obj.selectable;
@@ -4980,146 +4497,1342 @@ function toggleObjectSelectability(id, e) {
   }
   updateUI();
   state.needsRender = true;
-  showToast(`${obj.name} Selectable: ${obj.selectable ? 'ON' : 'OFF'}`);
 }
 
-// Blender 4.4 Gizmos & Overlays Main Toggles + Sub-Options
+// Gizmo & Overlays Sub-Options
 function toggleGizmos() {
   state.showGizmos = !state.showGizmos;
-  const btn = document.getElementById('btn-gizmo-toggle');
-  if (btn) {
-    btn.classList.toggle('active', state.showGizmos);
-    btn.classList.toggle('disabled-dim', !state.showGizmos);
-  }
+  document.getElementById('btn-gizmo-toggle').classList.toggle('active', state.showGizmos);
+  document.getElementById('vp-floating-controls').style.display = state.showGizmos ? 'flex' : 'none';
   state.needsRender = true;
-  showToast('Viewport Gizmos: ' + (state.showGizmos ? 'ON' : 'OFF'));
+  showToast('Gizmos: ' + (state.showGizmos ? 'Shown' : 'Hidden'));
 }
 
 function toggleGizmoSubOption(key, checked) {
-  state.gizmoOpts[key] = !!checked;
+  state.gizmoOpts[key] = checked;
+  if (key === 'navigate') {
+    const showNav = checked && state.showGizmos;
+    document.getElementById('axis-gizmo-canvas').style.display = showNav ? 'block' : 'none';
+  }
   state.needsRender = true;
-  showToast(`Gizmo ${key}: ${checked ? 'ON' : 'OFF'}`);
 }
 
 function toggleOverlays() {
   state.showOverlays = !state.showOverlays;
-  const btn = document.getElementById('btn-overlays');
-  if (btn) {
-    btn.classList.toggle('active', state.showOverlays);
-    btn.classList.toggle('disabled-dim', !state.showOverlays);
-  }
-  syncOverlayTextVisibility();
+  document.getElementById('btn-overlays').classList.toggle('active', state.showOverlays);
+  document.getElementById('vp-overlay-info').classList.toggle('hidden-overlay', !state.showOverlays || !state.overlayOpts.text);
   state.needsRender = true;
   showToast('Viewport Overlays: ' + (state.showOverlays ? 'ON' : 'OFF'));
 }
 
 function toggleOverlaySubOption(key, checked) {
-  state.overlayOpts[key] = !!checked;
-  if (key === 'grid') state.showGrid = !!checked;
-  syncOverlayTextVisibility();
-  state.needsRender = true;
-  showToast(`Overlay ${key}: ${checked ? 'ON' : 'OFF'}`);
-}
-
-function syncOverlayTextVisibility() {
-  const info = document.getElementById('vp-overlay-info');
-  if (info) {
-    info.classList.toggle('hidden-overlay', !(state.showOverlays && state.overlayOpts.text));
-  }
-}
-
-// Viewport Header & UI Functions
-function setShadingMode(mode) {
-  state.shadingMode = mode;
-  document.querySelectorAll('#shade-wire, #shade-solid, #shade-mat, #shade-render').forEach(b => b.classList.remove('active'));
-  const map = { WIRE: 'shade-wire', SOLID: 'shade-solid', MATERIAL: 'shade-mat', RENDERED: 'shade-render' };
-  if (map[mode]) document.getElementById(map[mode]).classList.add('active');
-  state.needsRender = true;
-}
-
-function setInteractionMode(mode) {
-  closeAllMenus();
-  state.interactionMode = mode;
-  const labels = {
-    OBJECT: 'Object Mode',
-    EDIT: 'Edit Mode',
-    SCULPT: 'Sculpt Mode',
-    WIREFRAME: 'Wireframe Mode'
-  };
-  document.getElementById('current-mode-label').textContent = labels[mode] || 'Object Mode';
-
-  const bSculpt = document.getElementById('pane-mode-sculpt');
-  const bEdit = document.getElementById('pane-mode-edit');
-  const bObj = document.getElementById('pane-mode-object');
-  if (bSculpt) bSculpt.classList.toggle('active', mode === 'SCULPT');
-  if (bEdit) bEdit.classList.toggle('active', mode === 'EDIT');
-  if (bObj) bObj.classList.toggle('active', mode === 'OBJECT');
-
-  const ring = document.getElementById('sculpt-cursor-ring');
-  if (ring && mode !== 'SCULPT') ring.style.display = 'none';
-
-  document.body.dataset.mode = mode;
-  document.getElementById('vp-obj-menus').style.display = mode === 'SCULPT' ? 'none' : 'flex';
-  document.getElementById('vp-sculpt-menus').style.display = mode === 'SCULPT' ? 'flex' : 'none';
-  if (mode === 'SCULPT') {
-    const toolTab = document.querySelector('#prop-tabs .prop-tab-btn');
-    if (toolTab) switchPropTab('TOOL', toolTab);
+  state.overlayOpts[key] = checked;
+  if (key === 'text') {
+    document.getElementById('vp-overlay-info').classList.toggle('hidden-overlay', !state.showOverlays || !checked);
   }
   state.needsRender = true;
-  showToast('Mode: ' + (labels[mode] || mode));
-}
-
-function setSelectMode(btn, mode) {
-  document.querySelectorAll('#vp-sel-mode-group .vp-sel-btn').forEach(b => b.classList.remove('active'));
-  if (btn) btn.classList.add('active');
-  showToast('Select Tool: ' + mode);
-}
-
-function setSnapTarget(target) {
-  closeAllMenus();
-  state.snapEnabled = true;
-  document.getElementById('btn-snap').classList.add('active');
-  showToast('Snap Target: ' + target);
-}
-
-function toggleProportionalEdit() {
-  const btn = document.getElementById('btn-prop-edit');
-  btn.classList.toggle('active');
-  showToast('Proportional Editing: ' + (btn.classList.contains('active') ? 'ON' : 'OFF'));
-}
-
-function setPropFalloff(falloff) {
-  closeAllMenus();
-  document.getElementById('btn-prop-edit').classList.add('active');
-  showToast('Proportional Falloff: ' + falloff);
-}
-
-function setSculptDirection(dir) {
-  sculptState.direction = dir === 'SUB' ? -1 : 1;
-  document.getElementById('sculpt-dir-add')?.classList.toggle('active', sculptState.direction === 1);
-  document.getElementById('sculpt-dir-sub')?.classList.toggle('active', sculptState.direction === -1);
-  showToast('Brush Direction: ' + (sculptState.direction === 1 ? '+ Add' : '− Subtract'));
 }
 
 function toggleXRay() {
   state.xrayEnabled = !state.xrayEnabled;
   document.getElementById('btn-xray').classList.toggle('active', state.xrayEnabled);
   state.needsRender = true;
-  showToast('X-Ray Mode: ' + (state.xrayEnabled ? 'ON' : 'OFF'));
+  showToast('X-Ray: ' + (state.xrayEnabled ? 'ON' : 'OFF'));
+}
+
+// Main WebGL Render Loop
+function renderScene() {
+  if (!gl) { drawViewportTransformGizmos(); return; }
+  const rect = canvas.getBoundingClientRect();
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const w = Math.max(1, Math.floor(rect.width * dpr));
+  const h = Math.max(1, Math.floor(rect.height * dpr));
+  if (canvas.width !== w || canvas.height !== h) {
+    canvas.width = w;
+    canvas.height = h;
+  }
+
+  gl.viewport(0, 0, canvas.width, canvas.height);
+  gl.clearColor(state.bgColor[0], state.bgColor[1], state.bgColor[2], 1.0);
+  gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  gl.enable(gl.DEPTH_TEST);
+  gl.depthFunc(gl.LEQUAL);
+
+  if (state.xrayEnabled) {
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+    gl.depthMask(false);
+  } else {
+    gl.disable(gl.BLEND);
+    gl.depthMask(true);
+  }
+
+  const { viewProj, eye } = getCameraMatrices();
+
+  // Floor Grid
+  if (state.showOverlays && state.overlayOpts.grid && state.showGrid && gridVertCount > 0) {
+    gl.useProgram(lineProg);
+    gl.uniformMatrix4fv(lineLoc.uViewProj, false, viewProj);
+    gl.bindBuffer(gl.ARRAY_BUFFER, gridBuffer);
+    gl.enableVertexAttribArray(lineLoc.aPosition);
+    gl.vertexAttribPointer(lineLoc.aPosition, 3, gl.FLOAT, false, 24, 0);
+    gl.enableVertexAttribArray(lineLoc.aColor);
+    gl.vertexAttribPointer(lineLoc.aColor, 3, gl.FLOAT, false, 24, 12);
+    gl.drawArrays(gl.LINES, 0, gridVertCount);
+    gl.disableVertexAttribArray(lineLoc.aColor);
+  }
+
+  // Scene Meshes
+  gl.useProgram(meshProg);
+  gl.uniformMatrix4fv(meshLoc.uViewProj, false, viewProj);
+  gl.uniform3fv(meshLoc.uEyePos, eye);
+  gl.uniform1f(meshLoc.uSunPower, state.sunPower);
+  gl.uniform1f(meshLoc.uAmbientPower, state.ambientPower);
+  gl.uniform1i(meshLoc.uShowOutline, (state.showOverlays && state.overlayOpts.outline) ? 1 : 0);
+
+  const effectiveWire = (state.shadingMode === 'WIRE') || (state.interactionMode === 'WIREFRAME');
+  const alphaVal = state.xrayEnabled ? 0.52 : 1.0;
+
+  for (let i = 0; i < state.objects.length; i++) {
+    const obj = state.objects[i];
+    if (!isObjectVisibleInViewport(obj)) continue;
+    if (!obj.positions || obj.positions.length === 0) continue;
+
+    const model = Mat4.compose(obj.pos, obj.rot, obj.scl);
+    const normalMat = Mat4.normalFromMat4(model);
+    const isSelected = (obj.id === state.selectedId);
+
+    gl.uniformMatrix4fv(meshLoc.uModel, false, model);
+    gl.uniformMatrix3fv(meshLoc.uNormalMat, false, normalMat);
+    gl.uniform1i(meshLoc.uSelected, isSelected ? 1 : 0);
+    gl.uniform1f(meshLoc.uAlpha, alphaVal);
+
+    gl.bindBuffer(gl.ARRAY_BUFFER, obj.posBuf);
+    gl.enableVertexAttribArray(meshLoc.aPosition);
+    gl.vertexAttribPointer(meshLoc.aPosition, 3, gl.FLOAT, false, 0, 0);
+
+    if (effectiveWire) {
+      gl.uniform1i(meshLoc.uUnlitWire, 1);
+      gl.uniform1i(meshLoc.uHasTexture, 0);
+      gl.bindBuffer(gl.ARRAY_BUFFER, obj.wireBuf);
+      gl.vertexAttribPointer(meshLoc.aPosition, 3, gl.FLOAT, false, 0, 0);
+      gl.drawArrays(gl.LINES, 0, obj.wireVertCount);
+    } else {
+      gl.uniform1i(meshLoc.uUnlitWire, 0);
+
+      if (state.shadingMode === 'SOLID') {
+        gl.uniform3f(meshLoc.uBaseColor, 0.72, 0.72, 0.72);
+        gl.uniform1f(meshLoc.uMetallic, 0.0);
+        gl.uniform1f(meshLoc.uRoughness, 0.55);
+        gl.uniform1f(meshLoc.uSpecular, 0.35);
+        gl.uniform1f(meshLoc.uEmission, 0.0);
+        gl.uniform1i(meshLoc.uHasTexture, 0);
+      } else {
+        gl.uniform3fv(meshLoc.uBaseColor, obj.colorRgb);
+        gl.uniform1f(meshLoc.uMetallic, obj.metallic);
+        gl.uniform1f(meshLoc.uRoughness, obj.roughness);
+        gl.uniform1f(meshLoc.uSpecular, obj.specular);
+        gl.uniform1f(meshLoc.uEmission, obj.emission);
+        if (obj.texture && state.shadingMode === 'MATERIAL') {
+          gl.activeTexture(gl.TEXTURE0);
+          gl.bindTexture(gl.TEXTURE_2D, obj.texture);
+          gl.uniform1i(meshLoc.uTexture, 0);
+          gl.uniform1i(meshLoc.uHasTexture, 1);
+        } else {
+          gl.uniform1i(meshLoc.uHasTexture, 0);
+        }
+      }
+
+      gl.bindBuffer(gl.ARRAY_BUFFER, obj.normBuf);
+      gl.enableVertexAttribArray(meshLoc.aNormal);
+      gl.vertexAttribPointer(meshLoc.aNormal, 3, gl.FLOAT, false, 0, 0);
+
+      gl.bindBuffer(gl.ARRAY_BUFFER, obj.uvBuf);
+      gl.enableVertexAttribArray(meshLoc.aTexCoord);
+      gl.vertexAttribPointer(meshLoc.aTexCoord, 2, gl.FLOAT, false, 0, 0);
+
+      gl.drawArrays(gl.TRIANGLES, 0, obj.vertCount);
+
+      // Subtle wireframe overlay in EDIT mode or selected object
+      if (isSelected && state.interactionMode === 'EDIT' && obj.wireVertCount > 0) {
+        gl.uniform1i(meshLoc.uUnlitWire, 1);
+        gl.uniform1i(meshLoc.uHasTexture, 0);
+        gl.bindBuffer(gl.ARRAY_BUFFER, obj.wireBuf);
+        gl.vertexAttribPointer(meshLoc.aPosition, 3, gl.FLOAT, false, 0, 0);
+        gl.drawArrays(gl.LINES, 0, obj.wireVertCount);
+      }
+    }
+  }
+
+  gl.depthMask(true);
+  gl.disable(gl.BLEND);
+  drawAxisGizmo();
+  drawViewportTransformGizmos();
+}
+
+// Top-Right Blender Axis Gizmo (X Red, Y Green, Z Blue)
+const gizmoCanvas = document.getElementById('axis-gizmo-canvas');
+const gCtx = gizmoCanvas.getContext('2d');
+function drawAxisGizmo() {
+  const w = gizmoCanvas.width, h = gizmoCanvas.height;
+  gCtx.clearRect(0, 0, w, h);
+  const cx = w * 0.5, cy = h * 0.5, r = 24;
+
+  const cosP = Math.cos(state.camPitch), sinP = Math.sin(state.camPitch);
+  const cosY = Math.cos(state.camYaw), sinY = Math.sin(state.camYaw);
+
+  const rx = -sinY, ry = cosY, rz = 0;
+  const ux = -cosY * sinP, uy = -sinY * sinP, uz = cosP;
+
+  const axes = [
+    { label: 'X', dir: [1, 0, 0], color: '#ff4d4d' },
+    { label: 'Y', dir: [0, 1, 0], color: '#4cd137' },
+    { label: 'Z', dir: [0, 0, 1], color: '#3b9eff' }
+  ].map(a => {
+    const sx = a.dir[0]*rx + a.dir[1]*ry + a.dir[2]*rz;
+    const sy = -(a.dir[0]*ux + a.dir[1]*uy + a.dir[2]*uz);
+    const depth = a.dir[0]*(cosP*cosY) + a.dir[1]*(cosP*sinY) + a.dir[2]*sinP;
+    return { ...a, x: cx + sx * r, y: cy + sy * r, depth };
+  }).sort((a, b) => a.depth - b.depth);
+
+  axes.forEach(a => {
+    gCtx.strokeStyle = a.color;
+    gCtx.lineWidth = 2;
+    gCtx.beginPath();
+    gCtx.moveTo(cx, cy);
+    gCtx.lineTo(a.x, a.y);
+    gCtx.stroke();
+
+    gCtx.fillStyle = a.color;
+    gCtx.beginPath();
+    gCtx.arc(a.x, a.y, 7, 0, Math.PI * 2);
+    gCtx.fill();
+
+    gCtx.fillStyle = '#111';
+    gCtx.font = 'bold 9px sans-serif';
+    gCtx.textAlign = 'center';
+    gCtx.textBaseline = 'middle';
+    gCtx.fillText(a.label, a.x, a.y + 0.5);
+  });
+}
+
+gizmoCanvas.addEventListener('click', (e) => {
+  const rect = gizmoCanvas.getBoundingClientRect();
+  const mx = e.clientX - rect.left, my = e.clientY - rect.top;
+  const cosP = Math.cos(state.camPitch), sinP = Math.sin(state.camPitch);
+  const cosY = Math.cos(state.camYaw), sinY = Math.sin(state.camYaw);
+  const rx = -sinY, ry = cosY;
+  const ux = -cosY * sinP, uy = -sinY * sinP, uz = cosP;
+
+  const candidates = [
+    { preset: 'FRONT', dir: [0, -1, 0] },
+    { preset: 'RIGHT', dir: [1, 0, 0] },
+    { preset: 'TOP',   dir: [0, 0, 1] }
+  ];
+  let best = null, bestDist = 16;
+  candidates.forEach(c => {
+    const sx = c.dir[0]*rx + c.dir[1]*ry;
+    const sy = -(c.dir[0]*ux + c.dir[1]*uy + c.dir[2]*uz);
+    const gx = 36 + sx * 24, gy = 36 + sy * 24;
+    const d = Math.hypot(mx - gx, my - gy);
+    if (d < bestDist) { bestDist = d; best = c.preset; }
+  });
+  if (best) setCameraPreset(best);
+  else { state.isOrtho = !state.isOrtho; updateOverlayLabels(); state.needsRender = true; }
+});
+
+// Ray-Triangle Picking for Viewport Selection
+function rayIntersectMesh(rayOrigin, rayDir, obj) {
+  const m = Mat4.compose(obj.pos, obj.rot, obj.scl);
+  const pos = obj.positions;
+  let closestT = Infinity;
+
+  function xform(vx, vy, vz) {
+    return [
+      m[0]*vx + m[4]*vy + m[8]*vz  + m[12],
+      m[1]*vx + m[5]*vy + m[9]*vz  + m[13],
+      m[2]*vx + m[6]*vy + m[10]*vz + m[14]
+    ];
+  }
+
+  for (let i = 0; i < pos.length; i += 9) {
+    const a = xform(pos[i], pos[i+1], pos[i+2]);
+    const b = xform(pos[i+3], pos[i+4], pos[i+5]);
+    const c = xform(pos[i+6], pos[i+7], pos[i+8]);
+
+    const e1x = b[0]-a[0], e1y = b[1]-a[1], e1z = b[2]-a[2];
+    const e2x = c[0]-a[0], e2y = c[1]-a[1], e2z = c[2]-a[2];
+    const hx = rayDir[1]*e2z - rayDir[2]*e2y;
+    const hy = rayDir[2]*e2x - rayDir[0]*e2z;
+    const hz = rayDir[0]*e2y - rayDir[1]*e2x;
+    const det = e1x*hx + e1y*hy + e1z*hz;
+    if (Math.abs(det) < 1e-6) continue;
+    const invDet = 1.0 / det;
+    const sx = rayOrigin[0]-a[0], sy = rayOrigin[1]-a[1], sz = rayOrigin[2]-a[2];
+    const u = invDet * (sx*hx + sy*hy + sz*hz);
+    if (u < 0 || u > 1) continue;
+    const qx = sy*e1z - sz*e1y, qy = sz*e1x - sx*e1z, qz = sx*e1y - sy*e1x;
+    const v = invDet * (rayDir[0]*qx + rayDir[1]*qy + rayDir[2]*qz);
+    if (v < 0 || u + v > 1) continue;
+    const t = invDet * (e2x*qx + e2y*qy + e2z*qz);
+    if (t > 0.01 && t < closestT) closestT = t;
+  }
+  return closestT;
+}
+
+function pickObjectAtScreen(clientX, clientY) {
+  const rect = canvas.getBoundingClientRect();
+  const ndcX = ((clientX - rect.left) / Math.max(rect.width, 1)) * 2 - 1;
+  const ndcY = -(((clientY - rect.top) / Math.max(rect.height, 1)) * 2 - 1);
+
+  const cosP = Math.cos(state.camPitch), sinP = Math.sin(state.camPitch);
+  const cosY = Math.cos(state.camYaw), sinY = Math.sin(state.camYaw);
+  const eye = [
+    state.camTarget[0] + state.camDistance * cosP * cosY,
+    state.camTarget[1] + state.camDistance * cosP * sinY,
+    state.camTarget[2] + state.camDistance * sinP
+  ];
+
+  let fx = state.camTarget[0] - eye[0], fy = state.camTarget[1] - eye[1], fz = state.camTarget[2] - eye[2];
+  let fl = Math.hypot(fx, fy, fz) || 1;
+  fx /= fl; fy /= fl; fz /= fl;
+
+  let rx = fy*0 - fz*1, ry = fz*0 - fx*0, rz = fx*1 - fy*0;
+  let rl = Math.hypot(rx, ry, rz) || 1;
+  rx /= rl; ry /= rl; rz /= rl;
+
+  const ux = ry*fz - rz*fy, uy = rz*fx - rx*fz, uz = rx*fy - ry*fx;
+  const aspect = Math.max(rect.width, 1) / Math.max(rect.height, 1);
+  const tanHalf = Math.tan(fovFromFocalLength(state.focalLength) * 0.5);
+
+  const dir = [
+    fx + rx * ndcX * aspect * tanHalf + ux * ndcY * tanHalf,
+    fy + ry * ndcX * aspect * tanHalf + uy * ndcY * tanHalf,
+    fz + rz * ndcX * aspect * tanHalf + uz * ndcY * tanHalf
+  ];
+  const dl = Math.hypot(...dir) || 1;
+  dir[0] /= dl; dir[1] /= dl; dir[2] /= dl;
+
+  let bestObj = null, bestT = Infinity;
+  for (let i = 0; i < state.objects.length; i++) {
+    const obj = state.objects[i];
+    if (!isObjectSelectableInViewport(obj)) continue;
+    const t = rayIntersectMesh(eye, dir, obj);
+    if (t < bestT) { bestT = t; bestObj = obj; }
+  }
+  return bestObj;
+}
+
+// Mouse Orbit / Pan / Zoom / Transform / Sculpting
+let dragMode = null; // 'ORBIT', 'PAN', 'SCULPT', 'GIZMO'
+let lastMouse = [0, 0];
+
+canvas.addEventListener('mousedown', (e) => {
+  closeAllMenus();
+  const rect = canvas.getBoundingClientRect();
+  const mx = e.clientX - rect.left, my = e.clientY - rect.top;
+  lastMouse = [e.clientX, e.clientY];
+
+  if (state.modalAction) {
+    state.modalAction = null;
+    state.axisConstraint = null;
+    state.needsRender = true;
+    showToast('Transform confirmed');
+    return;
+  }
+
+  // Check interactive 3D viewport transform gizmo first on LMB
+  if (e.button === 0 && !e.shiftKey) {
+    const hitHandle = hitTestViewportGizmo(mx, my);
+    const obj = getSelectedObject();
+    if (hitHandle && obj) {
+      pushUndoSnapshot();
+      const g = getViewportGizmoHandles();
+      activeGizmoDrag = {
+        tool: state.activeTool,
+        axis: hitHandle,
+        startMouse: [e.clientX, e.clientY],
+        origPos: [...obj.pos],
+        origRot: [...obj.rot],
+        origScl: [...obj.scl],
+        center2D: g ? g.c2d : { x: mx, y: my },
+        axisData: g ? g.axisData : null
+      };
+      dragMode = 'GIZMO';
+      return;
+    }
+  }
+
+  if (e.button === 1 || (e.button === 0 && e.shiftKey)) {
+    dragMode = 'PAN';
+    return;
+  }
+  if (e.button === 2) {
+    if (state.interactionMode === 'OBJECT' || state.interactionMode === 'EDIT') {
+      dragMode = 'PAN';
+    }
+    return;
+  }
+
+  if (e.button === 0) {
+    if (state.interactionMode === 'SCULPT') {
+      const targetObj = getSelectedObject();
+      if (targetObj && targetObj.entityType === 'MESH') {
+        pushUndoSnapshot();
+        dragMode = 'SCULPT';
+        applySculptBrush(targetObj, e.clientX, e.clientY, 0, 0);
+        return;
+      }
+    }
+
+    const picked = pickObjectAtScreen(e.clientX, e.clientY);
+    if (picked) {
+      selectObject(picked.id);
+      if (state.activeTool === 'MOVE' || state.activeTool === 'ROTATE' || state.activeTool === 'SCALE') {
+        startModalTransform(state.activeTool);
+        return;
+      }
+    }
+    dragMode = 'ORBIT';
+  }
+});
+
+canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+
+window.addEventListener('mousemove', (e) => {
+  const rect = canvas.getBoundingClientRect();
+  const mx = e.clientX - rect.left, my = e.clientY - rect.top;
+  const insideVp = mx >= 0 && my >= 0 && mx <= rect.width && my <= rect.height;
+
+  const ring = document.getElementById('sculpt-cursor-ring');
+  if (state.interactionMode === 'SCULPT' && insideVp) {
+    ring.style.display = 'block';
+    ring.style.left = mx + 'px';
+    ring.style.top = my + 'px';
+    ring.style.width = (sculptState.radius * 2) + 'px';
+    ring.style.height = (sculptState.radius * 2) + 'px';
+  } else {
+    ring.style.display = 'none';
+  }
+
+  if (dragMode === 'GIZMO' && activeGizmoDrag) {
+    applyGizmoDrag(e.clientX, e.clientY);
+    return;
+  }
+
+  if (!dragMode && insideVp) {
+    const prevHover = hoveredGizmoHandle;
+    hoveredGizmoHandle = hitTestViewportGizmo(mx, my);
+    canvas.style.cursor = hoveredGizmoHandle ? 'grab' : (state.interactionMode === 'SCULPT' ? 'crosshair' : 'default');
+    if (prevHover !== hoveredGizmoHandle) {
+      drawViewportTransformGizmos();
+    }
+  }
+
+  const dx = e.clientX - lastMouse[0];
+  const dy = e.clientY - lastMouse[1];
+  lastMouse = [e.clientX, e.clientY];
+
+  if (state.modalAction) {
+    applyModalTransform(e.clientX, e.clientY);
+    return;
+  }
+
+  if (!dragMode) return;
+
+  if (dragMode === 'ORBIT') {
+    state.camYaw -= dx * 0.008;
+    state.camPitch = Math.max(-1.48, Math.min(1.48, state.camPitch + dy * 0.008));
+    state.needsRender = true;
+  } else if (dragMode === 'PAN') {
+    const panScale = state.camDistance * 0.0018;
+    const cosY = Math.cos(state.camYaw), sinY = Math.sin(state.camYaw);
+    const rx = -sinY, ry = cosY;
+    const ux = -cosY * Math.sin(state.camPitch), uy = -sinY * Math.sin(state.camPitch), uz = Math.cos(state.camPitch);
+    state.camTarget[0] -= (dx * rx - dy * ux) * panScale;
+    state.camTarget[1] -= (dx * ry - dy * uy) * panScale;
+    state.camTarget[2] -= (-dy * uz) * panScale;
+    state.needsRender = true;
+  } else if (dragMode === 'SCULPT') {
+    const obj = getSelectedObject();
+    if (obj) applySculptBrush(obj, e.clientX, e.clientY, dx, dy);
+  }
+});
+
+window.addEventListener('mouseup', () => {
+  if (dragMode === 'GIZMO' && activeGizmoDrag) {
+    activeGizmoDrag = null;
+    canvas.style.cursor = 'default';
+    drawViewportTransformGizmos();
+  }
+  dragMode = null;
+});
+
+canvas.addEventListener('wheel', (e) => {
+  e.preventDefault();
+  const factor = e.deltaY > 0 ? 1.12 : 0.89;
+  state.camDistance = Math.max(0.4, Math.min(120, state.camDistance * factor));
+  state.needsRender = true;
+}, { passive: false });
+
+function zoomStep(delta) {
+  state.camDistance = Math.max(0.4, Math.min(120, state.camDistance + delta));
+  state.needsRender = true;
+}
+
+// Modal Transform (G / R / S + X / Y / Z)
+function startModalTransform(action) {
+  const obj = getSelectedObject();
+  if (!obj) { showToast('Select an object first'); return; }
+  pushUndoSnapshot();
+  state.modalAction = action;
+  state.axisConstraint = null;
+  state.modalStartMouse = [...lastMouse];
+  state.modalOrigTransform = { pos: [...obj.pos], rot: [...obj.rot], scl: [...obj.scl] };
+  showToast(action + ' (Move mouse, press X/Y/Z for axis, Click/Enter to confirm, Esc to cancel)');
+}
+
+function applyModalTransform(clientX, clientY) {
+  const obj = getSelectedObject();
+  if (!obj || !state.modalOrigTransform) return;
+  const dx = clientX - state.modalStartMouse[0];
+  const dy = clientY - state.modalStartMouse[1];
+  const orig = state.modalOrigTransform;
+
+  if (state.modalAction === 'MOVE') {
+    const amt = (dx - dy) * state.camDistance * 0.0025;
+    obj.pos = [...orig.pos];
+    if (state.axisConstraint === 'X') obj.pos[0] += amt;
+    else if (state.axisConstraint === 'Y') obj.pos[1] += amt;
+    else if (state.axisConstraint === 'Z') obj.pos[2] += amt;
+    else { obj.pos[0] += dx * state.camDistance * 0.002; obj.pos[2] -= dy * state.camDistance * 0.002; }
+  } else if (state.modalAction === 'ROTATE') {
+    const deg = (dx + dy) * 0.6;
+    obj.rot = [...orig.rot];
+    if (state.axisConstraint === 'X') obj.rot[0] += deg;
+    else if (state.axisConstraint === 'Y') obj.rot[1] += deg;
+    else if (state.axisConstraint === 'Z') obj.rot[2] += deg;
+    else obj.rot[2] += deg;
+  } else if (state.modalAction === 'SCALE') {
+    const factor = Math.max(0.1, 1 + (dx - dy) * 0.008);
+    obj.scl = [...orig.scl];
+    if (state.axisConstraint === 'X') obj.scl[0] *= factor;
+    else if (state.axisConstraint === 'Y') obj.scl[1] *= factor;
+    else if (state.axisConstraint === 'Z') obj.scl[2] *= factor;
+    else obj.scl = orig.scl.map(v => v * factor);
+  }
+  updateUI();
+  state.needsRender = true;
+}
+
+// Camera Presets
+function setCameraPreset(preset) {
+  closeAllMenus();
+  if (preset === 'FRONT') { state.camYaw = -Math.PI * 0.5; state.camPitch = 0.05; }
+  else if (preset === 'RIGHT') { state.camYaw = 0; state.camPitch = 0.05; }
+  else if (preset === 'TOP') { state.camYaw = -Math.PI * 0.5; state.camPitch = 1.48; }
+  else if (preset === 'PERSP') { state.camYaw = 0.785; state.camPitch = 0.52; state.isOrtho = false; }
+  updateOverlayLabels();
+  state.needsRender = true;
+}
+
+function toggleOrthoPersp() {
+  closeAllMenus();
+  state.isOrtho = !state.isOrtho;
+  updateOverlayLabels();
+  state.needsRender = true;
+  showToast(state.isOrtho ? 'Orthographic View' : 'Perspective View');
+}
+
+function updateOverlayLabels() {
+  document.getElementById('vp-persp-label').textContent = state.isOrtho ? 'User Orthographic' : 'User Perspective';
+}
+
+// Shading, Tools & Modes
+function setShadingMode(mode) {
+  state.shadingMode = mode;
+  ['wire', 'solid', 'mat', 'render'].forEach(id => document.getElementById('shade-' + id).classList.remove('active'));
+  const map = { WIRE: 'shade-wire', SOLID: 'shade-solid', MATERIAL: 'shade-mat', RENDERED: 'shade-render' };
+  if (map[mode]) document.getElementById(map[mode]).classList.add('active');
+  state.needsRender = true;
+  showToast('Viewport Shading: ' + mode);
+}
+
+function setActiveTool(tool) {
+  state.activeTool = tool;
+  ['SELECT', 'CURSOR', 'MOVE', 'ROTATE', 'SCALE'].forEach(t => {
+    const el = document.getElementById('tool-' + t.toLowerCase());
+    if (el) el.classList.toggle('active', t === tool);
+  });
+  if (tool === 'CURSOR') {
+    const obj = getSelectedObject();
+    if (obj) {
+      pushUndoSnapshot();
+      obj.pos = [0, 0, 0];
+      updateUI();
+      state.needsRender = true;
+      showToast('Snapped ' + obj.name + ' to Origin (0,0,0)');
+    }
+  }
+}
+
+function setInteractionMode(mode) {
+  closeAllMenus();
+  state.interactionMode = mode;
+  document.body.setAttribute('data-mode', mode);
+  const labels = { OBJECT: 'Object Mode', EDIT: 'Edit Mode', SCULPT: 'Sculpt Mode', WIREFRAME: 'Wireframe Mode' };
+  document.getElementById('current-mode-label').textContent = labels[mode] || mode;
+
+  const isSculpt = (mode === 'SCULPT');
+  const objMenus = document.getElementById('vp-obj-menus');
+  const sculptMenus = document.getElementById('vp-sculpt-menus');
+  if (objMenus) objMenus.style.display = isSculpt ? 'none' : 'flex';
+  if (sculptMenus) sculptMenus.style.display = isSculpt ? 'flex' : 'none';
+
+  document.getElementById('pane-mode-sculpt').classList.toggle('active', mode === 'SCULPT');
+  document.getElementById('pane-mode-edit').classList.toggle('active', mode === 'EDIT');
+  document.getElementById('pane-mode-object').classList.toggle('active', mode === 'OBJECT');
+
+  if (mode === 'SCULPT') {
+    const obj = getSelectedObject();
+    if (obj && obj.entityType === 'MESH' && obj.triCount < 2500) {
+      subdivideMeshData(obj, 2);
+      updateUI();
+    }
+    if (typeof syncSculptUI === 'function') syncSculptUI();
+    if (typeof renderSculptInspectorTab === 'function') renderSculptInspectorTab();
+    showToast('Sculpt Mode: Click & drag on mesh to sculpt');
+  } else {
+    document.getElementById('sculpt-cursor-ring').style.display = 'none';
+    if (activePropTab === 'TOOL') {
+      const objBtn = document.querySelector('#prop-tabs .prop-tab-btn[title^="Object Properties"]');
+      switchPropTab('OBJECT', objBtn || null);
+    }
+    showToast(labels[mode] || mode);
+  }
+  state.needsRender = true;
+}
+
+function exitSculptModeToObject() {
+  setInteractionMode('OBJECT');
+  closeWorkspaceDrawer();
+}
+
+// Subdivide & Bevel Mesh Operations
+function subdivideMeshData(obj, levels = 1) {
+  for (let lv = 0; lv < levels; lv++) {
+    const p = obj.basePositions;
+    const u = obj.baseUvs;
+    const nextPos = [];
+    const nextUv = [];
+
+    function mid3(a, b) { return [(a[0]+b[0])*0.5, (a[1]+b[1])*0.5, (a[2]+b[2])*0.5]; }
+    function mid2(a, b) { return [(a[0]+b[0])*0.5, (a[1]+b[1])*0.5]; }
+    function emitTri(v0, v1, v2, t0, t1, t2) {
+      nextPos.push(...v0, ...v1, ...v2);
+      nextUv.push(...t0, ...t1, ...t2);
+    }
+
+    for (let i = 0; i < p.length; i += 9) {
+      const a = [p[i], p[i+1], p[i+2]];
+      const b = [p[i+3], p[i+4], p[i+5]];
+      const c = [p[i+6], p[i+7], p[i+8]];
+      const ab = mid3(a, b), bc = mid3(b, c), ca = mid3(c, a);
+
+      const ui = (i / 3) * 2;
+      const ta = [u[ui] || 0, u[ui+1] || 0];
+      const tb = [u[ui+2] || 0, u[ui+3] || 0];
+      const tc = [u[ui+4] || 0, u[ui+5] || 0];
+      const tab = mid2(ta, tb), tbc = mid2(tb, tc), tca = mid2(tc, ta);
+
+      emitTri(a, ab, ca, ta, tab, tca);
+      emitTri(ab, b, bc, tab, tb, tbc);
+      emitTri(ca, bc, c, tca, tbc, tc);
+      emitTri(ab, bc, ca, tab, tbc, tca);
+    }
+
+    obj.basePositions = new Float32Array(nextPos);
+    obj.baseUvs = new Float32Array(nextUv);
+    obj.baseNormals = recomputeNormals(obj.basePositions);
+  }
+  evaluateModifiers(obj);
+}
+
+function subdivideSelectedMesh() {
+  const obj = getSelectedObject();
+  if (!obj || obj.entityType !== 'MESH') { showToast('Select a mesh first'); return; }
+  if (obj.triCount > 80000) { showToast('Mesh already high-resolution'); return; }
+  pushUndoSnapshot();
+  subdivideMeshData(obj, 1);
+  updateUI();
+  state.needsRender = true;
+  showToast('Subdivided ' + obj.name + ' (' + obj.triCount.toLocaleString() + ' tris)');
+}
+
+function bevelSelectedMesh() {
+  const obj = getSelectedObject();
+  if (!obj || obj.entityType !== 'MESH') { showToast('Select a mesh first'); return; }
+  pushUndoSnapshot();
+  const p = obj.basePositions;
+  const n = obj.baseNormals;
+  const inset = 0.12;
+  const chamfer = 0.04;
+  for (let i = 0; i < p.length; i += 9) {
+    const cx = (p[i] + p[i+3] + p[i+6]) / 3;
+    const cy = (p[i+1] + p[i+4] + p[i+7]) / 3;
+    const cz = (p[i+2] + p[i+5] + p[i+8]) / 3;
+    const nx = n[i], ny = n[i+1], nz = n[i+2];
+    for (let k = 0; k < 9; k += 3) {
+      p[i+k]   = p[i+k]   + (cx - p[i+k])   * inset - nx * chamfer;
+      p[i+k+1] = p[i+k+1] + (cy - p[i+k+1]) * inset - ny * chamfer;
+      p[i+k+2] = p[i+k+2] + (cz - p[i+k+2]) * inset - nz * chamfer;
+    }
+  }
+  obj.baseNormals = recomputeNormals(p);
+  evaluateModifiers(obj);
+  updateUI();
+  state.needsRender = true;
+  showToast('Beveled faces on ' + obj.name);
+}
+
+// Suzanne-style Sculpted Head Preset
+function addMonkeyHeadPreset() {
+  pushUndoSnapshot();
+  const pos = [], norm = [], uv = [];
+  const rings = 36, segs = 48;
+
+  function evalHead(u, v) {
+    const theta = v * Math.PI;
+    const phi = u * Math.PI * 2;
+    let x = 1.05 * Math.sin(theta) * Math.cos(phi);
+    let y = 1.18 * Math.sin(theta) * Math.sin(phi);
+    let z = 1.02 * Math.cos(theta);
+
+    if (y < 0) {
+      const f = Math.abs(y);
+      x *= (1.0 - 0.14 * f);
+      z *= (1.0 - 0.12 * f * Math.max(0, -z));
+    }
+    const browDist = Math.hypot(x * 1.1, z - 0.24);
+    if (y < 0 && browDist < 0.55) {
+      y -= (1 - browDist / 0.55) * 0.18;
+      z += (1 - browDist / 0.55) * 0.05;
+    }
+    const noseDist = Math.hypot(x * 2.6, (z + 0.04) * 1.8);
+    if (y < 0 && noseDist < 0.45) {
+      y -= Math.pow(1 - noseDist / 0.45, 1.5) * 0.34;
+    }
+    const muzzleDist = Math.hypot(x * 1.35, (z + 0.36) * 1.8);
+    if (y < 0 && muzzleDist < 0.65) {
+      y -= (1 - muzzleDist / 0.65) * 0.22;
+    }
+    const earSide = Math.abs(x) > 0.75 ? (Math.abs(x) - 0.75) : 0;
+    if (earSide > 0 && Math.abs(z - 0.05) < 0.45) {
+      x += Math.sign(x) * earSide * 1.35;
+      z += (z - 0.05) * 0.25;
+    }
+    return [x, y, z];
+  }
+
+  for (let i = 0; i < rings; i++) {
+    const v0 = i / rings, v1 = (i + 1) / rings;
+    for (let j = 0; j < segs; j++) {
+      const u0 = j / segs, u1 = (j + 1) / segs;
+      const p00 = evalHead(u0, v0), p10 = evalHead(u0, v1), p11 = evalHead(u1, v1), p01 = evalHead(u1, v0);
+      function tri(a, b, c, ta, tb, tc) {
+        const ux = b[0]-a[0], uy = b[1]-a[1], uz = b[2]-a[2];
+        const vx = c[0]-a[0], vy = c[1]-a[1], vz = c[2]-a[2];
+        let nx = uy*vz - uz*vy, ny = uz*vx - ux*vz, nz = ux*vy - uy*vx;
+        const l = Math.hypot(nx, ny, nz) || 1;
+        nx /= l; ny /= l; nz /= l;
+        pos.push(...a, ...b, ...c);
+        norm.push(nx,ny,nz, nx,ny,nz, nx,ny,nz);
+        uv.push(...ta, ...tb, ...tc);
+      }
+      tri(p00, p10, p11, [u0, 1-v0], [u0, 1-v1], [u1, 1-v1]);
+      tri(p00, p11, p01, [u0, 1-v0], [u1, 1-v1], [u1, 1-v0]);
+    }
+  }
+
+  const obj = createSceneObject('Suzanne.Sculpt', new Float32Array(pos), new Float32Array(norm), new Float32Array(uv), '#c7926b', 'MESH');
+  obj.pos = [0, 0, 1.1];
+  updateUI();
+  fitViewportFull();
+  showToast('Added Suzanne Sculpt Head');
+}
+
+// Sculpting Engine (Draw, Inflate, Smooth, Grab, Flatten, Crease, Pinch, Clay, Mask)
+const sculptState = {
+  brush: 'Draw',
+  radius: 45,
+  strength: 0.50,        // Blender-style 0.00 - 2.00 strength scale (default 0.500)
+  symmetryX: false,
+  symmetryY: false,
+  symmetryZ: false,
+  dyntopo: true,
+  direction: 'ADD',
+  hardness: 0.5,
+  grabAnchorWorld: null,
+  grabOffsets: null,
+  strokeLastPos: null
+};
+
+// Normalize strength in [0, 2.0] and convert to responsive world-space displacement per brush step
+function getNormalizedSculptStrength() {
+  const s = parseFloat(sculptState.strength);
+  if (!isFinite(s)) return 0.5;
+  return Math.max(0, Math.min(2.0, s));
+}
+
+function setSculptStrengthValue(val, syncFromSliderPct = false) {
+  let nextStrength;
+  if (syncFromSliderPct) {
+    const pct = Math.max(0, Math.min(200, parseFloat(val) || 0));
+    nextStrength = +(pct / 100).toFixed(3);
+  } else {
+    nextStrength = +Math.max(0, Math.min(2.0, parseFloat(val) || 0)).toFixed(3);
+  }
+  sculptState.strength = nextStrength;
+  syncSculptUI();
+}
+
+const SCULPT_BRUSHES_FULL = [
+  'Draw','Draw Sharp','Clay','Clay Strips','Clay Thumb','Layer','Inflate','Blob',
+  'Crease','Smooth','Flatten','Fill','Scrape','Multi-plane Scrape','Pinch','Grab',
+  'Elastic Deform','Snake Hook','Thumb','Pose','Nudge','Rotate','Slide Relax',
+  'Boundary','Cloth','Simplify','Mask','Box Mask','Lasso Mask','Draw Face Sets',
+  'Paint','Smear'
+];
+
+const BRUSH_ICON_PATHS = {
+  'Draw': '<path d="M5 19c3-8 8-13 14-14-1 6-6 11-14 14z"/><path d="M5 19l4-4"/>',
+  'Draw Sharp': '<path d="M4 19L19 4"/><path d="M12 19l7-15"/><path d="M4 12l15-8"/>',
+  'Clay': '<path d="M4 16c4-6 11-9 16-8-1 5-6 10-16 8z"/><path d="M6 19h12"/>',
+  'Clay Strips': '<path d="M4 8l12-3 4 4-12 3z"/><path d="M4 15l12-3 4 4-12 3z"/>',
+  'Clay Thumb': '<path d="M6 18c0-6 3-11 8-12 3 0 5 2 5 5 0 4-4 7-13 7z"/>',
+  'Layer': '<path d="M4 9l8-4 8 4-8 4z"/><path d="M4 14l8 4 8-4"/>',
+  'Inflate': '<circle cx="12" cy="12" r="7"/><path d="M9 12h6M12 9v6"/>',
+  'Blob': '<path d="M12 4c4 0 7 3 7 7 0 5-4 9-7 9s-7-4-7-9c0-4 3-7 7-7z"/>',
+  'Crease': '<path d="M4 19L19 4"/><path d="M8 19L19 8" stroke-dasharray="2 2"/>',
+  'Smooth': '<path d="M4 14c3-4 6-4 8 0s5 4 8 0"/><path d="M4 18c3-3 6-3 8 0s5 3 8 0"/>',
+  'Flatten': '<path d="M4 15h16"/><path d="M7 11h10l-2-4H9z"/>',
+  'Fill': '<path d="M5 17h14v2H5z"/><path d="M7 15l5-8 5 8z"/>',
+  'Scrape': '<path d="M5 17L17 5"/><path d="M11 18l8-8"/>',
+  'Multi-plane Scrape': '<path d="M4 14l8-8 8 8"/><path d="M4 18h16"/>',
+  'Pinch': '<path d="M4 12h6M20 12h-6"/><path d="M10 8l3 4-3 4M14 8l-3 4 3 4"/>',
+  'Grab': '<path d="M8 13V7a1.5 1.5 0 0 1 3 0v5M11 12V6a1.5 1.5 0 0 1 3 0v6M14 12V8a1.5 1.5 0 0 1 3 0v6c0 4-2 6-5 6s-5-2-5-5v-2"/>',
+  'Elastic Deform': '<path d="M4 12c4-6 12-6 16 0-4 6-12 6-16 0z" stroke-dasharray="2 2"/>',
+  'Snake Hook': '<path d="M6 17c0-6 4-11 9-11 2 0 3 1 3 3s-2 3-4 2"/>',
+  'Thumb': '<path d="M7 18V11l4-6c1-1 3 0 3 2v4h4a2 2 0 0 1 2 2l-1 5c0 1-1 2-2 2H7z"/>',
+  'Pose': '<circle cx="12" cy="5" r="2"/><path d="M12 7v6l4 5M12 13l-4 5M8 10h8"/>',
+  'Nudge': '<path d="M5 12h12"/><path d="M13 8l4 4-4 4"/>',
+  'Rotate': '<path d="M19 12a7 7 0 1 1-2-5"/><path d="M19 5v4h-4"/>',
+  'Slide Relax': '<path d="M5 9h14M5 15h14"/><path d="M9 7l-2 2 2 2M15 13l2 2-2 2"/>',
+  'Boundary': '<rect x="5" y="5" width="14" height="14" rx="1" stroke-dasharray="3 2"/>',
+  'Cloth': '<path d="M5 5h14v3c-2 3-2 7 0 11H5c2-4 2-8 0-11V5z"/>',
+  'Simplify': '<polygon points="12,4 19,10 16,19 8,19 5,10"/>',
+  'Mask': '<path d="M4 8c5-3 11-3 16 0v7c-5 4-11 4-16 0V8z"/><circle cx="9" cy="11" r="1.3"/><circle cx="15" cy="11" r="1.3"/>',
+  'Box Mask': '<rect x="5" y="5" width="14" height="14" stroke-dasharray="2 2"/>',
+  'Lasso Mask': '<path d="M12 4c5 0 8 3 7 7s-5 8-9 8-6-3-5-7 3-8 7-8z" stroke-dasharray="2 2"/>',
+  'Draw Face Sets': '<rect x="4" y="5" width="7" height="6"/><rect x="13" y="5" width="7" height="6"/><rect x="4" y="13" width="16" height="6"/>',
+  'Paint': '<path d="M15 4l5 5-9 9H6v-5l9-9z"/>',
+  'Smear': '<path d="M4 16c5-2 9-6 16-10"/><path d="M6 19c4-1 8-4 12-7" stroke-dasharray="2 2"/>'
+};
+
+function renderSculptBrushIconSVG(brushName) {
+  const pathMarkup = BRUSH_ICON_PATHS[brushName] || '<circle cx="12" cy="12" r="6"/>';
+  return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${pathMarkup}</svg>`;
+}
+
+function buildSculptBrushShelf() {
+  const shelf = document.getElementById('sculpt-brush-shelf');
+  if (!shelf) return;
+  shelf.innerHTML = '';
+  SCULPT_BRUSHES_FULL.forEach(name => {
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'sculpt-brush-btn' + (sculptState.brush === name ? ' active' : '');
+    btn.dataset.brush = name;
+    btn.title = name;
+    btn.setAttribute('aria-label', name);
+    btn.innerHTML = renderSculptBrushIconSVG(name);
+    btn.onclick = () => selectBrush(btn, name);
+    shelf.appendChild(btn);
+  });
+}
+
+function getSculptStrengthPercent() {
+  return Math.max(0, Math.min(200, Math.round((getNormalizedSculptStrength() / 1.0) * 100)));
+}
+
+function updateSculptStrengthFloat(val) {
+  setSculptStrengthValue(val, false);
+  if (activePropTab === 'TOOL') renderSculptInspectorTab();
+}
+
+function setSculptDirection(dir) {
+  sculptState.direction = (dir === 'SUB') ? 'SUB' : 'ADD';
+  document.getElementById('sculpt-dir-add')?.classList.toggle('active', sculptState.direction === 'ADD');
+  document.getElementById('sculpt-dir-sub')?.classList.toggle('active', sculptState.direction === 'SUB');
+  showToast('Sculpt Direction: ' + (sculptState.direction === 'SUB' ? 'Subtract (−)' : 'Add (+)'));
+}
+
+function toggleSculptSymmetry(axis, btn) {
+  if (axis === 'x') sculptState.symmetryX = !sculptState.symmetryX;
+  if (axis === 'y') sculptState.symmetryY = !sculptState.symmetryY;
+  if (axis === 'z') sculptState.symmetryZ = !sculptState.symmetryZ;
+  if (btn) btn.classList.toggle('active', sculptState.symmetryX && axis==='x' || sculptState.symmetryY && axis==='y' || sculptState.symmetryZ && axis==='z');
+  syncSculptUI();
+  showToast('Symmetry ' + axis.toUpperCase() + ': ' + (sculptState['symmetry'+axis.toUpperCase()] ? 'ON' : 'OFF'));
+}
+
+function setDyntopoEnabled(enabled) {
+  sculptState.dyntopo = !!enabled;
+  const paneChk = document.getElementById('dynamic-topology-toggle');
+  const headChk = document.getElementById('sculpt-head-dyntopo');
+  if (paneChk) paneChk.checked = sculptState.dyntopo;
+  if (headChk) headChk.checked = sculptState.dyntopo;
+  syncSculptUI();
+  showToast('Dynamic Topology: ' + (sculptState.dyntopo ? 'ON' : 'OFF'));
+}
+
+function smoothEntireMesh() {
+  const obj = getSelectedObject();
+  if (!obj || obj.entityType !== 'MESH') { showToast('Select a mesh first'); return; }
+  pushUndoSnapshot();
+  const p = obj.basePositions;
+  for (let i = 0; i < p.length; i += 9) {
+    const cx = (p[i] + p[i+3] + p[i+6]) / 3;
+    const cy = (p[i+1] + p[i+4] + p[i+7]) / 3;
+    const cz = (p[i+2] + p[i+5] + p[i+8]) / 3;
+    for (let k = 0; k < 9; k += 3) {
+      p[i+k]   += (cx - p[i+k])   * 0.25;
+      p[i+k+1] += (cy - p[i+k+1]) * 0.25;
+      p[i+k+2] += (cz - p[i+k+2]) * 0.25;
+    }
+  }
+  obj.baseNormals = recomputeNormals(p);
+  evaluateModifiers(obj);
+  updateUI();
+  state.needsRender = true;
+  showToast('Smoothed ' + obj.name);
+}
+
+function syncSculptUI() {
+  const sel = document.getElementById('sculpt-header-brush');
+  if (sel) sel.value = sculptState.brush;
+  const radInp = document.getElementById('sculpt-header-radius');
+  if (radInp) radInp.value = sculptState.radius;
+  const strInp = document.getElementById('sculpt-header-strength');
+  if (strInp) strInp.value = getNormalizedSculptStrength().toFixed(3);
+  document.getElementById('sculpt-dir-add')?.classList.toggle('active', sculptState.direction === 'ADD');
+  document.getElementById('sculpt-dir-sub')?.classList.toggle('active', sculptState.direction === 'SUB');
+  document.getElementById('sculpt-head-x')?.classList.toggle('active', sculptState.symmetryX);
+  document.getElementById('sculpt-head-y')?.classList.toggle('active', sculptState.symmetryY);
+  document.getElementById('sculpt-head-z')?.classList.toggle('active', sculptState.symmetryZ);
+  const headDyn = document.getElementById('sculpt-head-dyntopo');
+  if (headDyn) headDyn.checked = sculptState.dyntopo;
+  document.querySelectorAll('#sculpt-brush-shelf .sculpt-brush-btn').forEach(b => {
+    b.classList.toggle('active', b.dataset.brush === sculptState.brush);
+  });
+  document.querySelectorAll('#brush-pane .brush-tile').forEach(b => {
+    b.classList.toggle('active', b.dataset.brush === sculptState.brush);
+  });
+}
+
+function renderSculptInspectorTab() {
+  const container = document.getElementById('tab-TOOL');
+  if (!container) return;
+  const pct = getSculptStrengthPercent();
+  container.innerHTML = `
+    <div class="sculpt-preview-card">
+      <div class="sculpt-preview-thumb" style="transform:scale(${0.8 + sculptState.hardness * 0.25})">
+        ${renderSculptBrushIconSVG(sculptState.brush)}
+      </div>
+      <div class="sculpt-preview-bar">
+        <div class="sculpt-preview-name"><span>${sculptState.brush}</span><span>▾</span></div>
+        <button class="blender-btn" style="width:auto;padding:3px 6px;" onclick="showToast('Brush preset saved')">+</button>
+        <button class="blender-btn" style="width:auto;padding:3px 6px;" onclick="sculptState.strength=0.50;sculptState.radius=45;syncSculptUI();renderSculptInspectorTab();">↺</button>
+      </div>
+    </div>
+    <div class="prop-section">
+      <div class="prop-section-header">▼ Brush Settings</div>
+      <div class="prop-section-body">
+        <div class="prop-row"><span class="prop-label" style="width:72px;">Radius</span><input type="range" min="10" max="150" value="${sculptState.radius}" style="flex:1;" oninput="updateBrushRadius(this.value);renderSculptInspectorTab();"></div>
+        <div class="prop-row"><span class="prop-label" style="width:72px;">Strength</span><input type="range" min="0" max="200" value="${pct}" style="flex:1;" oninput="setSculptStrengthValue(this.value, true);renderSculptInspectorTab();"></div>
+        <div class="prop-row"><span class="prop-label" style="width:72px;">Hardness</span><input type="range" min="0" max="1" step="0.05" value="${sculptState.hardness}" style="flex:1;" oninput="sculptState.hardness=parseFloat(this.value);renderSculptInspectorTab();"></div>
+        <div class="prop-row"><span class="prop-label" style="width:72px;">Direction</span>
+          <select class="blender-select" style="flex:1;" onchange="setSculptDirection(this.value)">
+            <option value="ADD" ${sculptState.direction==='ADD'?'selected':''}>+ Add</option>
+            <option value="SUB" ${sculptState.direction==='SUB'?'selected':''}>− Subtract</option>
+          </select>
+        </div>
+      </div>
+    </div>
+    <div class="prop-section">
+      <div class="prop-section-header">▼ Symmetry &amp; Dyntopo</div>
+      <div class="prop-section-body">
+        <label class="popover-chk-row"><span>Mirror X</span><input type="checkbox" ${sculptState.symmetryX?'checked':''} onchange="sculptState.symmetryX=this.checked;syncSculptUI()"></label>
+        <label class="popover-chk-row"><span>Mirror Y</span><input type="checkbox" ${sculptState.symmetryY?'checked':''} onchange="sculptState.symmetryY=this.checked;syncSculptUI()"></label>
+        <label class="popover-chk-row"><span>Mirror Z</span><input type="checkbox" ${sculptState.symmetryZ?'checked':''} onchange="sculptState.symmetryZ=this.checked;syncSculptUI()"></label>
+        <label class="popover-chk-row"><span>Dynamic Topology</span><input type="checkbox" ${sculptState.dyntopo?'checked':''} onchange="setDyntopoEnabled(this.checked)"></label>
+        <button class="blender-btn" onclick="smoothEntireMesh()">Smooth Mesh</button>
+        <button class="blender-btn primary" onclick="subdivideSelectedMesh()">Subdivide / Remesh</button>
+      </div>
+    </div>
+  `;
+}
+
+function selectBrush(btnEl, brushName) {
+  sculptState.brush = brushName;
+  document.querySelectorAll('.brush-tile').forEach(b => b.classList.remove('active'));
+  document.querySelectorAll('#sculpt-brush-shelf .sculpt-brush-btn').forEach(b => b.classList.remove('active'));
+  if (btnEl) btnEl.classList.add('active');
+  document.querySelectorAll(`.brush-tile[data-brush="${brushName}"], #sculpt-brush-shelf .sculpt-brush-btn[data-brush="${brushName}"]`).forEach(el => el.classList.add('active'));
+  if (state.interactionMode !== 'SCULPT') setInteractionMode('SCULPT');
+  syncSculptUI();
+  if (activePropTab === 'TOOL') renderSculptInspectorTab();
+  showToast('Sculpt Brush: ' + brushName);
+}
+
+function updateBrushRadius(val) {
+  sculptState.radius = parseInt(val, 10) || 45;
+  const lbl = document.getElementById('brush-rad-val');
+  const sld = document.getElementById('brush-rad-slider');
+  const hdr = document.getElementById('sculpt-header-radius');
+  if (lbl) lbl.textContent = sculptState.radius + 'px';
+  if (sld) sld.value = sculptState.radius;
+  if (hdr) hdr.value = sculptState.radius;
+  if (activePropTab === 'TOOL') renderSculptInspectorTab();
+}
+
+function applySculptBrush(obj, clientX, clientY, dx, dy) {
+  const normStrength = getNormalizedSculptStrength();
+  if (normStrength <= 0.0001) return;
+
+  const rect = canvas.getBoundingClientRect();
+  const cssW = Math.max(rect.width, 1), cssH = Math.max(rect.height, 1);
+  const mx = clientX - rect.left, my = clientY - rect.top;
+
+  const { viewProj } = getCameraMatrices();
+  const model = Mat4.compose(obj.pos, obj.rot, obj.scl);
+  const mvp = Mat4.multiply(viewProj, model);
+
+  const p = obj.basePositions;
+  const n = obj.baseNormals;
+  const radPx = Math.max(6, sculptState.radius);
+  const dirSign = (sculptState.direction === 'SUB') ? -1 : 1;
+
+  // Scale displacement cleanly with normalized strength (0..2.0) and camera distance
+  const distScale = Math.max(0.35, state.camDistance / 6.5);
+  const baseStep = normStrength * 0.055 * distScale;
+  const str = baseStep * dirSign * (0.65 + sculptState.hardness * 0.75);
+  let modified = false;
+
+  const moveMagPx = Math.hypot(dx, dy);
+  const strokeBoost = Math.min(1.6, 0.75 + moveMagPx * 0.045);
+
+  const cosY = Math.cos(state.camYaw), sinY = Math.sin(state.camYaw);
+  const rx = -sinY, ry = cosY;
+  const ux = -cosY * Math.sin(state.camPitch), uy = -sinY * Math.sin(state.camPitch), uz = Math.cos(state.camPitch);
+  const invSclX = 1 / (Math.abs(obj.scl[0]) || 1);
+  const invSclY = 1 / (Math.abs(obj.scl[1]) || 1);
+  const invSclZ = 1 / (Math.abs(obj.scl[2]) || 1);
+
+  const grabWorldDelta = [
+    (dx * rx - dy * ux) * state.camDistance * 0.0032 * (0.4 + normStrength * 1.2) * invSclX,
+    (dx * ry - dy * uy) * state.camDistance * 0.0032 * (0.4 + normStrength * 1.2) * invSclY,
+    (-dy * uz) * state.camDistance * 0.0032 * (0.4 + normStrength * 1.2) * invSclZ
+  ];
+
+  // Compute brush center in local space for Flatten/Pinch/Smooth
+  let centerSumX = 0, centerSumY = 0, centerSumZ = 0, centerCnt = 0;
+  for (let i = 0; i < p.length; i += 3) {
+    const vx = p[i], vy = p[i+1], vz = p[i+2];
+    const clipX = mvp[0]*vx + mvp[4]*vy + mvp[8]*vz  + mvp[12];
+    const clipY = mvp[1]*vx + mvp[5]*vy + mvp[9]*vz  + mvp[13];
+    const clipW = mvp[3]*vx + mvp[7]*vy + mvp[11]*vz + mvp[15];
+    if (clipW <= 0.001) continue;
+    const sx = ((clipX / clipW) * 0.5 + 0.5) * cssW;
+    const sy = (-(clipY / clipW) * 0.5 + 0.5) * cssH;
+    const distPx = Math.hypot(sx - mx, sy - my);
+    if (distPx < radPx) {
+      centerSumX += vx; centerSumY += vy; centerSumZ += vz; centerCnt++;
+    }
+  }
+  const bCenter = centerCnt > 0 ? [centerSumX/centerCnt, centerSumY/centerCnt, centerSumZ/centerCnt] : [0,0,0];
+
+  for (let i = 0; i < p.length; i += 3) {
+    const vx = p[i], vy = p[i+1], vz = p[i+2];
+    const clipX = mvp[0]*vx + mvp[4]*vy + mvp[8]*vz  + mvp[12];
+    const clipY = mvp[1]*vx + mvp[5]*vy + mvp[9]*vz  + mvp[13];
+    const clipW = mvp[3]*vx + mvp[7]*vy + mvp[11]*vz + mvp[15];
+    if (clipW <= 0.001) continue;
+
+    const sx = ((clipX / clipW) * 0.5 + 0.5) * cssW;
+    const sy = (-(clipY / clipW) * 0.5 + 0.5) * cssH;
+    const distPx = Math.hypot(sx - mx, sy - my);
+
+    if (distPx < radPx) {
+      const normD = distPx / radPx;
+      const falloff = Math.cos(normD * Math.PI * 0.5);
+      const w = falloff * falloff * str * strokeBoost;
+      const nx = n[i], ny = n[i+1], nz = n[i+2];
+      const br = sculptState.brush;
+
+      if (br === 'Draw' || br === 'SculptDraw' || br === 'Clay' || br === 'Clay Strips' || br === 'Clay Thumb' || br === 'Layer' || br === 'Blob' || br === 'Cloth') {
+        const mult = (br === 'Clay Strips') ? 1.25 : (br === 'Layer' ? 0.65 : 1.0);
+        p[i]   += nx * w * mult * invSclX;
+        p[i+1] += ny * w * mult * invSclY;
+        p[i+2] += nz * w * mult * invSclZ;
+      } else if (br === 'Draw Sharp' || br === 'Crease') {
+        const sharpW = Math.pow(falloff, 2.5) * str * strokeBoost * (br === 'Crease' ? -1.4 : 1.35);
+        p[i]   += nx * sharpW * invSclX;
+        p[i+1] += ny * sharpW * invSclY;
+        p[i+2] += nz * sharpW * invSclZ;
+      } else if (br === 'Inflate') {
+        p[i]   += nx * w * 1.15 * invSclX;
+        p[i+1] += ny * w * 1.15 * invSclY;
+        p[i+2] += nz * w * 1.15 * invSclZ;
+      } else if (br === 'Flatten' || br === 'Scrape' || br === 'Multi-plane Scrape' || br === 'Fill') {
+        const blend = Math.min(0.75, falloff * falloff * normStrength * 0.35);
+        p[i]   += (bCenter[0] - vx) * blend;
+        p[i+1] += (bCenter[1] - vy) * blend;
+        p[i+2] += (bCenter[2] - vz) * blend;
+      } else if (br === 'Pinch') {
+        const pull = Math.min(0.75, falloff * falloff * normStrength * 0.28 * dirSign);
+        p[i]   += (bCenter[0] - vx) * pull;
+        p[i+1] += (bCenter[1] - vy) * pull;
+        p[i+2] += (bCenter[2] - vz) * pull;
+      } else if (br === 'Grab' || br === 'Elastic Deform' || br === 'Snake Hook' || br === 'Thumb' || br === 'Nudge' || br === 'Smear') {
+        const gScale = (br === 'Snake Hook') ? 1.5 : (br === 'Elastic Deform' ? 1.2 : 1.0);
+        p[i]   += grabWorldDelta[0] * falloff * gScale;
+        p[i+1] += grabWorldDelta[1] * falloff * gScale;
+        p[i+2] += grabWorldDelta[2] * falloff * gScale;
+      } else if (br === 'Smooth' || br === 'Slide Relax' || br === 'Simplify') {
+        const sm = Math.min(0.65, falloff * falloff * normStrength * 0.32);
+        p[i]   += (bCenter[0] - vx) * sm;
+        p[i+1] += (bCenter[1] - vy) * sm;
+        p[i+2] += (bCenter[2] - vz) * sm;
+      } else if (br === 'Rotate' || br === 'Pose') {
+        const ang = falloff * falloff * (dx + dy) * 0.015 * (0.4 + normStrength);
+        const ca = Math.cos(ang), sa = Math.sin(ang);
+        const rxv = vx - bCenter[0], ryv = vy - bCenter[1];
+        p[i]   = bCenter[0] + rxv * ca - ryv * sa;
+        p[i+1] = bCenter[1] + rxv * sa + ryv * ca;
+      } else {
+        p[i]   += nx * w * 0.8 * invSclX;
+        p[i+1] += ny * w * 0.8 * invSclY;
+        p[i+2] += nz * w * 0.8 * invSclZ;
+      }
+      modified = true;
+    }
+  }
+
+  if (modified) {
+    obj.baseNormals = recomputeNormals(p);
+    evaluateModifiers(obj);
+    state.needsRender = true;
+  }
+}
+
+// Outliner & Properties UI Sync
+function renderOutliner() {
+  const tree = document.getElementById('outliner-tree');
+  const query = (document.getElementById('outliner-search').value || '').toLowerCase();
+  tree.innerHTML = '';
+
+  const colHeader = document.createElement('div');
+  colHeader.className = 'outliner-row';
+  colHeader.style.color = '#aaa';
+  colHeader.style.fontWeight = '600';
+  colHeader.innerHTML = `<div class="outliner-left">▾ ▤ Scene Collection</div><div class="outliner-actions">👁 🏹</div>`;
+  tree.appendChild(colHeader);
+
+  state.objects.forEach(obj => {
+    if (query && !obj.name.toLowerCase().includes(query)) return;
+    const row = document.createElement('div');
+    const isSel = (obj.id === state.selectedId);
+    const visOk = isObjectVisibleInViewport(obj);
+    const selOk = isObjectSelectableInViewport(obj);
+
+    row.className = 'outliner-row' + (isSel ? ' selected active-obj' : '') + (!selOk ? ' locked-row' : '');
+    if (!visOk) row.style.opacity = '0.45';
+    row.onclick = () => selectObject(obj.id);
+
+    const eyeIcon = obj.visible ? '👁' : '🙈';
+    const arrowIcon = obj.selectable ? '🏹' : '🔒';
+
+    row.innerHTML = `
+      <div class="outliner-left" style="padding-left:14px;">
+        <span>${getEntityIcon(obj.entityType)}</span>
+        <span>${obj.name}</span>
+      </div>
+      <div class="outliner-actions">
+        <span class="outliner-icon-act" title="Toggle Visibility" onclick="toggleObjectVisibility(${obj.id}, event)">${eyeIcon}</span>
+        <span class="outliner-icon-act" title="Toggle Selectability" onclick="toggleObjectSelectable(${obj.id}, event)">${arrowIcon}</span>
+      </div>
+    `;
+    tree.appendChild(row);
+  });
+}
+
+function updateUI() {
+  renderOutliner();
+  const obj = getSelectedObject();
+  const badge = document.getElementById('selected-obj-badge');
+  const nameInp = document.getElementById('obj-name-input');
+
+  if (!obj) {
+    badge.textContent = 'None';
+    nameInp.value = '';
+    document.getElementById('vp-active-label').textContent = '(1) Collection | None';
+    document.getElementById('vp-stats-label').textContent = 'Verts: 0 | Tris: 0';
+    return;
+  }
+
+  badge.textContent = obj.name;
+  nameInp.value = obj.name;
+  document.getElementById('vp-active-label').textContent = `(1) Collection | ${obj.name}`;
+  document.getElementById('vp-stats-label').textContent = `Verts: ${obj.vertCount.toLocaleString()} | Tris: ${obj.triCount.toLocaleString()}`;
+
+  const setVal = (id, v) => { const el = document.getElementById(id); if (el) el.value = Number(v).toFixed(2); };
+  setVal('prop-loc-x', obj.pos[0]); setVal('prop-loc-y', obj.pos[1]); setVal('prop-loc-z', obj.pos[2]);
+  setVal('prop-rot-x', obj.rot[0]); setVal('prop-rot-y', obj.rot[1]); setVal('prop-rot-z', obj.rot[2]);
+  setVal('prop-scl-x', obj.scl[0]); setVal('prop-scl-y', obj.scl[1]); setVal('prop-scl-z', obj.scl[2]);
+
+  setVal('np-loc-x', obj.pos[0]); setVal('np-loc-y', obj.pos[1]); setVal('np-loc-z', obj.pos[2]);
+  setVal('np-rot-x', obj.rot[0]); setVal('np-rot-y', obj.rot[1]); setVal('np-rot-z', obj.rot[2]);
+  setVal('np-scl-x', obj.scl[0]); setVal('np-scl-y', obj.scl[1]); setVal('np-scl-z', obj.scl[2]);
+
+  document.getElementById('mat-color-picker').value = obj.colorHex;
+  document.getElementById('mat-metallic').value = obj.metallic;
+  document.getElementById('mat-roughness').value = obj.roughness;
+  document.getElementById('mat-specular').value = obj.specular;
+  document.getElementById('mat-emission').value = obj.emission;
+
+  const previewImg = document.getElementById('tex-preview-img');
+  const placeholder = document.getElementById('tex-placeholder');
+  if (obj.textureDataUrl) {
+    previewImg.src = obj.textureDataUrl;
+    previewImg.style.display = 'block';
+    placeholder.style.display = 'none';
+  } else {
+    previewImg.style.display = 'none';
+    placeholder.style.display = 'block';
+  }
+
+  renderModifiersUI();
+  renderKeyframeDiamonds();
+
+  const visibleCount = state.objects.filter(o => isObjectVisibleInViewport(o)).length;
+  const totalTris = state.objects.filter(o => isObjectVisibleInViewport(o)).reduce((acc, o) => acc + o.triCount, 0);
+  document.getElementById('status-right').textContent = `Collection | Objects: ${visibleCount} | Tris: ${totalTris.toLocaleString()} | WebGL Engine`;
+}
+
+function renameSelectedObject(val) {
+  const obj = getSelectedObject();
+  if (!obj || !val.trim()) return;
+  pushUndoSnapshot();
+  obj.name = val.trim();
+  updateUI();
+}
+
+function applyPropTransform() {
+  const obj = getSelectedObject();
+  if (!obj) return;
+  pushUndoSnapshot();
+  const f = id => parseFloat(document.getElementById(id).value) || 0;
+  obj.pos = [f('prop-loc-x'), f('prop-loc-y'), f('prop-loc-z')];
+  obj.rot = [f('prop-rot-x'), f('prop-rot-y'), f('prop-rot-z')];
+  obj.scl = [f('prop-scl-x') || 0.01, f('prop-scl-y') || 0.01, f('prop-scl-z') || 0.01];
+  updateUI();
+  state.needsRender = true;
+}
+
+function applyNPanelTransform() {
+  const obj = getSelectedObject();
+  if (!obj) return;
+  pushUndoSnapshot();
+  const f = id => parseFloat(document.getElementById(id).value) || 0;
+  obj.pos = [f('np-loc-x'), f('np-loc-y'), f('np-loc-z')];
+  obj.rot = [f('np-rot-x'), f('np-rot-y'), f('np-rot-z')];
+  obj.scl = [f('np-scl-x') || 0.01, f('np-scl-y') || 0.01, f('np-scl-z') || 0.01];
+  updateUI();
+  state.needsRender = true;
+}
+
+function resetSelectedTransform() {
+  closeAllMenus();
+  const obj = getSelectedObject();
+  if (!obj) return;
+  pushUndoSnapshot();
+  obj.pos = [0, 0, 0];
+  obj.rot = [0, 0, 0];
+  obj.scl = [1, 1, 1];
+  updateUI();
+  state.needsRender = true;
+  showToast('Reset transform for ' + obj.name);
+}
+
+let activePropTab = 'OBJECT';
+function switchPropTab(tabName, btnEl) {
+  activePropTab = tabName;
+  document.querySelectorAll('.prop-tab-btn').forEach(b => b.classList.remove('active'));
+  if (btnEl) btnEl.classList.add('active');
+  document.querySelectorAll('.prop-tab-pane').forEach(p => p.style.display = 'none');
+  const pane = document.getElementById('tab-' + tabName);
+  if (pane) pane.style.display = 'block';
+  if (tabName === 'TOOL') renderSculptInspectorTab();
+}
+
+function hexToRgb(hex) {
+  const clean = (hex || '#b8b8b8').replace('#', '');
+  const num = parseInt(clean, 16);
+  return [((num >> 16) & 255) / 255, ((num >> 8) & 255) / 255, (num & 255) / 255];
+}
+
+function updateMaterialColor(hex) {
+  const obj = getSelectedObject();
+  if (!obj) return;
+  pushUndoSnapshot();
+  obj.colorHex = hex;
+  obj.colorRgb = hexToRgb(hex);
+  if (state.shadingMode === 'SOLID') setShadingMode('MATERIAL');
+  state.needsRender = true;
+}
+
+function updateMaterialParams() {
+  const obj = getSelectedObject();
+  if (!obj) return;
+  obj.metallic = parseFloat(document.getElementById('mat-metallic').value) || 0;
+  obj.roughness = parseFloat(document.getElementById('mat-roughness').value) || 0.5;
+  obj.specular = parseFloat(document.getElementById('mat-specular').value) || 0.5;
+  obj.emission = parseFloat(document.getElementById('mat-emission').value) || 0;
+  if (state.shadingMode === 'SOLID') setShadingMode('MATERIAL');
+  state.needsRender = true;
+}
+
+function updateWorldBg(hex) {
+  state.bgColor = hexToRgb(hex);
+  document.getElementById('canvas-container').style.backgroundColor = hex;
+  state.needsRender = true;
+}
+
+function updateSunPower(val) {
+  state.sunPower = parseFloat(val) || 1.1;
+  state.needsRender = true;
+}
+
+function updateAmbientPower(val) {
+  state.ambientPower = parseFloat(val) || 0.25;
+  state.needsRender = true;
 }
 
 function toggleGrid() {
   state.showGrid = !state.showGrid;
-  state.overlayOpts.grid = state.showGrid;
-  const chk = document.getElementById('chk-ov-grid');
-  if (chk) chk.checked = state.showGrid;
   state.needsRender = true;
-}
-
-function toggleSnap() {
-  state.snapEnabled = !state.snapEnabled;
-  document.getElementById('btn-snap').classList.toggle('active', state.snapEnabled);
-  showToast('Snapping: ' + (state.snapEnabled ? 'ON' : 'OFF'));
+  showToast('Floor Grid: ' + (state.showGrid ? 'ON' : 'OFF'));
 }
 
 function toggleNPanel() {
@@ -5129,552 +5842,94 @@ function toggleNPanel() {
 
 function toggleFullScreen() {
   closeAllMenus();
-  if (!document.fullscreenElement) {
-    document.documentElement.requestFullscreen().catch(() => {});
-  } else {
-    document.exitFullscreen().catch(() => {});
-  }
+  if (!document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => {});
+  else document.exitFullscreen().catch(() => {});
 }
 
-function setWorkspace(tabEl, name) {
-  document.querySelectorAll('.ws-tab').forEach(t => t.classList.remove('active'));
-  tabEl.classList.add('active');
-  const openDrawerWorkspaces = new Set([
-    'Modeling', 'UV Editing', 'Texture Paint', 'Shading',
-    'Animation', 'Rendering', 'Compositing', 'Geometry Nodes', 'Scripting'
-  ]);
-  if (name === 'Sculpting') {
-    closeWorkspaceDrawer();
-    setInteractionMode('SCULPT');
-  } else if (openDrawerWorkspaces.has(name)) {
-    setInteractionMode('OBJECT');
-    openWorkspaceDrawer(name);
-  } else {
-    setInteractionMode('OBJECT');
-    closeWorkspaceDrawer();
-  }
-  showToast('Workspace: ' + name);
-}
-
-function openWorkspaceDrawer(name) {
-  closeAllMenus();
-  const drawer = document.getElementById('workspace-drawer');
-  const title = document.getElementById('drawer-title');
-  const body = document.getElementById('drawer-body');
+// Timeline & Keyframes
+function insertKeyframe(type) {
   const obj = getSelectedObject();
-  drawer.classList.add('show');
-  drawer.classList.add('workspace-dock');
-  title.textContent = name + ' Editor';
+  if (!obj) { showToast('Select an object first'); return; }
+  pushUndoSnapshot();
+  obj.keyframes = obj.keyframes.filter(k => k.frame !== state.frame);
+  obj.keyframes.push({
+    frame: state.frame,
+    pos: [...obj.pos],
+    rot: [...obj.rot],
+    scl: [...obj.scl]
+  });
+  obj.keyframes.sort((a, b) => a.frame - b.frame);
+  renderKeyframeDiamonds();
+  showToast(`Inserted ${type} keyframe at frame ${state.frame}`);
+}
 
-  const objectName = obj ? obj.name : 'Cube';
-  const objColor = obj ? obj.colorHex : '#b8b8b8';
-  const objRough = obj ? obj.roughness : 0.5;
-  const objMetal = obj ? obj.metallic : 0.0;
-
-  if (name === 'Modeling') {
-    body.innerHTML = `
-      <div class="ws-tools">
-        <div class="ws-panel-title">Modeling Tools</div>
-        <div class="ws-tool-grid">
-          <button class="ws-tool active" onclick="setInteractionMode('EDIT')">Edit Mesh</button>
-          <button class="ws-tool" onclick="subdivideSelectedMesh()">Subdivide</button>
-          <button class="ws-tool" onclick="bevelSelectedMesh()">Bevel</button>
-          <button class="ws-tool" onclick="smoothEntireMesh()">Smooth</button>
-          <button class="ws-tool" onclick="applyAllModifiersToMesh()">Apply Modifiers</button>
-          <button class="ws-tool" onclick="autoGenerateUVs()">Auto UVs</button>
-        </div>
-      </div>
-      <div class="ws-editor">
-        <div class="ws-subbar">
-          <button onclick="addPrimitive('CUBE')">+ Cube</button>
-          <button onclick="addPrimitive('SPHERE')">+ Sphere</button>
-          <button onclick="addPrimitive('CYLINDER')">+ Cylinder</button>
-          <button onclick="addPrimitive('TORUS')">+ Torus</button>
-          <button onclick="duplicateSelected()">Duplicate</button>
-        </div>
-        <div class="ws-editor-surface ws-grid-bg" style="padding:10px;display:flex;align-items:center;justify-content:center;">
-          <div style="text-align:center;color:#ccc;">
-            <div style="font-weight:600;margin-bottom:4px;">Active Mesh: ${objectName}</div>
-            <div class="ws-note">Vertices: ${obj ? obj.vertCount : 0} &nbsp;|&nbsp; Triangles: ${obj ? obj.triCount : 0} &nbsp;|&nbsp; Mode: ${state.interactionMode}</div>
-          </div>
-        </div>
-      </div>
-      <div class="ws-properties">
-        <div class="ws-panel-title">Mesh Data</div>
-        <div class="ws-panel-content">
-          <div class="ws-field"><span>Origin</span><button class="mini-pill" onclick="centerSelectedOrigin()">To Geometry</button></div>
-          <div class="ws-field"><span>Floor</span><button class="mini-pill" onclick="snapSelectedToGrid()">Drop Z=0</button></div>
-          <div class="ws-field"><span>Scale</span><button class="mini-pill" onclick="normalizeSelectedScale()">Normalize</button></div>
-          <div class="ws-note">Press Tab in the 3D Viewport to toggle Object and Edit Mode wireframe overlay.</div>
-        </div>
-      </div>
-    `;
-  } else if (name === 'UV Editing') {
-    body.innerHTML = `
-      <div class="ws-tools">
-        <div class="ws-panel-title">UV Tools</div>
-        <div class="ws-tool-grid">
-          <button class="ws-tool active" onclick="autoGenerateUVs()">Box Project</button>
-          <button class="ws-tool" onclick="applyProceduralCheckerTexture()">Checker Grid</button>
-          <button class="ws-tool" onclick="triggerTextureImport()">Load Map</button>
-          <button class="ws-tool" onclick="setShadingMode('MATERIAL')">Material View</button>
-        </div>
-      </div>
-      <div class="ws-editor">
-        <div class="ws-subbar">
-          <button onclick="autoGenerateUVs()">Smart UV Project</button>
-          <button onclick="applyProceduralCheckerTexture()">Assign UV Test Grid</button>
-        </div>
-        <div class="ws-editor-surface">
-          <div class="ws-uv-grid">
-            <div class="ws-uv-island" style="left:12%;top:14%;width:32%;height:32%;"></div>
-            <div class="ws-uv-island" style="left:52%;top:14%;width:32%;height:32%;"></div>
-            <div class="ws-uv-island" style="left:12%;top:54%;width:32%;height:32%;"></div>
-            <div class="ws-uv-island" style="left:52%;top:54%;width:32%;height:32%;"></div>
-          </div>
-        </div>
-      </div>
-      <div class="ws-properties">
-        <div class="ws-panel-title">UV Map</div>
-        <div class="ws-panel-content">
-          <div class="ws-field"><span>Channel</span><select><option>UVMap</option></select></div>
-          <div class="ws-field"><span>Projection</span><select onchange="autoGenerateUVs()"><option>Cube Projection</option><option>Smart UV</option></select></div>
-          <div class="ws-note">UV islands map 0.0–1.0 texture space onto ${objectName}.</div>
-        </div>
-      </div>
-    `;
-  } else if (name === 'Texture Paint') {
-    body.innerHTML = `
-      <div class="ws-tools">
-        <div class="ws-panel-title">Paint Brushes</div>
-        <div class="ws-tool-grid">
-          <button class="ws-tool active" onclick="setShadingMode('MATERIAL')">TexDraw</button>
-          <button class="ws-tool" onclick="applyProceduralCheckerTexture()">Checker Fill</button>
-          <button class="ws-tool" onclick="triggerTextureImport()">Image Slot</button>
-          <button class="ws-tool" onclick="clearSelectedTexture()">Clear Map</button>
-        </div>
-      </div>
-      <div class="ws-editor">
-        <div class="ws-subbar">
-          <button onclick="triggerTextureImport()">Open Texture</button>
-          <button onclick="applyProceduralCheckerTexture()">Generate Checker</button>
-          <button onclick="setShadingMode('MATERIAL')">Preview Texture</button>
-        </div>
-        <div class="ws-editor-surface">
-          <div class="ws-image-checker"></div>
-        </div>
-      </div>
-      <div class="ws-properties">
-        <div class="ws-panel-title">Texture Slots</div>
-        <div class="ws-panel-content">
-          <div class="ws-field"><span>Base Tint</span><input type="color" value="${objColor}" onchange="updateMaterialColor(this.value)"></div>
-          <div class="ws-field"><span>Roughness</span><input type="number" step="0.05" min="0" max="1" value="${objRough}" onchange="if(getSelectedObject()){getSelectedObject().roughness=parseFloat(this.value)||0.5;state.needsRender=true;}"></div>
-          <div class="ws-note">Load a PNG/JPG texture to paint or inspect surface UV mapping.</div>
-        </div>
-      </div>
-    `;
-  } else if (name === 'Shading') {
-    body.innerHTML = `
-      <div class="ws-tools">
-        <div class="ws-panel-title">Shader Nodes</div>
-        <div class="ws-tool-grid">
-          <button class="ws-tool active" onclick="setShadingMode('MATERIAL')">Principled BSDF</button>
-          <button class="ws-tool" onclick="triggerTextureImport()">Image Texture</button>
-          <button class="ws-tool" onclick="applyProceduralCheckerTexture()">Checker Tex</button>
-          <button class="ws-tool" onclick="setShadingMode('RENDERED')">Rendered View</button>
-        </div>
-      </div>
-      <div class="ws-editor">
-        <div class="ws-subbar">
-          <button onclick="setShadingMode('MATERIAL')">Material Preview</button>
-          <button onclick="setShadingMode('RENDERED')">Cycles / EEVEE</button>
-        </div>
-        <div class="ws-editor-surface ws-grid-bg">
-          <div class="ws-node-row">
-            <div class="ws-node"><b>Image Texture</b><span>Color → Base Color<br>UV → Vector</span></div>
-            <div class="ws-node"><b>Principled BSDF</b><span>Metallic: ${objMetal.toFixed(2)}<br>Roughness: ${objRough.toFixed(2)}</span></div>
-            <div class="ws-node"><b>Material Output</b><span>BSDF → Surface</span></div>
-          </div>
-        </div>
-      </div>
-      <div class="ws-properties">
-        <div class="ws-panel-title">Surface</div>
-        <div class="ws-panel-content">
-          <div class="ws-field"><span>Base Color</span><input type="color" value="${objColor}" onchange="updateMaterialColor(this.value)"></div>
-          <div class="ws-field"><span>Metallic</span><input type="number" step="0.1" min="0" max="1" value="${objMetal}" onchange="if(getSelectedObject()){getSelectedObject().metallic=parseFloat(this.value)||0;state.needsRender=true;}"></div>
-          <div class="ws-field"><span>Roughness</span><input type="number" step="0.1" min="0" max="1" value="${objRough}" onchange="if(getSelectedObject()){getSelectedObject().roughness=parseFloat(this.value)||0.5;state.needsRender=true;}"></div>
-        </div>
-      </div>
-    `;
-  } else if (name === 'Animation') {
-    body.innerHTML = `
-      <div class="ws-tools">
-        <div class="ws-panel-title">Keying Set</div>
-        <div class="ws-tool-grid">
-          <button class="ws-tool active" onclick="insertKeyframe('LOCROT')">Insert LocRot</button>
-          <button class="ws-tool" onclick="insertSpinKeyframe()">360° Turntable</button>
-          <button class="ws-tool" onclick="togglePlayback()">Play / Pause</button>
-          <button class="ws-tool" onclick="clearSelectedKeyframes()">Delete Keys</button>
-        </div>
-      </div>
-      <div class="ws-editor">
-        <div class="ws-timeline-ruler"><span>Frame 1</span><span>Frame 60</span><span>Frame 120</span><span>Frame 180</span><span>Frame 250</span></div>
-        <div class="ws-editor-surface">
-          <div class="ws-key-row"><span class="ws-key" style="left:4%;"></span><span class="ws-key" style="left:24%;"></span><span class="ws-key" style="left:48%;"></span><span class="ws-key" style="left:96%;"></span></div>
-          <div class="ws-key-row"><span class="ws-key" style="left:4%;"></span><span class="ws-key" style="left:48%;"></span><span class="ws-key" style="left:96%;"></span></div>
-          <div class="ws-key-row"><span class="ws-key" style="left:4%;"></span><span class="ws-key" style="left:96%;"></span></div>
-        </div>
-      </div>
-      <div class="ws-properties">
-        <div class="ws-panel-title">Action Summary</div>
-        <div class="ws-panel-content">
-          <div class="ws-field"><span>Current Frame</span><input type="number" min="1" max="250" value="${state.frame}" onchange="setFrame(parseInt(this.value)||1)"></div>
-          <div class="ws-field"><span>Keys Count</span><span>${obj ? obj.keyframes.length : 0}</span></div>
-          <div class="ws-note">Press I in the viewport to keyframe Location &amp; Rotation.</div>
-        </div>
-      </div>
-    `;
-  } else if (name === 'Rendering') {
-    body.innerHTML = `
-      <div class="ws-tools">
-        <div class="ws-panel-title">Render Engine</div>
-        <div class="ws-tool-grid">
-          <button class="ws-tool active" onclick="setShadingMode('RENDERED')">EEVEE Next</button>
-          <button class="ws-tool" onclick="renderSnapshot()">Render Image</button>
-          <button class="ws-tool" onclick="toggleOrthoPersp()">Camera Lens</button>
-          <button class="ws-tool" onclick="fitViewportFull()">Frame Scene</button>
-        </div>
-      </div>
-      <div class="ws-editor">
-        <div class="ws-subbar">
-          <button onclick="renderSnapshot()">F12 Render &amp; Download PNG</button>
-          <button onclick="setShadingMode('RENDERED')">Viewport Render</button>
-        </div>
-        <div class="ws-editor-surface ws-grid-bg" style="display:flex;align-items:center;justify-content:center;padding:12px;">
-          <div style="text-align:center;color:#d0d0d0;">
-            <div style="font-weight:600;margin-bottom:4px;">Render Slot 1 — 1920 × 1080</div>
-            <div class="ws-note">Active Camera Focal Length: ${state.focalLength}mm | Sun Energy: ${state.sunPower.toFixed(1)}</div>
-          </div>
-        </div>
-      </div>
-      <div class="ws-properties">
-        <div class="ws-panel-title">Color Management</div>
-        <div class="ws-panel-content">
-          <div class="ws-field"><span>View Transform</span><select><option>AgX</option><option>Filmic</option><option>Standard</option></select></div>
-          <div class="ws-field"><span>Exposure</span><input type="number" step="0.1" value="0.0"></div>
-        </div>
-      </div>
-    `;
-  } else if (name === 'Compositing') {
-    body.innerHTML = `
-      <div class="ws-tools">
-        <div class="ws-panel-title">Compositor Nodes</div>
-        <div class="ws-tool-grid">
-          <button class="ws-tool active">Render Layers</button>
-          <button class="ws-tool">Glare / Bloom</button>
-          <button class="ws-tool">Color Balance</button>
-          <button class="ws-tool" onclick="renderSnapshot()">Composite PNG</button>
-        </div>
-      </div>
-      <div class="ws-editor">
-        <div class="ws-editor-surface ws-grid-bg">
-          <div class="ws-node-row">
-            <div class="ws-node"><b>Render Layers</b><span>Image → Image<br>Alpha → Alpha</span></div>
-            <div class="ws-node"><b>Glare (Fog Glow)</b><span>Mix: 0.00<br>Threshold: 1.0</span></div>
-            <div class="ws-node"><b>Composite</b><span>Image → Output</span></div>
-          </div>
-        </div>
-      </div>
-      <div class="ws-properties">
-        <div class="ws-panel-title">Backdrop</div>
-        <div class="ws-panel-content">
-          <div class="ws-field"><span>Use Nodes</span><input type="checkbox" checked></div>
-          <div class="ws-note">Post-processing pipeline for viewport renders.</div>
-        </div>
-      </div>
-    `;
-  } else if (name === 'Geometry Nodes') {
-    body.innerHTML = `
-      <div class="ws-tools">
-        <div class="ws-panel-title">Geometry Modifiers</div>
-        <div class="ws-tool-grid">
-          <button class="ws-tool active" onclick="addModifierToSelected()">+ Array / Deform</button>
-          <button class="ws-tool" onclick="subdivideSelectedMesh()">Subdivide Mesh</button>
-          <button class="ws-tool" onclick="bevelSelectedMesh()">Bevel Mesh</button>
-          <button class="ws-tool" onclick="applyAllModifiersToMesh()">Realize Instances</button>
-        </div>
-      </div>
-      <div class="ws-editor">
-        <div class="ws-editor-surface ws-grid-bg">
-          <div class="ws-node-row">
-            <div class="ws-node"><b>Group Input</b><span>Geometry → Mesh</span></div>
-            <div class="ws-node"><b>Set Position</b><span>Offset: (0, 0, 0)</span></div>
-            <div class="ws-node"><b>Group Output</b><span>Geometry → Output</span></div>
-          </div>
-        </div>
-      </div>
-      <div class="ws-properties">
-        <div class="ws-panel-title">Modifier Inputs</div>
-        <div class="ws-panel-content">
-          <div class="ws-field"><span>Target</span><span>${objectName}</span></div>
-          <div class="ws-field"><span>Stack Count</span><span>${obj ? obj.modifiers.length : 0}</span></div>
-        </div>
-      </div>
-    `;
-  } else if (name === 'Scripting') {
-    body.innerHTML = `
-      <div class="ws-tools">
-        <div class="ws-panel-title">Python Console</div>
-        <div class="ws-tool-grid">
-          <button class="ws-tool active" onclick="addPrimitive('CUBE')">bpy.ops.mesh.add()</button>
-          <button class="ws-tool" onclick="subdivideSelectedMesh()">subdivide()</button>
-          <button class="ws-tool" onclick="fitViewportFull()">view_all()</button>
-          <button class="ws-tool" onclick="renderSnapshot()">render()</button>
-        </div>
-      </div>
-      <div class="ws-editor">
-        <textarea class="script-box" spellcheck="false">import bpy\n\nobj = bpy.context.active_object\nprint("Active Object:", "${objectName}")\n# Click buttons on the left to execute quick scene operators</textarea>
-      </div>
-      <div class="ws-properties">
-        <div class="ws-panel-title">Info Log</div>
-        <div class="ws-panel-content">
-          <div class="ws-note">bpy.context.scene.objects = [${state.objects.map(o => `"${o.name}"`).join(', ')}]</div>
-        </div>
-      </div>
-    `;
+function insertSpinKeyframe() {
+  const obj = getSelectedObject();
+  if (!obj) { showToast('Select an object first'); return; }
+  pushUndoSnapshot();
+  obj.spinAnim = !obj.spinAnim;
+  if (obj.spinAnim) {
+    obj.keyframes = [
+      { frame: 1, pos: [...obj.pos], rot: [0, 0, 0], scl: [...obj.scl] },
+      { frame: 125, pos: [...obj.pos], rot: [0, 0, 180], scl: [...obj.scl] },
+      { frame: 250, pos: [...obj.pos], rot: [0, 0, 360], scl: [...obj.scl] }
+    ];
+    if (!state.isPlaying) togglePlayback();
+    showToast('Spin animation enabled for ' + obj.name);
+  } else {
+    showToast('Spin animation paused for ' + obj.name);
   }
+  renderKeyframeDiamonds();
 }
 
-function closeWorkspaceDrawer() {
-  const drawer = document.getElementById('workspace-drawer');
-  drawer.classList.remove('show');
-  drawer.classList.remove('workspace-dock');
+function clearSelectedKeyframes() {
+  const obj = getSelectedObject();
+  if (!obj) return;
+  pushUndoSnapshot();
+  obj.keyframes = [];
+  obj.spinAnim = false;
+  renderKeyframeDiamonds();
+  showToast('Cleared keyframes for ' + obj.name);
 }
 
-function switchPropTab(tabName, btnEl) {
-  document.querySelectorAll('#prop-tabs .prop-tab-btn').forEach(b => b.classList.remove('active'));
-  if (btnEl) btnEl.classList.add('active');
-  document.querySelectorAll('.prop-tab-pane').forEach(p => p.style.display = 'none');
-  const pane = document.getElementById('tab-' + tabName);
-  if (pane) pane.style.display = 'block';
-  if (tabName === 'MODIFIERS') renderModifiersUI();
-}
-
-function renderOutliner() {
-  const tree = document.getElementById('outliner-tree');
-  const query = document.getElementById('outliner-search').value.toLowerCase();
-  tree.innerHTML = '';
-
-  const colRow = document.createElement('div');
-  colRow.className = 'outliner-row';
-  colRow.innerHTML = `<div class="outliner-left"><span>▼</span><span style="color:#6ea8fe;">📦</span><span>Collection</span></div><span style="color:#777;">${state.objects.length}</span>`;
-  tree.appendChild(colRow);
-
-  state.objects.forEach(obj => {
-    if (query && !obj.name.toLowerCase().includes(query)) return;
-    const row = document.createElement('div');
-    const isSel = obj.id === state.selectedId;
-    const isVisible = isObjectVisibleInViewport(obj);
-    const isSelectable = isObjectSelectableInViewport(obj);
-    row.className = 'outliner-row' + (isSel ? ' selected' : '') + (!isSelectable ? ' locked-row' : '');
-    row.style.paddingLeft = '20px';
-
-    const icon = getEntityIcon(obj.entityType);
-    const eyeStyle = isVisible ? 'opacity:1;' : 'opacity:0.35;';
-    const selStyle = isSelectable ? 'opacity:1; color:#9ec5ff;' : 'opacity:0.35;';
-
-    row.innerHTML = `
-      <div class="outliner-left ${isSel ? 'active-obj' : ''}">
-        <span style="color:#ff9f43;">${icon}</span>
-        <span>${obj.name}</span>
-      </div>
-      <div class="outliner-actions">
-        <span class="outliner-icon-act" style="${selStyle}" onclick="toggleObjectSelectability(${obj.id}, event)" title="Toggle Selectable (Arrow)">🏹</span>
-        <span class="outliner-icon-act" style="${eyeStyle}" onclick="toggleObjectVisibility(${obj.id}, event)" title="Toggle Viewport Visibility (Eye)">👁</span>
-      </div>
-    `;
-    row.onclick = () => selectObject(obj.id);
-    tree.appendChild(row);
+function renderKeyframeDiamonds() {
+  const layer = document.getElementById('timeline-keyframes-layer');
+  layer.innerHTML = '';
+  const obj = getSelectedObject();
+  if (!obj || !obj.keyframes) return;
+  obj.keyframes.forEach(kf => {
+    const pct = ((kf.frame - 1) / 249) * 100;
+    const d = document.createElement('div');
+    d.className = 'keyframe-diamond';
+    d.style.left = `calc(${pct}% + 10px)`;
+    layer.appendChild(d);
   });
 }
 
-function updateUI() {
-  renderOutliner();
-  const obj = getSelectedObject();
-  const totalTris = state.objects.reduce((acc, o) => acc + (o.triCount || 0), 0);
-
-  if (obj) {
-    document.getElementById('selected-obj-badge').textContent = obj.name;
-    document.getElementById('vp-active-label').textContent = `(1) Collection | ${obj.name}`;
-    document.getElementById('vp-stats-label').textContent = `Verts: ${obj.vertCount.toLocaleString()} | Tris: ${obj.triCount.toLocaleString()}`;
-    document.getElementById('obj-name-input').value = obj.name;
-
-    ['x', 'y', 'z'].forEach((ax, i) => {
-      document.getElementById('prop-loc-' + ax).value = obj.pos[i].toFixed(2);
-      document.getElementById('prop-rot-' + ax).value = obj.rot[i].toFixed(1);
-      document.getElementById('prop-scl-' + ax).value = obj.scl[i].toFixed(2);
-      document.getElementById('np-loc-' + ax).value = obj.pos[i].toFixed(2);
-      document.getElementById('np-rot-' + ax).value = obj.rot[i].toFixed(1);
-      document.getElementById('np-scl-' + ax).value = obj.scl[i].toFixed(2);
-    });
-
-    document.getElementById('mat-color-picker').value = obj.colorHex;
-    document.getElementById('mat-metallic').value = obj.metallic;
-    document.getElementById('mat-roughness').value = obj.roughness;
-    document.getElementById('mat-specular').value = obj.specular;
-    document.getElementById('mat-emission').value = obj.emission;
-
-    const previewImg = document.getElementById('tex-preview-img');
-    const placeholder = document.getElementById('tex-placeholder');
-    if (obj.textureDataUrl) {
-      previewImg.src = obj.textureDataUrl;
-      previewImg.style.display = 'block';
-      placeholder.style.display = 'none';
-    } else {
-      previewImg.style.display = 'none';
-      placeholder.style.display = 'block';
-    }
-    renderKeyframesUI();
-  } else {
-    document.getElementById('selected-obj-badge').textContent = 'None';
-    document.getElementById('vp-active-label').textContent = '(0) Collection';
-    document.getElementById('vp-stats-label').textContent = 'Verts: 0 | Tris: 0';
-  }
-
-  document.getElementById('status-right').textContent =
-    `Collection | Objects: ${state.objects.length} | Tris: ${totalTris.toLocaleString()} | WebGL Engine`;
-}
-
-function applyPropTransform() {
-  const obj = getSelectedObject();
-  if (!obj) return;
-  pushUndoSnapshot();
-  obj.pos = [
-    parseFloat(document.getElementById('prop-loc-x').value) || 0,
-    parseFloat(document.getElementById('prop-loc-y').value) || 0,
-    parseFloat(document.getElementById('prop-loc-z').value) || 0
-  ];
-  obj.rot = [
-    parseFloat(document.getElementById('prop-rot-x').value) || 0,
-    parseFloat(document.getElementById('prop-rot-y').value) || 0,
-    parseFloat(document.getElementById('prop-rot-z').value) || 0
-  ];
-  obj.scl = [
-    parseFloat(document.getElementById('prop-scl-x').value) || 1,
-    parseFloat(document.getElementById('prop-scl-y').value) || 1,
-    parseFloat(document.getElementById('prop-scl-z').value) || 1
-  ];
-  updateUI();
-  state.needsRender = true;
-}
-
-function applyNPanelTransform() {
-  const obj = getSelectedObject();
-  if (!obj) return;
-  pushUndoSnapshot();
-  obj.pos = [
-    parseFloat(document.getElementById('np-loc-x').value) || 0,
-    parseFloat(document.getElementById('np-loc-y').value) || 0,
-    parseFloat(document.getElementById('np-loc-z').value) || 0
-  ];
-  obj.rot = [
-    parseFloat(document.getElementById('np-rot-x').value) || 0,
-    parseFloat(document.getElementById('np-rot-y').value) || 0,
-    parseFloat(document.getElementById('np-rot-z').value) || 0
-  ];
-  obj.scl = [
-    parseFloat(document.getElementById('np-scl-x').value) || 1,
-    parseFloat(document.getElementById('np-scl-y').value) || 1,
-    parseFloat(document.getElementById('np-scl-z').value) || 1
-  ];
-  updateUI();
-  state.needsRender = true;
-}
-
-function resetSelectedTransform() {
-  const obj = getSelectedObject();
-  if (!obj) return;
-  pushUndoSnapshot();
-  obj.pos = [0, 0, 0];
-  obj.rot = [0, 0, 0];
-  obj.scl = [1, 1, 1];
-  updateUI();
-  state.needsRender = true;
-  showToast('Reset Transform');
-}
-
-function renameSelectedObject(newName) {
-  const obj = getSelectedObject();
-  if (!obj || !newName.trim()) return;
-  obj.name = newName.trim();
-  updateUI();
-}
-
-function updateMaterialColor(hex) {
-  const obj = getSelectedObject();
-  if (!obj) return;
-  obj.colorHex = hex;
-  obj.colorRgb = hexToRgb(hex);
-  state.needsRender = true;
-}
-
-function updateMaterialParams() {
-  const obj = getSelectedObject();
-  if (!obj) return;
-  obj.metallic = parseFloat(document.getElementById('mat-metallic').value);
-  obj.roughness = parseFloat(document.getElementById('mat-roughness').value);
-  obj.specular = parseFloat(document.getElementById('mat-specular').value);
-  obj.emission = parseFloat(document.getElementById('mat-emission').value);
-  state.needsRender = true;
-}
-
-function updateWorldBg(hex) {
-  state.bgColor = hexToRgb(hex);
-  state.needsRender = true;
-}
-
-function updateSunPower(v) {
-  state.sunPower = parseFloat(v);
-  state.needsRender = true;
-}
-
-function updateAmbientPower(v) {
-  state.ambientPower = parseFloat(v);
-  state.needsRender = true;
-}
-
-function hexToRgb(hex) {
-  const n = parseInt(hex.replace('#', ''), 16);
-  return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255];
-}
-
-// Timeline & Animation Keyframes
-function setFrame(f) {
+function evaluateFrame(f) {
   state.frame = Math.max(1, Math.min(250, f));
   document.getElementById('frame-current-input').value = state.frame;
   document.getElementById('timeline-frame-badge').textContent = state.frame;
   const pct = ((state.frame - 1) / 249) * 100;
-  document.getElementById('timeline-scrub-head').style.left = `calc(${pct}% * 0.96 + 10px)`;
+  document.getElementById('timeline-scrub-head').style.left = `calc(${pct}% + 10px)`;
 
+  let anyModEval = false;
   state.objects.forEach(obj => {
-    if (obj.spinAnim) obj.rot[2] = ((state.frame - 1) / 250) * 360;
     if (obj.keyframes && obj.keyframes.length > 0) {
-      const sorted = [...obj.keyframes].sort((a, b) => a.frame - b.frame);
-      if (state.frame <= sorted[0].frame) {
-        obj.pos = [...sorted[0].pos];
-        obj.rot = [...sorted[0].rot];
-      } else if (state.frame >= sorted[sorted.length - 1].frame) {
-        const last = sorted[sorted.length - 1];
-        obj.pos = [...last.pos];
-        obj.rot = [...last.rot];
+      const kfs = obj.keyframes;
+      if (state.frame <= kfs[0].frame) {
+        obj.pos = [...kfs[0].pos]; obj.rot = [...kfs[0].rot]; obj.scl = [...kfs[0].scl];
+      } else if (state.frame >= kfs[kfs.length - 1].frame) {
+        const last = kfs[kfs.length - 1];
+        obj.pos = [...last.pos]; obj.rot = [...last.rot]; obj.scl = [...last.scl];
       } else {
-        for (let i = 0; i < sorted.length - 1; i++) {
-          const k0 = sorted[i], k1 = sorted[i + 1];
+        for (let i = 0; i < kfs.length - 1; i++) {
+          const k0 = kfs[i], k1 = kfs[i + 1];
           if (state.frame >= k0.frame && state.frame <= k1.frame) {
             const t = (state.frame - k0.frame) / Math.max(1, k1.frame - k0.frame);
-            const smoothT = t * t * (3 - 2 * t);
-            obj.pos = k0.pos.map((v, idx) => v + (k1.pos[idx] - v) * smoothT);
-            obj.rot = k0.rot.map((v, idx) => v + (k1.rot[idx] - v) * smoothT);
+            obj.pos = k0.pos.map((v, idx) => v + (k1.pos[idx] - v) * t);
+            obj.rot = k0.rot.map((v, idx) => v + (k1.rot[idx] - v) * t);
+            obj.scl = k0.scl.map((v, idx) => v + (k1.scl[idx] - v) * t);
             break;
           }
         }
@@ -5682,64 +5937,68 @@ function setFrame(f) {
     }
     if ((obj.modifiers || []).some(m => m.enabled && m.type === 'DISPLACE')) {
       evaluateModifiers(obj);
+      anyModEval = true;
     }
   });
-  updateUI();
+
+  if (anyModEval) updateUI();
   state.needsRender = true;
 }
 
-function insertKeyframe() {
-  const obj = getSelectedObject();
-  if (!obj) return;
-  obj.keyframes = obj.keyframes.filter(k => k.frame !== state.frame);
-  obj.keyframes.push({ frame: state.frame, pos: [...obj.pos], rot: [...obj.rot] });
-  renderKeyframesUI();
-  showToast(`Inserted Keyframe at Frame ${state.frame}`);
-}
-
-function clearSelectedKeyframes() {
-  const obj = getSelectedObject();
-  if (!obj) return;
-  obj.keyframes = [];
-  obj.spinAnim = false;
-  renderKeyframesUI();
-  showToast('Cleared Keyframes for ' + obj.name);
-}
-
-function renderKeyframesUI() {
-  const layer = document.getElementById('timeline-keyframes-layer');
-  layer.innerHTML = '';
-  const obj = getSelectedObject();
-  if (!obj || !obj.keyframes) return;
-  obj.keyframes.forEach(k => {
-    const pct = ((k.frame - 1) / 249) * 100;
-    const d = document.createElement('div');
-    d.className = 'keyframe-diamond';
-    d.style.left = `calc(${pct}% * 0.96 + 10px)`;
-    layer.appendChild(d);
-  });
-}
-
-function insertSpinKeyframe() {
-  const obj = getSelectedObject();
-  if (!obj) return;
-  obj.spinAnim = !obj.spinAnim;
-  showToast(obj.spinAnim ? '360° Turntable Spin Enabled' : 'Turntable Spin Disabled');
-  state.needsRender = true;
-}
-
-function togglePlayback() {
-  state.isPlaying = !state.isPlaying;
-  const btn = document.getElementById('btn-play-toggle');
-  btn.textContent = state.isPlaying ? '⏸' : '▶';
-  btn.classList.toggle('active', state.isPlaying);
+function setFrame(f) {
+  evaluateFrame(f);
 }
 
 function scrubTimeline(e) {
   const track = document.getElementById('timeline-track');
   const rect = track.getBoundingClientRect();
-  const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+  const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left - 10) / Math.max(1, rect.width - 20)));
   setFrame(Math.round(1 + ratio * 249));
+}
+
+let playTimer = null;
+function togglePlayback() {
+  state.isPlaying = !state.isPlaying;
+  const btn = document.getElementById('btn-play-toggle');
+  btn.classList.toggle('active', state.isPlaying);
+  btn.textContent = state.isPlaying ? '❚❚' : '▶';
+
+  if (state.isPlaying) {
+    playTimer = setInterval(() => {
+      let next = state.frame + 1;
+      if (next > 250) next = 1;
+      evaluateFrame(next);
+    }, 33);
+  } else {
+    clearInterval(playTimer);
+  }
+}
+
+// Export Wavefront OBJ & PNG Render Snapshot
+function exportSceneOBJ() {
+  closeAllMenus();
+  const obj = getSelectedObject();
+  if (!obj) { showToast('No object to export'); return; }
+  let out = `# Blender 3D Web Studio Export: ${obj.name}\n`;
+  const m = Mat4.compose(obj.pos, obj.rot, obj.scl);
+  const p = obj.positions;
+  for (let i = 0; i < p.length; i += 3) {
+    const x = p[i], y = p[i+1], z = p[i+2];
+    const wx = m[0]*x + m[4]*y + m[8]*z  + m[12];
+    const wy = m[1]*x + m[5]*y + m[9]*z  + m[13];
+    const wz = m[2]*x + m[6]*y + m[10]*z + m[14];
+    out += `v ${wx.toFixed(5)} ${wz.toFixed(5)} ${(-wy).toFixed(5)}\n`;
+  }
+  const vCount = p.length / 3;
+  for (let i = 1; i <= vCount; i += 3) {
+    out += `f ${i} ${i+1} ${i+2}\n`;
+  }
+  const blob = new Blob([out], { type: 'text/plain' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `${obj.name}.obj`;
+  a.click();
+  showToast('Exported ' + obj.name + '.obj');
 }
 
 function renderSnapshot() {
@@ -5749,946 +6008,389 @@ function renderSnapshot() {
   link.download = 'blender_render.png';
   link.href = canvas.toDataURL('image/png');
   link.click();
-  showToast('Rendered PNG Image');
+  showToast('Rendered PNG snapshot');
 }
 
-function exportSceneOBJ() {
-  closeAllMenus();
-  let lines = ['# Blender Web Studio .OBJ Export'];
-  let vOffset = 1;
-  state.objects.forEach(obj => {
-    lines.push(`o ${obj.name}`);
-    const m = Mat4.compose(obj.pos, obj.rot, obj.scl);
-    const p = obj.positions;
-    const count = p.length / 3;
-    for (let i = 0; i < count; i++) {
-      const vx = p[i*3], vy = p[i*3+1], vz = p[i*3+2];
-      const wx = m[0]*vx + m[4]*vy + m[8]*vz + m[12];
-      const wy = m[1]*vx + m[5]*vy + m[9]*vz + m[13];
-      const wz = m[2]*vx + m[6]*vy + m[10]*vz + m[14];
-      lines.push(`v ${wx.toFixed(5)} ${wz.toFixed(5)} ${(-wy).toFixed(5)}`);
-    }
-    for (let i = 0; i < count; i += 3) {
-      lines.push(`f ${vOffset + i} ${vOffset + i + 1} ${vOffset + i + 2}`);
-    }
-    vOffset += count;
-  });
-  const blob = new Blob([lines.join('\n')], { type: 'text/plain' });
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
-  a.download = 'blender_export.obj';
-  a.click();
-  showToast('Exported blender_export.obj');
+function addHelperEntity(type, name) {
+  const p = new Float32Array([
+    -0.25,-0.25,0, 0.25,-0.25,0, 0.25,0.25,0,
+    -0.25,-0.25,0, 0.25,0.25,0, -0.25,0.25,0
+  ]);
+  const n = new Float32Array(18);
+  for (let i = 2; i < 18; i += 3) n[i] = 1;
+  const u = new Float32Array([0,0, 1,0, 1,1, 0,0, 1,1, 0,1]);
+  const obj = createSceneObject(name, p, n, u, type === 'LIGHT' ? '#ffd54f' : '#81d4fa', type);
+  obj.pos = [1.8, 1.4, 1.6];
+  updateUI();
+  showToast('Added ' + name);
 }
 
-function resetSceneToDefaultCube() {
+// Workspace Switcher & Multi-Pane Workstation Layout
+function setWorkspace(tabEl, wsName) {
+  document.querySelectorAll('.ws-tab').forEach(t => t.classList.remove('active'));
+  if (tabEl) tabEl.classList.add('active');
+
+  const brushPane = document.getElementById('brush-pane');
+  const lowerRow = document.getElementById('lower-node-row');
+  const nodePane = document.getElementById('node-pane');
+  const scriptPane = document.getElementById('script-pane');
+
+  brushPane.classList.remove('open');
+  lowerRow.classList.remove('open');
+  nodePane.classList.remove('open');
+  scriptPane.classList.remove('open');
+
+  if (wsName === 'Layout') {
+    setInteractionMode('OBJECT');
+    closeWorkspaceDrawer();
+    fitViewportFull();
+  } else if (wsName === 'Modeling') {
+    setInteractionMode('EDIT');
+    brushPane.classList.add('open');
+    closeWorkspaceDrawer();
+  } else if (wsName === 'Sculpting') {
+    setInteractionMode('SCULPT');
+    brushPane.classList.add('open');
+    const toolBtn = document.querySelector('#prop-tabs .prop-tab-btn[title^="Active Tool"]');
+    switchPropTab('TOOL', toolBtn || null);
+    closeWorkspaceDrawer();
+  } else if (wsName === 'Geometry Nodes') {
+    lowerRow.classList.add('open');
+    nodePane.classList.add('open');
+    scriptPane.classList.add('open');
+    switchNodeGraph('GEO', document.querySelector('#node-pane .mini-pill'));
+    closeWorkspaceDrawer();
+  } else if (wsName === 'Shading') {
+    setShadingMode('MATERIAL');
+    lowerRow.classList.add('open');
+    nodePane.classList.add('open');
+    switchNodeGraph('SHD', document.querySelectorAll('#node-pane .mini-pill')[1]);
+    closeWorkspaceDrawer();
+  } else if (wsName === 'Compositing') {
+    lowerRow.classList.add('open');
+    nodePane.classList.add('open');
+    switchNodeGraph('CMP', document.querySelectorAll('#node-pane .mini-pill')[2]);
+    closeWorkspaceDrawer();
+  } else if (wsName === 'Scripting') {
+    lowerRow.classList.add('open');
+    scriptPane.classList.add('open');
+    closeWorkspaceDrawer();
+  } else if (wsName === 'UV Editing') {
+    setShadingMode('MATERIAL');
+    lowerRow.classList.add('open');
+    scriptPane.classList.add('open');
+    openWorkspaceDrawer(wsName);
+  } else if (wsName === 'Texture Paint') {
+    setShadingMode('MATERIAL');
+    brushPane.classList.add('open');
+    openWorkspaceDrawer(wsName);
+  } else if (wsName === 'Animation') {
+    if (!state.isPlaying) togglePlayback();
+    openWorkspaceDrawer(wsName);
+  } else if (wsName === 'Rendering') {
+    setShadingMode('RENDERED');
+    openWorkspaceDrawer(wsName);
+  }
+
+  state.needsRender = true;
+}
+
+function switchNodeGraph(kind, pillEl) {
+  const parent = document.getElementById('node-pane');
+  parent.querySelectorAll('.mini-pill').forEach(p => p.classList.remove('active'));
+  if (pillEl) pillEl.classList.add('active');
+
+  const lbl = document.getElementById('node-tree-label');
+  const h1 = document.getElementById('n1-hdr'), h2 = document.getElementById('n2-hdr'), h3 = document.getElementById('n3-hdr');
+  h1.className = 'blender-node-hdr'; h2.className = 'blender-node-hdr'; h3.className = 'blender-node-hdr';
+
+  if (kind === 'GEO') {
+    lbl.textContent = '🧩 Geometry Nodes — Mesh Eval';
+    h1.classList.add('node-hdr-geo'); h1.textContent = 'Group Input';
+    h2.classList.add('node-hdr-shd'); h2.textContent = 'Set Position';
+    h3.classList.add('node-hdr-cmp'); h3.textContent = 'Group Output';
+    document.getElementById('n1-s1').textContent = 'Geometry'; document.getElementById('n1-s2').textContent = 'Position';
+    document.getElementById('n2-s1').textContent = 'Geometry'; document.getElementById('n2-s2').textContent = 'Offset';
+    document.getElementById('n3-s1').textContent = 'Geometry'; document.getElementById('n3-s2').textContent = 'Material';
+  } else if (kind === 'SHD') {
+    lbl.textContent = '🎨 Shader Editor — Principled BSDF';
+    h1.classList.add('node-hdr-shd'); h1.textContent = 'Tex Coord / UV';
+    h2.classList.add('node-hdr-geo'); h2.textContent = 'Principled BSDF';
+    h3.classList.add('node-hdr-cmp'); h3.textContent = 'Material Output';
+    document.getElementById('n1-s1').textContent = 'UV'; document.getElementById('n1-s2').textContent = 'Generated';
+    document.getElementById('n2-s1').textContent = 'Base Color'; document.getElementById('n2-s2').textContent = 'Roughness';
+    document.getElementById('n3-s1').textContent = 'Surface'; document.getElementById('n3-s2').textContent = 'Displacement';
+  } else {
+    lbl.textContent = '🎞 Compositor — Render Layers';
+    h1.classList.add('node-hdr-cmp'); h1.textContent = 'Render Layers';
+    h2.classList.add('node-hdr-geo'); h2.textContent = 'Glare / Color';
+    h3.classList.add('node-hdr-shd'); h3.textContent = 'Composite';
+    document.getElementById('n1-s1').textContent = 'Image'; document.getElementById('n1-s2').textContent = 'Depth';
+    document.getElementById('n2-s1').textContent = 'Image'; document.getElementById('n2-s2').textContent = 'Mix';
+    document.getElementById('n3-s1').textContent = 'Image'; document.getElementById('n3-s2').textContent = 'Alpha';
+  }
+}
+
+function openWorkspaceDrawer(wsName) {
+  const drawer = document.getElementById('workspace-drawer');
+  const body = document.getElementById('drawer-body');
+  document.getElementById('drawer-title').textContent = wsName + ' — Editor & Tools';
+  drawer.classList.add('show');
+  drawer.classList.add('workspace-dock');
+  drawer.dataset.workspace = wsName;
+  drawer.dataset.sculpt = '0';
+
+  if (wsName === 'UV Editing') {
+    body.innerHTML = `<div class="ws-tools"><div class="ws-panel-title">UV Tools</div><div class="ws-tool-grid"><button class="ws-tool active" onclick="autoGenerateUVs()">Box Project</button><button class="ws-tool" onclick="applyProceduralCheckerTexture()">Checker Grid</button></div></div><div class="ws-editor"><div class="ws-subbar"><span>UV Editor (0.0 - 1.0)</span></div><div class="ws-editor-surface"><div class="ws-uv-grid"><div class="ws-uv-island" style="left:12%;top:14%;width:32%;height:28%;"></div><div class="ws-uv-island" style="left:52%;top:22%;width:34%;height:36%;"></div></div></div></div><div class="ws-properties"><div class="ws-panel-title">UV Map</div><div class="ws-panel-content"><div class="ws-note">Active UV: UVMap</div><button class="blender-btn" onclick="autoGenerateUVs()">Regenerate UVs</button></div></div>`;
+  } else if (wsName === 'Texture Paint') {
+    body.innerHTML = `<div class="ws-tools"><div class="ws-panel-title">Paint Brushes</div><div class="ws-tool-grid"><button class="ws-tool active" onclick="applyProceduralCheckerTexture()">Checker Map</button><button class="ws-tool" onclick="triggerTextureImport()">Load Image</button></div></div><div class="ws-editor"><div class="ws-subbar"><span>Image Canvas</span></div><div class="ws-editor-surface"><div class="ws-image-checker"></div></div></div><div class="ws-properties"><div class="ws-panel-title">Brush</div><div class="ws-panel-content"><button class="blender-btn primary" onclick="triggerTextureImport()">Open Texture (.png/.jpg)</button><button class="blender-btn danger" onclick="clearSelectedTexture()">Clear Texture</button></div></div>`;
+  } else if (wsName === 'Animation') {
+    body.innerHTML = `<div class="ws-tools"><div class="ws-panel-title">Keying</div><div class="ws-tool-grid"><button class="ws-tool active" onclick="insertKeyframe('LOCROT')">Insert Key</button><button class="ws-tool" onclick="insertSpinKeyframe()">Spin Loop</button></div></div><div class="ws-editor"><div class="ws-subbar"><button onclick="togglePlayback()">Play / Pause</button><button onclick="setFrame(1)">Frame 1</button></div><div class="ws-editor-surface"><div class="ws-timeline-ruler"><span>1</span><span>60</span><span>120</span><span>180</span><span>250</span></div><div class="ws-key-row"><span class="ws-key" style="left:12px;"></span><span class="ws-key" style="left:110px;"></span><span class="ws-key" style="left:240px;"></span></div></div></div><div class="ws-properties"><div class="ws-panel-title">Playback</div><div class="ws-panel-content"><div class="ws-note">Frame range: 1 - 250</div><button class="blender-btn" onclick="clearSelectedKeyframes()">Clear Keys</button></div></div>`;
+  } else if (wsName === 'Rendering') {
+    body.innerHTML = `<div class="ws-tools"><div class="ws-panel-title">Render</div><div class="ws-tool-grid"><button class="ws-tool active" onclick="renderSnapshot()">Render PNG</button><button class="ws-tool" onclick="setShadingMode('MATERIAL')">Material View</button></div></div><div class="ws-editor"><div class="ws-subbar"><span>Cycles / WebGL Viewport Render</span></div><div class="ws-editor-surface ws-grid-bg" style="display:flex;align-items:center;justify-content:center;"><button class="blender-btn primary" style="width:auto;" onclick="renderSnapshot()">Capture Viewport Snapshot (.PNG)</button></div></div><div class="ws-properties"><div class="ws-panel-title">Output</div><div class="ws-panel-content"><div class="ws-field"><span>Engine</span><select><option>WebGL Real-Time</option><option>Cycles Preview</option></select></div></div></div>`;
+  }
+}
+
+function closeWorkspaceDrawer() {
+  const drawer = document.getElementById('workspace-drawer');
+  drawer.classList.remove('show');
+  drawer.classList.remove('workspace-dock');
+  delete drawer.dataset.workspace;
+  delete drawer.dataset.sculpt;
+}
+
+// New Job Reset (Resets cleanly to Object Mode + Cube)
+function createNewJob() {
   closeAllMenus();
+  if (state.isPlaying) togglePlayback();
   while (state.objects.length) {
     const o = state.objects.pop();
     if (gl) {
-      gl.deleteBuffer(o.posBuf);
-      gl.deleteBuffer(o.normBuf);
-      gl.deleteBuffer(o.uvBuf);
-      gl.deleteBuffer(o.wireBuf);
+      gl.deleteBuffer(o.posBuf); gl.deleteBuffer(o.normBuf); gl.deleteBuffer(o.uvBuf); gl.deleteBuffer(o.wireBuf);
       if (o.texture) gl.deleteTexture(o.texture);
     }
   }
   state.selectedId = null;
-  objIdCounter = 1;
-  resetVisibilityAndSelectability();
-  addPrimitive('CUBE');
-  fitViewportFull();
-}
-
-// New Job: Clears scene, resets to Object Mode, adds fresh Cube, closes drawers & fits full view
-function createNewJob() {
-  closeAllMenus();
-  closeWorkspaceDrawer();
-  state.isPlaying = false;
-  const playBtn = document.getElementById('btn-play-toggle');
-  if (playBtn) {
-    playBtn.textContent = '▶';
-    playBtn.classList.remove('active');
-  }
   state.undoStack = [];
   state.redoStack = [];
-  state.modalAction = null;
-  state.axisConstraint = null;
-  state.activeTool = 'SELECT';
+  state.frame = 1;
+  state.camTarget = [0, 0, 0];
+  state.camDistance = 6.5;
+  state.camYaw = 0.785;
+  state.camPitch = 0.52;
+  state.isOrtho = false;
+  state.focalLength = 50;
+  state.xrayEnabled = false;
+  document.getElementById('btn-xray').classList.remove('active');
+  document.getElementById('np-focal-len').value = 50;
+  setShadingMode('SOLID');
   setActiveTool('SELECT');
   setInteractionMode('OBJECT');
-  setShadingMode('SOLID');
-  resetSceneToDefaultCube();
-  setFrame(1);
-  showToast('New Job Ready — Object Mode');
-}
-
-// Workstation Pane & Real Sculpting Controls
-const sculptState = {
-  brush: 'Draw',
-  radius: 35,
-  strength: 0.5,
-  direction: 1,
-  hardness: 0.0,
-  autoSmooth: 0.0,
-  symmetry: { x: false, y: false, z: false }
-};
-let isSculpting = false;
-let lastSculptMouse = [0, 0];
-
-const SCULPT_BRUSHES = [
-  'Draw', 'Draw Sharp', 'Clay', 'Clay Strips', 'Clay Thumb', 'Layer',
-  'Inflate', 'Blob', 'Crease', 'Smooth', 'Flatten', 'Fill',
-  'Scrape', 'Multi-plane Scrape', 'Pinch', 'Grab', 'Elastic Deform',
-  'Snake Hook', 'Thumb', 'Pose', 'Nudge', 'Rotate', 'Slide Relax',
-  'Boundary', 'Cloth', 'Simplify', 'Mask', 'Box Mask', 'Lasso Mask',
-  'Draw Face Sets', 'Paint', 'Smear'
-];
-
-function sculptBrushIcon(name) {
-  const n = (name || '').toLowerCase();
-  const base = (body) => `<svg viewBox="0 0 32 32" fill="none" aria-hidden="true">
-    <defs>
-      <radialGradient id="sb-ball" cx="35%" cy="28%" r="70%">
-        <stop offset="0%" stop-color="#f2f2f2"/>
-        <stop offset="55%" stop-color="#9e9e9e"/>
-        <stop offset="100%" stop-color="#525252"/>
-      </radialGradient>
-    </defs>
-    <circle cx="16" cy="17" r="10.5" fill="url(#sb-ball)" stroke="#232323" stroke-width="1"/>
-    ${body}
-  </svg>`;
-
-  if (n.includes('sharp') || n.includes('crease')) {
-    return base(`<path d="M9 17 Q16 23 23 17" stroke="#222" stroke-width="2.2" stroke-linecap="round"/><path d="M16 5 L16 14 M13 11 L16 14 L19 11" stroke="#64b5f6" stroke-width="2" stroke-linecap="round"/>`);
-  }
-  if (n.includes('clay') || n.includes('layer')) {
-    return base(`<rect x="9" y="11" width="14" height="5" rx="2" fill="#64b5f6" opacity="0.85"/><path d="M9 18 H23" stroke="#e3f2fd" stroke-width="1.5"/>`);
-  }
-  if (n.includes('inflate') || n.includes('blob')) {
-    return base(`<circle cx="16" cy="16" r="6.5" stroke="#64b5f6" stroke-width="2" fill="rgba(100,181,246,0.22)"/><path d="M16 6 V9 M16 23 V26 M6 16 H9 M23 16 H26" stroke="#90caf9" stroke-width="1.8"/>`);
-  }
-  if (n.includes('smooth') || n.includes('relax')) {
-    return base(`<path d="M8 17 C12 12, 20 22, 24 17" stroke="#ef5350" stroke-width="2.3" stroke-linecap="round"/>`);
-  }
-  if (n.includes('flatten') || n.includes('scrape') || n.includes('fill')) {
-    return base(`<line x1="7" y1="12" x2="25" y2="12" stroke="#ef5350" stroke-width="2.4" stroke-linecap="round"/><path d="M16 15 V21" stroke="#ffcdd2" stroke-width="1.6"/>`);
-  }
-  if (n.includes('pinch')) {
-    return base(`<path d="M7 16 H13 M11 13 L13.5 16 L11 19 M25 16 H19 M21 13 L18.5 16 L21 19" stroke="#ef5350" stroke-width="2" stroke-linecap="round"/>`);
-  }
-  if (n.includes('grab') || n.includes('elastic') || n.includes('snake') || n.includes('thumb') || n.includes('pose') || n.includes('nudge')) {
-    return base(`<path d="M12 22 C13 15, 19 13, 23 8" stroke="#ffb74d" stroke-width="2.6" stroke-linecap="round"/><circle cx="23" cy="8" r="2.3" fill="#ffe082"/>`);
-  }
-  if (n.includes('rotate')) {
-    return base(`<path d="M22 14 A6 6 0 1 0 18 22" stroke="#ffb74d" stroke-width="2" stroke-linecap="round"/><polyline points="20 11 22.5 14 19.5 15.5" stroke="#ffb74d" stroke-width="1.8"/>`);
-  }
-  if (n.includes('mask')) {
-    return base(`<path d="M9 13 C12 9, 20 9, 23 13 C24 19, 20 24, 16 24 C12 24, 8 19, 9 13 Z" fill="rgba(35,35,35,0.75)" stroke="#111" stroke-width="1.2"/>`);
-  }
-  if (n.includes('face sets')) {
-    return base(`<path d="M16 7 L24 13 L21 23 L11 23 L8 13 Z" fill="rgba(102,187,106,0.45)" stroke="#81c784" stroke-width="1.6"/>`);
-  }
-  if (n.includes('paint') || n.includes('smear')) {
-    return base(`<path d="M10 21 C13 13, 18 19, 22 11" stroke="#ba68c8" stroke-width="3" stroke-linecap="round"/>`);
-  }
-  // Default Draw / Standard Blue Sculpt Sphere
-  return base(`<path d="M10 13 Q16 6 22 13" stroke="#64b5f6" stroke-width="2.4" stroke-linecap="round"/><path d="M16 11 V5 M13.5 7.5 L16 5 L18.5 7.5" stroke="#90caf9" stroke-width="1.8" stroke-linecap="round"/>`);
-}
-
-function buildSculptBrushShelf() {
-  const shelf = document.getElementById('sculpt-brush-shelf');
-  if (!shelf) return;
-  shelf.innerHTML = SCULPT_BRUSHES.map(name => `
-    <button type="button" class="sculpt-brush-btn ${sculptState.brush === name ? 'active' : ''}"
-      data-brush="${name}" title="${name}" onclick="selectBrush(this, '${name}')">
-      ${sculptBrushIcon(name)}
-    </button>
-  `).join('');
-}
-
-function selectBrush(btnEl, name) {
-  sculptState.brush = name;
-  document.querySelectorAll('.brush-tile, .sculpt-brush-btn').forEach(b => {
-    b.classList.toggle('active', b.dataset.brush === name);
-  });
-  const hdrSel = document.getElementById('sculpt-header-brush');
-  if (hdrSel && hdrSel.value !== name) hdrSel.value = name;
-  if (state.interactionMode !== 'SCULPT') setInteractionMode('SCULPT');
-  updateSculptToolProperties();
-  showToast('Sculpt Brush: ' + name);
-}
-
-function updateBrushRadius(val) {
-  sculptState.radius = Math.max(5, Math.min(250, parseFloat(val) || 35));
-  const lbl = document.getElementById('brush-rad-val');
-  if (lbl) lbl.textContent = sculptState.radius + 'px';
-  const hdrRad = document.getElementById('sculpt-header-radius');
-  if (hdrRad) hdrRad.value = sculptState.radius;
-  const sld = document.getElementById('brush-rad-slider');
-  if (sld) sld.value = sculptState.radius;
-  const propRad = document.getElementById('prop-sculpt-rad');
-  if (propRad) propRad.value = sculptState.radius;
-  const ring = document.getElementById('sculpt-cursor-ring');
-  if (ring) {
-    ring.style.width = (sculptState.radius * 2) + 'px';
-    ring.style.height = (sculptState.radius * 2) + 'px';
-  }
-}
-
-function updateSculptStrengthFloat(val) {
-  const f = Math.max(0, Math.min(2, parseFloat(val) || 0.5));
-  sculptState.strength = f;
-  const hdrStr = document.getElementById('sculpt-header-strength');
-  if (hdrStr) hdrStr.value = f.toFixed(3);
-  const propStr = document.getElementById('prop-sculpt-str');
-  if (propStr) propStr.value = f;
-}
-
-function toggleSculptSymmetry(axis, btn) {
-  sculptState.symmetry[axis] = !sculptState.symmetry[axis];
-  const on = sculptState.symmetry[axis];
-  document.querySelectorAll(`#sculpt-head-${axis}, #prop-sym-${axis}`).forEach(el => {
-    if (el) el.classList.toggle('active', on);
-  });
-  showToast(`Symmetry ${axis.toUpperCase()}: ${on ? 'ON' : 'OFF'}`);
-}
-
-function setDyntopoEnabled(checked) {
-  const c1 = document.getElementById('sculpt-head-dyntopo');
-  const c2 = document.getElementById('dynamic-topology-toggle');
-  const c3 = document.getElementById('prop-dyntopo-chk');
-  if (c1) c1.checked = checked;
-  if (c2) c2.checked = checked;
-  if (c3) c3.checked = checked;
-  showToast('Dynamic Topology: ' + (checked ? 'Enabled' : 'Disabled'));
-}
-
-function updateSculptToolProperties() {
-  const pane = document.getElementById('tab-TOOL');
-  if (!pane) return;
-  const bName = sculptState.brush;
-  pane.innerHTML = `
-    <div class="sculpt-preview-card">
-      <div class="sculpt-preview-thumb">${sculptBrushIcon(bName)}</div>
-      <div class="sculpt-preview-bar">
-        <div class="sculpt-preview-name"><span>${bName}</span><span>▾</span></div>
-        <button class="vp-icon-btn" onclick="smoothEntireMesh()" title="Smooth Mesh">~</button>
-        <button class="vp-icon-btn" onclick="subdivideSelectedMesh()" title="Subdivide Mesh">+</button>
-      </div>
-    </div>
-
-    <div class="prop-section" style="margin-top:6px;">
-      <div class="prop-section-header">▼ Brush Settings</div>
-      <div class="prop-section-body">
-        <div class="prop-row">
-          <div class="prop-label">Radius</div>
-          <div class="blender-num-row" style="flex:1;"><input id="prop-sculpt-rad" class="blender-num-input" type="number" min="5" max="250" value="${sculptState.radius}" onchange="updateBrushRadius(this.value)"></div>
-        </div>
-        <div class="prop-row">
-          <div class="prop-label">Strength</div>
-          <div class="blender-num-row" style="flex:1;"><input id="prop-sculpt-str" class="blender-num-input" type="number" min="0" max="2" step="0.05" value="${sculptState.strength.toFixed(3)}" onchange="updateSculptStrengthFloat(this.value)"></div>
-        </div>
-        <div class="prop-row">
-          <div class="prop-label">Direction</div>
-          <div style="display:flex;gap:4px;flex:1;">
-            <button class="blender-btn ${sculptState.direction === 1 ? 'primary' : ''}" onclick="setSculptDirection('ADD');updateSculptToolProperties()">Add (+)</button>
-            <button class="blender-btn ${sculptState.direction === -1 ? 'primary' : ''}" onclick="setSculptDirection('SUB');updateSculptToolProperties()">Subtract (−)</button>
-          </div>
-        </div>
-        <div class="prop-row">
-          <div class="prop-label">Auto-Smooth</div>
-          <div class="blender-num-row" style="flex:1;"><input class="blender-num-input" type="number" min="0" max="1" step="0.05" value="${sculptState.autoSmooth.toFixed(3)}" onchange="sculptState.autoSmooth=parseFloat(this.value)||0"></div>
-        </div>
-        <div class="prop-row">
-          <div class="prop-label">Hardness</div>
-          <div class="blender-num-row" style="flex:1;"><input class="blender-num-input" type="number" min="0" max="1" step="0.05" value="${sculptState.hardness.toFixed(3)}" onchange="sculptState.hardness=parseFloat(this.value)||0"></div>
-        </div>
-      </div>
-    </div>
-
-    <div class="prop-section">
-      <div class="prop-section-header">▼ Symmetry</div>
-      <div class="prop-section-body">
-        <div class="prop-row">
-          <div class="prop-label">Mirror</div>
-          <div style="display:flex;gap:4px;flex:1;">
-            <button id="prop-sym-x" class="blender-btn ${sculptState.symmetry.x ? 'primary' : ''}" onclick="toggleSculptSymmetry('x',this)">X</button>
-            <button id="prop-sym-y" class="blender-btn ${sculptState.symmetry.y ? 'primary' : ''}" onclick="toggleSculptSymmetry('y',this)">Y</button>
-            <button id="prop-sym-z" class="blender-btn ${sculptState.symmetry.z ? 'primary' : ''}" onclick="toggleSculptSymmetry('z',this)">Z</button>
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <div class="prop-section">
-      <div class="prop-section-header">▼ Dyntopo &amp; Remesh</div>
-      <div class="prop-section-body">
-        <label class="popover-chk-row" style="padding:2px 0;">
-          <span>Dynamic Topology</span>
-          <input id="prop-dyntopo-chk" type="checkbox" checked onchange="setDyntopoEnabled(this.checked)">
-        </label>
-        <div class="prop-row">
-          <div class="prop-label">Detail Size</div>
-          <div class="blender-num-row" style="flex:1;"><input class="blender-num-input" type="number" value="12.00" step="1"></div>
-        </div>
-        <div style="display:flex;gap:4px;">
-          <button class="blender-btn" onclick="subdivideSelectedMesh()">Subdivide x4</button>
-          <button class="blender-btn" onclick="smoothEntireMesh()">Smooth Mesh</button>
-        </div>
-        <button class="blender-btn primary" onclick="exitSculptModeToObject()">Return to Object Mode</button>
-      </div>
-    </div>
-  `;
-}
-
-function exitSculptModeToObject() {
-  closeAllMenus();
-  closeWorkspaceDrawer();
-  setInteractionMode('OBJECT');
-  const objTab = document.querySelectorAll('#prop-tabs .prop-tab-btn')[7];
-  if (objTab) switchPropTab('OBJECT', objTab);
-  showToast('Returned to Object Mode');
-}
-
-function selectAllObjects() {
-  closeAllMenus();
-  const first = state.objects.find(o => isObjectSelectableInViewport(o));
-  if (first) selectObject(first.id);
-  showToast('Selected All Visible Objects');
-}
-
-function deselectAllObjects() {
-  closeAllMenus();
-  state.selectedId = null;
-  updateUI();
-  state.needsRender = true;
-  showToast('Deselected All');
-}
-
-function invertObjectSelection() {
-  closeAllMenus();
-  const others = state.objects.filter(o => o.id !== state.selectedId && isObjectSelectableInViewport(o));
-  if (others.length) selectObject(others[0].id);
-  showToast('Inverted Selection');
-}
-
-function addHelperEntity(entityType, baseName) {
-  pushUndoSnapshot();
-  const pos = [], norm = [], uv = [];
-  const s = 0.45;
-  function tri(p1, p2, p3) {
-    pos.push(...p1, ...p2, ...p3);
-    norm.push(0, 0, 1, 0, 0, 1, 0, 0, 1);
-    uv.push(0, 0, 1, 0, 0.5, 1);
-  }
-  tri([-s, 0, 0], [s, 0, 0], [0, 0, s*1.6]);
-  tri([0, -s, 0], [0, s, 0], [0, 0, s*1.6]);
-  tri([-s, 0, 0], [s, 0, 0], [0, 0, -s*1.6]);
-  const count = state.objects.filter(o => o.name.startsWith(baseName)).length;
-  const finalName = count > 0 ? `${baseName}.${String(count).padStart(3, '0')}` : baseName;
-  const col = entityType === 'LIGHT' ? '#ffd54f' : entityType === 'CAMERA' ? '#90caf9' : '#b0bec5';
-  const obj = createSceneObject(finalName, new Float32Array(pos), new Float32Array(norm), new Float32Array(uv), col, entityType);
-  obj.pos = [(state.objects.length - 1) * 1.4, 0, 1.5];
-  updateUI();
-  state.needsRender = true;
-  showToast(`Added ${entityType}: ${finalName}`);
-}
-
-function smoothEntireMesh() {
-  const obj = getSelectedObject();
-  if (!obj) return;
-  pushUndoSnapshot();
-  const p = obj.basePositions;
-  const map = new Map();
-  const keyOf = (x, y, z) => `${Math.round(x*1000)},${Math.round(y*1000)},${Math.round(z*1000)}`;
-  for (let i = 0; i < p.length; i += 3) {
-    const k = keyOf(p[i], p[i+1], p[i+2]);
-    if (!map.has(k)) map.set(k, { sum: [0,0,0], cnt: 0 });
-    const e = map.get(k);
-    e.sum[0] += p[i]; e.sum[1] += p[i+1]; e.sum[2] += p[i+2]; e.cnt++;
-  }
-  for (let i = 0; i < p.length; i += 9) {
-    const cx = (p[i]+p[i+3]+p[i+6])/3, cy = (p[i+1]+p[i+4]+p[i+7])/3, cz = (p[i+2]+p[i+5]+p[i+8])/3;
-    for (let v = 0; v < 3; v++) {
-      const idx = i + v*3;
-      p[idx]   = p[idx]*0.72 + cx*0.28;
-      p[idx+1] = p[idx+1]*0.72 + cy*0.28;
-      p[idx+2] = p[idx+2]*0.72 + cz*0.28;
-    }
-  }
-  obj.baseNormals = recomputeNormals(p);
-  evaluateModifiers(obj);
-  updateUI();
-  state.needsRender = true;
-  showToast('Smoothed Mesh: ' + obj.name);
-}
-
-// Local Dynamic Topology helper: subdivides only triangles inside the sculpt brush circle
-function refineSculptBrushTriangles(obj, worldCenter, worldRadius, model, invModel, targetTris = 18000) {
-  const p = obj.basePositions;
-  const u = obj.baseUvs;
-  const triCount = p.length / 9;
-  if (triCount >= targetTris) return false;
-
-  const newPos = [];
-  const newUv = [];
-  let subdividedAny = false;
-  const maxSubdivRadius = worldRadius * 1.15;
-
-  for (let i = 0; i < p.length; i += 9) {
-    const cx = (p[i] + p[i+3] + p[i+6]) / 3;
-    const cy = (p[i+1] + p[i+4] + p[i+7]) / 3;
-    const cz = (p[i+2] + p[i+5] + p[i+8]) / 3;
-    const wx = model[0]*cx + model[4]*cy + model[8]*cz + model[12];
-    const wy = model[1]*cx + model[5]*cy + model[9]*cz + model[13];
-    const wz = model[2]*cx + model[6]*cy + model[10]*cz + model[14];
-
-    const dist = Math.hypot(wx - worldCenter[0], wy - worldCenter[1], wz - worldCenter[2]);
-    const e01 = Math.hypot(p[i+3]-p[i], p[i+4]-p[i+1], p[i+5]-p[i+2]);
-    const e12 = Math.hypot(p[i+6]-p[i+3], p[i+7]-p[i+4], p[i+8]-p[i+5]);
-    const e20 = Math.hypot(p[i]-p[i+6], p[i+1]-p[i+7], p[i+2]-p[i+8]);
-    const maxEdge = Math.max(e01, e12, e20);
-
-    if (dist < maxSubdivRadius && maxEdge > 0.045 && (newPos.length / 9) < targetTris) {
-      subdividedAny = true;
-      const v0 = [p[i], p[i+1], p[i+2]];
-      const v1 = [p[i+3], p[i+4], p[i+5]];
-      const v2 = [p[i+6], p[i+7], p[i+8]];
-      const m01 = [(v0[0]+v1[0])*0.5, (v0[1]+v1[1])*0.5, (v0[2]+v1[2])*0.5];
-      const m12 = [(v1[0]+v2[0])*0.5, (v1[1]+v2[1])*0.5, (v1[2]+v2[2])*0.5];
-      const m20 = [(v2[0]+v0[0])*0.5, (v2[1]+v0[1])*0.5, (v2[2]+v0[2])*0.5];
-
-      const ui = (i / 9) * 6;
-      const t0 = [u[ui]||0, u[ui+1]||0], t1 = [u[ui+2]||0, u[ui+3]||0], t2 = [u[ui+4]||0, u[ui+5]||0];
-      const tm01 = [(t0[0]+t1[0])*0.5, (t0[1]+t1[1])*0.5];
-      const tm12 = [(t1[0]+t2[0])*0.5, (t1[1]+t2[1])*0.5];
-      const tm20 = [(t2[0]+t0[0])*0.5, (t2[1]+t0[1])*0.5];
-
-      newPos.push(...v0, ...m01, ...m20, ...m01, ...v1, ...m12, ...m20, ...m12, ...v2, ...m01, ...m12, ...m20);
-      newUv.push(...t0, ...tm01, ...tm20, ...tm01, ...t1, ...tm12, ...tm20, ...tm12, ...t2, ...tm01, ...tm12, ...tm20);
-    } else {
-      newPos.push(p[i], p[i+1], p[i+2], p[i+3], p[i+4], p[i+5], p[i+6], p[i+7], p[i+8]);
-      const ui = (i / 9) * 6;
-      newUv.push(u[ui]||0, u[ui+1]||0, u[ui+2]||0, u[ui+3]||0, u[ui+4]||0, u[ui+5]||0);
-    }
-  }
-
-  if (subdividedAny) {
-    obj.basePositions = new Float32Array(newPos);
-    obj.baseNormals = recomputeNormals(obj.basePositions);
-    obj.baseUvs = new Float32Array(newUv);
-  }
-  return subdividedAny;
-}
-
-// Interactive Viewport Sculpting Deformer (supports Dynamic Topology + Mirror Symmetry X/Y/Z + Direction +/-)
-function applySculptStroke(mx, my, dx, dy) {
-  const obj = getSelectedObject();
-  if (!obj) return;
-  const rect = canvas.getBoundingClientRect();
-  const w = Math.max(rect.width, 1), h = Math.max(rect.height, 1);
-
-  const { viewProj, eye } = getCameraMatrices();
-  const model = Mat4.compose(obj.pos, obj.rot, obj.scl);
-  const invModel = invertAffineMat4(model);
-
-  const ndcX = (mx / w) * 2 - 1;
-  const ndcY = 1 - (my / h) * 2;
-  const invVP = invertMat4(viewProj);
-  if (!invVP) return;
-
-  const nearPt = unprojectPoint(ndcX, ndcY, -1, invVP);
-  const farPt = unprojectPoint(ndcX, ndcY, 1, invVP);
-  let rDir = [farPt[0]-nearPt[0], farPt[1]-nearPt[1], farPt[2]-nearPt[2]];
-  const rLen = Math.hypot(rDir[0], rDir[1], rDir[2]) || 1;
-  rDir = [rDir[0]/rLen, rDir[1]/rLen, rDir[2]/rLen];
-
-  const p = obj.basePositions;
-  const n = obj.baseNormals;
-  let bestT = Infinity;
-  let hitWorld = null;
-  let hitNormal = [0, 0, 1];
-
-  for (let i = 0; i < p.length; i += 9) {
-    const v0 = transformPoint(model, [p[i], p[i+1], p[i+2]]);
-    const v1 = transformPoint(model, [p[i+3], p[i+4], p[i+5]]);
-    const v2 = transformPoint(model, [p[i+6], p[i+7], p[i+8]]);
-    const t = intersectRayTriangle(nearPt, rDir, v0, v1, v2);
-    if (t !== null && t > 0 && t < bestT) {
-      bestT = t;
-      hitWorld = [nearPt[0] + rDir[0]*t, nearPt[1] + rDir[1]*t, nearPt[2] + rDir[2]*t];
-      const e1 = [v1[0]-v0[0], v1[1]-v0[1], v1[2]-v0[2]];
-      const e2 = [v2[0]-v0[0], v2[1]-v0[1], v2[2]-v0[2]];
-      let fn = [e1[1]*e2[2]-e1[2]*e2[1], e1[2]*e2[0]-e1[0]*e2[2], e1[0]*e2[1]-e1[1]*e2[0]];
-      const fl = Math.hypot(fn[0], fn[1], fn[2]) || 1;
-      hitNormal = [fn[0]/fl, fn[1]/fl, fn[2]/fl];
-    }
-  }
-  if (!hitWorld) return;
-
-  const worldRadius = Math.max(0.12, (sculptState.radius / Math.max(h, 400)) * state.camDistance * 1.15);
-
-  const dyntopoToggle = document.getElementById('dynamic-topology-toggle') || document.getElementById('sculpt-head-dyntopo');
-  if (dyntopoToggle && dyntopoToggle.checked && !['Grab', 'Elastic Deform', 'Snake Hook', 'Thumb', 'Pose', 'Nudge', 'Rotate', 'Mask', 'Box Mask', 'Lasso Mask'].includes(sculptState.brush)) {
-    refineSculptBrushTriangles(obj, hitWorld, worldRadius, model, invModel, 18000);
-  }
-
-  const p2 = obj.basePositions;
-  const n2 = obj.baseNormals;
-  const brush = sculptState.brush;
-  const dirSign = sculptState.direction || 1;
-  const strength = 0.055 * (sculptState.strength || 0.5) * dirSign;
-
-  // Build mirrored hit centers for X / Y / Z symmetry in local space
-  const hitLocal = transformPoint(invModel, hitWorld);
-  const symCentersLocal = [hitLocal];
-  if (sculptState.symmetry.x) {
-    const len = symCentersLocal.length;
-    for (let k = 0; k < len; k++) symCentersLocal.push([-symCentersLocal[k][0], symCentersLocal[k][1], symCentersLocal[k][2]]);
-  }
-  if (sculptState.symmetry.y) {
-    const len = symCentersLocal.length;
-    for (let k = 0; k < len; k++) symCentersLocal.push([symCentersLocal[k][0], -symCentersLocal[k][1], symCentersLocal[k][2]]);
-  }
-  if (sculptState.symmetry.z) {
-    const len = symCentersLocal.length;
-    for (let k = 0; k < len; k++) symCentersLocal.push([symCentersLocal[k][0], symCentersLocal[k][1], -symCentersLocal[k][2]]);
-  }
-  const symCentersWorld = symCentersLocal.map(lc => transformPoint(model, lc));
-
-  const cosY = Math.cos(state.camYaw), sinY = Math.sin(state.camYaw);
-  const grabWorld = [
-    (-sinY * dx) * state.camDistance * 0.0022,
-    (cosY * dx) * state.camDistance * 0.0022,
-    (-dy) * state.camDistance * 0.0022
-  ];
-
-  let modified = false;
-  for (let i = 0; i < p2.length; i += 3) {
-    const lp = [p2[i], p2[i+1], p2[i+2]];
-    const wp = transformPoint(model, lp);
-
-    for (let sIdx = 0; sIdx < symCentersWorld.length; sIdx++) {
-      const centerW = symCentersWorld[sIdx];
-      const dist = Math.hypot(wp[0]-centerW[0], wp[1]-centerW[1], wp[2]-centerW[2]);
-      if (dist < worldRadius) {
-        const t = 1 - (dist / worldRadius);
-        const falloff = t * t * (3 - 2 * t);
-        let nextW = [...wp];
-
-        if (['Draw', 'Draw Sharp', 'Clay', 'Clay Strips', 'Clay Thumb', 'Layer'].includes(brush)) {
-          const mult = brush === 'Draw Sharp' ? 1.35 : brush === 'Clay' ? 0.78 : 1.0;
-          nextW[0] += hitNormal[0] * strength * falloff * mult;
-          nextW[1] += hitNormal[1] * strength * falloff * mult;
-          nextW[2] += hitNormal[2] * strength * falloff * mult;
-        } else if (brush === 'Inflate' || brush === 'Blob') {
-          nextW[0] += n2[i] * strength * falloff;
-          nextW[1] += n2[i+1] * strength * falloff;
-          nextW[2] += n2[i+2] * strength * falloff;
-        } else if (brush === 'Crease') {
-          nextW[0] -= hitNormal[0] * strength * 1.3 * falloff;
-          nextW[1] -= hitNormal[1] * strength * 1.3 * falloff;
-          nextW[2] -= hitNormal[2] * strength * 1.3 * falloff;
-        } else if (['Grab', 'Elastic Deform', 'Snake Hook', 'Thumb', 'Pose', 'Nudge'].includes(brush)) {
-          nextW[0] += grabWorld[0] * falloff;
-          nextW[1] += grabWorld[1] * falloff;
-          nextW[2] += grabWorld[2] * falloff;
-        } else if (brush === 'Pinch') {
-          nextW[0] += (centerW[0] - wp[0]) * 0.14 * falloff * dirSign;
-          nextW[1] += (centerW[1] - wp[1]) * 0.14 * falloff * dirSign;
-          nextW[2] += (centerW[2] - wp[2]) * 0.14 * falloff * dirSign;
-        } else if (['Flatten', 'Scrape', 'Multi-plane Scrape', 'Fill'].includes(brush)) {
-          const dot = (wp[0]-centerW[0])*hitNormal[0] + (wp[1]-centerW[1])*hitNormal[1] + (wp[2]-centerW[2])*hitNormal[2];
-          nextW[0] -= hitNormal[0] * dot * 0.35 * falloff;
-          nextW[1] -= hitNormal[1] * dot * 0.35 * falloff;
-          nextW[2] -= hitNormal[2] * dot * 0.35 * falloff;
-        } else if (brush === 'Smooth' || brush === 'Slide Relax') {
-          nextW[0] = wp[0] + (centerW[0] - wp[0]) * 0.08 * falloff;
-          nextW[1] = wp[1] + (centerW[1] - wp[1]) * 0.08 * falloff;
-          nextW[2] = wp[2] + (centerW[2] - wp[2]) * 0.08 * falloff;
-        }
-
-        const nextLocal = transformPoint(invModel, nextW);
-        p2[i] = nextLocal[0]; p2[i+1] = nextLocal[1]; p2[i+2] = nextLocal[2];
-        wp[0] = nextW[0]; wp[1] = nextW[1]; wp[2] = nextW[2];
-        modified = true;
-      }
-    }
-  }
-
-  if (modified) {
-    obj.baseNormals = recomputeNormals(p2);
-    evaluateModifiers(obj);
-    updateUI();
-    state.needsRender = true;
-  }
-}
-
-function transformPoint(m, pt) {
-  return [
-    m[0]*pt[0] + m[4]*pt[1] + m[8]*pt[2] + m[12],
-    m[1]*pt[0] + m[5]*pt[1] + m[9]*pt[2] + m[13],
-    m[2]*pt[0] + m[6]*pt[1] + m[10]*pt[2] + m[14]
-  ];
-}
-
-function unprojectPoint(nx, ny, nz, invVP) {
-  const x = invVP[0]*nx + invVP[4]*ny + invVP[8]*nz + invVP[12];
-  const y = invVP[1]*nx + invVP[5]*ny + invVP[9]*nz + invVP[13];
-  const z = invVP[2]*nx + invVP[6]*ny + invVP[10]*nz + invVP[14];
-  const w = invVP[3]*nx + invVP[7]*ny + invVP[11]*nz + invVP[15] || 1;
-  return [x/w, y/w, z/w];
-}
-
-function intersectRayTriangle(orig, dir, v0, v1, v2) {
-  const e1 = [v1[0]-v0[0], v1[1]-v0[1], v1[2]-v0[2]];
-  const e2 = [v2[0]-v0[0], v2[1]-v0[1], v2[2]-v0[2]];
-  const h = [dir[1]*e2[2]-dir[2]*e2[1], dir[2]*e2[0]-dir[0]*e2[2], dir[0]*e2[1]-dir[1]*e2[0]];
-  const a = e1[0]*h[0] + e1[1]*h[1] + e1[2]*h[2];
-  if (Math.abs(a) < 1e-6) return null;
-  const f = 1 / a;
-  const s = [orig[0]-v0[0], orig[1]-v0[1], orig[2]-v0[2]];
-  const u = f * (s[0]*h[0] + s[1]*h[1] + s[2]*h[2]);
-  if (u < 0 || u > 1) return null;
-  const q = [s[1]*e1[2]-s[2]*e1[1], s[2]*e1[0]-s[0]*e1[2], s[0]*e1[1]-s[1]*e1[0]];
-  const v = f * (dir[0]*q[0] + dir[1]*q[1] + dir[2]*q[2]);
-  if (v < 0 || u + v > 1) return null;
-  const t = f * (e2[0]*q[0] + e2[1]*q[1] + e2[2]*q[2]);
-  return t > 0 ? t : null;
-}
-
-function invertAffineMat4(m) {
-  const inv = invertMat4(m);
-  return inv || new Float32Array([1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1]);
-}
-
-function invertMat4(m) {
-  const out = new Float32Array(16);
-  const a00=m[0],a01=m[1],a02=m[2],a03=m[3], a10=m[4],a11=m[5],a12=m[6],a13=m[7];
-  const a20=m[8],a21=m[9],a22=m[10],a23=m[11], a30=m[12],a31=m[13],a32=m[14],a33=m[15];
-  const b00=a00*a11-a01*a10, b01=a00*a12-a02*a10, b02=a00*a13-a03*a10;
-  const b03=a01*a12-a02*a11, b04=a01*a13-a03*a11, b05=a02*a13-a03*a12;
-  const b06=a20*a31-a21*a30, b07=a20*a32-a22*a30, b08=a20*a33-a23*a30;
-  const b09=a21*a32-a22*a31, b10=a21*a33-a23*a31, b11=a22*a33-a23*a32;
-  let det = b00*b11 - b01*b10 + b02*b09 + b03*b08 - b04*b07 + b05*b06;
-  if (!det) return null;
-  det = 1 / det;
-  out[0] = (a11*b11 - a12*b10 + a13*b09)*det;
-  out[1] = (a02*b10 - a01*b11 - a03*b09)*det;
-  out[2] = (a31*b05 - a32*b04 + a33*b03)*det;
-  out[3] = (a22*b04 - a21*b05 - a23*b03)*det;
-  out[4] = (a12*b08 - a10*b11 - a13*b07)*det;
-  out[5] = (a00*b11 - a02*b08 + a03*b07)*det;
-  out[6] = (a32*b02 - a30*b05 - a33*b01)*det;
-  out[7] = (a20*b05 - a22*b02 + a23*b01)*det;
-  out[8] = (a10*b10 - a11*b08 + a13*b06)*det;
-  out[9] = (a01*b08 - a00*b10 - a03*b06)*det;
-  out[10] = (a30*b04 - a31*b02 + a33*b00)*det;
-  out[11] = (a21*b02 - a20*b04 - a23*b00)*det;
-  out[12] = (a11*b07 - a10*b09 - a12*b06)*det;
-  out[13] = (a00*b09 - a01*b07 + a02*b06)*det;
-  out[14] = (a31*b01 - a30*b03 - a32*b00)*det;
-  out[15] = (a20*b03 - a21*b01 + a22*b00)*det;
-  return out;
-}
-
-function subdivideSelectedMesh() {
-  closeAllMenus();
-  const obj = getSelectedObject();
-  if (!obj) return;
-  if (obj.triCount > 45000) {
-    showToast('Mesh already high-poly (' + obj.triCount.toLocaleString() + ' tris)');
-    return;
-  }
-  pushUndoSnapshot();
-  const p = obj.basePositions;
-  const u = obj.baseUvs;
-  const newPos = [];
-  const newUv = [];
-  for (let i = 0; i < p.length; i += 9) {
-    const v0 = [p[i], p[i+1], p[i+2]];
-    const v1 = [p[i+3], p[i+4], p[i+5]];
-    const v2 = [p[i+6], p[i+7], p[i+8]];
-    const m01 = [(v0[0]+v1[0])*0.5, (v0[1]+v1[1])*0.5, (v0[2]+v1[2])*0.5];
-    const m12 = [(v1[0]+v2[0])*0.5, (v1[1]+v2[1])*0.5, (v1[2]+v2[2])*0.5];
-    const m20 = [(v2[0]+v0[0])*0.5, (v2[1]+v0[1])*0.5, (v2[2]+v0[2])*0.5];
-
-    const ui = (i / 9) * 6;
-    const t0 = [u[ui]||0, u[ui+1]||0], t1 = [u[ui+2]||0, u[ui+3]||0], t2 = [u[ui+4]||0, u[ui+5]||0];
-    const tm01 = [(t0[0]+t1[0])*0.5, (t0[1]+t1[1])*0.5];
-    const tm12 = [(t1[0]+t2[0])*0.5, (t1[1]+t2[1])*0.5];
-    const tm20 = [(t2[0]+t0[0])*0.5, (t2[1]+t0[1])*0.5];
-
-    newPos.push(...v0, ...m01, ...m20);
-    newPos.push(...m01, ...v1, ...m12);
-    newPos.push(...m20, ...m12, ...v2);
-    newPos.push(...m01, ...m12, ...m20);
-
-    newUv.push(...t0, ...tm01, ...tm20);
-    newUv.push(...tm01, ...t1, ...tm12);
-    newUv.push(...tm20, ...tm12, ...t2);
-    newUv.push(...tm01, ...tm12, ...tm20);
-  }
-  obj.basePositions = new Float32Array(newPos);
-  obj.baseNormals = recomputeNormals(obj.basePositions);
-  obj.baseUvs = new Float32Array(newUv);
-  evaluateModifiers(obj);
-  updateUI();
-  state.needsRender = true;
-  showToast(`Subdivided ${obj.name} (${obj.triCount.toLocaleString()} tris)`);
-}
-
-function bevelSelectedMesh() {
-  closeAllMenus();
-  const obj = getSelectedObject();
-  if (!obj) return;
-  if (obj.triCount > 30000) {
-    showToast('Bevel skipped on dense mesh');
-    return;
-  }
-  pushUndoSnapshot();
-  const p = obj.basePositions;
-  const u = obj.baseUvs;
-  const newPos = [];
-  const newUv = [];
-  const inset = 0.82;
-  const extrude = 0.04;
-  for (let i = 0; i < p.length; i += 9) {
-    const v0 = [p[i], p[i+1], p[i+2]];
-    const v1 = [p[i+3], p[i+4], p[i+5]];
-    const v2 = [p[i+6], p[i+7], p[i+8]];
-    const cx = (v0[0]+v1[0]+v2[0])/3, cy = (v0[1]+v1[1]+v2[1])/3, cz = (v0[2]+v1[2]+v2[2])/3;
-    const e1 = [v1[0]-v0[0], v1[1]-v0[1], v1[2]-v0[2]];
-    const e2 = [v2[0]-v0[0], v2[1]-v0[1], v2[2]-v0[2]];
-    let nx = e1[1]*e2[2]-e1[2]*e2[1], ny = e1[2]*e2[0]-e1[0]*e2[2], nz = e1[0]*e2[1]-e1[1]*e2[0];
-    const nl = Math.hypot(nx, ny, nz) || 1;
-    nx /= nl; ny /= nl; nz /= nl;
-
-    const iv0 = [cx + (v0[0]-cx)*inset + nx*extrude, cy + (v0[1]-cy)*inset + ny*extrude, cz + (v0[2]-cz)*inset + nz*extrude];
-    const iv1 = [cx + (v1[0]-cx)*inset + nx*extrude, cy + (v1[1]-cy)*inset + ny*extrude, cz + (v1[2]-cz)*inset + nz*extrude];
-    const iv2 = [cx + (v2[0]-cx)*inset + nx*extrude, cy + (v2[1]-cy)*inset + ny*extrude, cz + (v2[2]-cz)*inset + nz*extrude];
-
-    newPos.push(...iv0, ...iv1, ...iv2);
-    newPos.push(...v0, ...v1, ...iv1, ...v0, ...iv1, ...iv0);
-    newPos.push(...v1, ...v2, ...iv2, ...v1, ...iv2, ...iv1);
-    newPos.push(...v2, ...v0, ...iv0, ...v2, ...iv0, ...iv2);
-
-    const ui = (i / 9) * 6;
-    const t0 = [u[ui]||0, u[ui+1]||0], t1 = [u[ui+2]||0, u[ui+3]||0], t2 = [u[ui+4]||0, u[ui+5]||0];
-    for (let k = 0; k < 7; k++) newUv.push(...t0, ...t1, ...t2);
-  }
-  obj.basePositions = new Float32Array(newPos);
-  obj.baseNormals = recomputeNormals(obj.basePositions);
-  obj.baseUvs = new Float32Array(newUv);
-  evaluateModifiers(obj);
-  updateUI();
-  state.needsRender = true;
-  showToast('Beveled Faces on ' + obj.name);
-}
-
-function addMonkeyHeadPreset() {
-  closeAllMenus();
-  pushUndoSnapshot();
-  const pos = [], norm = [], uv = [];
-  function pushTri(p1, p2, p3) {
-    const ux = p2[0]-p1[0], uy = p2[1]-p1[1], uz = p2[2]-p1[2];
-    const vx = p3[0]-p1[0], vy = p3[1]-p1[1], vz = p3[2]-p1[2];
-    let nx = uy*vz - uz*vy, ny = uz*vx - ux*vz, nz = ux*vy - uy*vx;
-    const l = Math.hypot(nx, ny, nz) || 1;
-    nx /= l; ny /= l; nz /= l;
-    pos.push(...p1, ...p2, ...p3);
-    norm.push(nx,ny,nz, nx,ny,nz, nx,ny,nz);
-    uv.push(0,0, 1,0, 0.5,1);
-  }
-  function pushEllipsoid(cx, cy, cz, rx, ry, rz, rings = 12, segs = 16) {
-    for (let i = 0; i < rings; i++) {
-      const t0 = (i / rings) * Math.PI, t1 = ((i + 1) / rings) * Math.PI;
-      for (let j = 0; j < segs; j++) {
-        const p0 = (j / segs) * Math.PI * 2, p1 = ((j + 1) / segs) * Math.PI * 2;
-        const pt = (t, p) => [
-          cx + rx * Math.sin(t) * Math.cos(p),
-          cy + ry * Math.sin(t) * Math.sin(p),
-          cz + rz * Math.cos(t)
-        ];
-        const a = pt(t0, p0), b = pt(t1, p0), c = pt(t1, p1), d = pt(t0, p1);
-        pushTri(a, b, c);
-        pushTri(a, c, d);
-      }
-    }
-  }
-  pushEllipsoid(0, 0, 0.15, 0.95, 0.88, 0.92, 14, 20);
-  pushEllipsoid(0, -0.68, -0.25, 0.62, 0.52, 0.45, 10, 14);
-  pushEllipsoid(-0.98, 0.05, 0.22, 0.36, 0.16, 0.42, 10, 14);
-  pushEllipsoid(0.98, 0.05, 0.22, 0.36, 0.16, 0.42, 10, 14);
-  pushEllipsoid(-0.34, -0.78, 0.34, 0.24, 0.22, 0.24, 8, 12);
-  pushEllipsoid(0.34, -0.78, 0.34, 0.24, 0.22, 0.24, 8, 12);
-
-  const obj = createSceneObject('Suzanne', new Float32Array(pos), new Float32Array(norm), new Float32Array(uv), '#c6a589', 'MESH');
-  obj.baseUvs = generateBoxUVs(obj.basePositions, obj.baseNormals);
-  evaluateModifiers(obj);
-  if (state.objects.length > 1) obj.pos = [(state.objects.length - 1) * 2.2, 0, 0];
-  updateUI();
+  evaluateFrame(1);
+  addPrimitive('CUBE');
   fitViewportFull();
-  showToast('Added Suzanne Monkey Head');
+  showToast('New Job started in Object Mode');
 }
 
-function switchNodeGraph(type, btn) {
-  document.querySelectorAll('#node-pane .mini-pill').forEach(b => b.classList.remove('active'));
-  if (btn) btn.classList.add('active');
-  const lbl = document.getElementById('node-tree-label');
-  if (type === 'GEO') {
-    lbl.textContent = '🧩 Geometry Nodes — Mesh Eval';
-    document.getElementById('n1-hdr').textContent = 'Group Input';
-    document.getElementById('n2-hdr').textContent = 'Set Position';
-    document.getElementById('n3-hdr').textContent = 'Group Output';
-  } else if (type === 'SHD') {
-    lbl.textContent = '🌐 Shader Nodes — Principled BSDF';
-    document.getElementById('n1-hdr').textContent = 'Image Texture';
-    document.getElementById('n2-hdr').textContent = 'Principled BSDF';
-    document.getElementById('n3-hdr').textContent = 'Material Output';
-  } else {
-    lbl.textContent = '🎞 Compositor — Render Layers';
-    document.getElementById('n1-hdr').textContent = 'Render Layers';
-    document.getElementById('n2-hdr').textContent = 'Glare / Color';
-    document.getElementById('n3-hdr').textContent = 'Composite';
-  }
-}
-
-// Blender-style F3 operator search
-const operatorCatalog = [
-  { name: 'Add Cube', shortcut: 'Shift+A', run: () => addPrimitive('CUBE') },
-  { name: 'Add UV Sphere', shortcut: 'Shift+A', run: () => addPrimitive('SPHERE') },
-  { name: 'Add Cylinder', shortcut: 'Shift+A', run: () => addPrimitive('CYLINDER') },
-  { name: 'Add Cone', shortcut: 'Shift+A', run: () => addPrimitive('CONE') },
-  { name: 'Add Torus', shortcut: 'Shift+A', run: () => addPrimitive('TORUS') },
-  { name: 'Add Plane', shortcut: 'Shift+A', run: () => addPrimitive('PLANE') },
-  { name: 'Add Suzanne Monkey', shortcut: 'Shift+A', run: () => addMonkeyHeadPreset() },
-  { name: 'Duplicate Object', shortcut: 'Shift+D', run: () => duplicateSelected() },
-  { name: 'Delete Object', shortcut: 'X', run: () => deleteSelected() },
-  { name: 'Move / Grab', shortcut: 'G', run: () => startModalTransform('MOVE') },
-  { name: 'Rotate', shortcut: 'R', run: () => startModalTransform('ROTATE') },
-  { name: 'Scale', shortcut: 'S', run: () => startModalTransform('SCALE') },
-  { name: 'Toggle Edit Mode', shortcut: 'Tab', run: () => setInteractionMode(state.interactionMode === 'EDIT' ? 'OBJECT' : 'EDIT') },
-  { name: 'Sculpt Mode', shortcut: '', run: () => setInteractionMode('SCULPT') },
-  { name: 'Object Mode', shortcut: '', run: () => setInteractionMode('OBJECT') },
-  { name: 'Subdivide Mesh', shortcut: '', run: () => subdivideSelectedMesh() },
-  { name: 'Bevel Faces', shortcut: '', run: () => bevelSelectedMesh() },
-  { name: 'Smooth Mesh', shortcut: '', run: () => smoothEntireMesh() },
-  { name: 'Frame All', shortcut: 'Home', run: () => fitViewportFull() },
-  { name: 'Frame Selected', shortcut: '.', run: () => focusSelected() },
-  { name: 'Toggle X-Ray', shortcut: 'Alt+Z', run: () => toggleXRay() },
-  { name: 'Toggle Wireframe', shortcut: 'Z', run: () => setShadingMode(state.shadingMode === 'WIRE' ? 'SOLID' : 'WIRE') },
-  { name: 'Import Wavefront OBJ', shortcut: '', run: () => triggerObjImport() },
-  { name: 'Export Wavefront OBJ', shortcut: '', run: () => exportSceneOBJ() },
-  { name: 'Render Image', shortcut: 'F12', run: () => renderSnapshot() }
-];
-
-let opFiltered = [];
-let opActiveIndex = 0;
-
-function openOperatorSearch() {
-  closeAllMenus();
-  const backdrop = document.getElementById('operator-search-backdrop');
-  const input = document.getElementById('operator-search-input');
-  backdrop.classList.add('show');
-  backdrop.setAttribute('aria-hidden', 'false');
-  input.value = '';
-  opActiveIndex = 0;
-  renderOperatorSearch();
-  requestAnimationFrame(() => input.focus());
-}
-
-function closeOperatorSearch() {
-  const backdrop = document.getElementById('operator-search-backdrop');
-  if (!backdrop) return;
-  backdrop.classList.remove('show');
-  backdrop.setAttribute('aria-hidden', 'true');
-}
-
-function renderOperatorSearch() {
-  const input = document.getElementById('operator-search-input');
-  const results = document.getElementById('operator-search-results');
-  const q = (input.value || '').trim().toLowerCase();
-  opFiltered = operatorCatalog.filter(op => !q || op.name.toLowerCase().includes(q));
-  opActiveIndex = Math.max(0, Math.min(opActiveIndex, opFiltered.length - 1));
-  if (!opFiltered.length) {
-    results.innerHTML = '<div class="operator-search-empty">No matching operators</div>';
+// Keyboard Shortcuts
+window.addEventListener('keydown', (e) => {
+  if (document.getElementById('operator-search-backdrop')?.classList.contains('show')) {
+    if (e.key === 'Escape') { e.preventDefault(); closeOperatorSearch(); }
     return;
   }
-  results.innerHTML = opFiltered.map((op, idx) => `
-    <button type="button" class="operator-search-item ${idx === opActiveIndex ? 'active' : ''}" onclick="runOperatorIndex(${idx})">
-      <span>${op.name}</span>
-      <small>${op.shortcut}</small>
-    </button>
-  `).join('');
-}
-
-function runOperatorIndex(idx) {
-  const op = opFiltered[idx];
-  closeOperatorSearch();
-  if (op) op.run();
-}
-
-function handleOperatorSearchKey(e) {
-  if (e.key === 'Escape') {
-    e.preventDefault();
-    closeOperatorSearch();
-  } else if (e.key === 'ArrowDown') {
-    e.preventDefault();
-    if (opFiltered.length) { opActiveIndex = (opActiveIndex + 1) % opFiltered.length; renderOperatorSearch(); }
-  } else if (e.key === 'ArrowUp') {
-    e.preventDefault();
-    if (opFiltered.length) { opActiveIndex = (opActiveIndex - 1 + opFiltered.length) % opFiltered.length; renderOperatorSearch(); }
-  } else if (e.key === 'Enter') {
-    e.preventDefault();
-    runOperatorIndex(opActiveIndex);
-  }
-}
-
-window.addEventListener('keydown', e => {
-  const backdrop = document.getElementById('operator-search-backdrop');
-  if (backdrop && backdrop.classList.contains('show')) return;
-  if (e.key === 'F3' || ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k')) {
+  if (e.key === 'F3' || (e.key === ' ' && (e.ctrlKey || e.metaKey))) {
     e.preventDefault();
     openOperatorSearch();
-  } else if (e.shiftKey && e.key.toLowerCase() === 'a' && !['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement.tagName)) {
-    e.preventDefault();
-    const menu = document.getElementById('menu-vp-add');
-    if (menu) {
-      closeAllMenus();
-      menu.style.left = Math.min(window.innerWidth - 210, Math.max(60, lastMouse[0])) + 'px';
-      menu.style.top = Math.min(window.innerHeight - 380, Math.max(60, lastMouse[1])) + 'px';
-      menu.classList.add('show');
-      activeMenuId = 'menu-vp-add';
-      const searchInp = document.getElementById('add-menu-search');
-      if (searchInp) { searchInp.value = ''; filterAddMenu(''); searchInp.focus(); }
-    }
+    return;
   }
+  if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.tagName === 'SELECT') {
+    if (e.key === 'Enter') e.target.blur();
+    return;
+  }
+
+  if (e.key === 'Escape') {
+    if (state.modalAction) {
+      const obj = getSelectedObject();
+      if (obj && state.modalOrigTransform) {
+        obj.pos = [...state.modalOrigTransform.pos];
+        obj.rot = [...state.modalOrigTransform.rot];
+        obj.scl = [...state.modalOrigTransform.scl];
+        updateUI();
+        state.needsRender = true;
+      }
+      state.modalAction = null;
+      state.axisConstraint = null;
+      showToast('Transform cancelled');
+    } else {
+      closeAllMenus();
+    }
+    return;
+  }
+
+  if (state.modalAction && ['x', 'y', 'z', 'X', 'Y', 'Z'].includes(e.key)) {
+    state.axisConstraint = e.key.toUpperCase();
+    showToast('Axis locked to ' + state.axisConstraint);
+    return;
+  }
+
+  if (e.ctrlKey || e.metaKey) {
+    if (e.key.toLowerCase() === 'z') { e.preventDefault(); undoAction(); return; }
+    if (e.key.toLowerCase() === 'y') { e.preventDefault(); redoAction(); return; }
+    if (e.key.toLowerCase() === 'n') { e.preventDefault(); createNewJob(); return; }
+  }
+
+  if (e.shiftKey && e.key.toLowerCase() === 'd') { e.preventDefault(); duplicateSelected(); return; }
+
+  const k = e.key.toLowerCase();
+  if (k === 'g') { e.preventDefault(); startModalTransform('MOVE'); }
+  else if (k === 'r') { e.preventDefault(); startModalTransform('ROTATE'); }
+  else if (k === 's') { e.preventDefault(); startModalTransform('SCALE'); }
+  else if (k === 'x' || e.key === 'Delete') { e.preventDefault(); deleteSelected(); }
+  else if (k === 'tab') {
+    e.preventDefault();
+    setInteractionMode(state.interactionMode === 'OBJECT' ? 'EDIT' : 'OBJECT');
+  }
+  else if (k === 'n') { e.preventDefault(); toggleNPanel(); }
+  else if (e.key === 'Home') { e.preventDefault(); fitViewportFull(); }
+  else if (e.key === '.' || e.key === 'Decimal') { e.preventDefault(); focusSelected(); }
+  else if (e.key === '1' || e.key === 'Numpad1') setCameraPreset('FRONT');
+  else if (e.key === '3' || e.key === 'Numpad3') setCameraPreset('RIGHT');
+  else if (e.key === '7' || e.key === 'Numpad7') setCameraPreset('TOP');
+  else if (e.key === '0' || e.key === 'Numpad0') setCameraPreset('PERSP');
+  else if (e.key === '5' || e.key === 'Numpad5') toggleOrthoPersp();
+  else if (e.key === ' ') { e.preventDefault(); togglePlayback(); }
+  else if (e.key === 'F12') { e.preventDefault(); renderSnapshot(); }
+  else if (e.key === '+' || e.key === '=') zoomStep(-1.2);
+  else if (e.key === '-') zoomStep(1.2);
 });
 
 // Animation & Render Loop
-let lastAnimTime = 0;
-function mainLoop(now) {
-  if (state.isPlaying) {
-    if (now - lastAnimTime > 41) {
-      lastAnimTime = now;
-      setFrame(state.frame >= 250 ? 1 : state.frame + 1);
-    }
-  }
+function loop() {
   if (state.needsRender) {
     renderScene();
     state.needsRender = false;
   }
-  requestAnimationFrame(mainLoop);
+  requestAnimationFrame(loop);
 }
-
 window.addEventListener('resize', () => { state.needsRender = true; });
+
+function setSelectMode(btn, mode) {
+  document.querySelectorAll('#vp-sel-mode-group .vp-sel-btn').forEach(b => b.classList.remove('active'));
+  if (btn) btn.classList.add('active');
+  showToast('Select Mode: ' + mode);
+}
+function toggleSnap() {
+  state.snapEnabled = !state.snapEnabled;
+  document.getElementById('btn-snap')?.classList.toggle('active', state.snapEnabled);
+  showToast('Snap: ' + (state.snapEnabled ? 'ON' : 'OFF'));
+}
+function setSnapTarget(t) { closeAllMenus(); state.snapEnabled = true; document.getElementById('btn-snap')?.classList.add('active'); showToast('Snap Target: ' + t); }
+function toggleProportionalEdit() {
+  const b = document.getElementById('btn-prop-edit');
+  b?.classList.toggle('active');
+  showToast('Proportional Editing: ' + (b?.classList.contains('active') ? 'ON' : 'OFF'));
+}
+function setPropFalloff(f) { closeAllMenus(); showToast('Falloff: ' + f); }
+function selectAllObjects() { closeAllMenus(); const last = state.objects[state.objects.length - 1]; if (last) selectObject(last.id); showToast('Selected All (' + state.objects.length + ')'); }
+function deselectAllObjects() { closeAllMenus(); state.selectedId = null; updateUI(); state.needsRender = true; showToast('Deselected All'); }
+function invertObjectSelection() { closeAllMenus(); const alt = state.objects.find(o => o.id !== state.selectedId && isObjectSelectableInViewport(o)); if (alt) selectObject(alt.id); showToast('Selection Inverted'); }
+
+// Initialize Scene with Default Cube in Object Mode
 buildSculptBrushShelf();
-updateSculptToolProperties();
-addPrimitive('CUBE', { skipPanel: true });
+addPrimitive('CUBE');
+syncVisibilityPopoverUI();
 fitViewportFull();
-requestAnimationFrame(mainLoop);
+loop();
 </script>
+<script>
+(function(){
+  const OPS=[
+    {label:'Add Cube',cat:'Mesh',hint:'Shift+A',run:()=>addPrimitive('CUBE')},
+    {label:'Add UV Sphere',cat:'Mesh',hint:'Shift+A',run:()=>addPrimitive('SPHERE')},
+    {label:'Add Ico Sphere',cat:'Mesh',hint:'Shift+A',run:()=>addPrimitive('ICOSPHERE')},
+    {label:'Add Cylinder',cat:'Mesh',hint:'Shift+A',run:()=>addPrimitive('CYLINDER')},
+    {label:'Add Cone',cat:'Mesh',hint:'Shift+A',run:()=>addPrimitive('CONE')},
+    {label:'Add Torus',cat:'Mesh',hint:'Shift+A',run:()=>addPrimitive('TORUS')},
+    {label:'Add Plane',cat:'Mesh',hint:'Shift+A',run:()=>addPrimitive('PLANE')},
+    {label:'Add Grid',cat:'Mesh',hint:'Shift+A',run:()=>addPrimitive('GRID')},
+    {label:'Add Suzanne (Monkey)',cat:'Mesh',hint:'Preset',run:()=>addMonkeyHeadPreset()},
+    {label:'Object Mode',cat:'Mode',hint:'Tab',run:()=>setInteractionMode('OBJECT')},
+    {label:'Edit Mode',cat:'Mode',hint:'Tab',run:()=>setInteractionMode('EDIT')},
+    {label:'Sculpt Mode',cat:'Mode',hint:'Sculpt',run:()=>setInteractionMode('SCULPT')},
+    {label:'Wireframe Mode',cat:'Mode',hint:'Inspect',run:()=>setInteractionMode('WIREFRAME')},
+    {label:'Move Selected',cat:'Transform',hint:'G',run:()=>startModalTransform('MOVE')},
+    {label:'Rotate Selected',cat:'Transform',hint:'R',run:()=>startModalTransform('ROTATE')},
+    {label:'Scale Selected',cat:'Transform',hint:'S',run:()=>startModalTransform('SCALE')},
+    {label:'Reset Transform',cat:'Transform',hint:'Alt+G/R/S',run:()=>resetSelectedTransform()},
+    {label:'Apply Visual Transform',cat:'Transform',hint:'Mesh',run:()=>applyVisualTransform()},
+    {label:'Snap to Floor (Z=0)',cat:'Transform',hint:'Floor',run:()=>snapSelectedToGrid()},
+    {label:'Origin to Geometry',cat:'Transform',hint:'Origin',run:()=>centerSelectedOrigin()},
+    {label:'Duplicate Selected',cat:'Edit',hint:'Shift+D',run:()=>duplicateSelected()},
+    {label:'Delete Selected',cat:'Edit',hint:'X / Del',run:()=>deleteSelected()},
+    {label:'Undo',cat:'Edit',hint:'Ctrl+Z',run:()=>undoAction()},
+    {label:'Redo',cat:'Edit',hint:'Ctrl+Y',run:()=>redoAction()},
+    {label:'Subdivide Mesh (x4)',cat:'Mesh',hint:'Subdivide',run:()=>subdivideSelectedMesh()},
+    {label:'Bevel Faces',cat:'Mesh',hint:'Bevel',run:()=>bevelSelectedMesh()},
+    {label:'Frame All (Fit Full)',cat:'View',hint:'Home',run:()=>fitViewportFull()},
+    {label:'Frame Selected',cat:'View',hint:'.',run:()=>focusSelected()},
+    {label:'Front View',cat:'View',hint:'1 / Num 1',run:()=>setCameraPreset('FRONT')},
+    {label:'Right View',cat:'View',hint:'3 / Num 3',run:()=>setCameraPreset('RIGHT')},
+    {label:'Top View',cat:'View',hint:'7 / Num 7',run:()=>setCameraPreset('TOP')},
+    {label:'Reset Perspective',cat:'View',hint:'Num 0',run:()=>setCameraPreset('PERSP')},
+    {label:'Toggle Ortho / Perspective',cat:'View',hint:'5 / Num 5',run:()=>toggleOrthoPersp()},
+    {label:'Toggle X-Ray',cat:'Shading',hint:'Alt+Z',run:()=>toggleXRay()},
+    {label:'Toggle Overlays',cat:'Shading',hint:'Overlay',run:()=>toggleOverlays()},
+    {label:'Toggle Gizmos',cat:'Shading',hint:'Gizmo',run:()=>toggleGizmos()},
+    {label:'Toggle Item Sidebar (N)',cat:'View',hint:'N',run:()=>toggleNPanel()},
+    {label:'Render Image (PNG)',cat:'Render',hint:'F12',run:()=>renderSnapshot()},
+    {label:'Export Wavefront (.OBJ)',cat:'File',hint:'Export',run:()=>exportSceneOBJ()},
+    {label:'Save Project (.JSON)',cat:'File',hint:'Save',run:()=>saveSceneJSON()},
+    {label:'New Job',cat:'File',hint:'Ctrl+N',run:()=>createNewJob()}
+  ];
+  let idx=0, filtered=OPS.slice();
+  function score(op,q){
+    if(!q)return 1;
+    const l=op.label.toLowerCase(), c=op.cat.toLowerCase(), h=(op.hint||'').toLowerCase();
+    if(l===q)return 100; if(l.startsWith(q))return 80;
+    const words=l.split(/\s+/); if(words.some(w=>w.startsWith(q)))return 65;
+    if(l.includes(q))return 45; if(c.includes(q)||h.includes(q))return 25;
+    let qi=0; for(let i=0;i<l.length&&qi<q.length;i++)if(l[i]===q[qi])qi++;
+    return qi===q.length?15:0;
+  }
+  window.openOperatorSearch=function(){
+    closeAllMenus();
+    const bd=document.getElementById('operator-search-backdrop'), inp=document.getElementById('operator-search-input');
+    if(!bd||!inp)return;
+    bd.classList.add('show'); bd.setAttribute('aria-hidden','false');
+    inp.value=''; idx=0; renderOperatorSearch();
+    requestAnimationFrame(()=>{inp.focus();inp.select();});
+  };
+  window.closeOperatorSearch=function(){
+    const bd=document.getElementById('operator-search-backdrop');
+    if(!bd)return;
+    bd.classList.remove('show'); bd.setAttribute('aria-hidden','true');
+    canvas?.focus?.();
+  };
+  window.renderOperatorSearch=function(){
+    const inp=document.getElementById('operator-search-input'), list=document.getElementById('operator-search-results');
+    if(!inp||!list)return;
+    const q=inp.value.trim().toLowerCase();
+    filtered=OPS.map(op=>({op,s:score(op,q)})).filter(x=>x.s>0).sort((a,b)=>b.s-a.s).map(x=>x.op);
+    if(idx>=filtered.length)idx=0;
+    if(!filtered.length){list.innerHTML='<div class="operator-search-empty">No matching commands</div>';return;}
+    list.innerHTML=filtered.map((op,i)=>`<button type="button" class="operator-search-item${i===idx?' active':''}" onmouseenter="window.__setOpIdx(${i})" onclick="window.__runOp(${i})"><span>${op.label}</span><small>${op.cat}${op.hint?' · '+op.hint:''}</small></button>`).join('');
+    list.querySelector('.active')?.scrollIntoView?.({block:'nearest'});
+  };
+  window.__setOpIdx=function(i){idx=i;renderOperatorSearch();};
+  window.__runOp=function(i){const op=filtered[i];closeOperatorSearch();if(op)op.run();};
+  window.handleOperatorSearchKey=function(e){
+    if(e.key==='ArrowDown'){e.preventDefault();if(filtered.length){idx=(idx+1)%filtered.length;renderOperatorSearch();}}
+    else if(e.key==='ArrowUp'){e.preventDefault();if(filtered.length){idx=(idx-1+filtered.length)%filtered.length;renderOperatorSearch();}}
+    else if(e.key==='Enter'){e.preventDefault();if(filtered[idx])window.__runOp(idx);}
+    else if(e.key==='Escape'){e.preventDefault();closeOperatorSearch();}
+  };
+})();
+</script>
+
 </body>
 </html>
