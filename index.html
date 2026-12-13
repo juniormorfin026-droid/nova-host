@@ -1200,6 +1200,53 @@
   .ws-tool-grid { grid-template-columns:1fr; }
 }
 
+
+/* Sculpt workspace: Blender-style brush shelf and tool settings */
+#workspace-drawer.workspace-dock[data-sculpt="1"] { height:34% !important; max-height:34% !important; }
+#workspace-drawer.workspace-dock[data-sculpt="1"] #drawer-body { display:grid !important; grid-template-columns:minmax(190px,1.05fr) minmax(220px,1.2fr) minmax(220px,1.2fr) !important; gap:4px; padding:4px; overflow:auto; }
+#workspace-drawer[data-sculpt="1"] .ws-tools,#workspace-drawer[data-sculpt="1"] .ws-editor,#workspace-drawer[data-sculpt="1"] .ws-properties { display:flex !important; min-height:0; }
+#workspace-drawer[data-sculpt="1"] .ws-tool-grid { grid-template-columns:repeat(3,minmax(0,1fr)); }
+#workspace-drawer[data-sculpt="1"] .ws-tool { min-height:29px; text-align:center; }
+#workspace-drawer[data-sculpt="1"] .ws-field { gap:7px; }
+#workspace-drawer[data-sculpt="1"] .ws-field span { min-width:82px; }
+#workspace-drawer[data-sculpt="1"] .ws-field input[type="range"] { width:58%; accent-color:#668fc7; }
+#workspace-drawer[data-sculpt="1"] .ws-field input[type="number"],#workspace-drawer[data-sculpt="1"] .ws-field select { width:58%; }
+#workspace-drawer[data-sculpt="1"] .sculpt-section-title { color:#eee; font-weight:600; padding:5px 0 2px; border-bottom:1px solid #444; }
+#workspace-drawer[data-sculpt="1"] .sculpt-check { display:flex; align-items:center; gap:7px; color:#ddd; padding:3px 0; }
+#workspace-drawer[data-sculpt="1"] input[type="checkbox"] { accent-color:#668fc7; }
+#workspace-drawer[data-sculpt="1"] .sculpt-note { color:#999; font-size:10px; line-height:1.4; }
+@media(max-width:760px){#workspace-drawer.workspace-dock[data-sculpt="1"]{height:46%!important;max-height:46%!important}#workspace-drawer.workspace-dock[data-sculpt="1"] #drawer-body{grid-template-columns:minmax(130px,1fr) minmax(150px,1fr)!important}#workspace-drawer[data-sculpt="1"] .ws-properties{display:flex!important;grid-column:1/-1}}
+
+
+#sculpt-header-controls{display:none;align-items:center;gap:4px;min-width:0;overflow-x:auto;white-space:nowrap;padding:0 4px}
+body[data-mode="SCULPT"] #sculpt-header-controls{display:flex}
+body[data-mode="SCULPT"] .vp-center-controls{display:none}
+#sculpt-header-controls label{display:flex;align-items:center;gap:3px;color:#bbb;font-size:10px}
+#sculpt-header-controls input[type="range"]{width:66px;accent-color:#668fc7}
+#sculpt-header-controls select{max-width:112px;background:#363636;color:#eee;border:1px solid #181818;border-radius:3px;padding:3px}
+#sculpt-header-controls button{background:#383838;color:#ddd;border:1px solid #191919;border-radius:3px;padding:3px 6px;cursor:pointer}
+#sculpt-header-controls button.active{background:#4772b3;color:white}
+#sculpt-header-controls input[type="checkbox"]{accent-color:#668fc7}
+
+
+#sculpt-brush-shelf{display:none;position:absolute;left:7px;top:8px;bottom:8px;width:74px;overflow:auto;z-index:22;padding:4px;background:rgba(31,31,31,.96);border:1px solid #151515;border-radius:4px;box-shadow:0 3px 10px #0008;grid-template-columns:repeat(2,1fr);align-content:start;gap:3px}
+body[data-mode="SCULPT"] #sculpt-brush-shelf{display:grid}
+body[data-mode="SCULPT"] #tool-shelf{display:none}
+body[data-mode="SCULPT"] #btn-toggle-brushes{display:none}
+.sculpt-brush-btn{height:31px;min-width:0;border:1px solid #202020;border-radius:3px;background:#303030;color:#ddd;font-size:9px;cursor:pointer;padding:2px}
+.sculpt-brush-btn:hover{background:#454545;color:#fff}
+.sculpt-brush-btn.active{background:#4772b3;border-color:#6c91c5;color:#fff}
+#prop-content .sculpt-prop-group{border:1px solid #202020;background:#333;border-radius:4px;margin-bottom:7px;overflow:hidden}
+#prop-content .sculpt-prop-head{background:#3b3b3b;padding:6px 8px;font-weight:600;color:#eee}
+#prop-content .sculpt-prop-body{padding:7px;display:flex;flex-direction:column;gap:7px}
+#prop-content .sculpt-prop-row{display:flex;align-items:center;justify-content:space-between;gap:8px;color:#bbb}
+#prop-content .sculpt-prop-row input[type=range]{width:58%;accent-color:#668fc7}
+#prop-content .sculpt-prop-row select{width:58%;background:#414141;color:#eee;border:1px solid #222;border-radius:3px;padding:4px}
+#prop-content .sculpt-prop-row input[type=checkbox]{accent-color:#668fc7}
+#prop-content .sculpt-action{background:#424242;color:#eee;border:1px solid #222;border-radius:3px;padding:6px;cursor:pointer}
+#prop-content .sculpt-action:hover{background:#555}
+#prop-content .sculpt-help{font-size:10px;color:#999;line-height:1.4}
+
 </style>
 </head>
 <body>
@@ -1443,6 +1490,20 @@
               <button class="menu-btn" onclick="openMenu('menu-vp-add', this, event)">Add</button>
               <button class="menu-btn" onclick="openMenu('menu-vp-obj', this, event)">Object</button>
             </div>
+            <div id="sculpt-header-controls" aria-label="Sculpt tool settings">
+              <select id="sculpt-header-brush" title="Active sculpt brush" onchange="selectBrush(null,this.value)">
+                <option>Draw</option><option>Draw Sharp</option><option>Clay</option><option>Clay Strips</option><option>Inflate</option><option>Blob</option><option>Smooth</option><option>Flatten</option><option>Scrape</option><option>Crease</option><option>Pinch</option><option>Grab</option><option>Snake Hook</option><option>Nudge</option>
+              </select>
+              <label title="Brush radius">Radius <input id="sculpt-header-radius" type="range" min="5" max="180" value="45" oninput="updateBrushRadius(this.value)"><span id="sculpt-header-radius-value">45</span>px</label>
+              <label title="Brush strength">Strength <input id="sculpt-header-strength" type="range" min="0" max="100" value="50" oninput="updateSculptStrength(this.value)"></label>
+              <button id="sculpt-dir-add" class="active" onclick="setSculptDirection('ADD')" title="Raise surface">＋</button>
+              <button id="sculpt-dir-sub" onclick="setSculptDirection('SUB')" title="Lower surface">−</button>
+              <button id="sculpt-head-x" onclick="toggleSculptSymmetry('x',this)" title="Mirror X">X</button>
+              <button id="sculpt-head-y" onclick="toggleSculptSymmetry('y',this)" title="Mirror Y">Y</button>
+              <button id="sculpt-head-z" onclick="toggleSculptSymmetry('z',this)" title="Mirror Z">Z</button>
+              <label title="Dynamic topology"><input id="sculpt-head-dyntopo" type="checkbox" checked onchange="setDyntopoEnabled(this.checked)"> Dyntopo</label>
+              <button onclick="subdivideSelectedMesh()" title="Split every triangle into four">Subdivide</button>
+            </div>
             <div class="vp-center-controls">
               <select id="transform-space" class="blender-select" title="Transform Orientation" onchange="showToast('Orientation: ' + this.value)">
                 <option value="GLOBAL">Global</option>
@@ -1496,6 +1557,7 @@
               <div id="vp-stats-label" class="dim" style="font-size:10px; margin-top:2px;">Verts: 24 | Tris: 12</div>
             </div>
 
+            <div id="sculpt-brush-shelf" aria-label="Sculpt brushes"></div>
             <div id="tool-shelf">
               <button id="tool-select" class="tool-btn active" onclick="setActiveTool('SELECT')" title="Select / Orbit (W)">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4l7 16 2.5-6.5L20 11z"/></svg>
@@ -3836,7 +3898,15 @@ let downMouseX = 0, downMouseY = 0;
 const sculptState = {
   brush: 'Draw',
   radiusPx: 45,
-  strength: 0.25,
+  strength: 0.5,
+  hardness: 0,
+  normalRadius: 0.5,
+  autoSmooth: 0,
+  direction: 'ADD',
+  radiusUnit: 'VIEW',
+  detailPx: 14,
+  maxTriangles: 30000,
+  symmetry: {x:false,y:false,z:false},
   hoverX: -999,
   hoverY: -999,
   hoverWorld: null
@@ -4304,6 +4374,7 @@ function setInteractionMode(mode) {
     clearSculptState();
   }
   state.interactionMode = mode;
+  document.body.dataset.mode = mode;
 
   if (mode === 'WIREFRAME') {
     setShadingMode('WIRE');
@@ -4842,9 +4913,13 @@ function updateStatusText() {
 }
 
 function selectBrush(el, brushName) {
-  document.querySelectorAll('.brush-tile').forEach(b => b.classList.remove('active'));
+  document.querySelectorAll('.brush-tile,.sculpt-brush-btn').forEach(b => b.classList.remove('active'));
   if (el) el.classList.add('active');
+  document.querySelectorAll('.sculpt-brush-btn').forEach(b=>b.classList.toggle('active',b.textContent.trim()===brushName));
   sculptState.brush = brushName;
+  document.querySelectorAll('.ws-tool').forEach(b=>{ if(b.textContent.trim()===brushName) b.classList.add('active'); else if(['Draw','Draw Sharp','Clay','Clay Strips','Clay Thumb','Layer','Inflate','Blob','Crease','Smooth','Flatten','Fill','Scrape','Pinch','Grab','Snake Hook','Nudge'].includes(b.textContent.trim())) b.classList.remove('active'); });
+  const activeLabel=document.getElementById('sculpt-active-brush'); if(activeLabel) activeLabel.textContent=brushName;
+  const hb=document.getElementById('sculpt-header-brush'); if(hb) hb.value=brushName;
   setInteractionMode('SCULPT');
   updateSculptRing();
   showToast('Sculpt Brush: ' + brushName);
@@ -4854,9 +4929,34 @@ function updateBrushRadius(val) {
   sculptState.radiusPx = Math.max(10, Math.min(180, parseInt(val, 10) || 45));
   const lbl = document.getElementById('brush-rad-val');
   if (lbl) lbl.textContent = sculptState.radiusPx + 'px';
+  const r2=document.getElementById('sculpt-radius'); if(r2 && Number(r2.value)!==sculptState.radiusPx) r2.value=sculptState.radiusPx;
+  const rv=document.getElementById('sculpt-radius-value'); if(rv) rv.textContent=sculptState.radiusPx+' px';
+  const hr=document.getElementById('sculpt-header-radius'); if(hr && Number(hr.value)!==sculptState.radiusPx) hr.value=sculptState.radiusPx;
+  const hv=document.getElementById('sculpt-header-radius-value'); if(hv) hv.textContent=sculptState.radiusPx;
   const slider = document.getElementById('brush-rad-slider');
   if (slider && parseInt(slider.value, 10) !== sculptState.radiusPx) slider.value = sculptState.radiusPx;
   updateSculptRing();
+}
+
+function updateSculptStrength(value) {
+  sculptState.strength = Math.max(0,Math.min(1,(Number(value)||0)/100));
+  const a=document.getElementById('sculpt-strength'); if(a && Number(a.value)!==Math.round(sculptState.strength*100)) a.value=Math.round(sculptState.strength*100);
+  const b=document.getElementById('sculpt-header-strength'); if(b && Number(b.value)!==Math.round(sculptState.strength*100)) b.value=Math.round(sculptState.strength*100);
+}
+function setSculptDirection(direction){sculptState.direction=direction;document.getElementById('sculpt-dir-add')?.classList.toggle('active',direction==='ADD');document.getElementById('sculpt-dir-sub')?.classList.toggle('active',direction==='SUB');}
+function setDyntopoEnabled(enabled) {
+  const t=document.getElementById('dynamic-topology-toggle');
+  const t2=document.getElementById('sculpt-dyntopo-toggle');
+  if(t) t.checked=!!enabled; if(t2) t2.checked=!!enabled;
+  const th=document.getElementById('sculpt-head-dyntopo'); if(th) th.checked=!!enabled;
+  showToast(enabled ? 'Dynamic topology enabled' : 'Dynamic topology disabled');
+}
+function toggleSculptSymmetry(axis,button) {
+  sculptState.symmetry[axis]=!sculptState.symmetry[axis];
+  if(button) button.classList.toggle('active',sculptState.symmetry[axis]);
+  const hb=document.getElementById('sculpt-head-'+axis); if(hb && hb!==button) hb.classList.toggle('active',sculptState.symmetry[axis]);
+  const pb=document.getElementById('sculpt-sym-'+axis); if(pb && pb!==button) pb.classList.toggle('active',sculptState.symmetry[axis]);
+  showToast('Sculpt symmetry '+axis.toUpperCase()+': '+(sculptState.symmetry[axis]?'On':'Off'));
 }
 
 function updateSculptRing() {
@@ -4874,6 +4974,15 @@ function updateSculptRing() {
   ring.style.top = sculptState.hoverY + 'px';
   const ringColors = {
     Draw: '#ff9f43',
+    'Draw Sharp': '#ff9f43',
+    'Clay Strips': '#e17055',
+    'Clay Thumb': '#e17055',
+    Layer: '#e17055',
+    Blob: '#4cd137',
+    Fill: '#ff6b6b',
+    Scrape: '#ff6b6b',
+    'Snake Hook': '#feca57',
+    Nudge: '#feca57',
     Inflate: '#4cd137',
     Smooth: '#54a0ff',
     Grab: '#feca57',
@@ -4892,12 +5001,12 @@ function updateSculptRing() {
 // The mesh is stored as flat triangle vertices, so each face can be split locally
 // without rebuilding a global index buffer. Shared edge positions remain aligned.
 function refineMeshUnderBrush(obj) {
-  const toggle = document.getElementById('dynamic-topology-toggle');
+  const toggle = document.getElementById('sculpt-dyntopo-toggle') || document.getElementById('dynamic-topology-toggle');
   if (!toggle || !toggle.checked || !obj || state.interactionMode !== 'SCULPT') return false;
   const src = obj.basePositions, srcUv = obj.baseUvs;
   if (!src || src.length < 9) return false;
   const currentTris = Math.floor(src.length / 9);
-  const maxTris = 30000;
+  const maxTris = sculptState.maxTriangles || 30000;
   if (currentTris >= maxTris) return false;
 
   const { viewProj } = getCameraMatrices();
@@ -4925,7 +5034,7 @@ function refineMeshUnderBrush(obj) {
       const mx = (pa[0]+pb[0]+pc[0])/3, my = (pa[1]+pb[1]+pc[1])/3;
       const nearBrush = Math.hypot(mx-cx, my-cy) < rad * 0.9;
       const longest = Math.max(Math.hypot(pa[0]-pb[0],pa[1]-pb[1]), Math.hypot(pb[0]-pc[0],pb[1]-pc[1]), Math.hypot(pc[0]-pa[0],pc[1]-pa[1]));
-      shouldSplit = nearBrush && longest > 14;
+      shouldSplit = nearBrush && longest > (sculptState.detailPx || 14);
     }
     if (!shouldSplit) {
       outPos.push(...a,...b,...c); outUv.push(...ua,...ub,...uc); continue;
@@ -4959,8 +5068,9 @@ function applyLocalizedSculpt(obj, dx, dy, shiftInverted) {
   const cy = sculptState.hoverY * dpr;
   const rad = sculptState.radiusPx * dpr;
   const model = Mat4.compose(obj.pos, obj.rot, obj.scl);
-  const dirSign = shiftInverted ? -1 : 1;
-  const deltaMag = ((dx - dy) * 0.008 + (Math.abs(dx) + Math.abs(dy)) * 0.002) * dirSign;
+  const dirSign = (shiftInverted ? -1 : 1) * (sculptState.direction === 'SUB' ? -1 : 1);
+  const strength = Math.max(0,Math.min(1,sculptState.strength ?? 0.5));
+  const deltaMag = ((dx - dy) * 0.008 + (Math.abs(dx) + Math.abs(dy)) * 0.002) * dirSign * strength;
 
   let touched = false;
   let sumX = 0, sumY = 0, sumZ = 0, count = 0;
@@ -4978,44 +5088,61 @@ function applyLocalizedSculpt(obj, dx, dy, shiftInverted) {
     const wz = model[2]*lx + model[6]*ly + model[10]*lz + model[14];
     const proj = projectPoint2D([wx, wy, wz], viewProj, w, h);
     if (!proj) continue;
-    const distPx = Math.hypot(proj.sx - cx, proj.sy - cy);
+    // Mirror the brush influence across enabled local axes, like Sculpt Symmetry.
+    const axes = ['x','y','z'].filter(axis => sculptState.symmetry && sculptState.symmetry[axis]);
+    let distPx = Math.hypot(proj.sx - cx, proj.sy - cy);
+    if (axes.length) {
+      const combos = 1 << axes.length;
+      for (let mask=1; mask<combos; mask++) {
+        let mx=lx, my=ly, mz=lz;
+        axes.forEach((axis,index)=>{ if(mask & (1<<index)){ if(axis==='x')mx=-mx; else if(axis==='y')my=-my; else mz=-mz; }});
+        const mwx = model[0]*mx + model[4]*my + model[8]*mz + model[12];
+        const mwy = model[1]*mx + model[5]*my + model[9]*mz + model[13];
+        const mwz = model[2]*mx + model[6]*my + model[10]*mz + model[14];
+        const mp = projectPoint2D([mwx,mwy,mwz],viewProj,w,h);
+        if(mp) distPx=Math.min(distPx,Math.hypot(mp.sx-cx,mp.sy-cy));
+      }
+    }
     if (distPx > rad) continue;
 
     const t = 1 - (distPx / Math.max(1, rad));
-    const falloff = t * t * (3 - 2 * t);
+    const softFalloff = t * t * (3 - 2 * t);
+    const hardStart = Math.max(0,Math.min(0.95,sculptState.hardness||0));
+    const falloff = hardStart ? (t>hardStart ? 1 : Math.pow(t/Math.max(0.001,hardStart),2)) : softFalloff;
     touched = true;
 
     const nx = n[i], ny = n[i+1], nz = n[i+2];
-    if (sculptState.brush === 'Draw' || sculptState.brush === 'Clay') {
-      const amt = deltaMag * falloff * (sculptState.brush === 'Clay' ? 0.85 : 1.0);
+    if (['Draw','Draw Sharp','Clay','Clay Strips','Clay Thumb','Layer'].includes(sculptState.brush)) {
+      const factor = sculptState.brush === 'Clay' || sculptState.brush === 'Clay Strips' || sculptState.brush === 'Clay Thumb' ? 0.85 : 1.0;
+      const amt = deltaMag * falloff * factor;
       p[i]   += nx * amt;
       p[i+1] += ny * amt;
       p[i+2] += nz * amt;
-    } else if (sculptState.brush === 'Inflate') {
-      const amt = (0.015 * dirSign + dx * 0.004) * falloff;
+    } else if (sculptState.brush === 'Inflate' || sculptState.brush === 'Blob') {
+      const amt = (0.015 * dirSign + dx * 0.004) * falloff * strength;
       p[i]   += nx * amt;
       p[i+1] += ny * amt;
       p[i+2] += nz * amt;
     } else if (sculptState.brush === 'Smooth') {
-      const blend = Math.min(0.45, falloff * 0.22);
+      const blend = Math.min(0.45, falloff * 0.22 * strength);
       p[i]   += (meanX - lx) * blend;
       p[i+1] += (meanY - ly) * blend;
       p[i+2] += (meanZ - lz) * blend;
-    } else if (sculptState.brush === 'Grab') {
-      const gScale = 0.012;
+    } else if (sculptState.brush === 'Grab' || sculptState.brush === 'Snake Hook' || sculptState.brush === 'Nudge') {
+      const gScale = 0.012 * strength;
       p[i]   += dx * gScale * falloff;
       p[i+1] -= dy * gScale * falloff;
       p[i+2] -= dy * gScale * falloff * 0.5;
-    } else if (sculptState.brush === 'Flatten') {
-      const blend = Math.min(0.4, falloff * 0.18);
+    } else if (sculptState.brush === 'Flatten' || sculptState.brush === 'Fill' || sculptState.brush === 'Scrape') {
+      const blend = Math.min(0.4, falloff * 0.18 * strength);
       p[i+2] += (meanZ - lz) * blend;
     } else if (sculptState.brush === 'Crease') {
-      const amt = -0.016 * dirSign * falloff;
+      const amt = -0.016 * dirSign * falloff * strength;
       p[i]   += nx * amt;
       p[i+1] += ny * amt;
       p[i+2] += nz * amt;
     } else if (sculptState.brush === 'Pinch') {
-      const pull = Math.min(0.35, falloff * 0.12);
+      const pull = Math.min(0.35, falloff * 0.12 * strength);
       p[i]   += (meanX - lx) * pull;
       p[i+1] += (meanY - ly) * pull;
       p[i+2] += (meanZ - lz) * pull;
@@ -5118,19 +5245,19 @@ requestAnimationFrame(render);
     if(!drawer||!body)return;
     title.textContent=name+' Workspace';
     drawer.classList.add('show','workspace-dock');
+    drawer.dataset.sculpt = name==='Sculpting' ? '1' : '0';
     document.body.dataset.workspace=name;
     const objName=(typeof getSelectedObject==='function' && getSelectedObject())?getSelectedObject().name:'No active object';
     let layout='';
     if(name==='Sculpting'){
       if(typeof setInteractionMode==='function') setInteractionMode('SCULPT');
+      const brushes=['Draw','Draw Sharp','Clay','Clay Strips','Clay Thumb','Layer','Inflate','Blob','Crease','Smooth','Flatten','Fill','Scrape','Pinch','Grab','Snake Hook','Nudge'];
+      const brushButtons=brushes.map((b,i)=>tool(b,`selectBrush(null,'${b}')`,b===(sculptState.brush||'Draw'))).join('');
       layout =
-        panel('SCULPT TOOLS', `<div class="ws-tool-grid">
-          ${['Draw','Clay','Clay Strips','Inflate','Blob','Crease','Smooth','Flatten','Grab','Pinch','Scrape','Mask'].map((b,i)=>tool(b,`window.selectBrush && selectBrush(null,'${b}')`,i===0)).join('')}
-        </div>`) +
-        editor('3D VIEWPORT · SCULPT MODE', `<button onclick="setInteractionMode('SCULPT')">Sculpt</button><button onclick="setInteractionMode('OBJECT')">Object</button><button onclick="setInteractionMode('EDIT')">Edit</button><button onclick="fitViewportFull()">Frame All</button>`,
-          `<div style="padding:12px;color:#aaa">Sculpt directly on the 3D viewport above. Choose a brush and adjust its radius and strength in the tool settings.</div><div class="ws-subbar">${tool('Smooth Brush',`selectBrush(null,'Smooth')`)}${tool('Draw Brush',`selectBrush(null,'Draw')`)}${tool('Inflate Brush',`selectBrush(null,'Inflate')`)}</div>`) +
-        props('ACTIVE BRUSH', `${field('Radius','<input type="range" min="10" max="150" value="45" oninput="updateBrushRadius(this.value)">')}${field('Strength','<input type="range" min="1" max="100" value="50">')}${field('Symmetry','<select><option>None</option><option>X</option><option>Y</option><option>Z</option></select>')}<button class="ws-tool" onclick="subdivideSelectedMesh()">Remesh / Subdivide</button><button class="ws-tool" onclick="exitSculptModeToObject()">Exit Sculpt Mode</button><div class="ws-note">Active: ${esc(objName)}. Brush deformation uses the existing sculpt tools.</div>`);
-    } else if(name==='Modeling'){
+        panel('SCULPT BRUSHES', `<div class="sculpt-note">Choose a brush, then drag on the model in the viewport above.</div><div class="ws-tool-grid">${brushButtons}</div><div class="sculpt-note">Active brush: <b id="sculpt-active-brush">${esc(sculptState.brush||'Draw')}</b></div>`) +
+        panel('BRUSH SETTINGS', `<div class="sculpt-section-title">Stroke</div>${field('Radius', '<input id="sculpt-radius" type="range" min="5" max="180" value="'+(sculptState.radiusPx||45)+'" oninput="updateBrushRadius(this.value)">')}<div class="sculpt-note">Size: <b id="sculpt-radius-value">${sculptState.radiusPx||45} px</b></div>${field('Strength','<input id="sculpt-strength" type="range" min="0" max="100" value="'+Math.round((sculptState.strength??0.5)*100)+'" oninput="updateSculptStrength(this.value)">')}<div class="sculpt-section-title">Brush shape</div>${field('Radius unit','<select id="sculpt-radius-unit" onchange="sculptState.radiusUnit=this.value"><option value="VIEW">View</option><option value="SCENE">Scene</option></select>')}${field('Hardness','<input type="range" min="0" max="100" value="0" oninput="sculptState.hardness=Number(this.value)/100">')}${field('Normal radius','<input type="range" min="0" max="100" value="50" oninput="sculptState.normalRadius=Number(this.value)/100">')}${field('Auto-smooth','<input type="range" min="0" max="100" value="0" oninput="sculptState.autoSmooth=Number(this.value)/100">')}<div class="sculpt-section-title">Direction</div><div class="ws-subbar"><button onclick="sculptState.direction='ADD';showToast('Brush direction: Add')">＋ Add</button><button onclick="sculptState.direction='SUB';showToast('Brush direction: Subtract')">－ Subtract</button></div>`) +
+        props('TOPOLOGY & SYMMETRY', `<div class="sculpt-section-title">Dynamic topology</div><label class="sculpt-check"><input id="sculpt-dyntopo-toggle" type="checkbox" ${document.getElementById('dynamic-topology-toggle')?.checked?'checked':''} onchange="setDyntopoEnabled(this.checked)"> Dyntopo</label>${field('Detail size','<input id="dyntopo-detail" type="range" min="5" max="40" value="14" oninput="sculptState.detailPx=Number(this.value)">')}<div class="sculpt-note">Adds triangles near the brush while sculpting. Smaller detail makes denser geometry and can slow the editor.</div>${field('Triangle limit','<select id="dyntopo-limit" onchange="sculptState.maxTriangles=Number(this.value)"><option value="12000">12,000 · Fast</option><option value="30000" selected>30,000 · Balanced</option><option value="60000">60,000 · Detailed</option></select>')}<div class="sculpt-section-title">Symmetry</div><div class="ws-subbar"><button id="sculpt-sym-x" class="mini-pill" onclick="toggleSculptSymmetry('x',this)">X</button><button id="sculpt-sym-y" class="mini-pill" onclick="toggleSculptSymmetry('y',this)">Y</button><button id="sculpt-sym-z" class="mini-pill" onclick="toggleSculptSymmetry('z',this)">Z</button></div><div class="sculpt-section-title">Mesh</div><button class="ws-tool" onclick="subdivideSelectedMesh()">Subdivide Entire Mesh</button><button class="ws-tool" onclick="exitSculptModeToObject()">Exit Sculpt Mode</button><div class="sculpt-note">Subdivide affects the whole mesh. Dyntopo only refines the brush area.</div>`);
+        } else if(name==='Modeling'){
       layout=panel('TOOLBAR',`<div class="ws-tool-grid">${tool('Select','setInteractionMode("OBJECT")',true)}${tool('Edit Mode','setInteractionMode("EDIT")')}${tool('Move','startModalTransform("MOVE")')}${tool('Rotate','startModalTransform("ROTATE")')}${tool('Scale','startModalTransform("SCALE")')}${tool('Duplicate','duplicateSelected()')}${tool('Bevel','bevelSelectedMesh()')}${tool('Subdivide','subdivideSelectedMesh()')}</div>`) +
       editor('3D VIEWPORT · MODELING',`<button onclick="addPrimitive('CUBE')">Add</button><button onclick="setInteractionMode('EDIT')">Edit Mode</button><button onclick="snapSelectedToGrid()">Snap</button><button onclick="fitViewportFull()">Frame All</button>`,`<div style="padding:14px;color:#aaa">Use the main 3D viewport above for modeling. The tools here call the existing object and mesh operations.</div>`) +
       props('MESH OPERATIONS',`<button class="ws-tool" onclick="addPrimitive('CUBE')">Add Cube</button><button class="ws-tool" onclick="addPrimitive('SPHERE')">Add UV Sphere</button><button class="ws-tool" onclick="addPrimitive('CYLINDER')">Add Cylinder</button><button class="ws-tool" onclick="bevelSelectedMesh()">Bevel Mesh</button><button class="ws-tool" onclick="subdivideSelectedMesh()">Subdivide Mesh</button><button class="ws-tool" onclick="triggerObjImport()">Import OBJ</button><div class="ws-note">Active: ${esc(objName)}</div>`);
@@ -5174,15 +5301,48 @@ requestAnimationFrame(render);
       props('SCENE',`<div>Active: ${esc(objName)}</div><button class="ws-tool" onclick="saveSceneJSON()">Save Project</button>`);
     }
     body.innerHTML=layout;
+    const brushShelf=document.getElementById('sculpt-brush-shelf');
+    if(name==='Sculpting'){
+      body.innerHTML=''; // Keep the sculpt controls in the viewport shelf and right properties editor only.
+      drawer.classList.remove('show','workspace-dock');
+      const brushes=['Draw','Draw Sharp','Clay','Clay Strips','Inflate','Blob','Smooth','Flatten','Scrape','Crease','Pinch','Grab','Snake Hook','Nudge'];
+      if(brushShelf) brushShelf.innerHTML=brushes.map(b=>`<button class="sculpt-brush-btn ${b===(sculptState.brush||'Draw')?'active':''}" title="${b} brush" onclick="selectBrush(this,'${b}')">${b}</button>`).join('');
+      const pc=document.getElementById('prop-content');
+      if(pc) pc.innerHTML=`
+        <div class="sculpt-prop-group"><div class="sculpt-prop-head">Active Tool · <span id="sculpt-active-brush">${esc(sculptState.brush||'Draw')}</span></div><div class="sculpt-prop-body">
+          <div class="sculpt-prop-row">Radius <input id="sculpt-radius" type="range" min="5" max="180" value="${sculptState.radiusPx||45}" oninput="updateBrushRadius(this.value)"></div><div class="sculpt-help">Brush size: <b id="sculpt-radius-value">${sculptState.radiusPx||45} px</b></div>
+          <div class="sculpt-prop-row">Strength <input id="sculpt-strength" type="range" min="0" max="100" value="${Math.round((sculptState.strength??.5)*100)}" oninput="updateSculptStrength(this.value)"></div>
+          <div class="sculpt-prop-row">Radius Unit <select onchange="sculptState.radiusUnit=this.value"><option value="VIEW">View</option><option value="SCENE">Scene</option></select></div>
+          <div class="sculpt-prop-row">Hardness <input type="range" min="0" max="100" value="${Math.round((sculptState.hardness||0)*100)}" oninput="sculptState.hardness=Number(this.value)/100"></div>
+          <div class="sculpt-prop-row">Normal Radius <input type="range" min="0" max="100" value="50" oninput="sculptState.normalRadius=Number(this.value)/100"></div>
+          <div class="sculpt-prop-row">Auto-Smooth <input type="range" min="0" max="100" value="0" oninput="sculptState.autoSmooth=Number(this.value)/100"></div>
+          <div class="sculpt-prop-row">Direction <button class="sculpt-action" onclick="setSculptDirection('ADD')">＋ Add</button><button class="sculpt-action" onclick="setSculptDirection('SUB')">－ Subtract</button></div>
+        </div></div>
+        <div class="sculpt-prop-group"><div class="sculpt-prop-head">Dyntopo</div><div class="sculpt-prop-body">
+          <label class="sculpt-prop-row"><span>Dynamic Topology</span><input id="sculpt-dyntopo-toggle" type="checkbox" ${document.getElementById('dynamic-topology-toggle')?.checked?'checked':''} onchange="setDyntopoEnabled(this.checked)"></label>
+          <div class="sculpt-prop-row">Detail Size <input type="range" min="5" max="40" value="14" oninput="sculptState.detailPx=Number(this.value)"></div>
+          <div class="sculpt-prop-row">Triangle Limit <select onchange="sculptState.maxTriangles=Number(this.value)"><option value="12000">12,000 · Fast</option><option value="30000" selected>30,000 · Balanced</option><option value="60000">60,000 · Detailed</option></select></div>
+          <div class="sculpt-help">Dyntopo splits triangles near the brush. Smaller detail creates more geometry and may reduce performance.</div>
+        </div></div>
+        <div class="sculpt-prop-group"><div class="sculpt-prop-head">Symmetry</div><div class="sculpt-prop-body"><div class="sculpt-prop-row">Mirror Axes <button class="sculpt-action" id="sculpt-sym-x" onclick="toggleSculptSymmetry('x',this)">X</button><button class="sculpt-action" id="sculpt-sym-y" onclick="toggleSculptSymmetry('y',this)">Y</button><button class="sculpt-action" id="sculpt-sym-z" onclick="toggleSculptSymmetry('z',this)">Z</button></div></div></div>
+        <div class="sculpt-prop-group"><div class="sculpt-prop-head">Mesh</div><div class="sculpt-prop-body"><button class="sculpt-action" onclick="subdivideSelectedMesh()">Subdivide Entire Mesh</button><button class="sculpt-action" onclick="exitSculptModeToObject()">Exit Sculpt Mode</button><div class="sculpt-help">Subdivide affects the whole mesh. Dyntopo only refines the area under the brush.</div></div></div>`;
+      document.body.dataset.mode='SCULPT';
+      const hb=document.getElementById('sculpt-header-brush'); if(hb) hb.value=sculptState.brush||'Draw';
+      const hr=document.getElementById('sculpt-header-radius'); if(hr) hr.value=sculptState.radiusPx||45;
+      const hs=document.getElementById('sculpt-header-strength'); if(hs) hs.value=Math.round((sculptState.strength??.5)*100);
+    } else if(brushShelf) {
+      brushShelf.innerHTML='';
+    }
   };
   window.closeWorkspaceDrawer = function(){
     const d=document.getElementById('workspace-drawer');
-    if(d){d.classList.remove('show','workspace-dock');}
+    if(d){d.classList.remove('show','workspace-dock'); delete d.dataset.sculpt;}
     delete document.body.dataset.workspace;
   };
   if(typeof oldSetWorkspace==='function'){
     window.setWorkspace=function(tabEl,name){
       oldSetWorkspace(tabEl,name);
+      if(name!=='Sculpting'){const shelf=document.getElementById('sculpt-brush-shelf');if(shelf)shelf.innerHTML='';}
       document.body.dataset.workspace=name;
       const d=document.getElementById('workspace-drawer');
       if(d && d.classList.contains('show')) d.classList.add('workspace-dock');
