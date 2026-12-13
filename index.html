@@ -1644,16 +1644,16 @@ body[data-mode="SCULPT"] #btn-toggle-brushes{display:none}
             <button id="pane-mode-edit" class="mini-pill" onclick="setInteractionMode('EDIT')">Edit</button>
             <button id="pane-mode-object" class="mini-pill active" onclick="setInteractionMode('OBJECT')">Object</button>
           </div>
-          <div class="brush-grid">
-            <div class="brush-tile active" onclick="selectBrush(this, 'Draw')">Draw</div>
-            <div class="brush-tile" onclick="selectBrush(this, 'Inflate')">Inflate</div>
-            <div class="brush-tile" onclick="selectBrush(this, 'Smooth')">Smooth</div>
-            <div class="brush-tile" onclick="selectBrush(this, 'Grab')">Grab</div>
-            <div class="brush-tile" onclick="selectBrush(this, 'Flatten')">Flatten</div>
-            <div class="brush-tile" onclick="selectBrush(this, 'Crease')">Crease</div>
-            <div class="brush-tile" onclick="selectBrush(this, 'Pinch')">Pinch</div>
-            <div class="brush-tile" onclick="selectBrush(this, 'Clay')">Clay</div>
-            <div class="brush-tile" onclick="selectBrush(this, 'Mask')">Mask</div>
+          <div class="brush-grid" aria-label="Sculpt brush icons">
+            <button type="button" class="brush-tile active" data-brush="Draw" title="Draw" aria-label="Draw brush" onclick="selectBrush(this, 'Draw')">${sculptBrushIcon('Draw')}</button>
+            <button type="button" class="brush-tile" data-brush="Inflate" title="Inflate" aria-label="Inflate brush" onclick="selectBrush(this, 'Inflate')">${sculptBrushIcon('Inflate')}</button>
+            <button type="button" class="brush-tile" data-brush="Smooth" title="Smooth" aria-label="Smooth brush" onclick="selectBrush(this, 'Smooth')">${sculptBrushIcon('Smooth')}</button>
+            <button type="button" class="brush-tile" data-brush="Grab" title="Grab" aria-label="Grab brush" onclick="selectBrush(this, 'Grab')">${sculptBrushIcon('Grab')}</button>
+            <button type="button" class="brush-tile" data-brush="Flatten" title="Flatten" aria-label="Flatten brush" onclick="selectBrush(this, 'Flatten')">${sculptBrushIcon('Flatten')}</button>
+            <button type="button" class="brush-tile" data-brush="Crease" title="Crease" aria-label="Crease brush" onclick="selectBrush(this, 'Crease')">${sculptBrushIcon('Crease')}</button>
+            <button type="button" class="brush-tile" data-brush="Pinch" title="Pinch" aria-label="Pinch brush" onclick="selectBrush(this, 'Pinch')">${sculptBrushIcon('Pinch')}</button>
+            <button type="button" class="brush-tile" data-brush="Clay" title="Clay" aria-label="Clay brush" onclick="selectBrush(this, 'Clay')">${sculptBrushIcon('Clay')}</button>
+            <button type="button" class="brush-tile" data-brush="Mask" title="Mask" aria-label="Mask brush" onclick="selectBrush(this, 'Mask')">${sculptBrushIcon('Mask')}</button>
           </div>
           <div style="padding: 4px 6px; display:flex; flex-direction:column; gap:4px; border-top:1px solid #191919;">
             <div style="font-size:9.5px; color:#aaa;">Brush Radius: <span id="brush-rad-val">45px</span></div>
@@ -4915,7 +4915,7 @@ function updateStatusText() {
 function selectBrush(el, brushName) {
   document.querySelectorAll('.brush-tile,.sculpt-brush-btn').forEach(b => b.classList.remove('active'));
   if (el) el.classList.add('active');
-  document.querySelectorAll('.sculpt-brush-btn').forEach(b=>b.classList.toggle('active',b.textContent.trim()===brushName));
+  document.querySelectorAll('.sculpt-brush-btn,.brush-tile').forEach(b=>b.classList.toggle('active',b.dataset.brush===brushName));
   sculptState.brush = brushName;
   document.querySelectorAll('.ws-tool').forEach(b=>{ if(b.textContent.trim()===brushName) b.classList.add('active'); else if(['Draw','Draw Sharp','Clay','Clay Strips','Clay Thumb','Layer','Inflate','Blob','Crease','Smooth','Flatten','Fill','Scrape','Pinch','Grab','Snake Hook','Nudge'].includes(b.textContent.trim())) b.classList.remove('active'); });
   const activeLabel=document.getElementById('sculpt-active-brush'); if(activeLabel) activeLabel.textContent=brushName;
@@ -5306,7 +5306,7 @@ requestAnimationFrame(render);
       body.innerHTML=''; // Keep the sculpt controls in the viewport shelf and right properties editor only.
       drawer.classList.remove('show','workspace-dock');
       const brushes=['Draw','Draw Sharp','Clay','Clay Strips','Inflate','Blob','Smooth','Flatten','Scrape','Crease','Pinch','Grab','Snake Hook','Nudge'];
-      if(brushShelf) brushShelf.innerHTML=brushes.map(b=>`<button class="sculpt-brush-btn ${b===(sculptState.brush||'Draw')?'active':''}" title="${b} brush" onclick="selectBrush(this,'${b}')">${b}</button>`).join('');
+      if(brushShelf) brushShelf.innerHTML=brushes.map(b=>`<button type="button" class="sculpt-brush-btn ${b===(sculptState.brush||'Draw')?'active':''}" data-brush="${b}" aria-label="${b} brush" title="${b}" onclick="selectBrush(this,'${b}')">${sculptBrushIcon(b)}</button>`).join('');
       const pc=document.getElementById('prop-content');
       if(pc) pc.innerHTML=`
         <div class="sculpt-prop-group"><div class="sculpt-prop-head">Active Tool · <span id="sculpt-active-brush">${esc(sculptState.brush||'Draw')}</span></div><div class="sculpt-prop-body">
@@ -5353,6 +5353,45 @@ requestAnimationFrame(render);
     if(d) d.classList.remove('workspace-dock');
   });
 })();
+</script>
+
+
+<style id="sculpt-brush-icon-overhaul">
+/* Blender-inspired sculpt brush shelf: image-first, compact two-column icons. */
+#sculpt-brush-shelf{width:78px;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;padding:5px;}
+.sculpt-brush-btn{height:39px;min-height:39px;padding:3px;display:grid;place-items:center;background:linear-gradient(145deg,#3b3b3b,#292929);border:1px solid #202020;border-radius:4px;color:#ddd;}
+.sculpt-brush-btn svg{width:29px;height:29px;display:block;}
+.sculpt-brush-btn.active,.brush-tile.active{background:#4772b3;border-color:#80a8e4;box-shadow:inset 0 0 0 1px #91b6e9;}
+.brush-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;padding:6px;}
+.brush-tile{height:42px;min-height:42px;padding:4px;display:grid;place-items:center;background:linear-gradient(145deg,#3b3b3b,#292929);border:1px solid #202020;border-radius:4px;}
+.brush-tile svg{width:31px;height:31px;display:block;}
+.sculpt-brush-btn:focus-visible,.brush-tile:focus-visible{outline:2px solid #9fc5ff;outline-offset:1px;}
+</style>
+<script id="sculpt-brush-icon-library">
+function sculptBrushIcon(name){
+  const marks={
+    'Draw':'<path d="M7 15c2-7 8-10 13-7 3 2 1 7-3 8-4 2-7 1-10 4" stroke="#d8e4ee" stroke-width="2.1" fill="none" stroke-linecap="round"/><path d="M5 20l3-2" stroke="#7fb7e7" stroke-width="2" stroke-linecap="round"/>',
+    'Draw Sharp':'<path d="M6 18L17 6l2 8-8 5z" fill="#e8c5a2" stroke="#f1e0ca" stroke-width="1.2"/><path d="M8 18l10-9" stroke="#8fb9dc" stroke-width="1.6"/>',
+    'Clay':'<path d="M5 16c3-7 6-9 10-8 3 1 4 4 5 7-3 4-10 6-15 1z" fill="#d5b18b" stroke="#f0d4b1" stroke-width="1.2"/><path d="M8 14c3-3 6-4 9-3" stroke="#fff0dc" stroke-width="1.4" fill="none"/>',
+    'Clay Strips':'<path d="M5 10c4-4 8-4 14-1M5 15c4-4 8-4 14-1M6 20c4-4 8-4 13-1" stroke="#e2c29f" stroke-width="2.2" fill="none" stroke-linecap="round"/>',
+    'Inflate':'<path d="M12 4v4m0 8v4M4 12h4m8 0h4M6.5 6.5l3 3m5 5 3 3m0-11-3 3m-5 5-3 3" stroke="#e8d3aa" stroke-width="1.8" stroke-linecap="round"/><circle cx="12" cy="12" r="5.2" fill="#d8b98f" stroke="#fff0d6" stroke-width="1.2"/>',
+    'Blob':'<path d="M12 4c3 0 3 3 5 4s4 2 3 6-4 6-8 6-8-2-8-7 3-9 8-9z" fill="#d9a58f" stroke="#f1c7b2" stroke-width="1.3"/>',
+    'Smooth':'<path d="M5 15c2-5 4-7 7-7s5 2 7 7M5 18c3-3 5-4 7-4s5 1 7 4" stroke="#b8d8e9" stroke-width="2" fill="none" stroke-linecap="round"/><path d="M7 6l2-2m8 2-2-2" stroke="#fff" stroke-width="1.4"/>',
+    'Flatten':'<path d="M5 16l3-7h8l3 7z" fill="#d8c7a8" stroke="#f4e7ce" stroke-width="1.2"/><path d="M6 18h12" stroke="#a8c9e5" stroke-width="2.2" stroke-linecap="round"/>',
+    'Scrape':'<path d="M5 17l4-9 10 4-4 8z" fill="#c8b59a" stroke="#f2dfc5" stroke-width="1.2"/><path d="M7 16l10-4" stroke="#8bb9dd" stroke-width="2"/>',
+    'Crease':'<path d="M5 7c3 1 4 4 7 10 3-6 4-9 7-10" fill="none" stroke="#e9c7a7" stroke-width="2.4" stroke-linecap="round"/><path d="M12 14v6" stroke="#8ebbe0" stroke-width="1.8"/>',
+    'Pinch':'<path d="M5 8l7 4 7-4M5 18l7-6 7 6" stroke="#e8c7a8" stroke-width="2.2" fill="none" stroke-linecap="round"/><path d="M12 5v5m-2-2 2 2 2-2" stroke="#9bc7e7" stroke-width="1.5" fill="none"/>',
+    'Grab':'<path d="M8 18V9c0-2 3-2 3 0v4-7c0-2 3-2 3 0v7-5c0-2 3-2 3 0v6c0 5-3 7-7 7-2 0-4-1-5-3l-2-3c-1-2 2-3 3-1z" fill="#e1c4a5" stroke="#f4e3cf" stroke-width="1.1"/>',
+    'Snake Hook':'<path d="M6 19c0-7 1-12 6-12 4 0 3 6 7 5 2-1 2-3 1-5" fill="none" stroke="#e4c4a1" stroke-width="3" stroke-linecap="round"/><path d="M16 5l4 1-1 4" fill="none" stroke="#a7cbe7" stroke-width="1.8"/>',
+    'Nudge':'<path d="M5 12h13m-4-4 4 4-4 4M12 5v13" stroke="#e6d0ad" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>',
+    'Mask':'<path d="M5 7c4-3 10-3 14 0v9c-4 4-10 4-14 0z" fill="#aeb9c9" stroke="#e4edf8" stroke-width="1.2"/><path d="M5 8l14 8" stroke="#4f6685" stroke-width="3"/>',
+    'Layer':'<path d="M4 10l8-5 8 5-8 5zM4 14l8 5 8-5" fill="#dfc39f" stroke="#f5e2c6" stroke-width="1.2"/>',
+    'Fill':'<path d="M6 7h12l-2 12H8z" fill="#c9d9e7" stroke="#f0f6fc" stroke-width="1.2"/><path d="M8 14h8" stroke="#6e9ec6" stroke-width="2"/>',
+    'Clay Thumb':'<path d="M5 17c1-6 5-10 9-9 4 1 5 5 5 9-4 3-10 4-14 0z" fill="#d8b395" stroke="#f1d7bd" stroke-width="1.2"/><path d="M9 14c2-2 4-2 6-1" stroke="#fff0dd" stroke-width="1.4" fill="none"/>'
+  };
+  const mark=marks[name]||marks.Draw;
+  return `<svg viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs><radialGradient id="sg-${name.replace(/[^a-z0-9]/gi,'')}" cx="35%" cy="28%"><stop offset="0" stop-color="#f0f2f3"/><stop offset=".62" stop-color="#c3c9cc"/><stop offset="1" stop-color="#858d92"/></radialGradient></defs><circle cx="12" cy="12" r="9.2" fill="url(#sg-${name.replace(/[^a-z0-9]/gi,'')})" stroke="#20252a" stroke-width="1.1"/><path d="M4.5 14.5c2.2 4.2 7.8 6.8 12.3 3.5" fill="none" stroke="#77838a" stroke-width=".8" opacity=".8"/>${mark}</svg>`;
+}
 </script>
 
 </body>
