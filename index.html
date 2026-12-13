@@ -3163,45 +3163,61 @@ const FS_MESH = `
       lit += lit * bloomAmt;
     }
 
-    // Workbench-style directional shadow
-    // Blender Workbench uses an artificial directional shadow (not tied to scene lights)
-    // It darkens surfaces that face away from a shadow direction + projects a soft ground shadow
-    if (uWbShadow) {
-      // Dedicated shadow direction (Workbench "Light Direction")
-      // Pointing mostly from upper-right / slightly forward — classic Blender viewport look
-      vec3 shadowDir = normalize(vec3(0.48, -0.72, 0.50));
+    // Light-driven shadows
+    // Only appear when there is at least one real light in the scene.
+    // Shadow direction follows the first light (Point / Sun / Spot / Area).
+    if (uWbShadow && uLightCount > 0) {
+      // Use the first light as the shadow caster
+      vec3 lightPos = uLightPos[0];
+      int lightType = uLightType[0];
       
-      // 1. Self / surface shadow (faces pointing away from the shadow light get darker)
-      float NdotS = max(dot(N, -shadowDir), 0.0);   // how much the face points toward the shadow light
-      float selfShadow = 1.0 - smoothstep(0.05, 0.55, NdotS);
-      selfShadow = pow(selfShadow, 1.35);            // slightly harder terminator like Workbench
+      // Direction from the surface toward the light
+      vec3 toLight;
+      if (lightType == 1) {
+        // Sun light — direction is stored in the position vector
+        toLight = normalize(lightPos);
+      } else {
+        // Point / Spot / Area — direction from surface to light position
+        toLight = lightPos - vWorldPos;
+        float dist = max(length(toLight), 0.001);
+        toLight = toLight / dist;
+      }
       
-      // 2. Soft projected ground shadow (the blob under the object)
-      // Approximate height above ground (Y-up)
+      // Shadow direction is opposite to the light (light points toward the surface)
+      vec3 shadowDir = -toLight;
+      
+      // 1. Self shadow — faces pointing away from the light get darker
+      float NdotL = max(dot(N, toLight), 0.0);
+      float selfShadow = 1.0 - smoothstep(0.02, 0.55, NdotL);
+      selfShadow = pow(selfShadow, 1.25);
+      
+      // 2. Soft ground / contact shadow under the object
       float height = max(vWorldPos.y, 0.0);
       
-      // How long the shadow is based on the vertical component of the light
-      float shadowLength = 1.0 / max(0.18, -shadowDir.y);
+      // How long the projected shadow is (depends on how high the light is)
+      float lightHeightFactor = max(0.15, abs(toLight.y));
+      float shadowLength = 1.15 / lightHeightFactor;
       
-      // Project the point onto the ground along the shadow direction
-      vec3 groundPos = vWorldPos - shadowDir * (height * shadowLength);
+      // Project onto the ground plane
+      vec3 groundPos = vWorldPos + shadowDir * (height * shadowLength);
+      float distOnGround = length(groundPos.xz - vWorldPos.xz * 0.15);
       
-      // Soft circular falloff on the ground plane
-      float distFromOrigin = length(groundPos.xz);
-      // The "core" of the shadow is tighter under the object, soft edges further out
-      float core = smoothstep(1.6, 0.15, distFromOrigin + height * 0.9);
-      float softEdge = smoothstep(2.8, 0.4, distFromOrigin + height * 1.4);
-      float groundShadow = mix(softEdge * 0.35, core * 0.72, 0.65);
+      float core = smoothstep(1.5, 0.12, distOnGround + height * 0.85);
+      float soft  = smoothstep(2.6, 0.35, distOnGround + height * 1.3);
+      float groundShadow = mix(soft * 0.32, core * 0.70, 0.6);
+      groundShadow *= smoothstep(2.0, 0.0, height);
       
-      // Only apply strong ground shadow near the floor
-      groundShadow *= smoothstep(1.8, 0.0, height);
+      // Stronger shadow when the light is lower / more angled
+      float angleStrength = 1.0 - abs(toLight.y);
+      angleStrength = smoothstep(0.1, 0.85, angleStrength);
       
-      // Final combination (Workbench-like darkness)
-      float totalShadow = clamp(selfShadow * 0.42 + groundShadow * 0.58, 0.0, 0.78);
+      float totalShadow = clamp(
+        selfShadow * 0.40 * (0.55 + 0.45 * angleStrength) +
+        groundShadow * 0.55 * (0.4 + 0.6 * angleStrength),
+        0.0, 0.75
+      );
       
-      // Darkness control (matches Blender's "Darkness" slider concept)
-      float darkness = 0.85;
-      lit *= mix(1.0, 1.0 - totalShadow, darkness);
+      lit *= (1.0 - totalShadow * 0.88);
     }
 
     if (uSelected && uShowOutline) {
