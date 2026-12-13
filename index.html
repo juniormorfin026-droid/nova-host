@@ -382,6 +382,49 @@
     display: flex;
   }
 
+  /* Blender 4.4 Sculpting Tool Bar */
+  #sculpt-tool-bar {
+    display: none;
+    height: 26px;
+    flex-shrink: 0;
+    background-color: #2a2a2a;
+    border-bottom: 1px solid #171717;
+    padding: 0 6px;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  #sculpt-tool-bar::-webkit-scrollbar { display: none; }
+  #sculpt-tool-bar.show {
+    display: flex;
+  }
+  .sculpt-bar-group {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    flex-shrink: 0;
+  }
+  .sculpt-inline-slider {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    background-color: #363636;
+    border: 1px solid #1e1e1e;
+    border-radius: 3px;
+    padding: 1px 6px;
+    height: 20px;
+    color: #dcdcdc;
+    font-size: 10px;
+  }
+  .sculpt-inline-slider input[type="range"] {
+    width: 58px;
+    height: 12px;
+    cursor: pointer;
+    accent-color: #4772b3;
+  }
+
   /* Canvas Container */
   #canvas-container {
     flex: 1 1 auto;
@@ -443,6 +486,7 @@
     align-items: center;
     justify-content: center;
     position: relative;
+    font-size: 11px;
   }
   .tool-btn:hover {
     background-color: #3d3d3d;
@@ -810,6 +854,25 @@
     font-weight: 600;
     margin-bottom: 5px;
     color: #eee;
+  }
+
+  /* Brush Preview Card in Blender 4.4 Sculpting */
+  .brush-preview-card {
+    background-color: #262626;
+    border: 1px solid #191919;
+    border-radius: 3px;
+    padding: 5px;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+  #sculpt-brush-preview-canvas {
+    width: 100%;
+    height: 64px;
+    border-radius: 3px;
+    background-color: #3a3a3a;
+    border: 1px solid #181818;
+    display: block;
   }
 
   /* Texture Preview Box */
@@ -1366,7 +1429,7 @@
   <div id="menu-mode" class="dropdown-menu">
     <div class="dropdown-item" onclick="setInteractionMode('OBJECT')">Object Mode <span class="shortcut-hint">Tab</span></div>
     <div class="dropdown-item" onclick="setInteractionMode('EDIT')">Edit Mode (Mesh &amp; Deform) <span class="shortcut-hint">Tab</span></div>
-    <div class="dropdown-item" onclick="setInteractionMode('SCULPT')">Sculpt Mode (Brush Deform)</div>
+    <div class="dropdown-item" onclick="setInteractionMode('SCULPT')">Sculpt Mode (Smooth Brush Deform)</div>
     <div class="dropdown-item" onclick="setInteractionMode('WIREFRAME')">Wireframe Inspect</div>
   </div>
 
@@ -1385,6 +1448,7 @@
   <div id="menu-vp-add" class="dropdown-menu">
     <div class="dropdown-item" onclick="addPrimitive('CUBE')">Mesh → Cube</div>
     <div class="dropdown-item" onclick="addPrimitive('SPHERE')">Mesh → UV Sphere</div>
+    <div class="dropdown-item" onclick="addIcospherePreset()">Mesh → Icosphere (Smooth Sculpt)</div>
     <div class="dropdown-item" onclick="addPrimitive('CYLINDER')">Mesh → Cylinder</div>
     <div class="dropdown-item" onclick="addPrimitive('CONE')">Mesh → Cone</div>
     <div class="dropdown-item" onclick="addPrimitive('TORUS')">Mesh → Torus</div>
@@ -1493,7 +1557,7 @@
     <div class="dropdown-item" onclick="normalizeSelectedScale()">Normalize Scale</div>
     <div class="dropdown-sep"></div>
     <div class="dropdown-item" onclick="applyAllModifiersToMesh()">Apply Modifiers to Mesh</div>
-    <div class="dropdown-item" onclick="subdivideSelectedMesh()">Subdivide Mesh (x4 Tris)</div>
+    <div class="dropdown-item" onclick="subdivideSelectedMesh()">Subdivide Mesh (Smooth x4)</div>
     <div class="dropdown-item" onclick="bevelSelectedMesh()">Bevel Faces (Inset)</div>
     <div class="dropdown-sep"></div>
     <div class="dropdown-item" onclick="duplicateSelected()">Duplicate <span class="shortcut-hint">Shift+D</span></div>
@@ -1633,15 +1697,43 @@
             </div>
           </div>
 
+          <!-- Blender 4.4 Sculpting Top Tool Settings Bar -->
+          <div id="sculpt-tool-bar">
+            <div class="sculpt-bar-group">
+              <span id="sculpt-top-brush-badge" class="mini-pill active" style="background:#384c6b;">SculptDraw</span>
+              <div class="sculpt-inline-slider">
+                <span>Radius</span>
+                <input id="sculpt-bar-rad" type="range" min="10" max="150" value="45" oninput="syncSculptRadius(this.value)">
+                <span id="sculpt-bar-rad-lbl">45 px</span>
+              </div>
+              <div class="sculpt-inline-slider">
+                <span>Strength</span>
+                <input id="sculpt-bar-str" type="range" min="0.05" max="1.0" step="0.05" value="0.50" oninput="syncSculptStrength(this.value)">
+                <span id="sculpt-bar-str-lbl">0.500</span>
+              </div>
+              <button id="sculpt-dir-add" class="mini-pill active" onclick="setSculptDirection(1)" title="Add (+)">+</button>
+              <button id="sculpt-dir-sub" class="mini-pill" onclick="setSculptDirection(-1)" title="Subtract (−)">−</button>
+            </div>
+            <div class="sculpt-bar-group">
+              <span style="color:#999; font-size:10px;">Symmetry:</span>
+              <button id="bar-sym-x" class="mini-pill active" onclick="toggleSymmetry('X')">X</button>
+              <button id="bar-sym-y" class="mini-pill" onclick="toggleSymmetry('Y')">Y</button>
+              <button id="bar-sym-z" class="mini-pill" onclick="toggleSymmetry('Z')">Z</button>
+              <button id="btn-dyntopo" class="mini-pill" onclick="toggleDyntopo(this)" title="Dynamic Topology / Smooth Detail">Dyntopo</button>
+              <button class="mini-pill active" onclick="voxelRemeshSelected(4)" title="Remesh to Smooth High-Res Mesh">Remesh</button>
+            </div>
+          </div>
+
           <div id="canvas-container">
             <canvas id="gl-canvas"></canvas>
 
             <div id="vp-overlay-info">
               <div id="vp-persp-label">User Perspective</div>
-              <div id="vp-active-label" class="dim">(1) Collection | Cube</div>
-              <div id="vp-stats-label" class="dim" style="font-size:10px; margin-top:2px;">Verts: 24 | Tris: 12</div>
+              <div id="vp-active-label" class="dim">(1) Collection | Icosphere</div>
+              <div id="vp-stats-label" class="dim" style="font-size:10px; margin-top:2px;">Verts: 0 | Tris: 0</div>
             </div>
 
+            <!-- Standard Tool Shelf (Object / Edit / General) -->
             <div id="tool-shelf">
               <button id="tool-select" class="tool-btn active" onclick="setActiveTool('SELECT')" title="Select / Orbit (W)">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4l7 16 2.5-6.5L20 11z"/></svg>
@@ -1663,6 +1755,27 @@
               <button class="tool-btn" onclick="fitViewportFull()" title="Fit Full Viewport (Home)">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/></svg>
               </button>
+            </div>
+
+            <!-- Blender 4.4 Sculpting Left Vertical Brush Shelf -->
+            <div id="sculpt-left-shelf" style="display:none; position:absolute; top:8px; left:8px; background-color:rgba(32,32,32,0.95); border:1px solid #161616; border-radius:4px; flex-direction:column; padding:3px; gap:2px; z-index:21; box-shadow:0 2px 8px rgba(0,0,0,0.45);">
+              <button class="tool-btn active" data-brush="Draw" onclick="selectBrushByName('Draw')" title="Draw (SculptDraw)">✎</button>
+              <button class="tool-btn" data-brush="Clay" onclick="selectBrushByName('Clay')" title="Clay">❖</button>
+              <button class="tool-btn" data-brush="Clay Strips" onclick="selectBrushByName('Clay Strips')" title="Clay Strips">▤</button>
+              <button class="tool-btn" data-brush="Layer" onclick="selectBrushByName('Layer')" title="Layer">☰</button>
+              <button class="tool-btn" data-brush="Inflate" onclick="selectBrushByName('Inflate')" title="Inflate">⊕</button>
+              <button class="tool-btn" data-brush="Blob" onclick="selectBrushByName('Blob')" title="Blob">◉</button>
+              <button class="tool-btn" data-brush="Crease" onclick="selectBrushByName('Crease')" title="Crease">⋈</button>
+              <div class="tool-sep"></div>
+              <button class="tool-btn" data-brush="Smooth" onclick="selectBrushByName('Smooth')" title="Smooth">≈</button>
+              <button class="tool-btn" data-brush="Flatten" onclick="selectBrushByName('Flatten')" title="Flatten">▭</button>
+              <button class="tool-btn" data-brush="Fill" onclick="selectBrushByName('Fill')" title="Fill">▣</button>
+              <button class="tool-btn" data-brush="Scrape" onclick="selectBrushByName('Scrape')" title="Scrape">╱</button>
+              <button class="tool-btn" data-brush="Pinch" onclick="selectBrushByName('Pinch')" title="Pinch">><</button>
+              <div class="tool-sep"></div>
+              <button class="tool-btn" data-brush="Grab" onclick="selectBrushByName('Grab')" title="Grab">✋</button>
+              <button class="tool-btn" data-brush="Elastic Deform" onclick="selectBrushByName('Elastic Deform')" title="Elastic Deform">↝</button>
+              <button class="tool-btn" data-brush="Mask" onclick="selectBrushByName('Mask')" title="Mask">◐</button>
             </div>
 
             <div id="n-panel">
@@ -1720,7 +1833,7 @@
         <!-- Sculpting / Brush Tool Shelf Pane -->
         <div id="brush-pane" class="pane-box" style="width: 196px; flex-shrink: 0;">
           <div class="pane-header">
-            <span id="brush-pane-title">🎨 Sculpt Brushes</span>
+            <span id="brush-pane-title">🎨 Brushes</span>
             <span style="cursor:pointer; color:#9ec5ff;" onclick="exitSculptModeToObject()" title="Exit Sculpt Mode">Exit Sculpt</span>
           </div>
           <div class="pane-subbar">
@@ -1729,34 +1842,34 @@
             <button id="pane-mode-object" class="mini-pill active" onclick="setInteractionMode('OBJECT')">Object</button>
           </div>
           <div class="brush-grid" id="sculpt-brush-grid">
-            <div class="brush-tile active" onclick="selectBrush(this, 'Draw')">Draw</div>
-            <div class="brush-tile" onclick="selectBrush(this, 'Clay')">Clay</div>
-            <div class="brush-tile" onclick="selectBrush(this, 'Clay Strips')">Clay Strips</div>
-            <div class="brush-tile" onclick="selectBrush(this, 'Layer')">Layer</div>
-            <div class="brush-tile" onclick="selectBrush(this, 'Inflate')">Inflate</div>
-            <div class="brush-tile" onclick="selectBrush(this, 'Blob')">Blob</div>
-            <div class="brush-tile" onclick="selectBrush(this, 'Crease')">Crease</div>
-            <div class="brush-tile" onclick="selectBrush(this, 'Smooth')">Smooth</div>
-            <div class="brush-tile" onclick="selectBrush(this, 'Flatten')">Flatten</div>
-            <div class="brush-tile" onclick="selectBrush(this, 'Fill')">Fill</div>
-            <div class="brush-tile" onclick="selectBrush(this, 'Scrape')">Scrape</div>
-            <div class="brush-tile" onclick="selectBrush(this, 'Pinch')">Pinch</div>
-            <div class="brush-tile" onclick="selectBrush(this, 'Grab')">Grab</div>
-            <div class="brush-tile" onclick="selectBrush(this, 'Elastic Deform')">Elastic</div>
-            <div class="brush-tile" onclick="selectBrush(this, 'Mask')">Mask</div>
+            <div class="brush-tile active" data-brush="Draw" onclick="selectBrushByName('Draw')">Draw</div>
+            <div class="brush-tile" data-brush="Clay" onclick="selectBrushByName('Clay')">Clay</div>
+            <div class="brush-tile" data-brush="Clay Strips" onclick="selectBrushByName('Clay Strips')">Clay Strips</div>
+            <div class="brush-tile" data-brush="Layer" onclick="selectBrushByName('Layer')">Layer</div>
+            <div class="brush-tile" data-brush="Inflate" onclick="selectBrushByName('Inflate')">Inflate</div>
+            <div class="brush-tile" data-brush="Blob" onclick="selectBrushByName('Blob')">Blob</div>
+            <div class="brush-tile" data-brush="Crease" onclick="selectBrushByName('Crease')">Crease</div>
+            <div class="brush-tile" data-brush="Smooth" onclick="selectBrushByName('Smooth')">Smooth</div>
+            <div class="brush-tile" data-brush="Flatten" onclick="selectBrushByName('Flatten')">Flatten</div>
+            <div class="brush-tile" data-brush="Fill" onclick="selectBrushByName('Fill')">Fill</div>
+            <div class="brush-tile" data-brush="Scrape" onclick="selectBrushByName('Scrape')">Scrape</div>
+            <div class="brush-tile" data-brush="Pinch" onclick="selectBrushByName('Pinch')">Pinch</div>
+            <div class="brush-tile" data-brush="Grab" onclick="selectBrushByName('Grab')">Grab</div>
+            <div class="brush-tile" data-brush="Elastic Deform" onclick="selectBrushByName('Elastic Deform')">Elastic</div>
+            <div class="brush-tile" data-brush="Mask" onclick="selectBrushByName('Mask')">Mask</div>
           </div>
           <div style="padding: 5px 6px; display:flex; flex-direction:column; gap:5px; border-top:1px solid #191919; overflow-y:auto;">
             <div style="font-size:9.5px; color:#bbb; display:flex; justify-content:space-between;">
               <span>Radius</span><span id="brush-rad-val">45px</span>
             </div>
-            <input id="brush-rad-slider" type="range" min="10" max="150" value="45" oninput="updateBrushRadius(this.value)">
+            <input id="brush-rad-slider" type="range" min="10" max="150" value="45" oninput="syncSculptRadius(this.value)">
             <div style="font-size:9.5px; color:#bbb; display:flex; justify-content:space-between;">
-              <span>Strength</span><span id="brush-str-val">0.25</span>
+              <span>Strength</span><span id="brush-str-val">0.50</span>
             </div>
-            <input id="brush-str-slider" type="range" min="0.05" max="1.0" step="0.05" value="0.25" oninput="sculptState.strength=parseFloat(this.value); document.getElementById('brush-str-val').textContent=parseFloat(this.value).toFixed(2);">
+            <input id="brush-str-slider" type="range" min="0.05" max="1.0" step="0.05" value="0.50" oninput="syncSculptStrength(this.value)">
             <div style="display:flex; align-items:center; justify-content:space-between; gap:4px;">
               <span style="font-size:9.5px; color:#bbb;">Falloff</span>
-              <select id="sculpt-falloff-select" class="blender-select" style="padding:1px 4px; font-size:9.5px;" onchange="showToast('Falloff: ' + this.value)">
+              <select id="sculpt-falloff-select" class="blender-select" style="padding:1px 4px; font-size:9.5px;" onchange="sculptState.falloff=this.value; drawBrushPreviewCard(); showToast('Falloff: ' + this.value)">
                 <option value="SMOOTH">Smooth</option>
                 <option value="SPHERICAL">Spherical</option>
                 <option value="SHARP">Sharp</option>
@@ -1766,13 +1879,13 @@
             <div style="display:flex; align-items:center; justify-content:space-between; gap:4px;">
               <span style="font-size:9.5px; color:#bbb;">Symmetry</span>
               <div style="display:flex; gap:2px;">
-                <button id="sym-x" class="mini-pill active" onclick="toggleSymmetry('X', this)">X</button>
-                <button id="sym-y" class="mini-pill" onclick="toggleSymmetry('Y', this)">Y</button>
-                <button id="sym-z" class="mini-pill" onclick="toggleSymmetry('Z', this)">Z</button>
+                <button id="sym-x" class="mini-pill active" onclick="toggleSymmetry('X')">X</button>
+                <button id="sym-y" class="mini-pill" onclick="toggleSymmetry('Y')">Y</button>
+                <button id="sym-z" class="mini-pill" onclick="toggleSymmetry('Z')">Z</button>
               </div>
             </div>
-            <button class="blender-btn" onclick="subdivideSelectedMesh()">Subdivide x4</button>
-            <button class="blender-btn primary" onclick="addMonkeyHeadPreset()">+ Suzanne Head</button>
+            <button class="blender-btn" onclick="voxelRemeshSelected(4)">Voxel Remesh (Smooth)</button>
+            <button class="blender-btn primary" onclick="addIcospherePreset()">+ Icosphere</button>
           </div>
         </div>
       </div>
@@ -1876,21 +1989,74 @@ if obj:
       <div id="properties-panel">
         <div class="panel-header">
           <div class="panel-title" id="prop-header-title">Object Properties</div>
-          <span id="selected-obj-badge" style="color:#ff9f43; font-size:10px;">Cube</span>
+          <span id="selected-obj-badge" style="color:#ff9f43; font-size:10px;">Icosphere</span>
         </div>
 
         <div id="properties-body">
           <!-- Vertical Tab Strip -->
           <div id="prop-tabs">
-            <button class="prop-tab-btn active" onclick="switchPropTab('OBJECT', this)" title="Object Properties (Transform &amp; Delta)">🟧</button>
-            <button class="prop-tab-btn" onclick="switchPropTab('MODIFIERS', this)" title="Modifiers (Array, Bevel, Displace, Twist, Mirror)">🔧</button>
-            <button class="prop-tab-btn" onclick="switchPropTab('MATERIAL', this)" title="Material, Principled BSDF &amp; Image Texture">🌐</button>
-            <button class="prop-tab-btn" onclick="switchPropTab('OBJ_IMPORT', this)" title="Wavefront .OBJ Importer &amp; Mesh Tools">📦</button>
-            <button class="prop-tab-btn" onclick="switchPropTab('WORLD', this)" title="World, Lighting &amp; Shading">🌍</button>
+            <button id="prop-tab-sculpt" class="prop-tab-btn" onclick="switchPropTab('SCULPT_BRUSH', this)" title="Active Tool &amp; Brush Settings" style="display:none;">🖌</button>
+            <button id="prop-tab-object" class="prop-tab-btn active" onclick="switchPropTab('OBJECT', this)" title="Object Properties (Transform &amp; Delta)">🟧</button>
+            <button id="prop-tab-modifiers" class="prop-tab-btn" onclick="switchPropTab('MODIFIERS', this)" title="Modifiers (Array, Bevel, Displace, Twist, Mirror)">🔧</button>
+            <button id="prop-tab-material" class="prop-tab-btn" onclick="switchPropTab('MATERIAL', this)" title="Material, Principled BSDF &amp; Image Texture">🌐</button>
+            <button id="prop-tab-obj" class="prop-tab-btn" onclick="switchPropTab('OBJ_IMPORT', this)" title="Wavefront .OBJ Importer &amp; Mesh Tools">📦</button>
+            <button id="prop-tab-world" class="prop-tab-btn" onclick="switchPropTab('WORLD', this)" title="World, Lighting &amp; Shading">🌍</button>
           </div>
 
           <!-- Tab Content -->
           <div id="prop-content">
+
+            <!-- TAB 0: BLENDER 4.4 ACTIVE TOOL & BRUSH SETTINGS -->
+            <div id="tab-SCULPT_BRUSH" class="prop-tab-pane" style="display:none;">
+              <div class="prop-section">
+                <div class="prop-section-header">▼ Brushes</div>
+                <div class="prop-section-body">
+                  <div class="brush-preview-card">
+                    <canvas id="sculpt-brush-preview-canvas" width="220" height="64"></canvas>
+                    <div style="display:flex; justify-content:space-between; align-items:center;">
+                      <span id="inspector-brush-name" style="font-weight:600; color:#e6e6e6;">SculptDraw</span>
+                      <button class="mini-pill" onclick="voxelRemeshSelected(4)">Remesh</button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="prop-section">
+                <div class="prop-section-header">▼ Brush Settings</div>
+                <div class="prop-section-body">
+                  <div class="prop-row">
+                    <div class="prop-label">Radius</div>
+                    <input id="insp-rad-input" type="number" min="5" max="200" value="45" class="blender-num-input blender-num-row" style="text-align:left;" onchange="syncSculptRadius(this.value)">
+                  </div>
+                  <div class="prop-row">
+                    <div class="prop-label">Radius Unit</div>
+                    <div style="display:flex; gap:2px; flex:1;">
+                      <button id="unit-btn-view" class="mini-pill active" style="flex:1;" onclick="setRadiusUnit('VIEW', this)">View</button>
+                      <button id="unit-btn-scene" class="mini-pill" style="flex:1;" onclick="setRadiusUnit('SCENE', this)">Scene</button>
+                    </div>
+                  </div>
+                  <div class="prop-row">
+                    <div class="prop-label">Strength</div>
+                    <input id="insp-str-input" type="number" min="0.01" max="1.0" step="0.05" value="0.50" class="blender-num-input blender-num-row" style="text-align:left;" onchange="syncSculptStrength(this.value)">
+                  </div>
+                  <div class="prop-row">
+                    <div class="prop-label">Direction</div>
+                    <div style="display:flex; gap:2px; flex:1;">
+                      <button id="insp-dir-add" class="mini-pill active" style="flex:1;" onclick="setSculptDirection(1)">+ Add</button>
+                      <button id="insp-dir-sub" class="mini-pill" style="flex:1;" onclick="setSculptDirection(-1)">− Sub</button>
+                    </div>
+                  </div>
+                  <div class="prop-row">
+                    <div class="prop-label">Hardness</div>
+                    <input id="insp-hard-input" type="range" min="0" max="1" step="0.05" value="0.25" style="flex:1;" oninput="sculptState.hardness=parseFloat(this.value); drawBrushPreviewCard();">
+                  </div>
+                  <div class="prop-row">
+                    <div class="prop-label">Auto-Smooth</div>
+                    <input id="insp-autosmooth-input" type="range" min="0" max="1" step="0.05" value="0.35" style="flex:1;" oninput="sculptState.autoSmooth=parseFloat(this.value);">
+                  </div>
+                </div>
+              </div>
+            </div>
 
             <!-- TAB 1: OBJECT TRANSFORM -->
             <div id="tab-OBJECT" class="prop-tab-pane">
@@ -2026,10 +2192,12 @@ if obj:
                 <div class="prop-section-body" style="display:grid; grid-template-columns:1fr 1fr; gap:4px;">
                   <button class="blender-btn" onclick="addPrimitive('CUBE')">Cube</button>
                   <button class="blender-btn" onclick="addPrimitive('SPHERE')">UV Sphere</button>
+                  <button class="blender-btn" onclick="addIcospherePreset()">Icosphere</button>
                   <button class="blender-btn" onclick="addPrimitive('CYLINDER')">Cylinder</button>
                   <button class="blender-btn" onclick="addPrimitive('CONE')">Cone</button>
                   <button class="blender-btn" onclick="addPrimitive('TORUS')">Torus</button>
                   <button class="blender-btn" onclick="addPrimitive('PLANE')">Plane</button>
+                  <button class="blender-btn" onclick="addMonkeyHeadPreset()">Suzanne</button>
                 </div>
               </div>
             </div>
@@ -2303,7 +2471,7 @@ const FS_MESH = `
              + albedo * uEmission;
 
     if (uSelected && uShowOutline) {
-      lit = mix(lit, vec3(1.0, 0.56, 0.12), 0.14);
+      lit = mix(lit, vec3(1.0, 0.56, 0.12), 0.08);
     }
     gl_FragColor = vec4(lit, uAlpha);
   }
@@ -2545,6 +2713,100 @@ function recomputeNormals(positions) {
   return outNorm;
 }
 
+// Welded Vertex Topology & Smooth Normals for Seamless Sculpting
+function buildWeldedTopology(positions) {
+  const vertCount = positions.length / 3;
+  const map = new Map();
+  const uniqueCoords = [];
+  const cornerToUnique = new Int32Array(vertCount);
+  const uniqueToCorners = [];
+
+  for (let i = 0; i < vertCount; i++) {
+    const x = positions[i * 3];
+    const y = positions[i * 3 + 1];
+    const z = positions[i * 3 + 2];
+    const key = `${Math.round(x * 1e5)},${Math.round(y * 1e5)},${Math.round(z * 1e5)}`;
+    let uid = map.get(key);
+    if (uid === undefined) {
+      uid = uniqueCoords.length / 3;
+      map.set(key, uid);
+      uniqueCoords.push(x, y, z);
+      uniqueToCorners.push([]);
+    }
+    cornerToUnique[i] = uid;
+    uniqueToCorners[uid].push(i);
+  }
+
+  return {
+    uniqueCount: uniqueCoords.length / 3,
+    uniquePositions: new Float32Array(uniqueCoords),
+    cornerToUnique,
+    uniqueToCorners
+  };
+}
+
+function recomputeSmoothNormals(positions, topo) {
+  const outNorm = new Float32Array(positions.length);
+  if (!topo) return recomputeNormals(positions);
+
+  const uCount = topo.uniqueCount;
+  const accum = new Float32Array(uCount * 3);
+  const up = topo.uniquePositions;
+  const c2u = topo.cornerToUnique;
+
+  for (let i = 0; i < positions.length; i += 9) {
+    const u0 = c2u[i], u1 = c2u[i + 1], u2 = c2u[i + 2];
+    const p0x = up[u0 * 3], p0y = up[u0 * 3 + 1], p0z = up[u0 * 3 + 2];
+    const p1x = up[u1 * 3], p1y = up[u1 * 3 + 1], p1z = up[u1 * 3 + 2];
+    const p2x = up[u2 * 3], p2y = up[u2 * 3 + 1], p2z = up[u2 * 3 + 2];
+
+    const ux = p1x - p0x, uy = p1y - p0y, uz = p1z - p0z;
+    const vx = p2x - p0x, vy = p2y - p0y, vz = p2z - p0z;
+    const nx = uy * vz - uz * vy;
+    const ny = uz * vx - ux * vz;
+    const nz = ux * vy - uy * vx;
+
+    [u0, u1, u2].forEach(uid => {
+      accum[uid * 3]     += nx;
+      accum[uid * 3 + 1] += ny;
+      accum[uid * 3 + 2] += nz;
+    });
+  }
+
+  for (let uid = 0; uid < uCount; uid++) {
+    let nx = accum[uid * 3], ny = accum[uid * 3 + 1], nz = accum[uid * 3 + 2];
+    const len = Math.hypot(nx, ny, nz) || 1;
+    nx /= len; ny /= len; nz /= len;
+    accum[uid * 3] = nx; accum[uid * 3 + 1] = ny; accum[uid * 3 + 2] = nz;
+  }
+
+  for (let i = 0; i < positions.length; i += 3) {
+    const uid = c2u[i];
+    outNorm[i]     = accum[uid * 3];
+    outNorm[i + 1] = accum[uid * 3 + 1];
+    outNorm[i + 2] = accum[uid * 3 + 2];
+  }
+  return outNorm;
+}
+
+function syncCornersFromUnique(obj) {
+  const topo = obj.sculptTopo;
+  if (!topo) return;
+  const p = obj.basePositions;
+  const up = topo.uniquePositions;
+  for (let uid = 0; uid < topo.uniqueCount; uid++) {
+    const ux = up[uid * 3], uy = up[uid * 3 + 1], uz = up[uid * 3 + 2];
+    const corners = topo.uniqueToCorners[uid];
+    for (let k = 0; k < corners.length; k++) {
+      const ci = corners[k] * 3;
+      p[ci] = ux;
+      p[ci + 1] = uy;
+      p[ci + 2] = uz;
+    }
+  }
+  obj.baseNormals = recomputeSmoothNormals(p, topo);
+}
+
 function evaluateModifiers(obj) {
   let pos = new Float32Array(obj.basePositions);
   let uv = new Float32Array(obj.baseUvs);
@@ -2672,6 +2934,9 @@ function createSceneObject(name, positions, normals, uvs, colorHex = '#b8b8b8', 
   if (!uvs || uvs.length === 0) uvs = generateBoxUVs(positions, normals);
 
   const entityType = inferEntityType(name, explicitType);
+  const sculptTopo = buildWeldedTopology(positions);
+  const smoothNorms = recomputeSmoothNormals(positions, sculptTopo);
+
   const obj = {
     id: objIdCounter++,
     name,
@@ -2690,10 +2955,11 @@ function createSceneObject(name, positions, normals, uvs, colorHex = '#b8b8b8', 
     texture: null,
     textureDataUrl: null,
     basePositions: new Float32Array(positions),
-    baseNormals: new Float32Array(normals),
+    baseNormals: new Float32Array(smoothNorms.length ? smoothNorms : normals),
     baseUvs: new Float32Array(uvs),
+    sculptTopo,
     positions: new Float32Array(positions),
-    normals: new Float32Array(normals),
+    normals: new Float32Array(smoothNorms.length ? smoothNorms : normals),
     uvs: new Float32Array(uvs),
     posBuf: gl ? gl.createBuffer() : null,
     normBuf: gl ? gl.createBuffer() : null,
@@ -2714,6 +2980,109 @@ function createSceneObject(name, positions, normals, uvs, colorHex = '#b8b8b8', 
   updateUI();
   state.needsRender = true;
   return obj;
+}
+
+function buildIcosphereGeometry(subdivisions = 3, radius = 1.15) {
+  const t = (1.0 + Math.sqrt(5.0)) / 2.0;
+  let verts = [
+    [-1, t, 0], [1, t, 0], [-1, -t, 0], [1, -t, 0],
+    [0, -1, t], [0, 1, t], [0, -1, -t], [0, 1, -t],
+    [t, 0, -1], [t, 0, 1], [-t, 0, -1], [-t, 0, 1]
+  ].map(v => {
+    const l = Math.hypot(v[0], v[1], v[2]) || 1;
+    return [v[0] / l, v[1] / l, v[2] / l];
+  });
+
+  let faces = [
+    [0, 11, 5], [0, 5, 1], [0, 1, 7], [0, 7, 10], [0, 10, 11],
+    [1, 5, 9], [5, 11, 4], [11, 10, 2], [10, 7, 6], [7, 1, 8],
+    [3, 9, 4], [3, 4, 2], [3, 2, 6], [3, 6, 8], [3, 8, 9],
+    [4, 9, 5], [2, 4, 11], [6, 2, 10], [8, 6, 7], [9, 8, 1]
+  ];
+
+  for (let s = 0; s < subdivisions; s++) {
+    const midCache = new Map();
+    const nextFaces = [];
+    const getMid = (i1, i2) => {
+      const a = Math.min(i1, i2), b = Math.max(i1, i2);
+      const key = `${a}_${b}`;
+      let idx = midCache.get(key);
+      if (idx === undefined) {
+        const v1 = verts[a], v2 = verts[b];
+        const mx = v1[0] + v2[0], my = v1[1] + v2[1], mz = v1[2] + v2[2];
+        const ml = Math.hypot(mx, my, mz) || 1;
+        idx = verts.length;
+        verts.push([mx / ml, my / ml, mz / ml]);
+        midCache.set(key, idx);
+      }
+      return idx;
+    };
+
+    for (let f = 0; f < faces.length; f++) {
+      const [a, b, c] = faces[f];
+      const ab = getMid(a, b);
+      const bc = getMid(b, c);
+      const ca = getMid(c, a);
+      nextFaces.push([a, ab, ca], [b, bc, ab], [c, ca, bc], [ab, bc, ca]);
+    }
+    faces = nextFaces;
+  }
+
+  const pos = [], norm = [], uv = [];
+  faces.forEach(([i0, i1, i2]) => {
+    const p0 = verts[i0], p1 = verts[i1], p2 = verts[i2];
+    pos.push(
+      p0[0] * radius, p0[1] * radius, p0[2] * radius,
+      p1[0] * radius, p1[1] * radius, p1[2] * radius,
+      p2[0] * radius, p2[1] * radius, p2[2] * radius
+    );
+    norm.push(p0[0], p0[1], p0[2], p1[0], p1[1], p1[2], p2[0], p2[1], p2[2]);
+    uv.push(0.5 + Math.atan2(p0[1], p0[0]) / (2 * Math.PI), 0.5 + Math.asin(Math.max(-1, Math.min(1, p0[2]))) / Math.PI);
+    uv.push(0.5 + Math.atan2(p1[1], p1[0]) / (2 * Math.PI), 0.5 + Math.asin(Math.max(-1, Math.min(1, p1[2]))) / Math.PI);
+    uv.push(0.5 + Math.atan2(p2[1], p2[0]) / (2 * Math.PI), 0.5 + Math.asin(Math.max(-1, Math.min(1, p2[2]))) / Math.PI);
+  });
+
+  return {
+    positions: new Float32Array(pos),
+    normals: new Float32Array(norm),
+    uvs: new Float32Array(uv)
+  };
+}
+
+function addIcospherePreset(subdivisions = 3, radius = 1.15) {
+  pushUndoSnapshot();
+  const geo = buildIcosphereGeometry(subdivisions, radius);
+  const count = state.objects.filter(o => o.name.startsWith('Icosphere')).length;
+  const finalName = count > 0 ? `Icosphere.${String(count).padStart(3, '0')}` : 'Icosphere';
+  const obj = createSceneObject(finalName, geo.positions, geo.normals, geo.uvs, '#b4b4b4', 'MESH');
+  obj.roughness = 0.55;
+  fitViewportFull();
+  showToast('Added ' + finalName + ' (' + obj.triCount.toLocaleString() + ' tris)');
+  return obj;
+}
+
+function voxelRemeshSelected(subdivisions = 4) {
+  const obj = getSelectedObject();
+  if (!obj) { showToast('Select a mesh first'); return; }
+  pushUndoSnapshot();
+  const b = obj.bounds || computeMeshBounds(obj.positions);
+  const radius = Math.max(0.65, Math.max(b.size[0], b.size[1], b.size[2]) * 0.52);
+  const geo = buildIcosphereGeometry(subdivisions, radius);
+  const pos = geo.positions;
+  for (let i = 0; i < pos.length; i += 3) {
+    pos[i]     += b.center[0];
+    pos[i + 1] += b.center[1];
+    pos[i + 2] += b.center[2];
+  }
+  obj.basePositions = pos;
+  obj.baseUvs = geo.uvs;
+  obj.sculptTopo = buildWeldedTopology(pos);
+  obj.baseNormals = recomputeSmoothNormals(pos, obj.sculptTopo);
+  obj.modifiers = [];
+  evaluateModifiers(obj);
+  updateUI();
+  state.needsRender = true;
+  showToast('Remeshed ' + obj.name + ' → ' + obj.triCount.toLocaleString() + ' smooth tris');
 }
 
 function addPrimitive(type, opts = {}) {
@@ -2753,7 +3122,7 @@ function addPrimitive(type, opts = {}) {
     pushQuad([-1.5,-1.5,0], [1.5,-1.5,0], [1.5,1.5,0], [-1.5,1.5,0]);
   } else if (type === 'SPHERE') {
     name = 'Sphere';
-    const rings = 20, segs = 28, r = 1.1;
+    const rings = 24, segs = 32, r = 1.1;
     for (let i = 0; i < rings; i++) {
       const t0 = (i / rings) * Math.PI, t1 = ((i + 1) / rings) * Math.PI;
       for (let j = 0; j < segs; j++) {
@@ -2858,7 +3227,8 @@ function applyAllModifiersToMesh() {
   pushUndoSnapshot();
   evaluateModifiers(obj);
   obj.basePositions = new Float32Array(obj.positions);
-  obj.baseNormals = new Float32Array(obj.normals);
+  obj.sculptTopo = buildWeldedTopology(obj.basePositions);
+  obj.baseNormals = recomputeSmoothNormals(obj.basePositions, obj.sculptTopo);
   obj.baseUvs = new Float32Array(obj.uvs);
   obj.modifiers = [];
   renderModifiersUI();
@@ -2879,7 +3249,8 @@ function applyVisualTransform() {
     p[i+1] = m[1]*x + m[5]*y + m[9]*z  + m[13];
     p[i+2] = m[2]*x + m[6]*y + m[10]*z + m[14];
   }
-  obj.baseNormals = recomputeNormals(p);
+  obj.sculptTopo = buildWeldedTopology(p);
+  obj.baseNormals = recomputeSmoothNormals(p, obj.sculptTopo);
   obj.pos = [0, 0, 0];
   obj.rot = [0, 0, 0];
   obj.scl = [1, 1, 1];
@@ -3150,7 +3521,9 @@ function parseAndLoadOBJ(objText, fileName) {
   pushUndoSnapshot();
   const rawV = [], rawVT = [], rawVN = [];
   const outPos = [], outNorm = [], outUV = [];
-  const lines = objText.split(/\r?\n/);
+  const lines = objText.split(/
+?
+/);
 
   function resolveIndex(idxStr, arrayLen) {
     const idx = parseInt(idxStr, 10);
@@ -3475,7 +3848,8 @@ function centerSelectedOrigin() {
     obj.basePositions[i+1] -= b.center[1];
     obj.basePositions[i+2] -= b.center[2];
   }
-  obj.baseNormals = recomputeNormals(obj.basePositions);
+  obj.sculptTopo = buildWeldedTopology(obj.basePositions);
+  obj.baseNormals = recomputeSmoothNormals(obj.basePositions, obj.sculptTopo);
   evaluateModifiers(obj);
   state.needsRender = true;
   showToast('Origin centered on ' + obj.name);
@@ -3615,7 +3989,7 @@ function renderFallback2D() {
   state.objects.forEach(obj => {
     if (!isObjectVisibleInViewport(obj)) return;
     const isSel = obj.id === state.selectedId;
-    const showOutline = isSel && state.showOverlays && state.overlayOpts.outline;
+    const showOutline = isSel && state.showOverlays && state.overlayOpts.outline && state.interactionMode !== 'SCULPT';
     const model = Mat4.compose(obj.pos, obj.rot, obj.scl);
     const p = obj.positions, n = obj.normals, faces = [];
     for (let i = 0; i < p.length; i += 9) {
@@ -3712,7 +4086,7 @@ function render() {
     gl.uniform1f(meshLoc.uAmbientPower, state.ambientPower);
     gl.uniform1f(meshLoc.uAlpha, state.xrayEnabled ? 0.42 : 1.0);
 
-    const outlineActive = state.showOverlays && state.overlayOpts.outline;
+    const outlineActive = state.showOverlays && state.overlayOpts.outline && state.interactionMode !== 'SCULPT';
 
     state.objects.forEach(obj => {
       if (!isObjectVisibleInViewport(obj)) return;
@@ -3769,7 +4143,7 @@ function render() {
     gl.depthMask(true);
     gl.disable(gl.BLEND);
     const selForGizmo = getSelectedObject();
-    if (selForGizmo && isObjectVisibleInViewport(selForGizmo) && state.showGizmos && state.gizmoOpts.axes && state.showOverlays && state.overlayOpts.gizmo) {
+    if (selForGizmo && isObjectVisibleInViewport(selForGizmo) && state.showGizmos && state.gizmoOpts.axes && state.showOverlays && state.overlayOpts.gizmo && state.interactionMode !== 'SCULPT') {
       draw3DTransformGizmo(selForGizmo, getCameraMatrices().viewProj);
     }
     drawAxisGizmo();
@@ -3910,7 +4284,8 @@ function modelingExtrude() {
       p[i+2] += 0.35;
     }
   }
-  obj.baseNormals = recomputeNormals(p);
+  obj.sculptTopo = buildWeldedTopology(p);
+  obj.baseNormals = recomputeSmoothNormals(p, obj.sculptTopo);
   evaluateModifiers(obj);
   updateUI();
   state.needsRender = true;
@@ -3985,7 +4360,8 @@ function bevelSelectedMesh() {
 
   obj.basePositions = new Float32Array(nextPos);
   obj.baseUvs = new Float32Array(nextUv);
-  obj.baseNormals = recomputeNormals(obj.basePositions);
+  obj.sculptTopo = buildWeldedTopology(obj.basePositions);
+  obj.baseNormals = recomputeSmoothNormals(obj.basePositions, obj.sculptTopo);
   evaluateModifiers(obj);
   updateUI();
   state.needsRender = true;
@@ -3996,16 +4372,11 @@ function addMonkeyHeadPreset() {
   pushUndoSnapshot();
   const pos = [], norm = [], uv = [];
   function pushTri(p1, p2, p3, u1, u2, u3) {
-    const ux = p2[0]-p1[0], uy = p2[1]-p1[1], uz = p2[2]-p1[2];
-    const vx = p3[0]-p1[0], vy = p3[1]-p1[1], vz = p3[2]-p1[2];
-    let nx = uy*vz - uz*vy, ny = uz*vx - ux*vz, nz = ux*vy - uy*vx;
-    const l = Math.hypot(nx, ny, nz) || 1;
-    nx /= l; ny /= l; nz /= l;
     pos.push(...p1, ...p2, ...p3);
-    norm.push(nx,ny,nz, nx,ny,nz, nx,ny,nz);
+    norm.push(...p1, ...p2, ...p3);
     uv.push(...u1, ...u2, ...u3);
   }
-  function addEllipsoidPart(cx, cy, cz, rx, ry, rz, rings = 16, segs = 22) {
+  function addEllipsoidPart(cx, cy, cz, rx, ry, rz, rings = 22, segs = 30) {
     for (let i = 0; i < rings; i++) {
       const t0 = (i / rings) * Math.PI, t1 = ((i + 1) / rings) * Math.PI;
       for (let j = 0; j < segs; j++) {
@@ -4022,12 +4393,12 @@ function addMonkeyHeadPreset() {
     }
   }
 
-  addEllipsoidPart(0, 0, 0.1, 1.05, 0.95, 0.95, 18, 24);
-  addEllipsoidPart(0, -0.78, -0.15, 0.62, 0.45, 0.48, 14, 18);
-  addEllipsoidPart(-1.12, 0.05, 0.12, 0.24, 0.52, 0.58, 12, 16);
-  addEllipsoidPart(1.12, 0.05, 0.12, 0.24, 0.52, 0.58, 12, 16);
-  addEllipsoidPart(-0.42, -0.72, 0.22, 0.26, 0.22, 0.22, 12, 14);
-  addEllipsoidPart(0.42, -0.72, 0.22, 0.26, 0.22, 0.22, 12, 14);
+  addEllipsoidPart(0, 0, 0.1, 1.05, 0.95, 0.95, 24, 32);
+  addEllipsoidPart(0, -0.78, -0.15, 0.62, 0.45, 0.48, 18, 24);
+  addEllipsoidPart(-1.12, 0.05, 0.12, 0.24, 0.52, 0.58, 16, 20);
+  addEllipsoidPart(1.12, 0.05, 0.12, 0.24, 0.52, 0.58, 16, 20);
+  addEllipsoidPart(-0.42, -0.72, 0.22, 0.26, 0.22, 0.22, 16, 20);
+  addEllipsoidPart(0.42, -0.72, 0.22, 0.26, 0.22, 0.22, 16, 20);
 
   const count = state.objects.filter(o => o.name.startsWith('Suzanne')).length;
   const finalName = count > 0 ? `Suzanne.${String(count).padStart(3, '0')}` : 'Suzanne';
@@ -4077,7 +4448,8 @@ function subdivideSelectedMesh() {
 
   obj.basePositions = new Float32Array(nextPos);
   obj.baseUvs = new Float32Array(nextUv);
-  obj.baseNormals = recomputeNormals(obj.basePositions);
+  obj.sculptTopo = buildWeldedTopology(obj.basePositions);
+  obj.baseNormals = recomputeSmoothNormals(obj.basePositions, obj.sculptTopo);
   evaluateModifiers(obj);
   updateUI();
   state.needsRender = true;
@@ -4093,16 +4465,47 @@ let downMouseX = 0, downMouseY = 0;
 const sculptState = {
   brush: 'Draw',
   radiusPx: 45,
-  strength: 0.25,
+  strength: 0.5,
+  direction: 1,
+  falloff: 'SMOOTH',
+  radiusUnit: 'VIEW',
+  hardness: 0.25,
+  autoSmooth: 0.35,
+  dyntopo: false,
   sym: { X: true, Y: false, Z: false },
   hoverX: -999,
   hoverY: -999
 };
 
-function toggleSymmetry(axis, btn) {
+function toggleSymmetry(axis) {
   sculptState.sym[axis] = !sculptState.sym[axis];
-  if (btn) btn.classList.toggle('active', sculptState.sym[axis]);
+  ['sym-', 'bar-sym-'].forEach(prefix => {
+    const el = document.getElementById(prefix + axis.toLowerCase());
+    if (el) el.classList.toggle('active', sculptState.sym[axis]);
+  });
   showToast(`Symmetry ${axis}: ${sculptState.sym[axis] ? 'ON' : 'OFF'}`);
+}
+
+function setSculptDirection(dir) {
+  sculptState.direction = dir >= 0 ? 1 : -1;
+  document.getElementById('sculpt-dir-add').classList.toggle('active', sculptState.direction === 1);
+  document.getElementById('sculpt-dir-sub').classList.toggle('active', sculptState.direction === -1);
+  document.getElementById('insp-dir-add').classList.toggle('active', sculptState.direction === 1);
+  document.getElementById('insp-dir-sub').classList.toggle('active', sculptState.direction === -1);
+  drawBrushPreviewCard();
+}
+
+function setRadiusUnit(unit, btn) {
+  sculptState.radiusUnit = unit;
+  document.getElementById('unit-btn-view').classList.toggle('active', unit === 'VIEW');
+  document.getElementById('unit-btn-scene').classList.toggle('active', unit === 'SCENE');
+  showToast('Radius Unit: ' + (unit === 'VIEW' ? 'View' : 'Scene'));
+}
+
+function toggleDyntopo(btn) {
+  sculptState.dyntopo = !sculptState.dyntopo;
+  if (btn) btn.classList.toggle('active', sculptState.dyntopo);
+  showToast('Dyntopo: ' + (sculptState.dyntopo ? 'Enabled' : 'Disabled'));
 }
 
 function clearSculptState() {
@@ -4188,6 +4591,10 @@ canvas.addEventListener('mousedown', e => {
     if (!sel || !isObjectSelectableInViewport(sel)) {
       showToast('Select a selectable mesh object to sculpt');
       return;
+    }
+    if (!sel.sculptTopo) {
+      sel.sculptTopo = buildWeldedTopology(sel.basePositions);
+      sel.baseNormals = recomputeSmoothNormals(sel.basePositions, sel.sculptTopo);
     }
     pushUndoSnapshot();
     isSculpting = true;
@@ -4377,246 +4784,169 @@ function updateUI() {
   renderKeyframeMarkers();
   syncOverlayTextVisibility();
   drawUvEditorCanvas();
+  drawBrushPreviewCard();
 
   const obj = getSelectedObject();
-  const totalTris = state.objects.reduce((acc, o) => acc + o.triCount, 0);
-  const totalVerts = state.objects.reduce((acc, o) => acc + o.vertCount, 0);
+  const totalTris = state.objects.reduce((acc, o) => acc + (isObjectVisibleInViewport(o) ? o.triCount : 0), 0);
+  const activeTris = obj ? obj.triCount : 0;
+  const activeVerts = obj ? obj.vertCount : 0;
 
-  document.getElementById('status-right').textContent =
-    `${state.activeWorkspace} | Objects: ${state.objects.length} | Verts: ${totalVerts.toLocaleString()} | Tris: ${totalTris.toLocaleString()}`;
+  document.getElementById('selected-obj-badge').textContent = obj ? obj.name : 'None';
+  document.getElementById('vp-active-label').textContent = obj ? `(1) Collection | ${obj.name}` : '(1) Collection';
+  document.getElementById('vp-stats-label').textContent = `Verts: ${activeVerts.toLocaleString()} | Tris: ${activeTris.toLocaleString()}`;
+  document.getElementById('vp-persp-label').textContent = state.isOrtho ? 'User Orthographic' : 'User Perspective';
+
+  const modeLabels = { OBJECT: 'Object Mode', EDIT: 'Edit Mode', SCULPT: 'Sculpt Mode', WIREFRAME: 'Wireframe' };
+  document.getElementById('current-mode-label').textContent = modeLabels[state.interactionMode] || 'Object Mode';
+
+  const setNum = (id, val) => { const el = document.getElementById(id); if (el) el.value = Number(val).toFixed(2); };
 
   if (obj) {
-    document.getElementById('vp-active-label').textContent = `(1) Collection | ${obj.name}`;
-    document.getElementById('vp-stats-label').textContent = `Verts: ${obj.vertCount.toLocaleString()} | Tris: ${obj.triCount.toLocaleString()}`;
-    document.getElementById('selected-obj-badge').textContent = obj.name;
     document.getElementById('obj-name-input').value = obj.name;
+    setNum('prop-loc-x', obj.pos[0]); setNum('prop-loc-y', obj.pos[1]); setNum('prop-loc-z', obj.pos[2]);
+    setNum('prop-rot-x', obj.rot[0]); setNum('prop-rot-y', obj.rot[1]); setNum('prop-rot-z', obj.rot[2]);
+    setNum('prop-scl-x', obj.scl[0]); setNum('prop-scl-y', obj.scl[1]); setNum('prop-scl-z', obj.scl[2]);
 
-    document.getElementById('ds-loc-summary').textContent = `${obj.pos[0].toFixed(2)}, ${obj.pos[1].toFixed(2)}, ${obj.pos[2].toFixed(2)}`;
-    document.getElementById('ds-rot-summary').textContent = `${obj.rot[0].toFixed(1)}°, ${obj.rot[1].toFixed(1)}°, ${obj.rot[2].toFixed(1)}°`;
-    document.getElementById('ds-scl-summary').textContent = `${obj.scl[0].toFixed(2)}, ${obj.scl[1].toFixed(2)}, ${obj.scl[2].toFixed(2)}`;
-
-    ['x', 'y', 'z'].forEach((ax, i) => {
-      document.getElementById(`prop-loc-${ax}`).value = obj.pos[i].toFixed(2);
-      document.getElementById(`prop-rot-${ax}`).value = obj.rot[i].toFixed(1);
-      document.getElementById(`prop-scl-${ax}`).value = obj.scl[i].toFixed(2);
-      document.getElementById(`np-loc-${ax}`).value = obj.pos[i].toFixed(2);
-      document.getElementById(`np-rot-${ax}`).value = obj.rot[i].toFixed(1);
-      document.getElementById(`np-scl-${ax}`).value = obj.scl[i].toFixed(2);
-    });
+    setNum('np-loc-x', obj.pos[0]); setNum('np-loc-y', obj.pos[1]); setNum('np-loc-z', obj.pos[2]);
+    setNum('np-rot-x', obj.rot[0]); setNum('np-rot-y', obj.rot[1]); setNum('np-rot-z', obj.rot[2]);
+    setNum('np-scl-x', obj.scl[0]); setNum('np-scl-y', obj.scl[1]); setNum('np-scl-z', obj.scl[2]);
 
     document.getElementById('mat-color-picker').value = obj.colorHex;
-    const n3Col = document.getElementById('n3-color-input');
-    if (n3Col) n3Col.value = obj.colorHex;
+    document.getElementById('n3-color-input').value = obj.colorHex;
     document.getElementById('mat-metallic').value = obj.metallic || 0;
     document.getElementById('mat-roughness').value = obj.roughness ?? 0.5;
     document.getElementById('mat-specular').value = obj.specular ?? 0.5;
     document.getElementById('mat-emission').value = obj.emission || 0;
 
-    const previewImg = document.getElementById('tex-preview-img');
-    const placeholder = document.getElementById('tex-placeholder');
+    document.getElementById('ds-loc-summary').textContent = `${obj.pos[0].toFixed(1)}, ${obj.pos[1].toFixed(1)}, ${obj.pos[2].toFixed(1)}`;
+    document.getElementById('ds-rot-summary').textContent = `${obj.rot[0].toFixed(1)}°, ${obj.rot[1].toFixed(1)}°, ${obj.rot[2].toFixed(1)}°`;
+    document.getElementById('ds-scl-summary').textContent = `${obj.scl[0].toFixed(1)}, ${obj.scl[1].toFixed(1)}, ${obj.scl[2].toFixed(1)}`;
+
+    const texImg = document.getElementById('tex-preview-img');
+    const texPh = document.getElementById('tex-placeholder');
     if (obj.textureDataUrl) {
-      previewImg.src = obj.textureDataUrl;
-      previewImg.style.display = 'block';
-      placeholder.style.display = 'none';
+      texImg.src = obj.textureDataUrl;
+      texImg.style.display = 'block';
+      texPh.style.display = 'none';
     } else {
-      previewImg.style.display = 'none';
-      placeholder.style.display = 'block';
+      texImg.style.display = 'none';
+      texPh.style.display = 'block';
     }
-  } else {
-    document.getElementById('vp-active-label').textContent = `(0) Collection | None`;
-    document.getElementById('selected-obj-badge').textContent = 'None';
   }
+
+  document.getElementById('np-focal-len').value = state.focalLength;
+  updateStatusText(totalTris);
+}
+
+function updateStatusText(totalTris) {
+  if (typeof totalTris !== 'number') {
+    totalTris = state.objects.reduce((acc, o) => acc + (isObjectVisibleInViewport(o) ? o.triCount : 0), 0);
+  }
+  const activeObj = getSelectedObject();
+  const modeStr = state.interactionMode === 'SCULPT'
+    ? `Sculpt (${sculptState.brush}, Rad ${sculptState.radiusPx}px, Str ${sculptState.strength.toFixed(2)})`
+    : state.interactionMode;
+  const modalStr = state.modalAction ? ` | [${state.modalAction}${state.axisConstraint ? ' ' + state.axisConstraint : ''}]` : '';
+  document.getElementById('status-right').textContent =
+    `Collection | ${modeStr}${modalStr} | Active: ${activeObj ? activeObj.name : 'None'} | Tris: ${totalTris.toLocaleString()} | WebGL`;
 }
 
 function renderOutliner() {
   const tree = document.getElementById('outliner-tree');
-  const query = document.getElementById('outliner-search').value.toLowerCase();
+  const query = (document.getElementById('outliner-search').value || '').toLowerCase();
   tree.innerHTML = '';
+
+  const colHeader = document.createElement('div');
+  colHeader.className = 'outliner-row';
+  colHeader.style.fontWeight = '600';
+  colHeader.style.color = '#e0e0e0';
+  colHeader.innerHTML = `<div class="outliner-left"><span>▼</span><span>📁</span><span>Scene Collection</span></div><div class="outliner-actions"><span title="Reset Filters" onclick="resetVisibilityAndSelectability(event)">👁🏹</span></div>`;
+  tree.appendChild(colHeader);
 
   state.objects.forEach(obj => {
     if (query && !obj.name.toLowerCase().includes(query)) return;
+    const isSel = obj.id === state.selectedId;
     const typeVis = state.typeVisibility[obj.entityType] !== false;
     const typeSel = state.typeSelectable[obj.entityType] !== false;
-    const effVis = obj.visible && typeVis;
-    const effSel = obj.selectable && typeSel;
     const row = document.createElement('div');
-    row.className = 'outliner-row'
-      + (obj.id === state.selectedId ? ' selected active-obj' : '')
-      + (!effSel ? ' locked-row' : '');
+    row.className = 'outliner-row' + (isSel ? ' selected active-obj' : '') + (!obj.selectable || !typeSel ? ' locked-row' : '');
     row.onclick = () => selectObject(obj.id);
+    const eyeIcon = obj.visible && typeVis ? '👁' : '🚫';
+    const selIcon = obj.selectable && typeSel ? '🏹' : '🔒';
     row.innerHTML = `
-      <div class="outliner-left" style="${!effVis ? 'opacity:0.48;' : ''}">
-        <span style="color:#ff9f43;">${getEntityIcon(obj.entityType)}</span>
+      <div class="outliner-left" style="padding-left:14px;">
+        <span>${getEntityIcon(obj.entityType)}</span>
         <span>${obj.name}</span>
       </div>
       <div class="outliner-actions">
-        <span class="outliner-icon-act" title="Toggle Object Selectability" onclick="toggleObjSelectable(${obj.id}, event)">
-          ${effSel ? '🏹' : '🔒'}
-        </span>
-        <span class="outliner-icon-act" title="Toggle Object Visibility" onclick="toggleObjVisibility(${obj.id}, event)">
-          ${effVis ? '👁' : '🚫'}
-        </span>
+        <span class="outliner-icon-act" title="Toggle Object Visibility" onclick="toggleObjectFlag(${obj.id}, 'visible', event)">${eyeIcon}</span>
+        <span class="outliner-icon-act" title="Toggle Object Selectability" onclick="toggleObjectFlag(${obj.id}, 'selectable', event)">${selIcon}</span>
       </div>
     `;
     tree.appendChild(row);
   });
 }
 
-function toggleObjVisibility(id, e) {
-  e.stopPropagation();
-  const obj = state.objects.find(o => o.id === id);
-  if (obj) {
-    obj.visible = !obj.visible;
-    renderOutliner();
-    state.needsRender = true;
-    showToast(obj.name + (obj.visible ? ' visible' : ' hidden'));
-  }
-}
-
-function toggleObjSelectable(id, e) {
-  e.stopPropagation();
-  const obj = state.objects.find(o => o.id === id);
-  if (obj) {
-    obj.selectable = !obj.selectable;
-    if (!obj.selectable && state.selectedId === obj.id) {
-      const fallback = state.objects.find(o => o.id !== obj.id && isObjectSelectableInViewport(o));
-      state.selectedId = fallback ? fallback.id : null;
-    }
-    updateUI();
-    state.needsRender = true;
-    showToast(obj.name + (obj.selectable ? ' selectable' : ' locked (non-selectable)'));
-  }
-}
-
-function applyPropTransform() {
-  const obj = getSelectedObject();
-  if (!obj) return;
-  pushUndoSnapshot();
-  ['x', 'y', 'z'].forEach((ax, i) => {
-    obj.pos[i] = parseFloat(document.getElementById(`prop-loc-${ax}`).value) || 0;
-    obj.rot[i] = parseFloat(document.getElementById(`prop-rot-${ax}`).value) || 0;
-    obj.scl[i] = parseFloat(document.getElementById(`prop-scl-${ax}`).value) || 1;
-  });
-  updateUI();
-  state.needsRender = true;
-}
-
-function applyNPanelTransform() {
-  const obj = getSelectedObject();
-  if (!obj) return;
-  pushUndoSnapshot();
-  ['x', 'y', 'z'].forEach((ax, i) => {
-    obj.pos[i] = parseFloat(document.getElementById(`np-loc-${ax}`).value) || 0;
-    obj.rot[i] = parseFloat(document.getElementById(`np-rot-${ax}`).value) || 0;
-    obj.scl[i] = parseFloat(document.getElementById(`np-scl-${ax}`).value) || 1;
-  });
-  updateUI();
-  state.needsRender = true;
-}
-
-function resetSelectedTransform() {
-  const obj = getSelectedObject();
-  if (!obj) return;
-  pushUndoSnapshot();
-  obj.pos = [0, 0, 0];
-  obj.rot = [0, 0, 0];
-  obj.scl = [1, 1, 1];
-  updateUI();
-  state.needsRender = true;
-  showToast('Reset transform on ' + obj.name);
-}
-
-function renameSelectedObject(val) {
-  const obj = getSelectedObject();
-  if (!obj || !val.trim()) return;
-  obj.name = val.trim();
-  updateUI();
-}
-
-function updateMaterialColor(hex) {
-  const obj = getSelectedObject();
-  if (!obj) return;
-  obj.colorHex = hex;
-  obj.colorRgb = hexToRgb(hex);
-  document.getElementById('mat-color-picker').value = hex;
-  const n3Col = document.getElementById('n3-color-input');
-  if (n3Col) n3Col.value = hex;
-  state.needsRender = true;
-}
-
-function updateMaterialParams() {
-  const obj = getSelectedObject();
-  if (!obj) return;
-  obj.metallic = parseFloat(document.getElementById('mat-metallic').value) || 0;
-  obj.roughness = parseFloat(document.getElementById('mat-roughness').value);
-  obj.specular = parseFloat(document.getElementById('mat-specular').value);
-  obj.emission = parseFloat(document.getElementById('mat-emission').value) || 0;
-  const n3Rough = document.getElementById('n3-rough-input');
-  if (n3Rough) n3Rough.value = obj.roughness;
-  state.needsRender = true;
-}
-
-function hexToRgb(hex) {
-  const n = parseInt(hex.replace('#', ''), 16);
-  return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255];
-}
-
-function setShadingMode(mode) {
-  closeAllMenus();
-  state.shadingMode = mode;
-  ['wire', 'solid', 'mat', 'render'].forEach(k => document.getElementById('shade-' + k).classList.remove('active'));
-  const map = { WIRE: 'shade-wire', SOLID: 'shade-solid', MATERIAL: 'shade-mat', RENDERED: 'shade-render' };
-  document.getElementById(map[mode]).classList.add('active');
-  state.needsRender = true;
-  showToast('Shading: ' + mode);
-}
-
-function setInteractionMode(mode) {
-  closeAllMenus();
-  const prevMode = state.interactionMode;
-  if (prevMode === 'SCULPT' && mode !== 'SCULPT') {
-    clearSculptState();
-  }
-  state.interactionMode = mode;
-
-  if (mode === 'WIREFRAME') {
-    setShadingMode('WIRE');
-    document.getElementById('current-mode-label').textContent = 'Wireframe Inspect';
-  } else if (mode === 'EDIT') {
-    setShadingMode('SOLID');
-    document.getElementById('current-mode-label').textContent = 'Edit Mode';
-    const obj = getSelectedObject();
-    if (obj) showToast(obj.name + ': ' + obj.vertCount + ' verts, ' + obj.triCount + ' tris');
-  } else if (mode === 'SCULPT') {
-    setShadingMode('SOLID');
-    document.getElementById('current-mode-label').textContent = 'Sculpt Mode';
-    showToast('Sculpt Mode (' + sculptState.brush + ') — LMB drag on mesh, Shift+LMB to invert');
-  } else {
-    setShadingMode('SOLID');
-    document.getElementById('current-mode-label').textContent = 'Object Mode';
-    if (prevMode === 'SCULPT') showToast('Exited Sculpt Mode → Object Mode');
-  }
-
-  const paneModeMap = { SCULPT: 'pane-mode-sculpt', EDIT: 'pane-mode-edit', OBJECT: 'pane-mode-object' };
-  ['pane-mode-sculpt', 'pane-mode-edit', 'pane-mode-object'].forEach(id => {
-    const el = document.getElementById(id);
-    if (el) el.classList.toggle('active', id === paneModeMap[mode]);
-  });
-  updateSculptRing();
-}
-
-// Blender 4.4 Selectability, Visibility, Gizmos, Overlays & X-Ray Mechanics
 function isObjectVisibleInViewport(obj) {
   if (!obj || !obj.visible) return false;
-  const t = obj.entityType || 'MESH';
-  return state.typeVisibility[t] !== false;
+  return state.typeVisibility[obj.entityType] !== false;
 }
 
 function isObjectSelectableInViewport(obj) {
   if (!isObjectVisibleInViewport(obj)) return false;
-  if (obj.selectable === false) return false;
-  const t = obj.entityType || 'MESH';
-  return state.typeSelectable[t] !== false;
+  if (!obj.selectable) return false;
+  return state.typeSelectable[obj.entityType] !== false;
+}
+
+function toggleObjectFlag(objId, prop, e) {
+  if (e) e.stopPropagation();
+  const obj = state.objects.find(o => o.id === objId);
+  if (!obj) return;
+  obj[prop] = !obj[prop];
+  if (prop === 'selectable' && !obj.selectable && state.selectedId === obj.id) {
+    const nextSel = state.objects.find(o => o.id !== obj.id && isObjectSelectableInViewport(o));
+    state.selectedId = nextSel ? nextSel.id : null;
+  }
+  updateUI();
+  state.needsRender = true;
+}
+
+function toggleEntityType(entityType, mode, e) {
+  if (e) e.stopPropagation();
+  if (mode === 'visible') {
+    state.typeVisibility[entityType] = !state.typeVisibility[entityType];
+  } else {
+    state.typeSelectable[entityType] = !state.typeSelectable[entityType];
+    if (!state.typeSelectable[entityType]) {
+      const sel = getSelectedObject();
+      if (sel && sel.entityType === entityType) {
+        const nextSel = state.objects.find(o => isObjectSelectableInViewport(o));
+        state.selectedId = nextSel ? nextSel.id : null;
+      }
+    }
+  }
+  syncVisibilityPopoverUI();
+  updateUI();
+  state.needsRender = true;
+}
+
+function resetVisibilityAndSelectability(e) {
+  if (e) e.stopPropagation();
+  ENTITY_TYPES.forEach(t => {
+    state.typeVisibility[t] = true;
+    state.typeSelectable[t] = true;
+  });
+  state.objects.forEach(o => {
+    o.visible = true;
+    o.selectable = true;
+  });
+  if (!state.selectedId && state.objects.length > 0) {
+    state.selectedId = state.objects[0].id;
+  }
+  syncVisibilityPopoverUI();
+  updateUI();
+  state.needsRender = true;
+  showToast('All visibility & selectability enabled');
 }
 
 function syncVisibilityPopoverUI() {
@@ -4634,118 +4964,252 @@ function syncVisibilityPopoverUI() {
       sBtn.classList.toggle('off', !sOn);
     }
   });
-  const anyRestricted = ENTITY_TYPES.some(t => !state.typeVisibility[t] || !state.typeSelectable[t]);
-  const vpBtn = document.getElementById('btn-vis-filter');
-  if (vpBtn) vpBtn.classList.toggle('active', anyRestricted);
-}
-
-function toggleEntityType(entityType, prop, e) {
-  if (e) e.stopPropagation();
-  if (prop === 'visible') {
-    state.typeVisibility[entityType] = !state.typeVisibility[entityType];
-    if (!state.typeVisibility[entityType]) {
-      const sel = getSelectedObject();
-      if (sel && sel.entityType === entityType) {
-        const nextSel = state.objects.find(o => isObjectSelectableInViewport(o));
-        state.selectedId = nextSel ? nextSel.id : null;
-      }
-    }
-    showToast(`${entityType} visibility: ${state.typeVisibility[entityType] ? 'ON' : 'OFF'}`);
-  } else {
-    state.typeSelectable[entityType] = !state.typeSelectable[entityType];
-    if (!state.typeSelectable[entityType]) {
-      const sel = getSelectedObject();
-      if (sel && sel.entityType === entityType) {
-        const nextSel = state.objects.find(o => isObjectSelectableInViewport(o));
-        state.selectedId = nextSel ? nextSel.id : null;
-      }
-    }
-    showToast(`${entityType} selectability: ${state.typeSelectable[entityType] ? 'ON' : 'OFF'}`);
-  }
-  syncVisibilityPopoverUI();
-  updateUI();
-  state.needsRender = true;
-}
-
-function resetVisibilityAndSelectability(e) {
-  if (e) e.stopPropagation();
-  ENTITY_TYPES.forEach(t => {
-    state.typeVisibility[t] = true;
-    state.typeSelectable[t] = true;
-  });
-  state.objects.forEach(o => { o.visible = true; o.selectable = true; });
-  syncVisibilityPopoverUI();
-  updateUI();
-  state.needsRender = true;
-  showToast('All entity visibility & selectability enabled');
-}
-
-function toggleGizmos() {
-  state.showGizmos = !state.showGizmos;
-  const btn = document.getElementById('btn-gizmo-toggle');
-  if (btn) btn.classList.toggle('active', state.showGizmos);
-  state.needsRender = true;
-  showToast(state.showGizmos ? 'Show Gizmo ON (X Red, Y Green, Z Blue)' : 'Show Gizmo OFF');
 }
 
 function toggleGizmoSubOption(key, checked) {
   state.gizmoOpts[key] = !!checked;
   state.needsRender = true;
-  showToast(`Gizmo ${key}: ${checked ? 'ON' : 'OFF'}`);
-}
-
-function syncOverlayTextVisibility() {
-  const infoEl = document.getElementById('vp-overlay-info');
-  if (!infoEl) return;
-  const showText = state.showOverlays && state.overlayOpts.text;
-  infoEl.classList.toggle('hidden-overlay', !showText);
-}
-
-function toggleXRay() {
-  state.xrayEnabled = !state.xrayEnabled;
-  const btn = document.getElementById('btn-xray');
-  if (btn) btn.classList.toggle('active', state.xrayEnabled);
-  state.needsRender = true;
-  showToast(state.xrayEnabled ? 'Toggle X-Ray ON (See-Through)' : 'Toggle X-Ray OFF');
-}
-
-function toggleOverlays() {
-  state.showOverlays = !state.showOverlays;
-  const btn = document.getElementById('btn-overlays');
-  if (btn) btn.classList.toggle('active', state.showOverlays);
-  syncOverlayTextVisibility();
-  state.needsRender = true;
-  showToast(state.showOverlays ? 'Show Overlays ON (Outlines, Grid & Gizmos)' : 'Show Overlays OFF (Clean Viewport — Selection still in Outliner)');
+  showToast('Gizmo ' + key + ': ' + (checked ? 'ON' : 'OFF'));
 }
 
 function toggleOverlaySubOption(key, checked) {
   state.overlayOpts[key] = !!checked;
+  if (key === 'grid') state.showGrid = !!checked;
+  if (key === 'text') syncOverlayTextVisibility();
+  state.needsRender = true;
+}
+
+function syncOverlayTextVisibility() {
+  const el = document.getElementById('vp-overlay-info');
+  if (!el) return;
+  const showText = state.showOverlays && state.overlayOpts.text;
+  el.classList.toggle('hidden-overlay', !showText);
+}
+
+// Property Panel & Transform Handlers
+function switchPropTab(tabName, btn) {
+  document.querySelectorAll('.prop-tab-pane').forEach(p => p.style.display = 'none');
+  document.querySelectorAll('.prop-tab-btn').forEach(b => b.classList.remove('active'));
+  const target = document.getElementById('tab-' + tabName);
+  if (target) target.style.display = 'block';
+  if (btn) btn.classList.add('active');
+  const titles = {
+    SCULPT_BRUSH: 'Active Tool & Brush Settings',
+    OBJECT: 'Object Properties',
+    MODIFIERS: 'Modifiers',
+    MATERIAL: 'Material Properties',
+    OBJ_IMPORT: '.OBJ Import & Mesh',
+    WORLD: 'World Properties'
+  };
+  document.getElementById('prop-header-title').textContent = titles[tabName] || 'Object Properties';
+  if (tabName === 'SCULPT_BRUSH') drawBrushPreviewCard();
+}
+
+function renameSelectedObject(newName) {
+  const obj = getSelectedObject();
+  if (!obj || !newName.trim()) return;
+  obj.name = newName.trim();
+  updateUI();
+}
+
+function applyPropTransform() {
+  const obj = getSelectedObject();
+  if (!obj) return;
+  pushUndoSnapshot();
+  obj.pos = [parseFloat(document.getElementById('prop-loc-x').value) || 0, parseFloat(document.getElementById('prop-loc-y').value) || 0, parseFloat(document.getElementById('prop-loc-z').value) || 0];
+  obj.rot = [parseFloat(document.getElementById('prop-rot-x').value) || 0, parseFloat(document.getElementById('prop-rot-y').value) || 0, parseFloat(document.getElementById('prop-rot-z').value) || 0];
+  obj.scl = [parseFloat(document.getElementById('prop-scl-x').value) || 1, parseFloat(document.getElementById('prop-scl-y').value) || 1, parseFloat(document.getElementById('prop-scl-z').value) || 1];
+  updateUI();
+  state.needsRender = true;
+}
+
+function applyNPanelTransform() {
+  const obj = getSelectedObject();
+  if (!obj) return;
+  pushUndoSnapshot();
+  obj.pos = [parseFloat(document.getElementById('np-loc-x').value) || 0, parseFloat(document.getElementById('np-loc-y').value) || 0, parseFloat(document.getElementById('np-loc-z').value) || 0];
+  obj.rot = [parseFloat(document.getElementById('np-rot-x').value) || 0, parseFloat(document.getElementById('np-rot-y').value) || 0, parseFloat(document.getElementById('np-rot-z').value) || 0];
+  obj.scl = [parseFloat(document.getElementById('np-scl-x').value) || 1, parseFloat(document.getElementById('np-scl-y').value) || 1, parseFloat(document.getElementById('np-scl-z').value) || 1];
+  updateUI();
+  state.needsRender = true;
+}
+
+function resetSelectedTransform() {
+  const obj = getSelectedObject();
+  if (!obj) return;
+  pushUndoSnapshot();
+  obj.pos = [0, 0, 0];
+  obj.rot = [0, 0, 0];
+  obj.scl = [1, 1, 1];
+  updateUI();
+  state.needsRender = true;
+  showToast('Reset transform');
+}
+
+function hexToRgb(hex) {
+  const clean = hex.replace('#', '');
+  const r = parseInt(clean.substring(0, 2), 16) / 255;
+  const g = parseInt(clean.substring(2, 4), 16) / 255;
+  const b = parseInt(clean.substring(4, 6), 16) / 255;
+  return [isNaN(r) ? 0.72 : r, isNaN(g) ? 0.72 : g, isNaN(b) ? 0.72 : b];
+}
+
+function updateMaterialColor(hex) {
+  const obj = getSelectedObject();
+  if (!obj) return;
+  obj.colorHex = hex;
+  obj.colorRgb = hexToRgb(hex);
+  document.getElementById('mat-color-picker').value = hex;
+  document.getElementById('n3-color-input').value = hex;
+  state.needsRender = true;
+}
+
+function updateMaterialParams() {
+  const obj = getSelectedObject();
+  if (!obj) return;
+  obj.metallic = parseFloat(document.getElementById('mat-metallic').value) || 0;
+  obj.roughness = parseFloat(document.getElementById('mat-roughness').value) ?? 0.5;
+  obj.specular = parseFloat(document.getElementById('mat-specular').value) ?? 0.5;
+  obj.emission = parseFloat(document.getElementById('mat-emission').value) || 0;
+  state.needsRender = true;
+}
+
+function updateWorldBg(hex) {
+  state.bgColor = hexToRgb(hex);
+  state.needsRender = true;
+}
+
+function updateSunPower(val) {
+  state.sunPower = parseFloat(val) || 1.0;
+  state.needsRender = true;
+}
+
+function updateAmbientPower(val) {
+  state.ambientPower = parseFloat(val) || 0.25;
+  state.needsRender = true;
+}
+
+// Viewport & Mode Controls
+function setInteractionMode(mode) {
+  closeAllMenus();
+  if (mode !== 'SCULPT') {
+    clearSculptState();
+  }
+  state.interactionMode = mode;
+
+  const isSculpt = (mode === 'SCULPT');
+  const isEdit = (mode === 'EDIT');
+
+  document.getElementById('tool-shelf').style.display = isSculpt ? 'none' : 'flex';
+  const leftSculptShelf = document.getElementById('sculpt-left-shelf');
+  if (leftSculptShelf) leftSculptShelf.style.display = isSculpt ? 'flex' : 'none';
+
+  document.getElementById('sculpt-tool-bar').classList.toggle('show', isSculpt);
+  document.getElementById('modeling-edit-bar').classList.toggle('show', isEdit);
+
+  const sculptTabBtn = document.getElementById('prop-tab-sculpt');
+  if (sculptTabBtn) {
+    sculptTabBtn.style.display = isSculpt ? 'flex' : 'none';
+    if (isSculpt) {
+      switchPropTab('SCULPT_BRUSH', sculptTabBtn);
+    } else if (document.getElementById('tab-SCULPT_BRUSH').style.display !== 'none') {
+      switchPropTab('OBJECT', document.getElementById('prop-tab-object'));
+    }
+  }
+
+  ['pane-mode-sculpt', 'pane-mode-edit', 'pane-mode-object'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.classList.remove('active');
+  });
+  if (isSculpt) document.getElementById('pane-mode-sculpt').classList.add('active');
+  else if (isEdit) document.getElementById('pane-mode-edit').classList.add('active');
+  else document.getElementById('pane-mode-object').classList.add('active');
+
+  if (mode === 'WIREFRAME') {
+    setShadingMode('WIRE');
+  } else if (state.shadingMode === 'WIRE') {
+    setShadingMode('SOLID');
+  }
+
+  if (isSculpt) {
+    const sel = getSelectedObject();
+    if (sel && sel.triCount < 900) {
+      voxelRemeshSelected(3);
+    } else if (sel && !sel.sculptTopo) {
+      sel.sculptTopo = buildWeldedTopology(sel.basePositions);
+      sel.baseNormals = recomputeSmoothNormals(sel.basePositions, sel.sculptTopo);
+    }
+    const brushPane = document.getElementById('brush-pane');
+    const brushBtn = document.getElementById('btn-toggle-brushes');
+    if (brushPane && !brushPane.classList.contains('open')) {
+      brushPane.classList.add('open');
+      if (brushBtn) brushBtn.classList.add('active');
+    }
+    drawBrushPreviewCard();
+    showToast(`Sculpt Mode (${sculptState.brush}) — LMB to sculpt, Shift+LMB to smooth`);
+  } else if (isEdit) {
+    showToast('Edit Mode — use mesh tools above or G/R/S');
+  } else {
+    showToast('Object Mode');
+  }
+
+  updateUI();
+  state.needsRender = true;
+}
+
+function setShadingMode(mode) {
+  state.shadingMode = mode;
+  ['shade-wire', 'shade-solid', 'shade-mat', 'shade-render'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.classList.remove('active');
+  });
+  const map = { WIRE: 'shade-wire', SOLID: 'shade-solid', MATERIAL: 'shade-mat', RENDERED: 'shade-render' };
+  if (map[mode]) document.getElementById(map[mode]).classList.add('active');
+  state.needsRender = true;
+  showToast('Shading: ' + mode);
+}
+
+function toggleOverlays() {
+  state.showOverlays = !state.showOverlays;
+  document.getElementById('btn-overlays').classList.toggle('active', state.showOverlays);
   syncOverlayTextVisibility();
   state.needsRender = true;
-  showToast(`Overlay ${key}: ${checked ? 'ON' : 'OFF'}`);
+  showToast('Overlays: ' + (state.showOverlays ? 'ON' : 'OFF'));
+}
+
+function toggleGizmos() {
+  state.showGizmos = !state.showGizmos;
+  document.getElementById('btn-gizmo-toggle').classList.toggle('active', state.showGizmos);
+  state.needsRender = true;
+  showToast('Gizmos: ' + (state.showGizmos ? 'ON' : 'OFF'));
+}
+
+function toggleXRay() {
+  state.xrayEnabled = !state.xrayEnabled;
+  document.getElementById('btn-xray').classList.toggle('active', state.xrayEnabled);
+  state.needsRender = true;
+  showToast('X-Ray: ' + (state.xrayEnabled ? 'ON' : 'OFF'));
 }
 
 function toggleGrid() {
   state.showGrid = !state.showGrid;
+  state.overlayOpts.grid = state.showGrid;
+  const chk = document.getElementById('chk-ov-grid');
+  if (chk) chk.checked = state.showGrid;
   state.needsRender = true;
-  showToast(state.showGrid ? 'Grid ON' : 'Grid OFF');
+  showToast('Floor Grid: ' + (state.showGrid ? 'ON' : 'OFF'));
 }
 
 function toggleSnap() {
   state.snapEnabled = !state.snapEnabled;
   document.getElementById('btn-snap').classList.toggle('active', state.snapEnabled);
-  showToast(state.snapEnabled ? 'Grid Snap ON (0.5m)' : 'Grid Snap OFF');
-}
-
-function toggleNPanel() {
-  closeAllMenus();
-  updateUI();
-  document.getElementById('n-panel').classList.toggle('show');
+  showToast('Snap (0.5m): ' + (state.snapEnabled ? 'ON' : 'OFF'));
 }
 
 function toggleOrthoPersp() {
+  closeAllMenus();
   state.isOrtho = !state.isOrtho;
-  document.getElementById('vp-persp-label').textContent = state.isOrtho ? 'User Orthographic' : 'User Perspective';
+  updateUI();
   state.needsRender = true;
   showToast(state.isOrtho ? 'Orthographic View' : 'Perspective View');
 }
@@ -4759,244 +5223,292 @@ function setCameraPreset(preset) {
   closeAllMenus();
   if (preset === 'FRONT') { state.camYaw = -Math.PI / 2; state.camPitch = 0; }
   else if (preset === 'RIGHT') { state.camYaw = 0; state.camPitch = 0; }
-  else if (preset === 'TOP') { state.camYaw = -Math.PI / 2; state.camPitch = 1.53; }
-  else { state.camYaw = 0.785; state.camPitch = 0.52; }
+  else if (preset === 'TOP') { state.camYaw = -Math.PI / 2; state.camPitch = Math.PI / 2 - 0.01; }
+  else if (preset === 'PERSP') { state.camYaw = 0.785; state.camPitch = 0.52; state.isOrtho = false; }
+  updateUI();
   state.needsRender = true;
   showToast('View: ' + preset);
 }
 
 function setActiveTool(tool) {
-  closeAllMenus();
-  if (state.interactionMode === 'SCULPT' && tool !== 'SELECT') {
-    clearSculptState();
-    setInteractionMode('OBJECT');
-  }
   state.activeTool = tool;
-  ['select', 'cursor', 'move', 'rotate', 'scale'].forEach(t => {
-    document.getElementById('tool-' + t).classList.remove('active');
+  ['tool-select', 'tool-cursor', 'tool-move', 'tool-rotate', 'tool-scale'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.classList.remove('active');
   });
-  document.getElementById('tool-' + tool.toLowerCase()).classList.add('active');
+  const map = { SELECT: 'tool-select', CURSOR: 'tool-cursor', MOVE: 'tool-move', ROTATE: 'tool-rotate', SCALE: 'tool-scale' };
+  if (map[tool]) document.getElementById(map[tool]).classList.add('active');
 
   if (tool === 'CURSOR') {
-    const obj = getSelectedObject();
-    if (obj && isObjectSelectableInViewport(obj)) {
-      pushUndoSnapshot();
-      obj.pos = [0, 0, 0];
-      updateUI();
-      state.needsRender = true;
-      showToast('Snapped ' + obj.name + ' to World Origin (0,0,0)');
-    }
-  } else if (tool === 'MOVE') {
-    startModalTransform('MOVE');
-  } else if (tool === 'ROTATE') {
-    startModalTransform('ROTATE');
-  } else if (tool === 'SCALE') {
-    startModalTransform('SCALE');
+    snapSelectedToGrid();
+    return;
+  }
+  if (tool === 'MOVE' || tool === 'ROTATE' || tool === 'SCALE') {
+    startModalTransform(tool);
   } else {
-    showToast('Select / Orbit Tool');
+    state.modalAction = null;
+    state.axisConstraint = null;
+    updateStatusText();
   }
 }
 
-function switchPropTab(tabName, btn) {
-  document.querySelectorAll('.prop-tab-pane').forEach(p => p.style.display = 'none');
-  document.getElementById('tab-' + tabName).style.display = 'block';
-  document.querySelectorAll('.prop-tab-btn').forEach(b => b.classList.remove('active'));
-  if (btn) btn.classList.add('active');
-  const titles = {
-    OBJECT: 'Object Properties',
-    MODIFIERS: 'Modifiers Stack',
-    MATERIAL: 'Material & Texture Properties',
-    OBJ_IMPORT: 'Wavefront .OBJ & Mesh Tools',
-    WORLD: 'World Properties'
-  };
-  document.getElementById('prop-header-title').textContent = titles[tabName];
-  if (tabName === 'MODIFIERS') renderModifiersUI();
-}
-
-function openWorkspaceDrawer(wsName) {
-  const drawer = document.getElementById('workspace-drawer');
-  const title = document.getElementById('drawer-title');
-  const body = document.getElementById('drawer-body');
-  const obj = getSelectedObject();
-
-  title.textContent = wsName + ' Quick Actions';
-  if (wsName === 'Shading' || wsName === 'UV Editing' || wsName === 'Texture Paint') {
-    body.innerHTML = `
-      <button class="blender-btn primary" style="width:auto;" onclick="triggerTextureImport()">📂 Load Texture Image</button>
-      <button class="blender-btn" style="width:auto;" onclick="applyProceduralCheckerTexture()">Checker UV Pattern</button>
-      <button class="blender-btn" style="width:auto;" onclick="autoGenerateUVs()">Box Project UVs</button>
-      <span style="color:#aaa;">Selected: <b>${obj ? obj.name : 'None'}</b></span>
-    `;
-    drawer.classList.add('show');
-  } else if (wsName === 'Modeling') {
-    body.innerHTML = `
-      <button class="blender-btn" style="width:auto;" onclick="addPrimitive('CUBE')">+ Cube</button>
-      <button class="blender-btn" style="width:auto;" onclick="addPrimitive('SPHERE')">+ Sphere</button>
-      <button class="blender-btn" style="width:auto;" onclick="addPrimitive('CYLINDER')">+ Cylinder</button>
-      <button class="blender-btn" style="width:auto;" onclick="addPrimitive('TORUS')">+ Torus</button>
-      <button class="blender-btn" style="width:auto;" onclick="addMonkeyHeadPreset()">+ Suzanne</button>
-      <button class="blender-btn" style="width:auto;" onclick="snapSelectedToGrid()">Floor (Z=0)</button>
-      <button class="blender-btn primary" style="width:auto;" onclick="triggerObjImport()">📥 Import .OBJ</button>
-    `;
-    drawer.classList.add('show');
-  } else if (wsName === 'Animation') {
-    body.innerHTML = `
-      <button class="blender-btn primary" style="width:auto;" onclick="insertKeyframe('LOCROT')">Insert Loc &amp; Rot Key (I)</button>
-      <button class="blender-btn" style="width:auto;" onclick="insertSpinKeyframe()">Toggle Spin</button>
-      <button class="blender-btn" style="width:auto;" onclick="togglePlayback()">Play / Pause (Space)</button>
-      <span style="color:#aaa;">Frame: <b>${state.frame}</b> / 250</span>
-    `;
-    drawer.classList.add('show');
-  } else {
-    drawer.classList.remove('show');
-  }
+function toggleNPanel() {
+  closeAllMenus();
+  document.getElementById('n-panel').classList.toggle('show');
 }
 
 function closeWorkspaceDrawer() {
   document.getElementById('workspace-drawer').classList.remove('show');
 }
 
-// Authentic Blender 4.4 Workspace Switching Engine
-function setPaneVisibility(paneId, open, btnId) {
-  const pane = document.getElementById(paneId);
-  if (pane) pane.classList.toggle('open', !!open);
-  if (btnId) {
-    const btn = document.getElementById(btnId);
-    if (btn) btn.classList.toggle('active', !!open);
-  }
-}
-
-function setWorkspace(tabEl, name) {
+function toggleFullScreen() {
   closeAllMenus();
-  closeWorkspaceDrawer();
-  state.activeWorkspace = name;
+  if (!document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => {});
+  else document.exitFullscreen().catch(() => {});
+}
 
-  if (state.interactionMode === 'SCULPT' && name !== 'Sculpting') {
-    clearSculptState();
-    setInteractionMode('OBJECT');
+// Blender 4.4 Workspaces & Multi-Editor Panes
+const uvCanvas = document.getElementById('uv-paint-canvas');
+const uvCtx = uvCanvas.getContext('2d');
+const paintState = {
+  mode: 'UV',
+  color: '#e87d0d',
+  radius: 14,
+  strength: 0.85,
+  uvPinned: false,
+  isDrawing: false
+};
+const paintOffscreen = document.createElement('canvas');
+paintOffscreen.width = 256;
+paintOffscreen.height = 256;
+const paintOffCtx = paintOffscreen.getContext('2d');
+paintOffCtx.fillStyle = '#c8c8c8';
+paintOffCtx.fillRect(0, 0, 256, 256);
+
+function loadDataUrlIntoPaintCanvas(dataUrl) {
+  const img = new Image();
+  img.onload = () => {
+    paintOffCtx.clearRect(0, 0, 256, 256);
+    paintOffCtx.drawImage(img, 0, 0, 256, 256);
+    drawUvEditorCanvas();
+  };
+  img.src = dataUrl;
+}
+
+function setUvPaintPaneMode(mode) {
+  paintState.mode = mode;
+  document.getElementById('uv-editor-mode-select').value = mode;
+  const isPaint = (mode === 'PAINT');
+  document.getElementById('uv-paint-title').textContent = isPaint ? '🖌 Texture Paint' : '🗺 UV Editor';
+  document.getElementById('uv-controls-bar').style.display = isPaint ? 'none' : 'flex';
+  document.getElementById('paint-controls-bar').style.display = isPaint ? 'flex' : 'none';
+  drawUvEditorCanvas();
+}
+
+function unwrapSelectedUVs(style) {
+  const obj = getSelectedObject();
+  if (!obj) { showToast('Select a mesh first'); return; }
+  pushUndoSnapshot();
+  const pos = obj.basePositions;
+  const count = pos.length / 3;
+  const uvs = new Float32Array(count * 2);
+  const b = computeMeshBounds(pos);
+  const sx = b.size[0] || 1, sy = b.size[1] || 1, sz = b.size[2] || 1;
+  for (let i = 0; i < count; i++) {
+    const x = (pos[i*3] - b.min[0]) / sx;
+    const y = (pos[i*3+1] - b.min[1]) / sy;
+    const z = (pos[i*3+2] - b.min[2]) / sz;
+    if (style === 'PACK') {
+      uvs[i*2] = 0.1 + x * 0.8;
+      uvs[i*2+1] = 0.1 + y * 0.8;
+    } else {
+      uvs[i*2] = (x + z * 0.25) % 1;
+      uvs[i*2+1] = (y + z * 0.25) % 1;
+    }
+  }
+  obj.baseUvs = uvs;
+  evaluateModifiers(obj);
+  drawUvEditorCanvas();
+  showToast('UV Unwrap (' + style + ') on ' + obj.name);
+}
+
+function mirrorSelectedUVs(axis) {
+  const obj = getSelectedObject();
+  if (!obj) return;
+  pushUndoSnapshot();
+  for (let i = 0; i < obj.baseUvs.length; i += 2) {
+    if (axis === 'X') obj.baseUvs[i] = 1.0 - obj.baseUvs[i];
+    else obj.baseUvs[i+1] = 1.0 - obj.baseUvs[i+1];
+  }
+  evaluateModifiers(obj);
+  drawUvEditorCanvas();
+  showToast('Mirrored UVs (' + axis + ')');
+}
+
+function toggleUvPin(btn) {
+  paintState.uvPinned = !paintState.uvPinned;
+  if (btn) btn.classList.toggle('active', paintState.uvPinned);
+  showToast('UV Pin: ' + (paintState.uvPinned ? 'ON' : 'OFF'));
+}
+
+function fillPaintCanvas() {
+  const col = document.getElementById('paint-color-input').value;
+  paintOffCtx.globalAlpha = 1.0;
+  paintOffCtx.fillStyle = col;
+  paintOffCtx.fillRect(0, 0, 256, 256);
+  commitPaintCanvasToMesh();
+}
+
+function commitPaintCanvasToMesh() {
+  const obj = getSelectedObject();
+  if (!obj) { showToast('Select a mesh first'); return; }
+  applyImageUrlToObject(obj, paintOffscreen.toDataURL('image/png'), 'Painted Texture');
+}
+
+function drawUvEditorCanvas() {
+  const w = uvCanvas.width, h = uvCanvas.height;
+  uvCtx.clearRect(0, 0, w, h);
+  uvCtx.fillStyle = '#232323';
+  uvCtx.fillRect(0, 0, w, h);
+  uvCtx.drawImage(paintOffscreen, 0, 0, w, h);
+
+  uvCtx.strokeStyle = 'rgba(255,255,255,0.12)';
+  uvCtx.lineWidth = 1;
+  for (let g = 1; g < 8; g++) {
+    const p = (w / 8) * g;
+    uvCtx.beginPath(); uvCtx.moveTo(p, 0); uvCtx.lineTo(p, h); uvCtx.stroke();
+    uvCtx.beginPath(); uvCtx.moveTo(0, p); uvCtx.lineTo(w, p); uvCtx.stroke();
   }
 
-  document.querySelectorAll('.ws-tab').forEach(t => t.classList.remove('active'));
-  if (tabEl) tabEl.classList.add('active');
-  else {
-    const found = document.querySelector(`.ws-tab[data-ws="${name}"]`);
-    if (found) found.classList.add('active');
+  const obj = getSelectedObject();
+  if (obj && obj.uvs && obj.uvs.length >= 6 && paintState.mode === 'UV') {
+    uvCtx.strokeStyle = paintState.uvPinned ? '#ff9f43' : '#7ab2ff';
+    uvCtx.lineWidth = 1;
+    const step = obj.uvs.length > 12000 ? Math.ceil(obj.uvs.length / 12000) : 1;
+    for (let i = 0; i + 5 < obj.uvs.length; i += 6 * step) {
+      const x0 = obj.uvs[i] * w, y0 = (1 - obj.uvs[i+1]) * h;
+      const x1 = obj.uvs[i+2] * w, y1 = (1 - obj.uvs[i+3]) * h;
+      const x2 = obj.uvs[i+4] * w, y2 = (1 - obj.uvs[i+5]) * h;
+      uvCtx.beginPath();
+      uvCtx.moveTo(x0, y0); uvCtx.lineTo(x1, y1); uvCtx.lineTo(x2, y2); uvCtx.closePath();
+      uvCtx.stroke();
+    }
   }
+}
 
-  const rightSidebar = document.getElementById('right-sidebar');
-  const modelingBar = document.getElementById('modeling-edit-bar');
-  const lowerRow = document.getElementById('lower-node-row');
-  const timelinePanel = document.getElementById('timeline-panel');
-  const dsChannels = document.getElementById('dopesheet-channels');
-  const timelineLabel = document.getElementById('timeline-editor-label');
+uvCanvas.addEventListener('mousedown', e => {
+  if (paintState.mode !== 'PAINT') return;
+  paintState.isDrawing = true;
+  paintAtUvEvent(e);
+});
+window.addEventListener('mousemove', e => {
+  if (!paintState.isDrawing || paintState.mode !== 'PAINT') return;
+  paintAtUvEvent(e);
+});
+window.addEventListener('mouseup', () => {
+  if (paintState.isDrawing && paintState.mode === 'PAINT') {
+    paintState.isDrawing = false;
+    commitPaintCanvasToMesh();
+  }
+});
 
-  // Reset layout defaults first
-  rightSidebar.classList.remove('wide');
-  modelingBar.classList.remove('show');
-  timelinePanel.classList.remove('dopesheet-expanded');
-  dsChannels.classList.remove('show');
-  timelineLabel.textContent = '🕒 Timeline';
+function paintAtUvEvent(e) {
+  const rect = uvCanvas.getBoundingClientRect();
+  const u = Math.max(0, Math.min(1, (e.clientX - rect.left) / Math.max(rect.width, 1)));
+  const v = Math.max(0, Math.min(1, (e.clientY - rect.top) / Math.max(rect.height, 1)));
+  const px = u * 256, py = v * 256;
+  const col = document.getElementById('paint-color-input').value;
+  const rad = Math.max(2, (paintState.radius / Math.max(rect.width, 1)) * 256);
+  paintOffCtx.save();
+  paintOffCtx.globalAlpha = paintState.strength;
+  paintOffCtx.fillStyle = col;
+  paintOffCtx.beginPath();
+  paintOffCtx.arc(px, py, rad, 0, Math.PI * 2);
+  paintOffCtx.fill();
+  paintOffCtx.restore();
+  drawUvEditorCanvas();
+}
 
-  let showUvPaint = false;
-  let showRenderStage = false;
-  let showBrushes = false;
-  let showNodes = false;
-  let showScript = false;
+// Sculpt Brush Helpers & Preview Card
+function selectBrushByName(name) {
+  sculptState.brush = name;
+  document.querySelectorAll('#sculpt-brush-grid .brush-tile').forEach(t => {
+    t.classList.toggle('active', t.dataset.brush === name);
+  });
+  document.querySelectorAll('#sculpt-left-shelf .tool-btn[data-brush]').forEach(b => {
+    b.classList.toggle('active', b.dataset.brush === name);
+  });
+  const topBadge = document.getElementById('sculpt-top-brush-badge');
+  if (topBadge) topBadge.textContent = name === 'Draw' ? 'SculptDraw' : name;
+  const inspName = document.getElementById('inspector-brush-name');
+  if (inspName) inspName.textContent = name === 'Draw' ? 'SculptDraw' : name;
 
-  if (name === 'Layout') {
-    setInteractionMode('OBJECT');
-  } else if (name === 'Modeling') {
-    setInteractionMode('EDIT');
-    modelingBar.classList.add('show');
-    rightSidebar.classList.add('wide');
-    const modTabBtn = document.querySelector('#prop-tabs .prop-tab-btn:nth-child(2)');
-    switchPropTab('MODIFIERS', modTabBtn);
-  } else if (name === 'Sculpting') {
-    showBrushes = true;
-    rightSidebar.classList.add('wide');
-    const obj = getSelectedObject();
-    if (obj && obj.triCount < 400) subdivideSelectedMesh();
+  drawBrushPreviewCard();
+  if (state.interactionMode === 'SCULPT') {
+    showToast('Sculpt Brush: ' + name);
+  } else {
     setInteractionMode('SCULPT');
-  } else if (name === 'UV Editing') {
-    showUvPaint = true;
-    setUvPaintPaneMode('UV');
-    setInteractionMode('EDIT');
-  } else if (name === 'Texture Paint') {
-    showUvPaint = true;
-    showBrushes = true;
-    setUvPaintPaneMode('PAINT');
-    setShadingMode('MATERIAL');
-    setInteractionMode('OBJECT');
-    const obj = getSelectedObject();
-    if (obj && !obj.textureDataUrl) applyProceduralCheckerTexture();
-  } else if (name === 'Shading') {
-    showNodes = true;
-    switchNodeGraph('SHD', document.getElementById('pill-node-shd'));
-    setShadingMode('MATERIAL');
-    const matTabBtn = document.querySelector('#prop-tabs .prop-tab-btn:nth-child(3)');
-    switchPropTab('MATERIAL', matTabBtn);
-  } else if (name === 'Animation') {
-    timelinePanel.classList.add('dopesheet-expanded');
-    dsChannels.classList.add('show');
-    timelineLabel.textContent = '🎬 Dope Sheet / Action Editor';
-    setInteractionMode('OBJECT');
-  } else if (name === 'Rendering') {
-    showRenderStage = true;
-    refreshRenderStage();
-  } else if (name === 'Compositing') {
-    showRenderStage = true;
-    showNodes = true;
-    switchNodeGraph('CMP', document.getElementById('pill-node-cmp'));
-    refreshRenderStage();
-  } else if (name === 'Geometry Nodes') {
-    showNodes = true;
-    switchNodeGraph('GEO', document.getElementById('pill-node-geo'));
-    const modTabBtn = document.querySelector('#prop-tabs .prop-tab-btn:nth-child(2)');
-    switchPropTab('MODIFIERS', modTabBtn);
-  } else if (name === 'Scripting') {
-    showScript = true;
   }
-
-  setPaneVisibility('uv-paint-pane', showUvPaint, null);
-  setPaneVisibility('render-stage-pane', showRenderStage, null);
-  setPaneVisibility('brush-pane', showBrushes, 'btn-toggle-brushes');
-  setPaneVisibility('node-pane', showNodes, 'btn-toggle-nodes');
-  setPaneVisibility('script-pane', showScript, 'btn-toggle-script');
-  lowerRow.classList.toggle('open', !!(showNodes || showScript));
-
-  updateUI();
-  state.needsRender = true;
-  requestAnimationFrame(() => {
-    syncCanvasSize();
-    state.needsRender = true;
-    drawUvEditorCanvas();
-    drawNodeLinks();
-  });
-  showToast('Workspace: ' + name);
 }
 
-function toggleExtraPane(paneId, btnEl) {
-  const pane = document.getElementById(paneId);
-  if (!pane) return;
-  const willOpen = !pane.classList.contains('open');
-  pane.classList.toggle('open', willOpen);
-  if (btnEl) btnEl.classList.toggle('active', willOpen);
-  const nodesOpen = document.getElementById('node-pane').classList.contains('open');
-  const scriptOpen = document.getElementById('script-pane').classList.contains('open');
-  document.getElementById('lower-node-row').classList.toggle('open', nodesOpen || scriptOpen);
-  requestAnimationFrame(() => {
-    syncCanvasSize();
-    state.needsRender = true;
-    drawUvEditorCanvas();
-    drawNodeLinks();
-  });
-}
-
-// Sculpting Brush & Localized Mesh Deformation
-function updateBrushRadius(val) {
-  sculptState.radiusPx = parseInt(val, 10) || 45;
-  document.getElementById('brush-rad-val').textContent = sculptState.radiusPx + 'px';
+function syncSculptRadius(val) {
+  const n = Math.max(5, Math.min(200, parseInt(val, 10) || 45));
+  sculptState.radiusPx = n;
+  const s1 = document.getElementById('brush-rad-slider'); if (s1) s1.value = n;
+  const s2 = document.getElementById('sculpt-bar-rad'); if (s2) s2.value = n;
+  const i1 = document.getElementById('insp-rad-input'); if (i1) i1.value = n;
+  const l1 = document.getElementById('brush-rad-val'); if (l1) l1.textContent = n + 'px';
+  const l2 = document.getElementById('sculpt-bar-rad-lbl'); if (l2) l2.textContent = n + ' px';
   updateSculptRing();
+  drawBrushPreviewCard();
+}
+
+function syncSculptStrength(val) {
+  const f = Math.max(0.01, Math.min(1.0, parseFloat(val) || 0.5));
+  sculptState.strength = f;
+  const s1 = document.getElementById('brush-str-slider'); if (s1) s1.value = f;
+  const s2 = document.getElementById('sculpt-bar-str'); if (s2) s2.value = f;
+  const i1 = document.getElementById('insp-str-input'); if (i1) i1.value = f.toFixed(2);
+  const l1 = document.getElementById('brush-str-val'); if (l1) l1.textContent = f.toFixed(2);
+  const l2 = document.getElementById('sculpt-bar-str-lbl'); if (l2) l2.textContent = f.toFixed(3);
+  drawBrushPreviewCard();
+}
+
+function drawBrushPreviewCard() {
+  const pCanvas = document.getElementById('sculpt-brush-preview-canvas');
+  if (!pCanvas) return;
+  const ctx = pCanvas.getContext('2d');
+  const w = pCanvas.width, h = pCanvas.height;
+  ctx.clearRect(0, 0, w, h);
+  ctx.fillStyle = '#363636';
+  ctx.fillRect(0, 0, w, h);
+
+  ctx.strokeStyle = 'rgba(255,255,255,0.08)';
+  ctx.lineWidth = 1;
+  for (let x = 20; x < w; x += 24) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, h); ctx.stroke(); }
+
+  const dirSign = sculptState.direction;
+  const amp = Math.min(24, Math.max(5, sculptState.strength * 28)) * dirSign;
+  const cx = w * 0.5, baseY = h * 0.58;
+  const span = Math.min(w * 0.42, Math.max(22, sculptState.radiusPx * 0.65));
+
+  ctx.beginPath();
+  for (let px = 0; px <= w; px += 2) {
+    const d = Math.abs(px - cx) / span;
+    let fall = 0;
+    if (d < 1) {
+      if (sculptState.falloff === 'SPHERICAL') fall = Math.sqrt(Math.max(0, 1 - d * d));
+      else if (sculptState.falloff === 'SHARP') fall = Math.pow(1 - d, 2.2);
+      else if (sculptState.falloff === 'CONSTANT') fall = 1.0;
+      else fall = 0.5 * (1 + Math.cos(Math.PI * d));
+    }
+    const py = baseY - amp * fall;
+    if (px === 0) ctx.moveTo(px, py);
+    else ctx.lineTo(px, py);
+  }
+  ctx.strokeStyle = '#ff9f43';
+  ctx.lineWidth = 2;
+  ctx.stroke();
 }
 
 function updateSculptRing() {
@@ -5006,375 +5518,317 @@ function updateSculptRing() {
     ring.style.display = 'block';
     ring.style.left = sculptState.hoverX + 'px';
     ring.style.top = sculptState.hoverY + 'px';
-    ring.style.width = (sculptState.radiusPx * 2) + 'px';
-    ring.style.height = (sculptState.radiusPx * 2) + 'px';
+    const d = sculptState.radiusPx * 2;
+    ring.style.width = d + 'px';
+    ring.style.height = d + 'px';
   } else {
     ring.style.display = 'none';
   }
 }
 
-function selectBrush(el, brushName) {
-  document.querySelectorAll('#sculpt-brush-grid .brush-tile').forEach(b => b.classList.remove('active'));
-  if (el) el.classList.add('active');
-  sculptState.brush = brushName;
-  showToast('Sculpt Brush: ' + brushName);
+function computeBrushFalloff(distNorm) {
+  if (distNorm >= 1) return 0;
+  const t = Math.max(0, Math.min(1, distNorm));
+  if (sculptState.falloff === 'SPHERICAL') return Math.sqrt(Math.max(0, 1 - t * t));
+  if (sculptState.falloff === 'SHARP') return Math.pow(1 - t, 2.2);
+  if (sculptState.falloff === 'CONSTANT') return 1.0;
+  return 0.5 * (1 + Math.cos(Math.PI * t));
 }
 
-function applyLocalizedSculpt(obj, dx, dy, invert) {
-  if (!obj || !obj.basePositions || obj.basePositions.length === 0) return;
-  const p = obj.basePositions;
-  const n = obj.baseNormals;
+// Welded-vertex brush sculpting (eliminates triangle tearing)
+function applyLocalizedSculpt(obj, dx, dy, forceSmooth) {
+  if (!obj.sculptTopo) {
+    obj.sculptTopo = buildWeldedTopology(obj.basePositions);
+    obj.baseNormals = recomputeSmoothNormals(obj.basePositions, obj.sculptTopo);
+  }
+
+  const topo = obj.sculptTopo;
+  const up = topo.uniquePositions;
+  const uCount = topo.uniqueCount;
+  const c2u = topo.cornerToUnique;
+  const pos = obj.basePositions;
+  const norm = obj.baseNormals;
+
+  const uNormAccum = new Float32Array(uCount * 3);
+  for (let i = 0; i < norm.length; i += 3) {
+    const uid = c2u[i];
+    uNormAccum[uid * 3]     += norm[i];
+    uNormAccum[uid * 3 + 1] += norm[i + 1];
+    uNormAccum[uid * 3 + 2] += norm[i + 2];
+  }
+  const uNorm = new Float32Array(uCount * 3);
+  for (let uid = 0; uid < uCount; uid++) {
+    let nx = uNormAccum[uid * 3], ny = uNormAccum[uid * 3 + 1], nz = uNormAccum[uid * 3 + 2];
+    const l = Math.hypot(nx, ny, nz) || 1;
+    uNorm[uid * 3] = nx / l; uNorm[uid * 3 + 1] = ny / l; uNorm[uid * 3 + 2] = nz / l;
+  }
+
+  const brushName = forceSmooth ? 'Smooth' : sculptState.brush;
+  const dirSign = forceSmooth ? 1 : sculptState.direction;
+  const baseAmt = sculptState.strength * 0.085 * dirSign;
+
   const rect = canvas.getBoundingClientRect();
+  const cX = sculptState.hoverX >= 0 ? sculptState.hoverX : rect.width * 0.5;
+  const cY = sculptState.hoverY >= 0 ? sculptState.hoverY : rect.height * 0.5;
+  const radiusPx = Math.max(8, sculptState.radiusPx);
+
   const { viewProj } = getCameraMatrices();
   const model = Mat4.compose(obj.pos, obj.rot, obj.scl);
+  const mvp = Mat4.multiply(viewProj, model);
 
-  const sign = invert ? -1 : 1;
-  const dirBoost = (sculptState.brush === 'Inflate' || sculptState.brush === 'Clay' || sculptState.brush === 'Clay Strips' || sculptState.brush === 'Blob') ? 1.25 :
-                   (sculptState.brush === 'Crease' || sculptState.brush === 'Pinch') ? -0.95 : 1.0;
-  const deltaStep = (Math.hypot(dx, dy) * 0.012 + 0.025) * sculptState.strength * sign * dirBoost;
-  const radSq = sculptState.radiusPx * sculptState.radiusPx;
+  let hitCount = 0;
+  const hitUids = [];
+  const hitWeights = [];
 
-  let hitAny = false;
-  for (let i = 0; i < p.length; i += 3) {
-    const lx = p[i], ly = p[i+1], lz = p[i+2];
-    const wx = model[0]*lx + model[4]*ly + model[8]*lz + model[12];
-    const wy = model[1]*lx + model[5]*ly + model[9]*lz + model[13];
-    const wz = model[2]*lx + model[6]*ly + model[10]*lz + model[14];
-    const proj = projectPoint2D([wx, wy, wz], viewProj, rect.width, rect.height);
-    if (!proj) continue;
-    const dSq = (proj.sx - sculptState.hoverX) ** 2 + (proj.sy - sculptState.hoverY) ** 2;
-    if (dSq <= radSq) {
-      hitAny = true;
-      const falloff = Math.pow(1 - Math.sqrt(dSq) / sculptState.radiusPx, 1.5);
-      const amt = deltaStep * falloff;
-      if (sculptState.brush === 'Grab' || sculptState.brush === 'Elastic Deform') {
-        p[i]   += dx * 0.008 * falloff;
-        p[i+1] -= dy * 0.008 * falloff;
-      } else if (sculptState.brush === 'Flatten' || sculptState.brush === 'Scrape') {
-        p[i+2] += (0.5 - p[i+2]) * 0.12 * falloff * sculptState.strength;
-      } else {
-        p[i]   += n[i] * amt;
-        p[i+1] += n[i+1] * amt;
-        p[i+2] += n[i+2] * amt;
+  for (let uid = 0; uid < uCount; uid++) {
+    const lx = up[uid * 3], ly = up[uid * 3 + 1], lz = up[uid * 3 + 2];
+    const clipX = mvp[0]*lx + mvp[4]*ly + mvp[8]*lz  + mvp[12];
+    const clipY = mvp[1]*lx + mvp[5]*ly + mvp[9]*lz  + mvp[13];
+    const clipW = mvp[3]*lx + mvp[7]*ly + mvp[11]*lz + mvp[15];
+    if (Math.abs(clipW) < 1e-6) continue;
+    const sx = ((clipX / clipW) * 0.5 + 0.5) * rect.width;
+    const sy = (-(clipY / clipW) * 0.5 + 0.5) * rect.height;
+    const distPx = Math.hypot(sx - cX, sy - cY);
+    if (distPx < radiusPx) {
+      const w = computeBrushFalloff(distPx / radiusPx);
+      if (w > 0.001) {
+        hitUids.push(uid);
+        hitWeights.push(w);
+        hitCount++;
       }
     }
   }
 
-  // Apply X/Y/Z symmetry mirror if enabled
-  if (hitAny && (sculptState.sym.X || sculptState.sym.Y || sculptState.sym.Z)) {
-    for (let i = 0; i < p.length; i += 3) {
-      if (sculptState.sym.X && p[i] < -0.02) p[i] = Math.abs(p[i]) * 0.98;
+  if (hitCount === 0) {
+    const b = obj.bounds || computeMeshBounds(pos);
+    const rWorld = Math.max(0.35, Math.max(b.size[0], b.size[1], b.size[2]) * 0.35);
+    const cx = b.center[0], cy = b.center[1], cz = b.center[2];
+    for (let uid = 0; uid < uCount; uid++) {
+      const lx = up[uid * 3], ly = up[uid * 3 + 1], lz = up[uid * 3 + 2];
+      const d = Math.hypot(lx - cx, ly - cy, lz - cz);
+      if (d < rWorld) {
+        const w = computeBrushFalloff(d / rWorld);
+        if (w > 0.001) { hitUids.push(uid); hitWeights.push(w); hitCount++; }
+      }
     }
   }
 
-  if (!hitAny) {
-    for (let i = 0; i < p.length; i += 3) {
-      p[i]   += n[i] * deltaStep * 0.35;
-      p[i+1] += n[i+1] * deltaStep * 0.35;
-      p[i+2] += n[i+2] * deltaStep * 0.35;
+  let avgZ = 0;
+  if (brushName === 'Flatten' && hitCount > 0) {
+    let wSum = 0;
+    for (let k = 0; k < hitCount; k++) {
+      avgZ += up[hitUids[k] * 3 + 2] * hitWeights[k];
+      wSum += hitWeights[k];
+    }
+    if (wSum > 0) avgZ /= wSum;
+  }
+
+  for (let k = 0; k < hitCount; k++) {
+    const uid = hitUids[k];
+    const w = hitWeights[k];
+    const idx3 = uid * 3;
+    const nx = uNorm[idx3], ny = uNorm[idx3 + 1], nz = uNorm[idx3 + 2];
+
+    if (brushName === 'Smooth') {
+      const sFactor = Math.min(0.65, w * (0.28 + sculptState.autoSmooth * 0.45));
+      up[idx3]     += (0 - up[idx3]) * sFactor * 0.14;
+      up[idx3 + 1] += (0 - up[idx3 + 1]) * sFactor * 0.14;
+      up[idx3 + 2] += (0 - up[idx3 + 2]) * sFactor * 0.14;
+    } else if (brushName === 'Grab') {
+      const grabScale = state.camDistance * 0.0032;
+      up[idx3]     += dx * grabScale * w;
+      up[idx3 + 1] -= dy * grabScale * w;
+      up[idx3 + 2] -= dy * grabScale * w * 0.5;
+    } else if (brushName === 'Elastic Deform') {
+      const eScale = state.camDistance * 0.0024;
+      up[idx3]     += dx * eScale * w * w;
+      up[idx3 + 2] -= dy * eScale * w * w;
+    } else if (brushName === 'Pinch') {
+      const pinchAmt = baseAmt * 0.45 * w;
+      up[idx3]     -= up[idx3] * pinchAmt;
+      up[idx3 + 1] -= up[idx3 + 1] * pinchAmt;
+      up[idx3 + 2] -= up[idx3 + 2] * pinchAmt;
+    } else if (brushName === 'Flatten') {
+      up[idx3 + 2] += (avgZ - up[idx3 + 2]) * Math.min(0.85, w * sculptState.strength * 0.75);
+    } else if (brushName === 'Crease') {
+      const cAmt = baseAmt * 1.15 * w;
+      up[idx3]     -= nx * cAmt;
+      up[idx3 + 1] -= ny * cAmt;
+      up[idx3 + 2] -= nz * cAmt;
+    } else if (brushName === 'Inflate' || brushName === 'Blob') {
+      const iAmt = baseAmt * 0.9 * w * (brushName === 'Blob' ? (0.6 + 0.4 * w) : 1.0);
+      up[idx3]     += nx * iAmt;
+      up[idx3 + 1] += ny * iAmt;
+      up[idx3 + 2] += nz * iAmt;
+    } else if (brushName === 'Clay' || brushName === 'Clay Strips' || brushName === 'Layer') {
+      const lAmt = baseAmt * 0.75 * w;
+      up[idx3]     += nx * lAmt;
+      up[idx3 + 1] += ny * lAmt;
+      up[idx3 + 2] += nz * lAmt;
+    } else if (brushName === 'Scrape') {
+      up[idx3 + 2] -= Math.abs(baseAmt * 0.55 * w);
+    } else if (brushName === 'Fill') {
+      up[idx3 + 2] += Math.abs(baseAmt * 0.55 * w);
+    } else {
+      const dAmt = baseAmt * w;
+      up[idx3]     += nx * dAmt;
+      up[idx3 + 1] += ny * dAmt;
+      up[idx3 + 2] += nz * dAmt;
     }
   }
 
-  obj.baseNormals = recomputeNormals(p);
+  if (sculptState.sym.X || sculptState.sym.Y || sculptState.sym.Z) {
+    const mirrorMap = new Map();
+    for (let uid = 0; uid < uCount; uid++) {
+      const mx = sculptState.sym.X ? -up[uid * 3] : up[uid * 3];
+      const my = sculptState.sym.Y ? -up[uid * 3 + 1] : up[uid * 3 + 1];
+      const mz = sculptState.sym.Z ? -up[uid * 3 + 2] : up[uid * 3 + 2];
+      const mKey = `${Math.round(mx * 1e4)},${Math.round(my * 1e4)},${Math.round(mz * 1e4)}`;
+      mirrorMap.set(mKey, [mx, my, mz]);
+    }
+    for (let uid = 0; uid < uCount; uid++) {
+      const k = `${Math.round(up[uid * 3] * 1e4)},${Math.round(up[uid * 3 + 1] * 1e4)},${Math.round(up[uid * 3 + 2] * 1e4)}`;
+      const m = mirrorMap.get(k);
+      if (m) {
+        up[uid * 3]     = (up[uid * 3]     + m[0]) * 0.5;
+        up[uid * 3 + 1] = (up[uid * 3 + 1] + m[1]) * 0.5;
+        up[uid * 3 + 2] = (up[uid * 3 + 2] + m[2]) * 0.5;
+      }
+    }
+  }
+
+  syncCornersFromUnique(obj);
   evaluateModifiers(obj);
   updateUI();
   state.needsRender = true;
 }
 
-// 2D UV Editor & Texture Paint Canvas Engine
-const uvPaintCanvas = document.getElementById('uv-paint-canvas');
-const uvCtx = uvPaintCanvas.getContext('2d');
-const paintSurface = document.createElement('canvas');
-paintSurface.width = 256;
-paintSurface.height = 256;
-const paintCtx = paintSurface.getContext('2d');
-paintCtx.fillStyle = '#c8c8c8';
-paintCtx.fillRect(0, 0, 256, 256);
+// Node Graph Editor (Shader, Geometry Nodes, Compositor)
+let activeNodeGraph = 'SHD';
+function switchNodeGraph(kind, btn) {
+  activeNodeGraph = kind;
+  ['pill-node-shd', 'pill-node-geo', 'pill-node-cmp'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.classList.remove('active');
+  });
+  if (btn) btn.classList.add('active');
 
-const paintState = {
-  mode: 'UV', // UV or PAINT
-  radius: 14,
-  strength: 0.85,
-  pinned: false,
-  drawing: false
-};
-
-function setUvPaintPaneMode(mode) {
-  paintState.mode = mode;
-  document.getElementById('uv-editor-mode-select').value = mode;
-  document.getElementById('uv-paint-title').textContent = mode === 'PAINT' ? '🖌 Image / Texture Paint' : '🗺 UV Editor';
-  document.getElementById('uv-controls-bar').style.display = mode === 'UV' ? 'flex' : 'none';
-  document.getElementById('paint-controls-bar').style.display = mode === 'PAINT' ? 'flex' : 'none';
-  drawUvEditorCanvas();
-}
-
-function loadDataUrlIntoPaintCanvas(dataUrl) {
-  const img = new Image();
-  img.onload = () => {
-    paintCtx.clearRect(0, 0, 256, 256);
-    paintCtx.drawImage(img, 0, 0, 256, 256);
-    drawUvEditorCanvas();
-  };
-  img.src = dataUrl;
-}
-
-function fillPaintCanvas() {
-  const obj = getSelectedObject();
-  if (!obj) return;
-  pushUndoSnapshot();
-  paintCtx.fillStyle = document.getElementById('paint-color-input').value;
-  paintCtx.fillRect(0, 0, 256, 256);
-  commitPaintCanvasToMesh();
-}
-
-function commitPaintCanvasToMesh() {
-  const obj = getSelectedObject();
-  if (!obj) return;
-  applyImageUrlToObject(obj, paintSurface.toDataURL('image/png'), 'Painted Texture');
-}
-
-function unwrapSelectedUVs(method) {
-  const obj = getSelectedObject();
-  if (!obj) return;
-  pushUndoSnapshot();
-  const pos = obj.basePositions;
-  const norm = obj.baseNormals;
-  const count = pos.length / 3;
-  const uvs = new Float32Array(count * 2);
-  const b = computeMeshBounds(pos);
-  const sx = b.size[0] || 1, sy = b.size[1] || 1;
-  for (let i = 0; i < count; i++) {
-    let u = (pos[i*3] - b.min[0]) / sx;
-    let v = (pos[i*3+1] - b.min[1]) / sy;
-    if (method === 'SMART') {
-      u = ((u - 0.5) * 0.78 + 0.5) + (norm[i*3] * 0.08);
-      v = ((v - 0.5) * 0.78 + 0.5) + (norm[i*3+1] * 0.08);
-    } else if (method === 'PACK') {
-      u = u * 0.65 + 0.1;
-      v = v * 0.65 + 0.1;
-    }
-    uvs[i*2] = Math.max(0.02, Math.min(0.98, u));
-    uvs[i*2+1] = Math.max(0.02, Math.min(0.98, v));
-  }
-  obj.baseUvs = uvs;
-  evaluateModifiers(obj);
-  state.needsRender = true;
-  showToast(`UV ${method} complete on ${obj.name}`);
-}
-
-function mirrorSelectedUVs(axis) {
-  const obj = getSelectedObject();
-  if (!obj) return;
-  pushUndoSnapshot();
-  const uvs = obj.baseUvs;
-  for (let i = 0; i < uvs.length; i += 2) {
-    if (axis === 'X') uvs[i] = 1.0 - uvs[i];
-    else uvs[i+1] = 1.0 - uvs[i+1];
-  }
-  evaluateModifiers(obj);
-  state.needsRender = true;
-  showToast(`Mirrored UVs across ${axis}`);
-}
-
-function toggleUvPin(btn) {
-  paintState.pinned = !paintState.pinned;
-  if (btn) btn.classList.toggle('active', paintState.pinned);
-  showToast(`UV Pin: ${paintState.pinned ? 'Pinned' : 'Unpinned'}`);
-}
-
-function drawUvEditorCanvas() {
-  if (!uvCtx) return;
-  const w = uvPaintCanvas.width, h = uvPaintCanvas.height;
-  uvCtx.clearRect(0, 0, w, h);
-
-  const obj = getSelectedObject();
-  if (obj && obj.textureDataUrl && paintState.mode === 'PAINT') {
-    uvCtx.drawImage(paintSurface, 0, 0, w, h);
+  const lbl = document.getElementById('node-tree-label');
+  if (kind === 'GEO') {
+    lbl.textContent = '🟢 Geometry Nodes — Mesh To Points / Deform';
+    document.getElementById('n1-hdr').textContent = 'Group Input';
+    document.getElementById('n2-hdr').textContent = 'Set Position / Noise';
+    document.getElementById('n3-hdr').textContent = 'Transform Geometry';
+    document.getElementById('n4-hdr').textContent = 'Group Output';
+  } else if (kind === 'CMP') {
+    lbl.textContent = '🔵 Compositor — Render Layers & Glare';
+    document.getElementById('n1-hdr').textContent = 'Render Layers';
+    document.getElementById('n2-hdr').textContent = 'Color Balance';
+    document.getElementById('n3-hdr').textContent = 'Glare (Fog Glow)';
+    document.getElementById('n4-hdr').textContent = 'Composite';
   } else {
-    const step = w / 8;
-    for (let r = 0; r < 8; r++) {
-      for (let c = 0; c < 8; c++) {
-        uvCtx.fillStyle = ((r + c) % 2 === 0) ? '#262626' : '#2e2e2e';
-        uvCtx.fillRect(c * step, r * step, step, step);
-      }
-    }
+    lbl.textContent = '🔴 Shader Editor — Principled BSDF';
+    document.getElementById('n1-hdr').textContent = 'Texture Coordinate';
+    document.getElementById('n2-hdr').textContent = 'Mapping / Noise';
+    document.getElementById('n3-hdr').textContent = 'Principled BSDF';
+    document.getElementById('n4-hdr').textContent = 'Material Output';
   }
+  drawNodeLinks();
+  showToast('Node Editor: ' + lbl.textContent);
+}
 
-  // Draw UV wireframe projection
-  if (obj && obj.uvs && obj.uvs.length >= 6) {
-    const uvs = obj.uvs;
-    uvCtx.strokeStyle = paintState.pinned ? '#ff9f43' : '#63b3ed';
-    uvCtx.lineWidth = 1;
-    const maxTris = Math.min(Math.floor(uvs.length / 6), 1200);
-    for (let t = 0; t < maxTris; t++) {
-      const b = t * 6;
-      const x0 = uvs[b] * w, y0 = (1 - uvs[b+1]) * h;
-      const x1 = uvs[b+2] * w, y1 = (1 - uvs[b+3]) * h;
-      const x2 = uvs[b+4] * w, y2 = (1 - uvs[b+5]) * h;
-      uvCtx.beginPath();
-      uvCtx.moveTo(x0, y0); uvCtx.lineTo(x1, y1); uvCtx.lineTo(x2, y2); uvCtx.closePath();
-      uvCtx.stroke();
-    }
+function applyNodeGraphEffect() {
+  const val = parseFloat(document.getElementById('n2-val-input').value);
+  const obj = getSelectedObject();
+  if (activeNodeGraph === 'GEO' && obj && !isNaN(val)) {
+    pushUndoSnapshot();
+    const s = Math.max(0.25, Math.min(2.5, val / 5.0));
+    obj.scl = [s, s, s];
+    updateUI();
+    state.needsRender = true;
+    showToast('Geometry Node scale updated: ' + s.toFixed(2));
+  } else {
+    showToast('Node parameter updated: ' + document.getElementById('n2-val-input').value);
   }
 }
 
-uvPaintCanvas.addEventListener('mousedown', e => {
-  if (paintState.mode !== 'PAINT') return;
-  paintState.drawing = true;
-  paintAtEvent(e);
-});
-window.addEventListener('mousemove', e => {
-  if (paintState.drawing && paintState.mode === 'PAINT') paintAtEvent(e);
-});
-window.addEventListener('mouseup', () => {
-  if (paintState.drawing && paintState.mode === 'PAINT') {
-    paintState.drawing = false;
-    commitPaintCanvasToMesh();
+function applyNodeRoughness(val) {
+  const obj = getSelectedObject();
+  const r = Math.max(0, Math.min(1, parseFloat(val) || 0.5));
+  if (obj) {
+    obj.roughness = r;
+    document.getElementById('mat-roughness').value = r;
+    state.needsRender = true;
   }
-});
-function paintAtEvent(e) {
-  const rect = uvPaintCanvas.getBoundingClientRect();
-  const px = ((e.clientX - rect.left) / Math.max(rect.width, 1)) * 256;
-  const py = ((e.clientY - rect.top) / Math.max(rect.height, 1)) * 256;
-  paintCtx.save();
-  paintCtx.globalAlpha = paintState.strength;
-  paintCtx.fillStyle = document.getElementById('paint-color-input').value;
-  paintCtx.beginPath();
-  paintCtx.arc(px, py, Math.max(2, paintState.radius * 0.7), 0, Math.PI * 2);
-  paintCtx.fill();
-  paintCtx.restore();
-  drawUvEditorCanvas();
 }
 
-// Interactive Node Graph (Shader, Geometry Nodes, Compositor)
-let draggingNodeId = null;
-let nodeDragOffset = [0, 0];
-
+let draggedNodeId = null, nodeDragOffset = [0, 0];
 function startNodeDrag(e, nodeId) {
-  e.stopPropagation();
-  const nodeEl = document.getElementById(nodeId);
-  if (!nodeEl) return;
-  draggingNodeId = nodeId;
-  nodeDragOffset = [e.clientX - nodeEl.offsetLeft, e.clientY - nodeEl.offsetTop];
+  if (e.target.tagName === 'INPUT') return;
+  draggedNodeId = nodeId;
+  const el = document.getElementById(nodeId);
+  const rect = el.getBoundingClientRect();
+  nodeDragOffset = [e.clientX - rect.left, e.clientY - rect.top];
+  drawNodeLinks();
 }
 window.addEventListener('mousemove', e => {
-  if (!draggingNodeId) return;
+  if (!draggedNodeId) return;
   const area = document.getElementById('node-canvas-area');
-  const nodeEl = document.getElementById(draggingNodeId);
-  if (!area || !nodeEl) return;
-  const maxX = Math.max(10, area.clientWidth - nodeEl.offsetWidth - 8);
-  const maxY = Math.max(10, area.clientHeight - nodeEl.offsetHeight - 8);
-  nodeEl.style.left = Math.max(6, Math.min(maxX, e.clientX - nodeDragOffset[0])) + 'px';
-  nodeEl.style.top = Math.max(6, Math.min(maxY, e.clientY - nodeDragOffset[1])) + 'px';
+  const aRect = area.getBoundingClientRect();
+  const el = document.getElementById(draggedNodeId);
+  const nx = Math.max(4, Math.min(aRect.width - el.offsetWidth - 4, e.clientX - aRect.left - nodeDragOffset[0]));
+  const ny = Math.max(4, Math.min(aRect.height - el.offsetHeight - 4, e.clientY - aRect.top - nodeDragOffset[1]));
+  el.style.left = nx + 'px';
+  el.style.top = ny + 'px';
   drawNodeLinks();
 });
-window.addEventListener('mouseup', () => { draggingNodeId = null; });
+window.addEventListener('mouseup', () => { draggedNodeId = null; });
 
 function drawNodeLinks() {
   const svg = document.getElementById('node-links-svg');
   const area = document.getElementById('node-canvas-area');
   if (!svg || !area) return;
-  const pairs = [['node-1', 'node-2', '#9f7aea'], ['node-2', 'node-3', '#f6e05e'], ['node-3', 'node-4', '#68d391']];
+  const aRect = area.getBoundingClientRect();
+  const pairs = [['node-1', 'node-2'], ['node-2', 'node-3'], ['node-3', 'node-4']];
   let html = '';
-  pairs.forEach(([aId, bId, col]) => {
+  pairs.forEach(([aId, bId]) => {
     const a = document.getElementById(aId), b = document.getElementById(bId);
     if (!a || !b) return;
-    const x1 = a.offsetLeft + a.offsetWidth, y1 = a.offsetTop + 26;
-    const x2 = b.offsetLeft, y2 = b.offsetTop + 26;
+    const ra = a.getBoundingClientRect(), rb = b.getBoundingClientRect();
+    const x1 = ra.right - aRect.left, y1 = ra.top - aRect.top + ra.height * 0.55;
+    const x2 = rb.left - aRect.left, y2 = rb.top - aRect.top + rb.height * 0.55;
     const cx = (x1 + x2) * 0.5;
-    html += `<path d="M ${x1} ${y1} C ${cx} ${y1}, ${cx} ${y2}, ${x2} ${y2}" fill="none" stroke="${col}" stroke-width="2" />`;
+    html += `<path d="M ${x1} ${y1} C ${cx} ${y1}, ${cx} ${y2}, ${x2} ${y2}" stroke="#8899aa" stroke-width="2" fill="none"/>`;
   });
   svg.innerHTML = html;
 }
 
-function switchNodeGraph(kind, pillEl) {
-  ['pill-node-shd', 'pill-node-geo', 'pill-node-cmp'].forEach(id => {
-    const el = document.getElementById(id);
-    if (el) el.classList.remove('active');
-  });
-  if (pillEl) pillEl.classList.add('active');
+// Scripting Workspace Runner
+const SCRIPT_TEMPLATES = {
+  scene_info: `import bpy
 
-  if (kind === 'GEO') {
-    document.getElementById('node-tree-label').textContent = '🟢 Geometry Nodes — Mesh & Point Evaluation';
-    document.getElementById('n1-hdr').textContent = 'Group Input';
-    document.getElementById('n1-s1').textContent = 'Geometry'; document.getElementById('n1-s2').textContent = 'Position';
-    document.getElementById('n2-hdr').textContent = 'Set Position / Noise';
-    document.getElementById('n2-s1').textContent = 'Geometry'; document.getElementById('n2-s2').textContent = 'Offset';
-    document.getElementById('n3-hdr').textContent = 'Join / Transform';
-    document.getElementById('n3-s1').textContent = 'Geometry'; document.getElementById('n3-s2').textContent = 'Scale'; document.getElementById('n3-s3').textContent = 'Rotation';
-    document.getElementById('n4-hdr').textContent = 'Group Output';
-    document.getElementById('n4-s1').textContent = 'Geometry'; document.getElementById('n4-s2').textContent = 'Selection';
-  } else if (kind === 'CMP') {
-    document.getElementById('node-tree-label').textContent = '🟣 Compositor — Render Layers & Color';
-    document.getElementById('n1-hdr').textContent = 'Render Layers';
-    document.getElementById('n1-s1').textContent = 'Image'; document.getElementById('n1-s2').textContent = 'Alpha';
-    document.getElementById('n2-hdr').textContent = 'Color Balance / Glare';
-    document.getElementById('n2-s1').textContent = 'Image'; document.getElementById('n2-s2').textContent = 'Mix';
-    document.getElementById('n3-hdr').textContent = 'Lens / Exposure';
-    document.getElementById('n3-s1').textContent = 'Image'; document.getElementById('n3-s2').textContent = 'Distort'; document.getElementById('n3-s3').textContent = 'Dispersion';
-    document.getElementById('n4-hdr').textContent = 'Composite';
-    document.getElementById('n4-s1').textContent = 'Image'; document.getElementById('n4-s2').textContent = 'Alpha';
-  } else {
-    document.getElementById('node-tree-label').textContent = '🔴 Shader Editor — Principled BSDF';
-    document.getElementById('n1-hdr').textContent = 'Texture Coordinate';
-    document.getElementById('n1-s1').textContent = 'Generated'; document.getElementById('n1-s2').textContent = 'UV';
-    document.getElementById('n2-hdr').textContent = 'Mapping / Noise';
-    document.getElementById('n2-s1').textContent = 'Vector / Scale'; document.getElementById('n2-s2').textContent = 'Fac / Color';
-    document.getElementById('n3-hdr').textContent = 'Principled BSDF';
-    document.getElementById('n3-s1').textContent = 'Base Color'; document.getElementById('n3-s2').textContent = 'Roughness / IOR'; document.getElementById('n3-s3').textContent = 'Coat / Emission';
-    document.getElementById('n4-hdr').textContent = 'Material Output';
-    document.getElementById('n4-s1').textContent = 'Surface'; document.getElementById('n4-s2').textContent = 'Volume';
-  }
-  drawNodeLinks();
-}
+obj = bpy.context.active_object
+print("Blender 4.4 Web Studio — Active Object:", obj.name if obj else "None")
+if obj:
+    print("Location:", obj.location, "Rotation:", obj.rotation_euler)`,
+  wave_mesh: `import bpy
 
-function applyNodeGraphEffect() {
-  const obj = getSelectedObject();
-  if (!obj) return;
-  const val = parseFloat(document.getElementById('n2-val-input').value) || 3.0;
-  if (state.activeWorkspace === 'Geometry Nodes') {
-    const existing = obj.modifiers.find(m => m.type === 'DISPLACE');
-    if (existing) existing.freq = val;
-    else obj.modifiers.push({ id: Date.now(), type: 'DISPLACE', enabled: true, strength: 0.15, freq: val });
-    evaluateModifiers(obj);
-    renderModifiersUI();
-    state.needsRender = true;
-  }
-  showToast('Updated node parameter: ' + val);
-}
+obj = bpy.context.active_object
+if obj:
+    obj.location.z = 0.5
+    obj.scale = (1.15, 1.15, 1.15)
+    print("Updated transform on:", obj.name)`,
+  spin_anim: `import bpy
 
-function applyNodeRoughness(val) {
-  const obj = getSelectedObject();
-  if (!obj) return;
-  obj.roughness = Math.max(0, Math.min(1, parseFloat(val) || 0.5));
-  document.getElementById('mat-roughness').value = obj.roughness;
-  state.needsRender = true;
-}
-
-// Render Stage & Scripting Editor
-function updateRenderStageInfo() {
-  const eng = document.getElementById('render-engine-select').value;
-  const samples = eng.includes('Cycles') ? 128 : 64;
-  document.getElementById('render-meta-label').textContent =
-    `Engine: ${eng} | Resolution: 1280×720 | Samples: ${samples} | Denoise: OpenImageDenoise`;
-}
-
-function refreshRenderStage() {
-  updateRenderStageInfo();
-  state.needsRender = true;
-  render();
-  const img = document.getElementById('render-result-img');
-  if (img && canvas) img.src = canvas.toDataURL('image/png');
-}
+obj = bpy.context.active_object
+if obj:
+    obj.rotation_euler.z += 30.0
+    print("Rotated Z +30 deg on:", obj.name)`
+};
 
 function loadScriptTemplate(key) {
-  const area = document.getElementById('script-code-area');
-  if (key === 'wave_mesh') {
-    area.value = `import bpy\n\nobj = bpy.context.active_object\nprint("Applying wave displacement to", obj.name if obj else "None")\nbpy.ops.object.modifier_add(type='DISPLACE')`;
-  } else if (key === 'spin_anim') {
-    area.value = `import bpy\n\nobj = bpy.context.active_object\nprint("Toggling Z rotation animation on", obj.name if obj else "None")\nbpy.ops.anim.toggle_spin()`;
-  } else {
-    area.value = `import bpy\n\nobj = bpy.context.active_object\nprint("Blender 4.4 Web Studio — Active Object:", obj.name if obj else "None")\nif obj:\n    print("Location:", obj.location, "Rotation:", obj.rotation_euler)`;
+  if (SCRIPT_TEMPLATES[key]) {
+    document.getElementById('script-code-area').value = SCRIPT_TEMPLATES[key];
   }
 }
 
@@ -5383,87 +5837,193 @@ function runPythonScript() {
   const logEl = document.getElementById('script-console-log');
   const obj = getSelectedObject();
   const lines = [];
-  if (code.includes('modifier_add')) {
-    addModifierToSelected();
-    lines.push('Executed: modifier_add(DISPLACE)');
+
+  if (obj) {
+    const locMatch = code.match(/obj\.location\.([xyz])\s*=\s*([-\d.]+)/i);
+    if (locMatch) {
+      pushUndoSnapshot();
+      const axIdx = { x: 0, y: 1, z: 2 }[locMatch[1].toLowerCase()];
+      obj.pos[axIdx] = parseFloat(locMatch[2]) || 0;
+      lines.push(`Set ${obj.name}.location.${locMatch[1]} = ${obj.pos[axIdx]}`);
+    }
+    const rotMatch = code.match(/obj\.rotation_euler\.([xyz])\s*\+=\s*([-\d.]+)/i);
+    if (rotMatch) {
+      pushUndoSnapshot();
+      const axIdx = { x: 0, y: 1, z: 2 }[rotMatch[1].toLowerCase()];
+      obj.rot[axIdx] = (obj.rot[axIdx] + (parseFloat(rotMatch[2]) || 0)) % 360;
+      lines.push(`Rotated ${obj.name}.rotation_euler.${rotMatch[1]} -> ${obj.rot[axIdx].toFixed(1)}°`);
+    }
+    const sclMatch = code.match(/obj\.scale\s*=\s*\(\s*([-\d.]+)\s*,\s*([-\d.]+)\s*,\s*([-\d.]+)\s*\)/i);
+    if (sclMatch) {
+      pushUndoSnapshot();
+      obj.scl = [parseFloat(sclMatch[1]) || 1, parseFloat(sclMatch[2]) || 1, parseFloat(sclMatch[3]) || 1];
+      lines.push(`Set ${obj.name}.scale = (${obj.scl.join(', ')})`);
+    }
   }
-  if (code.includes('toggle_spin')) {
-    insertSpinKeyframe();
-    lines.push('Executed: anim.toggle_spin()');
-  }
-  lines.push(`Active Object: ${obj ? obj.name : 'None'} | Tris: ${obj ? obj.triCount : 0} | Frame: ${state.frame}`);
-  logEl.textContent = '>>> ' + lines.join('\n>>> ');
+
+  const printMatches = [...code.matchAll(/print\((.*?)\)/g)];
+  printMatches.forEach(m => {
+    let raw = m[1].trim().replace(/^["']|["']$/g, '');
+    if (raw.includes('Active Object:')) {
+      raw = `Active Object: ${obj ? obj.name : 'None'}`;
+    } else if (raw.includes('Location:')) {
+      raw = obj ? `Location: [${obj.pos.map(v => v.toFixed(2)).join(', ')}], Rotation: [${obj.rot.map(v => v.toFixed(1)).join('°, ')}°]` : 'No active object';
+    }
+    lines.push(raw);
+  });
+
+  if (lines.length === 0) lines.push('Executed script cleanly.');
+  logEl.textContent = '>>> ' + lines.join('
+');
+  updateUI();
+  state.needsRender = true;
   showToast('Executed bpy script');
 }
 
-// Timeline, Keyframes & Playback
-function insertKeyframe(mode) {
-  const obj = getSelectedObject();
-  if (!obj) { showToast('Select an object first'); return; }
-  pushUndoSnapshot();
-  obj.keyframes = obj.keyframes.filter(k => k.frame !== state.frame);
-  obj.keyframes.push({ frame: state.frame, pos: [...obj.pos], rot: [...obj.rot], scl: [...obj.scl] });
-  renderKeyframeMarkers();
-  showToast('Inserted keyframe at frame ' + state.frame + ' on ' + obj.name);
+// Render Workspace & Snapshot
+function updateRenderStageInfo() {
+  const eng = document.getElementById('render-engine-select').value;
+  const samples = eng.includes('Cycles') ? 128 : 64;
+  document.getElementById('render-meta-label').textContent =
+    `Engine: ${eng} | Resolution: 1280×720 | Samples: ${samples} | Color Management: AgX`;
 }
 
-function insertSpinKeyframe() {
-  const obj = getSelectedObject();
-  if (!obj) return;
-  pushUndoSnapshot();
-  obj.spinAnim = !obj.spinAnim;
-  if (obj.spinAnim && !state.isPlaying) togglePlayback();
-  showToast(obj.name + (obj.spinAnim ? ' Z-spin enabled' : ' Z-spin disabled'));
-}
-
-function clearSelectedKeyframes() {
-  const obj = getSelectedObject();
-  if (!obj) return;
-  pushUndoSnapshot();
-  obj.keyframes = [];
-  obj.spinAnim = false;
-  renderKeyframeMarkers();
-  showToast('Cleared keyframes on ' + obj.name);
-}
-
-function evaluateKeyframeAtFrame(obj, frame) {
-  if (!obj.keyframes || obj.keyframes.length === 0) return;
-  const sorted = [...obj.keyframes].sort((a, b) => a.frame - b.frame);
-  const exact = sorted.find(k => k.frame === frame);
-  if (exact) {
-    obj.pos = [...exact.pos]; obj.rot = [...exact.rot]; obj.scl = [...exact.scl];
-    return;
+function refreshRenderStage() {
+  state.needsRender = true;
+  render();
+  const imgEl = document.getElementById('render-result-img');
+  if (imgEl && canvas.width > 0 && canvas.height > 0) {
+    imgEl.src = canvas.toDataURL('image/png');
   }
-  let prev = null, next = null;
-  for (let i = 0; i < sorted.length; i++) {
-    if (sorted[i].frame < frame) prev = sorted[i];
-    if (sorted[i].frame > frame && !next) next = sorted[i];
-  }
-  if (prev && next) {
-    const t = (frame - prev.frame) / (next.frame - prev.frame);
-    obj.pos = prev.pos.map((v, idx) => v + (next.pos[idx] - v) * t);
-    obj.rot = prev.rot.map((v, idx) => v + (next.rot[idx] - v) * t);
-    obj.scl = prev.scl.map((v, idx) => v + (next.scl[idx] - v) * t);
-  }
+  updateRenderStageInfo();
 }
 
-function renderKeyframeMarkers() {
-  const layer = document.getElementById('timeline-keyframes-layer');
-  const track = document.getElementById('timeline-track');
-  layer.innerHTML = '';
-  const obj = getSelectedObject();
-  if (!obj || !obj.keyframes) return;
-  const w = Math.max(100, track.clientWidth - 36);
-  obj.keyframes.forEach(kf => {
-    const d = document.createElement('div');
-    d.className = 'keyframe-diamond';
-    d.style.left = (18 + ((kf.frame - 1) / 249) * w) + 'px';
-    layer.appendChild(d);
-  });
+function renderSnapshot() {
+  closeAllMenus();
+  state.needsRender = true;
+  render();
+  const dataUrl = canvas.toDataURL('image/png');
+  const a = document.createElement('a');
+  a.href = dataUrl;
+  a.download = 'blender_render.png';
+  a.click();
+  const imgEl = document.getElementById('render-result-img');
+  if (imgEl) imgEl.src = dataUrl;
+  showToast('Rendered & downloaded blender_render.png');
 }
 
+function toggleExtraPane(paneId, btnEl) {
+  const pane = document.getElementById(paneId);
+  if (!pane) return;
+  const willOpen = !pane.classList.contains('open');
+  pane.classList.toggle('open', willOpen);
+  if (btnEl) btnEl.classList.toggle('active', willOpen);
+  syncLowerNodeRow();
+  setTimeout(() => { syncCanvasSize(); drawNodeLinks(); state.needsRender = true; }, 30);
+}
+
+function syncLowerNodeRow() {
+  const nodeOpen = document.getElementById('node-pane').classList.contains('open');
+  const scriptOpen = document.getElementById('script-pane').classList.contains('open');
+  document.getElementById('lower-node-row').classList.toggle('open', nodeOpen || scriptOpen);
+}
+
+function setWorkspace(tabEl, wsName) {
+  document.querySelectorAll('.ws-tab').forEach(t => t.classList.remove('active'));
+  if (tabEl) tabEl.classList.add('active');
+  state.activeWorkspace = wsName;
+
+  const sidebar = document.getElementById('right-sidebar');
+  const timeline = document.getElementById('timeline-panel');
+  const dopesheet = document.getElementById('dopesheet-channels');
+  const uvPane = document.getElementById('uv-paint-pane');
+  const renderPane = document.getElementById('render-stage-pane');
+  const vpWrapper = document.getElementById('viewport-wrapper');
+  const brushPane = document.getElementById('brush-pane');
+  const nodePane = document.getElementById('node-pane');
+  const scriptPane = document.getElementById('script-pane');
+  const btnBrushes = document.getElementById('btn-toggle-brushes');
+  const btnNodes = document.getElementById('btn-toggle-nodes');
+  const btnScript = document.getElementById('btn-toggle-script');
+
+  sidebar.classList.remove('wide');
+  timeline.classList.remove('dopesheet-expanded');
+  dopesheet.classList.remove('show');
+  uvPane.classList.remove('open');
+  renderPane.classList.remove('open');
+  brushPane.classList.remove('open');
+  nodePane.classList.remove('open');
+  scriptPane.classList.remove('open');
+  vpWrapper.style.display = 'flex';
+  btnBrushes.classList.remove('active');
+  btnNodes.classList.remove('active');
+  btnScript.classList.remove('active');
+  document.getElementById('timeline-editor-label').textContent = '🕒 Timeline';
+
+  if (wsName === 'Modeling') {
+    setInteractionMode('EDIT');
+    switchPropTab('MODIFIERS', document.getElementById('prop-tab-modifiers'));
+  } else if (wsName === 'Sculpting') {
+    brushPane.classList.add('open');
+    btnBrushes.classList.add('active');
+    setInteractionMode('SCULPT');
+  } else if (wsName === 'UV Editing') {
+    setInteractionMode('OBJECT');
+    uvPane.classList.add('open');
+    setUvPaintPaneMode('UV');
+    switchPropTab('MATERIAL', document.getElementById('prop-tab-material'));
+  } else if (wsName === 'Texture Paint') {
+    setInteractionMode('OBJECT');
+    uvPane.classList.add('open');
+    setUvPaintPaneMode('PAINT');
+    if (state.shadingMode === 'SOLID' || state.shadingMode === 'WIRE') setShadingMode('MATERIAL');
+    switchPropTab('MATERIAL', document.getElementById('prop-tab-material'));
+  } else if (wsName === 'Shading') {
+    setInteractionMode('OBJECT');
+    nodePane.classList.add('open');
+    btnNodes.classList.add('active');
+    switchNodeGraph('SHD', document.getElementById('pill-node-shd'));
+    if (state.shadingMode === 'SOLID' || state.shadingMode === 'WIRE') setShadingMode('MATERIAL');
+    switchPropTab('MATERIAL', document.getElementById('prop-tab-material'));
+  } else if (wsName === 'Animation') {
+    setInteractionMode('OBJECT');
+    sidebar.classList.add('wide');
+    timeline.classList.add('dopesheet-expanded');
+    dopesheet.classList.add('show');
+    document.getElementById('timeline-editor-label').textContent = '🎬 Dope Sheet & Action Editor';
+  } else if (wsName === 'Rendering') {
+    setInteractionMode('OBJECT');
+    vpWrapper.style.display = 'none';
+    renderPane.classList.add('open');
+    setShadingMode('RENDERED');
+    refreshRenderStage();
+  } else if (wsName === 'Compositing') {
+    setInteractionMode('OBJECT');
+    nodePane.classList.add('open');
+    btnNodes.classList.add('active');
+    switchNodeGraph('CMP', document.getElementById('pill-node-cmp'));
+  } else if (wsName === 'Geometry Nodes') {
+    setInteractionMode('OBJECT');
+    nodePane.classList.add('open');
+    btnNodes.classList.add('active');
+    switchNodeGraph('GEO', document.getElementById('pill-node-geo'));
+    switchPropTab('MODIFIERS', document.getElementById('prop-tab-modifiers'));
+  } else if (wsName === 'Scripting') {
+    setInteractionMode('OBJECT');
+    scriptPane.classList.add('open');
+    btnScript.classList.add('active');
+  } else {
+    setInteractionMode('OBJECT');
+  }
+
+  syncLowerNodeRow();
+  setTimeout(() => { syncCanvasSize(); drawNodeLinks(); state.needsRender = true; }, 35);
+  showToast('Workspace: ' + wsName);
+}
+
+// Animation & Timeline
 function setFrame(f) {
-  state.frame = Math.max(1, Math.min(250, f || 1));
+  state.frame = Math.max(1, Math.min(250, parseInt(f, 10) || 1));
   document.getElementById('frame-current-input').value = state.frame;
   updateTimelineScrubber();
   state.objects.forEach(o => {
@@ -5476,77 +6036,118 @@ function setFrame(f) {
   state.needsRender = true;
 }
 
-function updateTimelineScrubber() {
-  const track = document.getElementById('timeline-track');
-  const head = document.getElementById('timeline-scrub-head');
-  const badge = document.getElementById('timeline-frame-badge');
-  const w = Math.max(100, track.clientWidth - 36);
-  head.style.left = (18 + ((state.frame - 1) / 249) * w) + 'px';
-  badge.textContent = state.frame;
+function togglePlayback() {
+  state.isPlaying = !state.isPlaying;
+  document.getElementById('btn-play-toggle').classList.toggle('active', state.isPlaying);
+  document.getElementById('btn-play-toggle').textContent = state.isPlaying ? '⏸' : '▶';
+  showToast(state.isPlaying ? 'Playing timeline' : 'Paused timeline');
 }
 
 function scrubTimeline(e) {
   const track = document.getElementById('timeline-track');
   const rect = track.getBoundingClientRect();
-  const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left - 18) / Math.max(100, rect.width - 36)));
-  setFrame(Math.round(1 + ratio * 249));
+  const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / Math.max(rect.width, 1)));
+  setFrame(Math.round(ratio * 249) + 1);
 }
 
-function togglePlayback() {
-  state.isPlaying = !state.isPlaying;
-  document.getElementById('btn-play-toggle').classList.toggle('active', state.isPlaying);
-  document.getElementById('btn-play-toggle').textContent = state.isPlaying ? '⏸' : '▶';
+function updateTimelineScrubber() {
+  const track = document.getElementById('timeline-track');
+  const head = document.getElementById('timeline-scrub-head');
+  const badge = document.getElementById('timeline-frame-badge');
+  const ratio = (state.frame - 1) / 249;
+  const x = ratio * Math.max(track.clientWidth - 4, 1);
+  head.style.left = x + 'px';
+  badge.textContent = state.frame;
 }
 
-// World, Export, Render Snapshot, Fullscreen
-function updateWorldBg(hex) {
-  state.bgColor = hexToRgb(hex);
-  state.needsRender = true;
-}
-function updateSunPower(val) {
-  state.sunPower = parseFloat(val) || 1.1;
-  state.needsRender = true;
-}
-function updateAmbientPower(val) {
-  state.ambientPower = parseFloat(val) || 0.25;
-  state.needsRender = true;
+function insertKeyframe() {
+  const obj = getSelectedObject();
+  if (!obj) return;
+  obj.keyframes = obj.keyframes.filter(k => k.frame !== state.frame);
+  obj.keyframes.push({ frame: state.frame, pos: [...obj.pos], rot: [...obj.rot], scl: [...obj.scl] });
+  renderKeyframeMarkers();
+  showToast(`Inserted keyframe at frame ${state.frame} for ${obj.name}`);
 }
 
-function renderSnapshot() {
-  closeAllMenus();
-  state.needsRender = true;
-  render();
-  const link = document.createElement('a');
-  link.download = 'blender_render.png';
-  link.href = canvas.toDataURL('image/png');
-  link.click();
-  showToast('Rendered blender_render.png');
+function insertSpinKeyframe() {
+  const obj = getSelectedObject();
+  if (!obj) return;
+  obj.spinAnim = !obj.spinAnim;
+  if (obj.spinAnim && !state.isPlaying) togglePlayback();
+  showToast(`${obj.name} spin animation: ${obj.spinAnim ? 'ON' : 'OFF'}`);
 }
 
+function clearSelectedKeyframes() {
+  const obj = getSelectedObject();
+  if (!obj) return;
+  obj.keyframes = [];
+  obj.spinAnim = false;
+  renderKeyframeMarkers();
+  showToast('Cleared keyframes on ' + obj.name);
+}
+
+function evaluateKeyframeAtFrame(obj, f) {
+  if (!obj.keyframes || obj.keyframes.length === 0) return;
+  const sorted = [...obj.keyframes].sort((a, b) => a.frame - b.frame);
+  let prev = sorted[0], next = sorted[sorted.length - 1];
+  for (let i = 0; i < sorted.length; i++) {
+    if (sorted[i].frame <= f) prev = sorted[i];
+    if (sorted[i].frame >= f) { next = sorted[i]; break; }
+  }
+  if (prev.frame === next.frame || f <= prev.frame) {
+    obj.pos = [...prev.pos]; obj.rot = [...prev.rot]; obj.scl = [...prev.scl];
+    return;
+  }
+  const t = (f - prev.frame) / (next.frame - prev.frame);
+  for (let i = 0; i < 3; i++) {
+    obj.pos[i] = prev.pos[i] + (next.pos[i] - prev.pos[i]) * t;
+    obj.rot[i] = prev.rot[i] + (next.rot[i] - prev.rot[i]) * t;
+    obj.scl[i] = prev.scl[i] + (next.scl[i] - prev.scl[i]) * t;
+  }
+}
+
+function renderKeyframeMarkers() {
+  const layer = document.getElementById('timeline-keyframes-layer');
+  const track = document.getElementById('timeline-track');
+  layer.innerHTML = '';
+  const obj = getSelectedObject();
+  if (!obj || !obj.keyframes) return;
+  const w = Math.max(track.clientWidth - 4, 1);
+  obj.keyframes.forEach(kf => {
+    const d = document.createElement('div');
+    d.className = 'keyframe-diamond';
+    d.style.left = (((kf.frame - 1) / 249) * w) + 'px';
+    d.title = `Frame ${kf.frame}`;
+    layer.appendChild(d);
+  });
+}
+
+// Export Scene as Wavefront .OBJ
 function exportSceneOBJ() {
   closeAllMenus();
-  let out = '# Blender 4.4 Web Studio Export\n';
+  let lines = ['# Blender 4.4 Web Studio OBJ Export', ''];
   let vOffset = 1;
   state.objects.forEach(obj => {
     if (!isObjectVisibleInViewport(obj)) return;
-    out += `o ${obj.name}\n`;
+    lines.push(`o ${obj.name}`);
     const m = Mat4.compose(obj.pos, obj.rot, obj.scl);
     const p = obj.positions;
-    for (let i = 0; i < p.length; i += 3) {
-      const x = p[i], y = p[i+1], z = p[i+2];
-      const wx = m[0]*x + m[4]*y + m[8]*z  + m[12];
-      const wy = m[1]*x + m[5]*y + m[9]*z  + m[13];
-      const wz = m[2]*x + m[6]*y + m[10]*z + m[14];
-      out += `v ${wx.toFixed(4)} ${wz.toFixed(4)} ${(-wy).toFixed(4)}\n`;
+    const count = p.length / 3;
+    for (let i = 0; i < count; i++) {
+      const lx = p[i*3], ly = p[i*3+1], lz = p[i*3+2];
+      const wx = m[0]*lx + m[4]*ly + m[8]*lz  + m[12];
+      const wy = m[1]*lx + m[5]*ly + m[9]*lz  + m[13];
+      const wz = m[2]*lx + m[6]*ly + m[10]*lz + m[14];
+      lines.push(`v ${wx.toFixed(5)} ${wz.toFixed(5)} ${(-wy).toFixed(5)}`);
     }
-    const triCount = obj.triCount;
-    for (let t = 0; t < triCount; t++) {
-      const a = vOffset + t * 3;
-      out += `f ${a} ${a+1} ${a+2}\n`;
+    for (let i = 0; i < count; i += 3) {
+      lines.push(`f ${vOffset + i} ${vOffset + i + 1} ${vOffset + i + 2}`);
     }
-    vOffset += p.length / 3;
+    vOffset += count;
+    lines.push('');
   });
-  const blob = new Blob([out], { type: 'text/plain' });
+  const blob = new Blob([lines.join('
+')], { type: 'text/plain' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
   a.download = 'scene_export.obj';
@@ -5554,37 +6155,17 @@ function exportSceneOBJ() {
   showToast('Exported scene_export.obj');
 }
 
-function toggleFullScreen() {
-  closeAllMenus();
-  if (!document.fullscreenElement) document.documentElement.requestFullscreen().catch(() => {});
-  else document.exitFullscreen().catch(() => {});
+// Initialize Default Scene with High-Res Smooth Icosphere Ready for Sculpting
+function initDefaultScene() {
+  syncCanvasSize();
+  addIcospherePreset(3, 1.15);
+  fitViewportFull();
+  drawNodeLinks();
+  drawBrushPreviewCard();
+  requestAnimationFrame(render);
 }
 
-function updateStatusText() {
-  const hintsEl = document.querySelector('.status-hints');
-  if (state.modalAction) {
-    hintsEl.innerHTML = `<span style="color:#ff9f43; font-weight:600;">${state.modalAction} ${state.axisConstraint ? '(' + state.axisConstraint + ' Axis)' : '(Free)'} — Move Mouse, Press X/Y/Z, Click LMB or Esc</span>`;
-  } else {
-    hintsEl.innerHTML = `
-      <span><span class="mouse-badge">LMB Drag</span> Orbit</span>
-      <span><span class="mouse-badge">Shift+LMB / RMB</span> Pan</span>
-      <span><span class="mouse-badge">Wheel</span> Zoom</span>
-      <span><span class="mouse-badge">G / R / S</span> Transform</span>
-      <span><span class="mouse-badge">Tab</span> Mode</span>
-      <span><span class="mouse-badge">Home</span> Fit Full</span>
-      <span><span class="mouse-badge">X</span> Delete</span>
-    `;
-  }
-}
-
-// Initialize Default Cube & Start Render Loop
-addPrimitive('CUBE', { skipOffset: true });
-state.undoStack = [];
-state.redoStack = [];
-updateTimelineScrubber();
-drawNodeLinks();
-state.needsRender = true;
-requestAnimationFrame(render);
+initDefaultScene();
 </script>
 </body>
 </html>
