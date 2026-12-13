@@ -1596,6 +1596,8 @@
           <div style="padding: 4px 6px; display:flex; flex-direction:column; gap:4px; border-top:1px solid #191919;">
             <div style="font-size:9.5px; color:#aaa;">Brush Radius: <span id="brush-rad-val">45px</span></div>
             <input id="brush-rad-slider" type="range" min="10" max="150" value="45" oninput="updateBrushRadius(this.value)">
+            <button id="dyntopo-toggle" class="blender-btn primary" onclick="toggleDynamicTopology()">Dynamic Topology: ON</button>
+            <div style="font-size:9px;color:#888;line-height:1.3;">Adds detail near the brush only</div>
             <button class="blender-btn" onclick="bevelSelectedMesh()">Bevel Faces</button>
             <button class="blender-btn" onclick="subdivideSelectedMesh()">Subdivide x4</button>
             <button class="blender-btn primary" onclick="addMonkeyHeadPreset()">+ Suzanne Head</button>
@@ -3834,7 +3836,9 @@ const sculptState = {
   strength: 0.25,
   hoverX: -999,
   hoverY: -999,
-  hoverWorld: null
+  hoverWorld: null,
+  dynamicTopology: true,
+  lastAdaptiveAt: 0
 };
 
 function clearSculptState() {
@@ -4882,6 +4886,104 @@ function updateSculptRing() {
   ring.style.background = col + '18';
 }
 
+function toggleDynamicTopology() {
+  sculptState.dynamicTopology = !sculptState.dynamicTopology;
+  const btn = document.getElementById('dyntopo-toggle');
+  if (btn) {
+    btn.textContent = 'Dynamic Topology: ' + (sculptState.dynamicTopology ? 'ON' : 'OFF');
+    btn.classList.toggle('primary', sculptState.dynamicTopology);
+  }
+  showToast('Dynamic Topology ' + (sculptState.dynamicTopology ? 'enabled' : 'disabled'));
+}
+
+// Locally refines only long triangle edges near the sculpt brush. The shared
+// edge map makes adjacent triangles use the same midpoint, avoiding T-junctions.
+function adaptiveSubdivideAtBrush(obj) {
+  if (!sculptState.dynamicTopology || !obj || !obj.basePositions || !obj.baseUvs) return false;
+  const src = obj.basePositions;
+  const srcUv = obj.baseUvs;
+  const triCount = Math.floor(src.length / 9);
+  // Conservative ceiling for slower browsers and consoles.
+  if (triCount >= 14000 || triCount < 1) return false;
+
+  const now = Date.now();
+  if (now - sculptState.lastAdaptiveAt < 55) return false;
+  sculptState.lastAdaptiveAt = now;
+
+  const { viewProj } = getCameraMatrices();
+  const w = canvas.width, h = canvas.height;
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const cx = sculptState.hoverX * dpr, cy = sculptState.hoverY * dpr;
+  const brushR = sculptState.radiusPx * dpr;
+  const model = Mat4.compose(obj.pos, obj.rot, obj.scl);
+  const projectLocal = (v) => {
+    const wx = model[0]*v[0] + model[4]*v[1] + model[8]*v[2] + model[12];
+    const wy = model[1]*v[0] + model[5]*v[1] + model[9]*v[2] + model[13];
+    const wz = model[2]*v[0] + model[6]*v[1] + model[10]*v[2] + model[14];
+    return projectPoint2D([wx, wy, wz], viewProj, w, h);
+  };
+  const edgeKey = (a,b) => {
+    const pointKey = v => `${Math.round(v[0]*100000)},${Math.round(v[1]*100000)},${Math.round(v[2]*100000)}`;
+    const ka = pointKey(a), kb = pointKey(b);
+    return ka < kb ? ka + '|' + kb : kb + '|' + ka;
+  };
+  const splitEdges = new Set();
+  const edgeThreshold = 17 * dpr;
+
+  for (let i=0; i<src.length; i+=9) {
+    const a=[src[i],src[i+1],src[i+2]], b=[src[i+3],src[i+4],src[i+5]], c=[src[i+6],src[i+7],src[i+8]];
+    const pa=projectLocal(a), pb=projectLocal(b), pc=projectLocal(c);
+    if (!pa || !pb || !pc) continue;
+    const centerX=(pa.sx+pb.sx+pc.sx)/3, centerY=(pa.sy+pb.sy+pc.sy)/3;
+    const nearest=Math.min(Math.hypot(pa.sx-cx,pa.sy-cy),Math.hypot(pb.sx-cx,pb.sy-cy),Math.hypot(pc.sx-cx,pc.sy-cy));
+    if (Math.hypot(centerX-cx,centerY-cy) > brushR*1.35 && nearest > brushR*1.15) continue;
+    const edges=[[a,b,pa,pb],[b,c,pb,pc],[c,a,pc,pa]];
+    for (const e of edges) {
+      const len=Math.hypot(e[2].sx-e[3].sx,e[2].sy-e[3].sy);
+      if (len > edgeThreshold) splitEdges.add(edgeKey(e[0],e[1]));
+    }
+  }
+  if (!splitEdges.size) return false;
+
+  const nextPos=[], nextUv=[];
+  const midpointCache = new Map();
+  const midpoint = (a,b,ua,ub,key) => {
+    let v=midpointCache.get(key);
+    if (!v) {
+      v={p:[(a[0]+b[0])*0.5,(a[1]+b[1])*0.5,(a[2]+b[2])*0.5], uv:[(ua[0]+ub[0])*0.5,(ua[1]+ub[1])*0.5]};
+      midpointCache.set(key,v);
+    }
+    return v;
+  };
+  for (let i=0; i<src.length; i+=9) {
+    const P=[[src[i],src[i+1],src[i+2]],[src[i+3],src[i+4],src[i+5]],[src[i+6],src[i+7],src[i+8]]];
+    const U=[[srcUv[i/3*2]||0,srcUv[i/3*2+1]||0],[srcUv[i/3*2+2]||0,srcUv[i/3*2+3]||0],[srcUv[i/3*2+4]||0,srcUv[i/3*2+5]||0]];
+    const flags=[splitEdges.has(edgeKey(P[0],P[1])),splitEdges.has(edgeKey(P[1],P[2])),splitEdges.has(edgeKey(P[2],P[0]))];
+    if (!flags[0] && !flags[1] && !flags[2]) {
+      nextPos.push(...P[0],...P[1],...P[2]); nextUv.push(...U[0],...U[1],...U[2]);
+      continue;
+    }
+    const boundary=[];
+    for (let e=0;e<3;e++) {
+      const j=(e+1)%3;
+      boundary.push({p:P[e],uv:U[e]});
+      if (flags[e]) boundary.push(midpoint(P[e],P[j],U[e],U[j],edgeKey(P[e],P[j])));
+    }
+    const center={p:[(P[0][0]+P[1][0]+P[2][0])/3,(P[0][1]+P[1][1]+P[2][1])/3,(P[0][2]+P[1][2]+P[2][2])/3],uv:[(U[0][0]+U[1][0]+U[2][0])/3,(U[0][1]+U[1][1]+U[2][1])/3]};
+    for (let j=0;j<boundary.length;j++) {
+      const q=boundary[j], r=boundary[(j+1)%boundary.length];
+      nextPos.push(...center.p,...q.p,...r.p);
+      nextUv.push(...center.uv,...q.uv,...r.uv);
+    }
+    // Abort the refinement if a single brush pass would exceed the safe budget.
+    if (nextPos.length/9 > 17000) return false;
+  }
+  if (nextPos.length === src.length) return false;
+  obj.basePositions=new Float32Array(nextPos);
+  obj.baseUvs=new Float32Array(nextUv);
+  return true;
+}
+
 function applyLocalizedSculpt(obj, dx, dy, shiftInverted) {
   if (!obj || state.interactionMode !== 'SCULPT') return;
   const p = obj.basePositions;
@@ -4957,14 +5059,22 @@ function applyLocalizedSculpt(obj, dx, dy, shiftInverted) {
     }
   }
 
-  // Never deform the whole mesh when the brush has not hit any vertices.
-  // The previous fallback moved every vertex, which stretched the entire model
-  // whenever the brush cursor was over empty space or the projection missed.
-  if (!touched) return;
+  // If a coarse face is under the brush but has no vertex inside the radius,
+  // refine that local patch first. The next brush movement can then deform it.
+  if (!touched) {
+    if (!adaptiveSubdivideAtBrush(obj)) return;
+    obj.baseNormals = recomputeNormals(obj.basePositions);
+    evaluateModifiers(obj);
+    updateUI();
+    state.needsRender = true;
+    return;
+  }
 
-  // Refresh face normals after deformation so subsequent strokes use the
-  // updated mesh surface rather than stale normals from before the stroke.
-  obj.baseNormals = recomputeNormals(p);
+  // Add detail only around the active brush, instead of subdividing the whole model.
+  adaptiveSubdivideAtBrush(obj);
+
+  // Refresh face normals after deformation and any local topology changes.
+  obj.baseNormals = recomputeNormals(obj.basePositions);
 
   evaluateModifiers(obj);
   updateUI();
