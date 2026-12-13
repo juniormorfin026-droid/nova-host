@@ -3163,63 +3163,60 @@ const FS_MESH = `
       lit += lit * bloomAmt;
     }
 
-    // Light-driven shadows
-    // Only appear when there is at least one real light in the scene.
-    // Shadow direction follows the first light (Point / Sun / Spot / Area).
+    // Correct light-driven shadows
+    // Shadow is cast AWAY from the light (opposite side of the object)
     if (uWbShadow && uLightCount > 0) {
-      // Use the first light as the shadow caster
       vec3 lightPos = uLightPos[0];
       int lightType = uLightType[0];
       
-      // Direction from the surface toward the light
-      vec3 toLight;
+      // Direction FROM the light TO the surface (or world origin for simplicity on ground)
+      vec3 lightToObj;
       if (lightType == 1) {
-        // Sun light — direction is stored in the position vector
-        toLight = normalize(lightPos);
+        // Sun: position vector is already a direction
+        lightToObj = normalize(lightPos);
       } else {
-        // Point / Spot / Area — direction from surface to light position
-        toLight = lightPos - vWorldPos;
-        float dist = max(length(toLight), 0.001);
-        toLight = toLight / dist;
+        // Point / Spot / Area
+        lightToObj = normalize(vWorldPos - lightPos);
       }
       
-      // Shadow direction is opposite to the light (light points toward the surface)
-      vec3 shadowDir = -toLight;
+      // 1. Self-shadow on the object (faces pointing away from light)
+      float NdotL = max(dot(N, -lightToObj), 0.0);
+      float selfShadow = 1.0 - smoothstep(0.0, 0.6, NdotL);
+      selfShadow = pow(selfShadow, 1.2);
       
-      // 1. Self shadow — faces pointing away from the light get darker
-      float NdotL = max(dot(N, toLight), 0.0);
-      float selfShadow = 1.0 - smoothstep(0.02, 0.55, NdotL);
-      selfShadow = pow(selfShadow, 1.25);
-      
-      // 2. Soft ground / contact shadow under the object
+      // 2. Projected soft shadow on the ground
+      // We project the object's position onto the ground plane along the light direction
       float height = max(vWorldPos.y, 0.0);
       
-      // How long the projected shadow is (depends on how high the light is)
-      float lightHeightFactor = max(0.15, abs(toLight.y));
-      float shadowLength = 1.15 / lightHeightFactor;
+      // How far to project (longer when light is lower)
+      float elev = max(0.12, -lightToObj.y);   // how much the light is pointing downward
+      float projectDist = height / elev;
       
-      // Project onto the ground plane
-      vec3 groundPos = vWorldPos + shadowDir * (height * shadowLength);
-      float distOnGround = length(groundPos.xz - vWorldPos.xz * 0.15);
+      // The shadow lands on the opposite side of the light
+      vec2 shadowCenter = vWorldPos.xz + lightToObj.xz * projectDist;
       
-      // Stronger, more visible ground shadow
-      float core = smoothstep(1.8, 0.08, distOnGround + height * 0.7);
-      float soft  = smoothstep(3.2, 0.25, distOnGround + height * 1.1);
-      float groundShadow = mix(soft * 0.55, core * 0.92, 0.7);
-      groundShadow *= smoothstep(2.4, 0.0, height);
+      // Distance from this fragment to the projected shadow center
+      float distToShadow = length(vWorldPos.xz - shadowCenter);
       
-      // Stronger when light is lower / more angled
-      float angleStrength = 1.0 - abs(toLight.y);
-      angleStrength = smoothstep(0.05, 0.8, angleStrength);
+      // Soft circular shadow blob
+      float shadowRadius = 0.9 + height * 0.6;
+      float core = 1.0 - smoothstep(0.0, shadowRadius * 0.55, distToShadow);
+      float soft  = 1.0 - smoothstep(0.0, shadowRadius * 1.35, distToShadow);
+      float groundShadow = mix(soft * 0.45, core * 0.95, 0.65);
+      
+      // Only strong near the ground
+      groundShadow *= smoothstep(2.2, 0.05, height);
+      
+      // Stronger when light is at an angle
+      float angleStrength = smoothstep(0.05, 0.75, 1.0 - abs(lightToObj.y));
       
       float totalShadow = clamp(
-        selfShadow * 0.35 * (0.5 + 0.5 * angleStrength) +
-        groundShadow * 0.85 * (0.55 + 0.45 * angleStrength),
-        0.0, 0.88
+        selfShadow * 0.32 * (0.45 + 0.55 * angleStrength) +
+        groundShadow * 0.90 * (0.5 + 0.5 * angleStrength),
+        0.0, 0.90
       );
       
-      // Make the shadow clearly visible on the plane
-      lit *= (1.0 - totalShadow * 0.95);
+      lit *= (1.0 - totalShadow * 0.92);
     }
 
     if (uSelected && uShowOutline) {
