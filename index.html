@@ -2476,27 +2476,116 @@
                 </div>
               </div>
 
-              <div id="light-prop-section" class="prop-section" style="display:none;">
-                <div class="prop-section-header">▼ 💡 Light Data</div>
-                <div class="prop-section-body">
-                  <div class="prop-row">
-                    <div class="prop-label">Type</div>
-                    <select id="light-type-select" class="blender-select" style="flex:1;" onchange="updateSelectedLightParam('lightType', this.value)">
-                      <option value="POINT">Point</option>
-                      <option value="SUN">Sun</option>
-                      <option value="SPOT">Spot</option>
-                      <option value="AREA">Area</option>
-                    </select>
+              <div id="light-prop-section" style="display:none;">
+                <!-- LIGHT panel (real Blender Object Data > Light) -->
+                <div class="prop-section">
+                  <div class="prop-section-header">▼ Light</div>
+                  <div class="prop-section-body">
+                    <div class="prop-row">
+                      <div class="prop-label">Type</div>
+                      <select id="light-type-select" class="blender-select" style="flex:1;" onchange="updateSelectedLightParam('lightType', this.value)">
+                        <option value="POINT">Point</option>
+                        <option value="SUN">Sun</option>
+                        <option value="SPOT">Spot</option>
+                        <option value="AREA">Area</option>
+                      </select>
+                    </div>
+                    <div class="prop-row">
+                      <div class="prop-label">Color</div>
+                      <input id="light-color-picker" type="color" value="#fff2cc" style="flex:1; height:22px; border:1px solid #111; background:#222; cursor:pointer;" onchange="updateSelectedLightParam('lightColor', this.value)">
+                    </div>
+                    <div class="prop-row">
+                      <div class="prop-label">Power</div>
+                      <div class="blender-num-row" style="flex:1;">
+                        <input id="light-energy-input" class="blender-num-input" type="number" step="10" min="0" max="10000" value="1000" onchange="updateSelectedLightParam('lightEnergy', this.value)">
+                        <span class="re-unit">W</span>
+                      </div>
+                    </div>
+                    <div class="prop-row">
+                      <div class="prop-label">Radius</div>
+                      <div class="blender-num-row" style="flex:1;">
+                        <input id="light-radius-input" class="blender-num-input" type="number" step="0.01" min="0" max="50" value="0.25" onchange="updateSelectedLightParam('lightRadius', this.value)">
+                        <span class="re-unit">m</span>
+                      </div>
+                    </div>
+                    <div class="prop-row">
+                      <div class="prop-label">Soft Falloff</div>
+                      <input id="light-soft-falloff" type="checkbox" checked onchange="updateSelectedLightParam('softFalloff', this.checked)" style="accent-color:#4772b3;">
+                    </div>
                   </div>
-                  <div class="prop-row">
-                    <div class="prop-label">Color</div>
-                    <input id="light-color-picker" type="color" value="#fff2cc" style="flex:1; height:22px; border:1px solid #111; background:#222; cursor:pointer;" onchange="updateSelectedLightParam('lightColor', this.value)">
+                </div>
+
+                <!-- SHADOW panel (real Blender Object Data > Shadow) -->
+                <div class="prop-section">
+                  <div class="prop-section-header" style="display:flex; align-items:center; gap:8px;">
+                    <input id="light-use-shadow" type="checkbox" checked onchange="updateSelectedLightParam('useShadow', this.checked)" style="accent-color:#4772b3; margin:0;">
+                    <span>Shadow</span>
                   </div>
-                  <div class="prop-row">
-                    <div class="prop-label">Energy</div>
-                    <div class="blender-num-row" style="flex:1;">
-                      <input id="light-energy-input" class="blender-num-input" type="number" step="0.5" min="0" max="100" value="2.5" onchange="updateSelectedLightParam('lightEnergy', this.value)">
-                      <span class="re-unit">W</span>
+                  <div class="prop-section-body" id="light-shadow-body">
+                    <div class="prop-row">
+                      <div class="prop-label">Jitter</div>
+                      <div style="display:flex; align-items:center; gap:6px; flex:1;">
+                        <input id="light-jitter" type="checkbox" onchange="updateSelectedLightParam('useJitter', this.checked)" style="accent-color:#4772b3;">
+                        <div class="blender-num-row" style="flex:1;">
+                          <input id="light-overblur" class="blender-num-input" type="number" step="0.01" min="0" max="2" value="0.10" onchange="updateSelectedLightParam('overblur', this.value)" title="Overblur">
+                        </div>
+                        <span style="color:#aaa; font-size:10px;">Overblur</span>
+                      </div>
+                    </div>
+                    <div class="prop-row">
+                      <div class="prop-label">Filter</div>
+                      <div class="blender-num-row" style="flex:1;">
+                        <input id="light-filter" class="blender-num-input" type="number" step="0.1" min="0" max="10" value="1.5" onchange="updateSelectedLightParam('shadowFilter', this.value)">
+                      </div>
+                    </div>
+                    <div class="prop-row">
+                      <div class="prop-label">Resolution Limit</div>
+                      <div style="display:flex; align-items:center; gap:4px; flex:1;">
+                        <div class="blender-num-row" style="flex:1;">
+                          <input id="light-res-limit" class="blender-num-input" type="number" step="0.0001" min="0.0001" max="1" value="0.001" onchange="updateSelectedLightParam('resolutionLimit', this.value)">
+                        </div>
+                        <button class="icon-btn" style="width:22px;height:20px;background:#4a4a4a;border:1px solid #333;color:#ccc;border-radius:3px;cursor:pointer;" title="Absolute Resolution" onclick="updateSelectedLightParam('absoluteResolution', true)">↔</button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- INFLUENCE -->
+                <div class="prop-section">
+                  <div class="prop-section-header" onclick="const b=this.nextElementSibling; b.style.display=b.style.display==='none'?'flex':'none';">▼ Influence</div>
+                  <div class="prop-section-body" style="display:none; flex-direction:column; gap:5px;">
+                    <div class="prop-row">
+                      <div class="prop-label">Diffuse</div>
+                      <div class="blender-num-row" style="flex:1;"><input id="light-inf-diffuse" class="blender-num-input" type="number" step="0.01" min="0" max="10" value="1.0" onchange="updateSelectedLightParam('infDiffuse', this.value)"></div>
+                    </div>
+                    <div class="prop-row">
+                      <div class="prop-label">Glossy</div>
+                      <div class="blender-num-row" style="flex:1;"><input id="light-inf-glossy" class="blender-num-input" type="number" step="0.01" min="0" max="10" value="1.0" onchange="updateSelectedLightParam('infGlossy', this.value)"></div>
+                    </div>
+                    <div class="prop-row">
+                      <div class="prop-label">Transmission</div>
+                      <div class="blender-num-row" style="flex:1;"><input id="light-inf-trans" class="blender-num-input" type="number" step="0.01" min="0" max="10" value="1.0" onchange="updateSelectedLightParam('infTransmission', this.value)"></div>
+                    </div>
+                    <div class="prop-row">
+                      <div class="prop-label">Volume Scatter</div>
+                      <div class="blender-num-row" style="flex:1;"><input id="light-inf-volume" class="blender-num-input" type="number" step="0.01" min="0" max="10" value="1.0" onchange="updateSelectedLightParam('infVolume', this.value)"></div>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- CUSTOM DISTANCE -->
+                <div class="prop-section">
+                  <div class="prop-section-header" style="display:flex; align-items:center; gap:8px;">
+                    <input id="light-custom-distance" type="checkbox" onchange="updateSelectedLightParam('useCustomDistance', this.checked); document.getElementById('light-custom-dist-val').disabled=!this.checked;" style="accent-color:#4772b3; margin:0;">
+                    <span>Custom Distance</span>
+                  </div>
+                  <div class="prop-section-body">
+                    <div class="prop-row">
+                      <div class="prop-label">Distance</div>
+                      <div class="blender-num-row" style="flex:1;">
+                        <input id="light-custom-dist-val" class="blender-num-input" type="number" step="0.1" min="0.1" max="1000" value="40" disabled onchange="updateSelectedLightParam('customDistance', this.value)">
+                        <span class="re-unit">m</span>
+                      </div>
                     </div>
                   </div>
                 </div>
@@ -3644,7 +3733,21 @@ function createSceneObject(name, positions, normals, uvs, colorHex = '#b8b8b8', 
     entityType,
     lightType: 'POINT',
     lightColor: '#fff2cc',
-    lightEnergy: 2.5,
+    lightEnergy: 1000,
+    lightRadius: 0.25,
+    softFalloff: true,
+    useShadow: true,
+    useJitter: false,
+    overblur: 0.10,
+    shadowFilter: 1.5,
+    resolutionLimit: 0.001,
+    absoluteResolution: false,
+    useCustomDistance: false,
+    customDistance: 40,
+    infDiffuse: 1.0,
+    infGlossy: 1.0,
+    infTransmission: 1.0,
+    infVolume: 1.0,
     visible: true,
     selectable: true,
     pos: [0, 0, 0],
@@ -3700,7 +3803,21 @@ function addHelperEntity(entityType, baseName, lightType = 'POINT') {
   if (entityType === 'LIGHT') {
     obj.lightType = lightType || 'POINT';
     obj.lightColor = '#fff0c2';
-    obj.lightEnergy = 2.5;
+    obj.lightEnergy = 1000;
+    obj.lightRadius = 0.25;
+    obj.softFalloff = true;
+    obj.useShadow = true;
+    obj.useJitter = false;
+    obj.overblur = 0.10;
+    obj.shadowFilter = 1.5;
+    obj.resolutionLimit = 0.001;
+    obj.absoluteResolution = false;
+    obj.useCustomDistance = false;
+    obj.customDistance = 40;
+    obj.infDiffuse = 1.0;
+    obj.infGlossy = 1.0;
+    obj.infTransmission = 1.0;
+    obj.infVolume = 1.0;
     obj.pos = [2.2, -1.8, 2.4];
   } else if (entityType === 'CAMERA') {
     obj.pos = [4.0, -4.5, 3.0];
@@ -3722,7 +3839,36 @@ function updateSelectedLightParam(key, rawVal) {
   } else if (key === 'lightColor') {
     obj.lightColor = String(rawVal || '#fff2cc');
   } else if (key === 'lightEnergy') {
-    obj.lightEnergy = Math.max(0, Math.min(200, parseFloat(rawVal) || 0));
+    obj.lightEnergy = Math.max(0, Math.min(10000, parseFloat(rawVal) || 0));
+  } else if (key === 'lightRadius') {
+    obj.lightRadius = Math.max(0, parseFloat(rawVal) || 0);
+  } else if (key === 'softFalloff') {
+    obj.softFalloff = !!rawVal;
+  } else if (key === 'useShadow') {
+    obj.useShadow = !!rawVal;
+  } else if (key === 'useJitter') {
+    obj.useJitter = !!rawVal;
+  } else if (key === 'overblur') {
+    obj.overblur = Math.max(0, parseFloat(rawVal) || 0);
+  } else if (key === 'shadowFilter') {
+    obj.shadowFilter = Math.max(0, parseFloat(rawVal) || 0);
+  } else if (key === 'resolutionLimit') {
+    obj.resolutionLimit = Math.max(0.0001, parseFloat(rawVal) || 0.001);
+  } else if (key === 'absoluteResolution') {
+    obj.absoluteResolution = true;
+    showToast('Absolute Resolution toggled');
+  } else if (key === 'useCustomDistance') {
+    obj.useCustomDistance = !!rawVal;
+  } else if (key === 'customDistance') {
+    obj.customDistance = Math.max(0.1, parseFloat(rawVal) || 40);
+  } else if (key === 'infDiffuse') {
+    obj.infDiffuse = Math.max(0, parseFloat(rawVal) || 1);
+  } else if (key === 'infGlossy') {
+    obj.infGlossy = Math.max(0, parseFloat(rawVal) || 1);
+  } else if (key === 'infTransmission') {
+    obj.infTransmission = Math.max(0, parseFloat(rawVal) || 1);
+  } else if (key === 'infVolume') {
+    obj.infVolume = Math.max(0, parseFloat(rawVal) || 1);
   }
   updateUI();
   state.needsRender = true;
@@ -4070,7 +4216,21 @@ function pushUndoSnapshot() {
       entityType: o.entityType,
       lightType: o.lightType || 'POINT',
       lightColor: o.lightColor || '#fff2cc',
-      lightEnergy: o.lightEnergy ?? 2.5,
+      lightEnergy: o.lightEnergy ?? 1000,
+      lightRadius: o.lightRadius ?? 0.25,
+      softFalloff: o.softFalloff !== false,
+      useShadow: o.useShadow !== false,
+      useJitter: !!o.useJitter,
+      overblur: o.overblur ?? 0.10,
+      shadowFilter: o.shadowFilter ?? 1.5,
+      resolutionLimit: o.resolutionLimit ?? 0.001,
+      absoluteResolution: !!o.absoluteResolution,
+      useCustomDistance: !!o.useCustomDistance,
+      customDistance: o.customDistance ?? 40,
+      infDiffuse: o.infDiffuse ?? 1.0,
+      infGlossy: o.infGlossy ?? 1.0,
+      infTransmission: o.infTransmission ?? 1.0,
+      infVolume: o.infVolume ?? 1.0,
       visible: o.visible,
       selectable: o.selectable,
       pos: [...o.pos],
@@ -4118,7 +4278,21 @@ function restoreSnapshot(snap) {
     obj.id = d.id;
     obj.lightType = d.lightType || 'POINT';
     obj.lightColor = d.lightColor || '#fff2cc';
-    obj.lightEnergy = d.lightEnergy ?? 2.5;
+    obj.lightEnergy = d.lightEnergy ?? 1000;
+    obj.lightRadius = d.lightRadius ?? 0.25;
+    obj.softFalloff = d.softFalloff !== false;
+    obj.useShadow = d.useShadow !== false;
+    obj.useJitter = !!d.useJitter;
+    obj.overblur = d.overblur ?? 0.10;
+    obj.shadowFilter = d.shadowFilter ?? 1.5;
+    obj.resolutionLimit = d.resolutionLimit ?? 0.001;
+    obj.absoluteResolution = !!d.absoluteResolution;
+    obj.useCustomDistance = !!d.useCustomDistance;
+    obj.customDistance = d.customDistance ?? 40;
+    obj.infDiffuse = d.infDiffuse ?? 1.0;
+    obj.infGlossy = d.infGlossy ?? 1.0;
+    obj.infTransmission = d.infTransmission ?? 1.0;
+    obj.infVolume = d.infVolume ?? 1.0;
     obj.visible = d.visible !== false;
     obj.selectable = d.selectable !== false;
     obj.pos = [...d.pos];
@@ -5174,9 +5348,38 @@ function syncPropsFromSelected() {
       const ltSel = document.getElementById('light-type-select');
       const lcPick = document.getElementById('light-color-picker');
       const leInp = document.getElementById('light-energy-input');
+      const radInp = document.getElementById('light-radius-input');
+      const softChk = document.getElementById('light-soft-falloff');
+      const useSh = document.getElementById('light-use-shadow');
+      const jitChk = document.getElementById('light-jitter');
+      const overb = document.getElementById('light-overblur');
+      const filt = document.getElementById('light-filter');
+      const resLim = document.getElementById('light-res-limit');
+      const custDistChk = document.getElementById('light-custom-distance');
+      const custDistVal = document.getElementById('light-custom-dist-val');
       if (ltSel) ltSel.value = obj.lightType || 'POINT';
       if (lcPick) lcPick.value = obj.lightColor || '#fff2cc';
-      if (leInp) leInp.value = obj.lightEnergy ?? 2.5;
+      if (leInp) leInp.value = obj.lightEnergy ?? 1000;
+      if (radInp) radInp.value = obj.lightRadius ?? 0.25;
+      if (softChk) softChk.checked = obj.softFalloff !== false;
+      if (useSh) useSh.checked = obj.useShadow !== false;
+      if (jitChk) jitChk.checked = !!obj.useJitter;
+      if (overb) overb.value = obj.overblur ?? 0.10;
+      if (filt) filt.value = obj.shadowFilter ?? 1.5;
+      if (resLim) resLim.value = obj.resolutionLimit ?? 0.001;
+      if (custDistChk) custDistChk.checked = !!obj.useCustomDistance;
+      if (custDistVal) {
+        custDistVal.value = obj.customDistance ?? 40;
+        custDistVal.disabled = !obj.useCustomDistance;
+      }
+      const infD = document.getElementById('light-inf-diffuse');
+      const infG = document.getElementById('light-inf-glossy');
+      const infT = document.getElementById('light-inf-trans');
+      const infV = document.getElementById('light-inf-volume');
+      if (infD) infD.value = obj.infDiffuse ?? 1.0;
+      if (infG) infG.value = obj.infGlossy ?? 1.0;
+      if (infT) infT.value = obj.infTransmission ?? 1.0;
+      if (infV) infV.value = obj.infVolume ?? 1.0;
     }
   }
   document.getElementById('prop-loc-x').value = obj.pos[0].toFixed(2);
