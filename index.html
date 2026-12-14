@@ -1495,6 +1495,57 @@ body.km-max .area-split{display:none}
 </style>
 </head>
 <body data-mode="OBJECT">
+<div id="access-gate" style="position:fixed;inset:0;z-index:2147483000;background:#141414;display:flex;align-items:center;justify-content:center;font-family:'Segoe UI',Tahoma,sans-serif">
+  <div style="width:340px;background:#252525;border:1px solid #111;border-radius:8px;box-shadow:0 14px 44px #000c;color:#ddd;overflow:hidden">
+    <div style="padding:14px 18px;background:#1c1c1c;border-bottom:1px solid #111;font-size:15px;font-weight:600;color:#e87d0d">Blender 3D Web Studio</div>
+    <div style="padding:18px;display:flex;flex-direction:column;gap:12px">
+      <div style="display:flex;gap:6px">
+        <button type="button" class="ag-role" data-role="beta" style="flex:1;padding:7px;border-radius:4px;border:1px solid #111;background:#4772b3;color:#fff;cursor:pointer;font-size:12px">Beta Tester</button>
+        <button type="button" class="ag-role" data-role="dev" style="flex:1;padding:7px;border-radius:4px;border:1px solid #111;background:#3a3a3a;color:#ccc;cursor:pointer;font-size:12px">Developer</button>
+      </div>
+      <label style="font-size:12px;color:#aaa" id="ag-label">Enter beta tester code</label>
+      <input id="ag-code" type="password" autocomplete="off" spellcheck="false" style="padding:8px 10px;background:#363636;color:#fff;border:1px solid #555;border-radius:4px;font-size:14px;outline:none;user-select:text">
+      <div id="ag-err" style="min-height:14px;font-size:11px;color:#ff7b72"></div>
+      <button id="ag-go" type="button" style="padding:8px;border-radius:4px;border:1px solid #111;background:#4772b3;color:#fff;cursor:pointer;font-size:13px">Enter</button>
+    </div>
+  </div>
+</div>
+<script>
+(function(){
+  var HASH={beta:1476902448,dev:2085832922};
+  function hs(t){var h=5381;for(var i=0;i<t.length;i++)h=((h*33)^t.charCodeAt(i))>>>0;return h>>>0;}
+  var gate=document.getElementById('access-gate'),role='beta';
+  var saved=null;try{saved=localStorage.getItem('studio-role');}catch(e){}
+  function finish(r){
+    window.studioRole=r;window.__dev=(r==='dev');
+    try{localStorage.setItem('studio-role',r);}catch(e){}
+    gate.style.display='none';
+    document.addEventListener('DOMContentLoaded',badge);if(document.readyState!=='loading')badge();
+    window.dispatchEvent(new Event('studio-role'));
+  }
+  function badge(){
+    if(document.getElementById('role-badge'))return;
+    var host=document.querySelector('.scene-info-right');if(!host)return;
+    var b=document.createElement('span');b.id='role-badge';b.title='Click to sign out';
+    b.textContent=window.studioRole==='dev'?'DEV':'BETA';
+    b.style.cssText='cursor:pointer;padding:1px 7px;border-radius:9px;font-size:10px;font-weight:700;color:#fff;background:'+(window.studioRole==='dev'?'#b5532b':'#4772b3');
+    b.onclick=function(){try{localStorage.removeItem('studio-role');}catch(e){}location.reload();};
+    host.insertBefore(b,host.firstChild);
+  }
+  if(saved&&HASH[saved]!==undefined){gate.style.display='none';window.studioRole=saved;window.__dev=(saved==='dev');
+    if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',badge);else badge();return;}
+  var inp=document.getElementById('ag-code'),err=document.getElementById('ag-err'),lab=document.getElementById('ag-label');
+  var roles=gate.querySelectorAll('.ag-role');
+  roles.forEach(function(b){b.onclick=function(){role=b.dataset.role;roles.forEach(function(x){var on=x===b;x.style.background=on?'#4772b3':'#3a3a3a';x.style.color=on?'#fff':'#ccc';});
+    lab.textContent=role==='dev'?'Enter developer code':'Enter beta tester code';err.textContent='';inp.value='';inp.focus();};});
+  function go(){if(hs(inp.value.trim())===HASH[role]){finish(role);}else{err.textContent='Incorrect code.';inp.select();}}
+  document.getElementById('ag-go').onclick=go;
+  inp.addEventListener('keydown',function(e){e.stopPropagation();if(e.key==='Enter')go();});
+  ['keyup','keypress'].forEach(function(t){inp.addEventListener(t,function(e){e.stopPropagation();});});
+  setTimeout(function(){inp.focus();},50);
+})();
+</script>
+
 <script>
 /* Render window input lock: runs before every other key handler */
 window.__rwLock=false;
