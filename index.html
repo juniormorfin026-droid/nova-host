@@ -10955,7 +10955,7 @@ BS.removeBone=(i)=>{const b=BS.bones[i];if(!b||b.removed)return;b.removed=true;
   BS.sel=-1;BS.update();};
 BS.computePose=()=>{const done=new Array(BS.bones.length).fill(false);
   const go=(i,depth)=>{const b=BS.bones[i];if(done[i])return b.G;if(depth>512){b.G=M_id();return b.G;}
-    const R=eulerM(b.rot[0],b.rot[1],b.rot[2]);const lc=b.loc||[0,0,0];const Tm=M_id();Tm[12]=lc[0];Tm[13]=lc[1];Tm[14]=lc[2];const L=mmul(b.restLocal,mmul(Tm,R));
+    const R=b.rotM||eulerM(b.rot[0],b.rot[1],b.rot[2]);const lc=b.loc||[0,0,0];const Tm=M_id();Tm[12]=lc[0];Tm[13]=lc[1];Tm[14]=lc[2];const L=mmul(b.restLocal,mmul(Tm,R));
     b.G=b.parent>=0&&!BS.bones[b.parent].removed?mmul(go(b.parent,depth+1),L):L;done[i]=true;return b.G;};
   for(let i=0;i<BS.bones.length;i++)go(i,0);};
 BS.worldM=()=>{const o=BS.parentObj;if(o&&typeof state!=='undefined'&&state.objects.includes(o))return new Float64Array(Mat4.compose(o.pos,o.rot,o.scl));return M_id();};
@@ -11004,16 +11004,30 @@ function drawBones(){requestAnimationFrame(drawBones);
 
 /* modal handlers */
 let lastM={x:0,y:0};
-const AXV={X:[1,0,0],Y:[0,1,0],Z:[0,0,1]};
+const AXV={X:[1,0,0],Y:[0,1,0],Z:[0,0,1]},AXI={X:0,Y:1,Z:2};
+const bonePivotClient=(i)=>{const S=boneScreen();const aspect=Math.max(0.1,canvas.width/Math.max(1,canvas.height));const vp=getViewProjMatrix(aspect).viewProj;const b=BS.bones[i];
+  const h=mpt(BS.worldM(),[b.G[12],b.G[13],b.G[14]]);const p=projectWorldToScreen(h,vp,S.w,S.h);return p?{x:S.rect.left+p.sx,y:S.rect.top+p.sy}:{x:S.rect.left+S.w/2,y:S.rect.top+S.h/2};};
+const boneLocalAxisWorld=(i,K)=>{const b=BS.bones[i],c=AXI[K];const Mw=BS.worldM();const m=mmul(Mw,b.G);return vnorm([m[c*4],m[c*4+1],m[c*4+2]]);};
+const dot3=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
 function modalApply(m,cx,cy){
   const dx=cx-m.sx,dy=cy-m.sy;const Mi=minv(lin(BS.worldM()));const toLocal=f=>vnorm([Mi[0]*f[0]+Mi[4]*f[1]+Mi[8]*f[2],Mi[1]*f[0]+Mi[5]*f[1]+Mi[9]*f[2],Mi[2]*f[0]+Mi[6]*f[1]+Mi[10]*f[2]]);
   const cam=getCameraBasis();
   if(m.type==='R'){
-    const wa=m.axis?AXV[m.axis]:cam.forward;BS.applyRotate(m.i,m.rot0,toLocal(wa),dx*0.012);
+    if(m.mode==='track'){
+      const P=BS.poseFrame(m.i),Pi=minv(P);const Rw=mmul(axisAngleM(toLocal(cam.up),dx*0.01),axisAngleM(toLocal(cam.right),dy*0.01));
+      BS.setRot(m.i,mmul(Pi,mmul(Rw,mmul(P,m.R0))));
+    }else{
+      const a=Math.atan2(cy-m.piv.y,cx-m.piv.x);let d=a-m.prevA;while(d>Math.PI)d-=2*Math.PI;while(d<-Math.PI)d+=2*Math.PI;m.total+=d;m.prevA=a;
+      let ang=m.total;if(m.snap)ang=Math.round(ang/(Math.PI/36))*(Math.PI/36);
+      let axW;if(m.mode==='global')axW=AXV[m.axis];else if(m.mode==='local')axW=boneLocalAxisWorld(m.i,m.axis);else axW=cam.forward;
+      const th=dot3(axW,cam.forward)>=0?ang:-ang;
+      if(m.mode==='local'){BS.applyRotateLocal(m.i,m.R0,AXV[m.axis],th);}
+      else BS.applyRotate(m.i,m.R0,toLocal(axW),th);
+    }
   }else{
     const k=state.camDistance*0.0018;let d;
-    if(m.axis){const S=boneScreen();const aspect=Math.max(0.1,canvas.width/Math.max(1,canvas.height));const vp=getViewProjMatrix(aspect).viewProj;
-      const b=BS.bones[m.i];const h=mpt(BS.worldM(),[b.G[12],b.G[13],b.G[14]]);const ax=AXV[m.axis];
+    if(m.axis&&m.mode!=='view'){const S=boneScreen();const aspect=Math.max(0.1,canvas.width/Math.max(1,canvas.height));const vp=getViewProjMatrix(aspect).viewProj;
+      const b=BS.bones[m.i];const h=mpt(BS.worldM(),[b.G[12],b.G[13],b.G[14]]);const ax=m.mode==='local'?boneLocalAxisWorld(m.i,m.axis):AXV[m.axis];
       const p0=projectWorldToScreen(h,vp,S.w,S.h),p1=projectWorldToScreen([h[0]+ax[0],h[1]+ax[1],h[2]+ax[2]],vp,S.w,S.h);
       let ux=1,uy=0;if(p0&&p1){const l=Math.hypot(p1.sx-p0.sx,p1.sy-p0.sy);if(l>1e-3){ux=(p1.sx-p0.sx)/l;uy=(p1.sy-p0.sy)/l;}}
       const px=dx*ux+dy*uy;d=[ax[0]*px*k,ax[1]*px*k,ax[2]*px*k];
@@ -11024,15 +11038,28 @@ function modalApply(m,cx,cy){
   }
   BS.update();refreshPanel();
 }
-window.addEventListener('mousemove',e=>{lastM={x:e.clientX,y:e.clientY};const m=BS.modal;if(!m)return;modalApply(m,e.clientX,e.clientY);e.stopImmediatePropagation();},true);
-window.addEventListener('wheel',e=>{const m=BS.modal;if(!m||m.type!=='G'||m.axis)return;m.depth+=(e.deltaY>0?-1:1)*12;modalApply(m,lastM.x,lastM.y);e.preventDefault();e.stopImmediatePropagation();},{capture:true,passive:false});
+window.addEventListener('mousemove',e=>{lastM={x:e.clientX,y:e.clientY};const m=BS.modal;if(!m)return;m.snap=e.ctrlKey;modalApply(m,e.clientX,e.clientY);e.stopImmediatePropagation();},true);
+window.addEventListener('wheel',e=>{const m=BS.modal;if(!m||m.type!=='G'||m.mode!=='view')return;m.depth+=(e.deltaY>0?-1:1)*12;modalApply(m,lastM.x,lastM.y);e.preventDefault();e.stopImmediatePropagation();},{capture:true,passive:false});
 window.addEventListener('mousedown',e=>{if(!BS.modal)return;BS.modal=null;showToast('Bone pose confirmed');e.stopImmediatePropagation();e.preventDefault();},true);
 window.addEventListener('keydown',e=>{
   const tag=(e.target&&e.target.tagName)||'';if(/INPUT|TEXTAREA|SELECT/.test(tag))return;const k=e.key.toLowerCase();
-  if(BS.modal){if(k==='x'||k==='y'||k==='z'){const K=k.toUpperCase();BS.modal.axis=BS.modal.axis===K?null:K;showToast(BS.modal.axis?('Constrained to world '+BS.modal.axis+' axis (press '+K+' again to clear)'):'Constraint cleared');modalApply(BS.modal,lastM.x,lastM.y);e.stopImmediatePropagation();e.preventDefault();return;}
-    if(e.key==='Escape'||e.key==='Enter'){const m=BS.modal;if(e.key==='Escape'){const b=BS.bones[m.i];b.rot=m.rot0.slice();b.loc=m.loc0.slice();BS.update();refreshPanel();showToast('Bone pose cancelled');}else showToast('Bone pose confirmed');BS.modal=null;}e.stopImmediatePropagation();e.preventDefault();return;}
+  const m=BS.modal;
+  if(m){
+    if(k==='x'||k==='y'||k==='z'){const K=k.toUpperCase();
+      if(m.axis!==K){m.axis=K;m.mode='global';}else if(m.mode==='global'){m.mode='local';}else{m.axis=null;m.mode='view';}
+      if(m.type==='R'){m.total=0;m.prevA=Math.atan2(lastM.y-m.piv.y,lastM.x-m.piv.x);const b=BS.bones[m.i];b.rotM=m.R0;b.rot=eulerFromM(m.R0);}
+      else{m.depth=0;}
+      showToast(m.mode==='view'?'Constraint cleared':(m.mode==='global'?'World '+m.axis+' axis':'Local (bone) '+m.axis+' axis')+' - press '+K+' again to switch/clear');
+      m.sx=lastM.x;m.sy=lastM.y;modalApply(m,lastM.x,lastM.y);e.stopImmediatePropagation();e.preventDefault();return;}
+    if(k==='r'&&m.type==='R'){m.mode=m.mode==='track'?'view':'track';m.axis=null;m.sx=lastM.x;m.sy=lastM.y;const b=BS.bones[m.i];b.rotM=m.R0;b.rot=eulerFromM(m.R0);m.R0=b.rotM;m.total=0;m.prevA=Math.atan2(lastM.y-m.piv.y,lastM.x-m.piv.x);showToast(m.mode==='track'?'Trackball rotate':'View-axis rotate');e.stopImmediatePropagation();e.preventDefault();return;}
+    if(e.key==='Escape'||e.key==='Enter'){if(e.key==='Escape'){const b=BS.bones[m.i];b.rotM=m.R00;b.rot=m.rot00.slice();b.loc=m.loc0.slice();BS.update();refreshPanel();showToast('Bone pose cancelled');}else showToast('Bone pose confirmed');BS.modal=null;}
+    e.stopImmediatePropagation();e.preventDefault();return;}
   if(!BS.active||BS.sel<0||!BS.bones[BS.sel]||BS.bones[BS.sel].removed||!BS.show||state.interactionMode==='SCULPT')return;
-  if(k==='r'||k==='g'){const b=BS.bones[BS.sel];BS.modal={type:k==='r'?'R':'G',i:BS.sel,sx:lastM.x,sy:lastM.y,axis:null,depth:0,rot0:b.rot.slice(),loc0:(b.loc||[0,0,0]).slice()};showToast(k==='r'?'Rotate bone: move mouse (X/Y/Z locks an axis), click to confirm, Esc to cancel':'Move bone: move mouse, scroll wheel = forward/back, X/Y/Z locks an axis, click to confirm');e.stopImmediatePropagation();e.preventDefault();}
+  if(k==='r'||k==='g'){const b=BS.bones[BS.sel];const R0=b.rotM?new Float64Array(b.rotM):eulerM(b.rot[0],b.rot[1],b.rot[2]);
+    const piv=bonePivotClient(BS.sel);
+    BS.modal={type:k==='r'?'R':'G',i:BS.sel,sx:lastM.x,sy:lastM.y,axis:null,mode:'view',depth:0,R0,R00:b.rotM?new Float64Array(b.rotM):null,rot00:b.rot.slice(),loc0:(b.loc||[0,0,0]).slice(),piv,prevA:Math.atan2(lastM.y-piv.y,lastM.x-piv.x),total:0,snap:false};
+    showToast(k==='r'?'Rotate bone: move mouse around the bone | X/Y/Z axis (again = bone-local) | R again = trackball | Ctrl snaps 5 deg | click confirms, Esc cancels':'Move bone: move mouse | wheel = forward/back | X/Y/Z axis (again = bone-local) | click confirms');
+    e.stopImmediatePropagation();e.preventDefault();}
   else if(k==='x'||e.key==='Delete'||k==='s'){showToast('A bone is selected: use R / G, or the Bones panel. Click empty space to select objects again.');e.stopImmediatePropagation();e.preventDefault();}
 },true);
 window.addEventListener('mousedown',e=>{
@@ -11049,8 +11076,9 @@ function axisAngleM(a,ang){const c=Math.cos(ang),s=Math.sin(ang),t=1-c,x=a[0],y=
   return new Float64Array([t*x*x+c,t*x*y+s*z,t*x*z-s*y,0, t*x*y-s*z,t*y*y+c,t*y*z+s*x,0, t*x*z+s*y,t*y*z-s*x,t*z*z+c,0, 0,0,0,1]);}
 function eulerFromM(m){const r=180/Math.PI;return [Math.atan2(m[6],m[10])*r,Math.asin(Math.max(-1,Math.min(1,-m[2])))*r,Math.atan2(m[1],m[0])*r];}
 BS.poseFrame=(i)=>{const b=BS.bones[i];const Gp=b.parent>=0?BS.bones[b.parent].G:M_id();return mmul(lin(Gp),lin(b.restLocal));};
-BS.applyRotate=(i,rot0,axisLocal,ang)=>{const P=BS.poseFrame(i),Pi=minv(P);const R0=eulerM(rot0[0],rot0[1],rot0[2]);
-  const Rn=mmul(Pi,mmul(axisAngleM(axisLocal,ang),mmul(P,R0)));BS.bones[i].rot=eulerFromM(Rn);};
+BS.setRot=(i,Rn)=>{const b=BS.bones[i];b.rotM=Rn;b.rot=eulerFromM(Rn);};
+BS.applyRotate=(i,R0,axisLocal,ang)=>{const P=BS.poseFrame(i),Pi=minv(P);BS.setRot(i,mmul(Pi,mmul(axisAngleM(axisLocal,ang),mmul(P,R0))));};
+BS.applyRotateLocal=(i,R0,axisBone,ang)=>{BS.setRot(i,mmul(R0,axisAngleM(axisBone,ang)));};
 BS.applyMove=(i,loc0,dWorld)=>{const Mi=minv(lin(BS.worldM()));const dl=[Mi[0]*dWorld[0]+Mi[4]*dWorld[1]+Mi[8]*dWorld[2],Mi[1]*dWorld[0]+Mi[5]*dWorld[1]+Mi[9]*dWorld[2],Mi[2]*dWorld[0]+Mi[6]*dWorld[1]+Mi[10]*dWorld[2]];
   const Pi=minv(BS.poseFrame(i));BS.bones[i].loc=[loc0[0]+Pi[0]*dl[0]+Pi[4]*dl[1]+Pi[8]*dl[2],loc0[1]+Pi[1]*dl[0]+Pi[5]*dl[1]+Pi[9]*dl[2],loc0[2]+Pi[2]*dl[0]+Pi[6]*dl[1]+Pi[10]*dl[2]];};
 
@@ -11069,13 +11097,13 @@ function buildPanel(){if(panel)return;
   <label><input type="checkbox" id="bn-par" checked> Parent to selected bone</label>
   <div style="margin:4px 0"><button id="bn-add">Add bone</button> <button id="bn-del">Delete bone</button></div>
   <div><button id="bn-bind" title="Weights each vertex of the selected mesh to the nearest bones">Bind selected mesh (auto weights)</button></div>
-  <div style="color:#888;margin-top:4px">Click a bone in the viewport to select it. Bones follow the model when you move it. With a bone selected: R rotates, G moves (wheel = forward/back, X/Y/Z lock an axis; click confirms, Esc cancels).</div>`;
+  <div style="color:#888;margin-top:4px">Click a bone in the viewport to select it. Bones follow the model when you move it. With a bone selected: R rotates (like Blender: mouse around the bone, X/Y/Z world axis, press again for bone-local, R again = trackball), G moves (wheel = forward/back). Click confirms, Esc cancels.</div>`;
   document.body.appendChild(panel);const $=id=>document.getElementById(id);
   $('bn-show').onchange=e=>{BS.show=e.target.checked;state.needsRender=true;};
   $('bn-list').onchange=e=>{BS.sel=parseInt(e.target.value,10);refreshPanel();};
-  [0,1,2].forEach(k=>{const set=v=>{if(BS.sel<0)return;BS.bones[BS.sel].rot[k]=parseFloat(v)||0;$('bn-r'+k).value=v;$('bn-n'+k).value=v;BS.update();};$('bn-r'+k).oninput=e=>set(e.target.value);$('bn-n'+k).onchange=e=>set(e.target.value);});
-  $('bn-reset').onclick=()=>{if(BS.sel>=0){BS.bones[BS.sel].rot=[0,0,0];BS.bones[BS.sel].loc=[0,0,0];BS.update();refreshPanel();}};
-  $('bn-resetall').onclick=()=>{BS.bones.forEach(b=>{b.rot=[0,0,0];b.loc=[0,0,0];});BS.update();refreshPanel();};
+  [0,1,2].forEach(k=>{const set=v=>{if(BS.sel<0)return;BS.bones[BS.sel].rot=BS.bones[BS.sel].rotM?eulerFromM(BS.bones[BS.sel].rotM):BS.bones[BS.sel].rot;BS.bones[BS.sel].rotM=null;BS.bones[BS.sel].rot[k]=parseFloat(v)||0;$('bn-r'+k).value=v;$('bn-n'+k).value=v;BS.update();};$('bn-r'+k).oninput=e=>set(e.target.value);$('bn-n'+k).onchange=e=>set(e.target.value);});
+  $('bn-reset').onclick=()=>{if(BS.sel>=0){BS.bones[BS.sel].rot=[0,0,0];BS.bones[BS.sel].rotM=null;BS.bones[BS.sel].loc=[0,0,0];BS.update();refreshPanel();}};
+  $('bn-resetall').onclick=()=>{BS.bones.forEach(b=>{b.rot=[0,0,0];b.rotM=null;b.loc=[0,0,0];});BS.update();refreshPanel();};
   $('bn-add').onclick=()=>{const g=id=>parseFloat($(id).value)||0;let head=[g('bn-hx'),g('bn-hy'),g('bn-hz')],tail=[g('bn-tx'),g('bn-ty'),g('bn-tz')],par=-1;
     if($('bn-par').checked&&BS.sel>=0&&!BS.bones[BS.sel].removed){const p=BS.bones[BS.sel];const t=mpt(p.restG,p.tailLocal);if(head[0]===0&&head[1]===0&&head[2]===0){head=t;tail=[t[0],t[1],t[2]+0.5];}par=BS.sel;}
     BS.addBone(head,tail,par);refreshPanel();};
