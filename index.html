@@ -7536,7 +7536,10 @@ window.addEventListener('mousemove', (e) => {
   if (state.interactionMode === 'SCULPT') {
     updateSculptCursorRing(sx, sy);
     if (sculptState.isSculpting) {
-      applySculptStroke(sx, sy, width, height, e);
+      if (['Grab','Elastic Deform','Snake Hook','Thumb','Nudge','Rotate','Pose','Boundary','Cloth'].includes(sculptState.brush) && !e.shiftKey) {
+        window.__sq = { sx, sy, width, height, e: { shiftKey: e.shiftKey, ctrlKey: e.ctrlKey, altKey: e.altKey } };
+        if (!window.__sraf) window.__sraf = requestAnimationFrame(() => { window.__sraf = 0; const q = window.__sq; window.__sq = null; if (q && sculptState.isSculpting) applySculptStroke(q.sx, q.sy, q.width, q.height, q.e); });
+      } else applySculptStroke(sx, sy, width, height, e);
       sculptState.lastScreenX = sx;
       sculptState.lastScreenY = sy;
       return;
@@ -10691,7 +10694,7 @@ requestAnimationFrame(mainLoop);
     dl(new Blob([out],{type:'model/gltf-binary'}),'scene_export.glb');showToast('Exported scene_export.glb');
   };
   window.triggerGLBImport=function(){const i=mk('input');i.type='file';i.accept='.glb';i.onchange=()=>{const f=i.files[0];if(!f)return;
-    const r=new FileReader();r.onload=e=>{try{importGLB(e.target.result,f.name.replace(/\.glb$/i,''));}catch(err){console.error(err);showToast('GLB import failed: '+err.message);}};r.readAsArrayBuffer(f);};i.click();};
+    const r=new FileReader();r.onload=e=>{showToast('Importing '+f.name+' ...');setTimeout(()=>{try{importGLB(e.target.result,f.name.replace(/\.glb$/i,''));}catch(err){console.error(err);showToast('GLB import failed: '+err.message);}},40);};r.readAsArrayBuffer(f);};i.click();};
   function importGLB(buf,name){
     const dv=new DataView(buf);if(dv.getUint32(0,true)!==0x46546C67)throw new Error('not a GLB');
     let q=12,json=null,bin=null;
@@ -10699,10 +10702,15 @@ requestAnimationFrame(mainLoop);
       if(type===0x4E4F534A)json=JSON.parse(new TextDecoder().decode(data));else if(type===0x004E4942)bin=data;q+=8+len;}
     const readAcc=(ai)=>{const a=json.accessors[ai];const nc={SCALAR:1,VEC2:2,VEC3:3,VEC4:4,MAT2:4,MAT3:9,MAT4:16}[a.type];
       const C={5126:Float32Array,5125:Uint32Array,5123:Uint16Array,5121:Uint8Array,5120:Int8Array,5122:Int16Array}[a.componentType];
-      const out=new Float32Array(a.count*nc);if(a.bufferView==null)return out;
-      const v=json.bufferViews[a.bufferView];const base=(v.byteOffset||0)+(a.byteOffset||0);const stride=v.byteStride||nc*C.BYTES_PER_ELEMENT;
-      const d=new DataView(bin);const norm=a.normalized&&a.componentType!==5126;const den={5121:255,5123:65535,5120:127,5122:32767}[a.componentType]||1;
-      for(let i=0;i<a.count;i++)for(let j=0;j<nc;j++){const o=base+i*stride+j*C.BYTES_PER_ELEMENT;let x;
+      if(a.bufferView==null)return new Float32Array(a.count*nc);
+      const v=json.bufferViews[a.bufferView];const base=(v.byteOffset||0)+(a.byteOffset||0),es=C.BYTES_PER_ELEMENT,stride=v.byteStride||nc*es,cnt=a.count*nc;
+      const norm=a.normalized&&a.componentType!==5126;const den={5121:255,5123:65535,5120:127,5122:32767}[a.componentType]||1;
+      if(stride===nc*es){ /* tightly packed: use typed-array views instead of per-element reads */
+        const src=(base%es===0)?new C(bin,base,cnt):new C(bin.slice(base,base+cnt*es));
+        if(a.componentType===5126)return src;
+        const out=new Float32Array(cnt);if(norm){for(let i=0;i<cnt;i++)out[i]=src[i]/den;}else out.set(src);return out;}
+      const out=new Float32Array(cnt);const d=new DataView(bin);
+      for(let i=0;i<a.count;i++)for(let j=0;j<nc;j++){const o=base+i*stride+j*es;let x;
         switch(a.componentType){case 5126:x=d.getFloat32(o,true);break;case 5125:x=d.getUint32(o,true);break;case 5123:x=d.getUint16(o,true);break;case 5121:x=d.getUint8(o);break;case 5120:x=d.getInt8(o);break;default:x=d.getInt16(o,true);}
         out[i*nc+j]=norm?x/den:x;}
       return out;};
@@ -10710,17 +10718,20 @@ requestAnimationFrame(mainLoop);
     const buckets=new Map();const diag={noUV:0,mats:(json.materials||[]).length,imgs:(json.images||[]).length,ext:(json.extensionsUsed||[]).join(',')};
     const pendingSk=[];
     const emit=(pr,pa,na,ua,idx,ja,wa,M,sk,matI)=>{
-      const key=matI+'|'+sk;let B=buckets.get(key);if(!B){B={P:[],N:[],U:[],hasN:true,mat:matI,skin:sk,J:[],W:[]};buckets.set(key,B);}
+      const key=matI+'|'+sk;let B=buckets.get(key);if(!B){B={Pc:[],Nc:[],Uc:[],Jc:[],Wc:[],hasN:true,mat:matI,skin:sk};buckets.set(key,B);}
       if(!na)B.hasN=false;
-      const tp=(i)=>{const x=pa[i*3],y=pa[i*3+1],z=pa[i*3+2];return M?[M[0]*x+M[4]*y+M[8]*z+M[12],M[1]*x+M[5]*y+M[9]*z+M[13],M[2]*x+M[6]*y+M[10]*z+M[14]]:[x,y,z];};
-      const rot=(x,y,z)=>M?[M[0]*x+M[4]*y+M[8]*z,M[1]*x+M[5]*y+M[9]*z,M[2]*x+M[6]*y+M[10]*z]:[x,y,z];
-      for(let t=0;t<idx.length;t+=3)for(let k=0;k<3;k++){const i=idx[t+k];B.P.push(...fromY(...tp(i)));
-        if(na){const r=rot(na[i*3],na[i*3+1],na[i*3+2]);const l=Math.hypot(...r)||1;B.N.push(...fromY(r[0]/l,r[1]/l,r[2]/l));}
-        if(ua)B.U.push(ua[i*2],1-ua[i*2+1]);else B.U.push(0,0);
-        if(sk>=0){for(let q2=0;q2<4;q2++){B.J.push(ja?ja[i*4+q2]:0);B.W.push(wa?wa[i*4+q2]:(q2===0?1:0));}}}
+      const n=idx.length,P=new Float32Array(n*3),N=na?new Float32Array(n*3):null,U=new Float32Array(n*2),J=sk>=0?new Float32Array(n*4):null,W=sk>=0?new Float32Array(n*4):null;
+      for(let c=0;c<n;c++){const i=idx[c];let x=pa[i*3],y=pa[i*3+1],z=pa[i*3+2];
+        if(M){const X=M[0]*x+M[4]*y+M[8]*z+M[12],Y=M[1]*x+M[5]*y+M[9]*z+M[13],Z=M[2]*x+M[6]*y+M[10]*z+M[14];x=X;y=Y;z=Z;}
+        P[c*3]=x;P[c*3+1]=-z;P[c*3+2]=y;
+        if(na){let nx=na[i*3],ny=na[i*3+1],nz=na[i*3+2];if(M){const X=M[0]*nx+M[4]*ny+M[8]*nz,Y=M[1]*nx+M[5]*ny+M[9]*nz,Z=M[2]*nx+M[6]*ny+M[10]*nz;nx=X;ny=Y;nz=Z;}
+          const l=Math.hypot(nx,ny,nz)||1;N[c*3]=nx/l;N[c*3+1]=-nz/l;N[c*3+2]=ny/l;}
+        if(ua){U[c*2]=ua[i*2];U[c*2+1]=1-ua[i*2+1];}
+        if(J){for(let q2=0;q2<4;q2++){J[c*4+q2]=ja?ja[i*4+q2]:0;W[c*4+q2]=wa?wa[i*4+q2]:(q2===0?1:0);}}}
+      B.Pc.push(P);B.Uc.push(U);if(N)B.Nc.push(N);if(J){B.Jc.push(J);B.Wc.push(W);}
     };
     const addMesh=(mi,M0,skinIdx)=>{json.meshes[mi].primitives.forEach(pr=>{if(pr.mode!==undefined&&pr.mode!==4)return;
-      const pa=readAcc(pr.attributes.POSITION);const idx=pr.indices!=null?readAcc(pr.indices):Array.from({length:pa.length/3},(_,i)=>i);
+      const pa=readAcc(pr.attributes.POSITION);const idx=pr.indices!=null?readAcc(pr.indices):(()=>{const t=new Float32Array(pa.length/3);for(let q=0;q<t.length;q++)t[q]=q;return t;})();
       const na=pr.attributes.NORMAL!=null?readAcc(pr.attributes.NORMAL):null;const mm=pr.material!=null&&json.materials?json.materials[pr.material]:null;const tcN=(mm&&mm.pbrMetallicRoughness&&mm.pbrMetallicRoughness.baseColorTexture&&mm.pbrMetallicRoughness.baseColorTexture.texCoord)||0;const uk=pr.attributes['TEXCOORD_'+tcN]!=null?'TEXCOORD_'+tcN:'TEXCOORD_0';const ua=pr.attributes[uk]!=null?readAcc(pr.attributes[uk]):null;if(!ua)diag.noUV++;
       const matI=pr.material!=null?pr.material:-1;
       const hasSk=skinIdx!=null&&skinIdx>=0&&json.skins&&json.skins[skinIdx]&&pr.attributes.JOINTS_0!=null&&pr.attributes.WEIGHTS_0!=null;
@@ -10748,6 +10759,8 @@ requestAnimationFrame(mainLoop);
         if(na2){const l=Math.hypot(nx,ny,nz)||1;na2[v*3]=nx/l;na2[v*3+1]=ny/l;na2[v*3+2]=nz/l;}}
       emit(ps.pr,pa2,na2,ps.ua,ps.idx,ps.ja,ps.wa,null,ps.sk,ps.matI);
     });
+    const cat=(arr)=>{let t=0;arr.forEach(x=>t+=x.length);const o=new Float32Array(t);let p=0;arr.forEach(x=>{o.set(x,p);p+=x.length;});return o;};
+    buckets.forEach(B=>{B.P=cat(B.Pc);B.U=cat(B.Uc);B.N=B.hasN?cat(B.Nc):new Float32Array(0);B.J=cat(B.Jc);B.W=cat(B.Wc);B.Pc=B.Uc=B.Nc=B.Jc=B.Wc=null;});
     if(!buckets.size)throw new Error('no triangles');
     let mn=[1e30,1e30,1e30],mx=[-1e30,-1e30,-1e30];
     buckets.forEach(B=>{for(let i=0;i<B.P.length;i+=3)for(let j=0;j<3;j++){mn[j]=Math.min(mn[j],B.P[i+j]);mx[j]=Math.max(mx[j],B.P[i+j]);}});
@@ -10960,7 +10973,7 @@ BS.computePose=()=>{const done=new Array(BS.bones.length).fill(false);
   for(let i=0;i<BS.bones.length;i++)go(i,0);};
 BS.worldM=()=>{const o=BS.parentObj;if(o&&typeof state!=='undefined'&&state.objects.includes(o))return new Float64Array(Mat4.compose(o.pos,o.rot,o.scl));return M_id();};
 BS.bind=(obj,P,N,J,W)=>{if(!BS.parentObj||(typeof state!=='undefined'&&!state.objects.includes(BS.parentObj)))BS.parentObj=obj;BS.bound=BS.bound.filter(e=>e.obj!==obj);BS.bound.push({obj,rest:new Float32Array(P),restN:new Float32Array(N),J,W});};
-BS.update=()=>{BS.computePose();
+BS.update=()=>{BS.ver=(BS.ver||0)+1;BS.computePose();
   const SM=BS.bones.map(b=>b.removed?M_id():mmul(b.G,b.bindInv));
   BS.bound=BS.bound.filter(e=>state.objects.includes(e.obj));
   BS.bound.forEach(e=>{const nc=e.rest.length/3,o=e.obj,P=o.basePositions,N=o.baseNormals;if(P.length!==e.rest.length)return;
@@ -10993,9 +11006,12 @@ let bcv=null,bctx=null;
 function ensureBoneCanvas(){const cc=document.getElementById('canvas-container');if(!cc)return false;if(!bcv){bcv=document.createElement('canvas');bcv.id='bone-canvas';
   bcv.style.cssText='position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;z-index:6';cc.insertBefore(bcv,document.getElementById('vp-overlay-info'));bctx=bcv.getContext('2d');}return true;}
 function drawBones(){requestAnimationFrame(drawBones);
+  if(!BS.bones.length){if(bctx&&BS._key){bctx.clearRect(0,0,bcv.width,bcv.height);BS._key='';}return;}
   if(!ensureBoneCanvas())return;const S=boneScreen();if(bcv.width!==Math.round(S.w)||bcv.height!==Math.round(S.h)){bcv.width=Math.round(S.w);bcv.height=Math.round(S.h);}
-  bctx.clearRect(0,0,bcv.width,bcv.height);if(!BS.bones.length||!BS.show)return;
   const aspect=Math.max(0.1,canvas.width/Math.max(1,canvas.height));const {viewProj}=getViewProjMatrix(aspect);
+  const dkey=Array.prototype.join.call(viewProj,',')+'|'+BS.worldM().join(',')+'|'+BS.sel+'|'+BS.ver+'|'+BS.show+'|'+bcv.width+'x'+bcv.height;
+  if(dkey===BS._key)return;BS._key=dkey;
+  bctx.clearRect(0,0,bcv.width,bcv.height);if(!BS.show)return;
   boneSegments(viewProj,S.w,S.h).forEach(s=>{const sel=s.i===BS.sel;const dx=s.c.sx-s.a.sx,dy=s.c.sy-s.a.sy,len=Math.hypot(dx,dy);if(len<1)return;
     const nx=-dy/len,ny=dx/len,wd=Math.max(2.5,Math.min(12,len*0.13)),mx=s.a.sx+dx*0.18,my=s.a.sy+dy*0.18;
     bctx.beginPath();bctx.moveTo(s.a.sx,s.a.sy);bctx.lineTo(mx+nx*wd,my+ny*wd);bctx.lineTo(s.c.sx,s.c.sy);bctx.lineTo(mx-nx*wd,my-ny*wd);bctx.closePath();
@@ -11036,9 +11052,10 @@ function modalApply(m,cx,cy){
     }
     BS.applyMove(m.i,m.loc0,d);
   }
-  BS.update();refreshPanel();
+  BS.update();refreshSliders();
 }
-window.addEventListener('mousemove',e=>{lastM={x:e.clientX,y:e.clientY};const m=BS.modal;if(!m)return;m.snap=e.ctrlKey;modalApply(m,e.clientX,e.clientY);e.stopImmediatePropagation();},true);
+window.addEventListener('mousemove',e=>{lastM={x:e.clientX,y:e.clientY};const m=BS.modal;if(!m)return;m.snap=e.ctrlKey;m.pend=[e.clientX,e.clientY];
+  if(!m.raf)m.raf=requestAnimationFrame(()=>{m.raf=0;if(BS.modal===m&&m.pend)modalApply(m,m.pend[0],m.pend[1]);});e.stopImmediatePropagation();},true);
 window.addEventListener('wheel',e=>{const m=BS.modal;if(!m||m.type!=='G'||m.mode!=='view')return;m.depth+=(e.deltaY>0?-1:1)*12;modalApply(m,lastM.x,lastM.y);e.preventDefault();e.stopImmediatePropagation();},{capture:true,passive:false});
 window.addEventListener('mousedown',e=>{if(!BS.modal)return;BS.modal=null;showToast('Bone pose confirmed');e.stopImmediatePropagation();e.preventDefault();},true);
 window.addEventListener('keydown',e=>{
@@ -11110,6 +11127,7 @@ function buildPanel(){if(panel)return;
   $('bn-del').onclick=()=>{if(BS.sel>=0){BS.removeBone(BS.sel);refreshPanel();}};
   $('bn-bind').onclick=()=>{const o=getSelectedObject();const err=BS.autoBind(o);showToast(err||('Bound '+o.name+' to '+BS.bones.filter(b=>!b.removed).length+' bones'));};
 }
+function refreshSliders(){if(!panel)return;const $=id=>document.getElementById(id);const b=BS.sel>=0?BS.bones[BS.sel]:null;[0,1,2].forEach(k=>{$('bn-r'+k).value=b?Math.round(b.rot[k]*10)/10:0;$('bn-n'+k).value=b?Math.round(b.rot[k]*10)/10:0;});}
 function refreshPanel(){buildPanel();const $=id=>document.getElementById(id);const live=BS.bones.filter(b=>!b.removed).length;$('bn-count').textContent='('+live+' bones)';
   const depth=i=>{let d=0,p=BS.bones[i].parent;while(p>=0&&d<64){d++;p=BS.bones[p].parent;}return d;};
   const sel=$('bn-list');sel.innerHTML='';BS.bones.forEach((b,i)=>{if(b.removed)return;const o=document.createElement('option');o.value=i;o.textContent='\u00A0\u00A0'.repeat(depth(i))+b.name;if(i===BS.sel)o.selected=true;sel.appendChild(o);});
