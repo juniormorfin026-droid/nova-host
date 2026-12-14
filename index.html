@@ -11004,17 +11004,35 @@ function drawBones(){requestAnimationFrame(drawBones);
 
 /* modal handlers */
 let lastM={x:0,y:0};
-window.addEventListener('mousemove',e=>{lastM={x:e.clientX,y:e.clientY};const m=BS.modal;if(!m)return;
-  const dx=e.clientX-m.sx,dy=e.clientY-m.sy,b=BS.bones[m.i];
-  if(m.type==='R'){const f=getCameraBasis().forward;const Mi=minv(lin(BS.worldM()));const a=vnorm([Mi[0]*f[0]+Mi[4]*f[1]+Mi[8]*f[2],Mi[1]*f[0]+Mi[5]*f[1]+Mi[9]*f[2],Mi[2]*f[0]+Mi[6]*f[1]+Mi[10]*f[2]]);BS.applyRotate(m.i,m.rot0,a,dx*0.012);}
-  else{const {right,up}=getCameraBasis();const k=state.camDistance*0.0018;BS.applyMove(m.i,m.loc0,[(right[0]*dx-up[0]*dy)*k,(right[1]*dx-up[1]*dy)*k,(right[2]*dx-up[2]*dy)*k]);}
-  BS.update();refreshPanel();e.stopImmediatePropagation();},true);
+const AXV={X:[1,0,0],Y:[0,1,0],Z:[0,0,1]};
+function modalApply(m,cx,cy){
+  const dx=cx-m.sx,dy=cy-m.sy;const Mi=minv(lin(BS.worldM()));const toLocal=f=>vnorm([Mi[0]*f[0]+Mi[4]*f[1]+Mi[8]*f[2],Mi[1]*f[0]+Mi[5]*f[1]+Mi[9]*f[2],Mi[2]*f[0]+Mi[6]*f[1]+Mi[10]*f[2]]);
+  const cam=getCameraBasis();
+  if(m.type==='R'){
+    const wa=m.axis?AXV[m.axis]:cam.forward;BS.applyRotate(m.i,m.rot0,toLocal(wa),dx*0.012);
+  }else{
+    const k=state.camDistance*0.0018;let d;
+    if(m.axis){const S=boneScreen();const aspect=Math.max(0.1,canvas.width/Math.max(1,canvas.height));const vp=getViewProjMatrix(aspect).viewProj;
+      const b=BS.bones[m.i];const h=mpt(BS.worldM(),[b.G[12],b.G[13],b.G[14]]);const ax=AXV[m.axis];
+      const p0=projectWorldToScreen(h,vp,S.w,S.h),p1=projectWorldToScreen([h[0]+ax[0],h[1]+ax[1],h[2]+ax[2]],vp,S.w,S.h);
+      let ux=1,uy=0;if(p0&&p1){const l=Math.hypot(p1.sx-p0.sx,p1.sy-p0.sy);if(l>1e-3){ux=(p1.sx-p0.sx)/l;uy=(p1.sy-p0.sy)/l;}}
+      const px=dx*ux+dy*uy;d=[ax[0]*px*k,ax[1]*px*k,ax[2]*px*k];
+    }else{
+      d=[(cam.right[0]*dx-cam.up[0]*dy)*k+cam.forward[0]*m.depth*k,(cam.right[1]*dx-cam.up[1]*dy)*k+cam.forward[1]*m.depth*k,(cam.right[2]*dx-cam.up[2]*dy)*k+cam.forward[2]*m.depth*k];
+    }
+    BS.applyMove(m.i,m.loc0,d);
+  }
+  BS.update();refreshPanel();
+}
+window.addEventListener('mousemove',e=>{lastM={x:e.clientX,y:e.clientY};const m=BS.modal;if(!m)return;modalApply(m,e.clientX,e.clientY);e.stopImmediatePropagation();},true);
+window.addEventListener('wheel',e=>{const m=BS.modal;if(!m||m.type!=='G'||m.axis)return;m.depth+=(e.deltaY>0?-1:1)*12;modalApply(m,lastM.x,lastM.y);e.preventDefault();e.stopImmediatePropagation();},{capture:true,passive:false});
 window.addEventListener('mousedown',e=>{if(!BS.modal)return;BS.modal=null;showToast('Bone pose confirmed');e.stopImmediatePropagation();e.preventDefault();},true);
 window.addEventListener('keydown',e=>{
   const tag=(e.target&&e.target.tagName)||'';if(/INPUT|TEXTAREA|SELECT/.test(tag))return;const k=e.key.toLowerCase();
-  if(BS.modal){if(e.key==='Escape'||e.key==='Enter'){const m=BS.modal;if(e.key==='Escape'){const b=BS.bones[m.i];b.rot=m.rot0.slice();b.loc=m.loc0.slice();BS.update();refreshPanel();showToast('Bone pose cancelled');}else showToast('Bone pose confirmed');BS.modal=null;}e.stopImmediatePropagation();e.preventDefault();return;}
+  if(BS.modal){if(k==='x'||k==='y'||k==='z'){const K=k.toUpperCase();BS.modal.axis=BS.modal.axis===K?null:K;showToast(BS.modal.axis?('Constrained to world '+BS.modal.axis+' axis (press '+K+' again to clear)'):'Constraint cleared');modalApply(BS.modal,lastM.x,lastM.y);e.stopImmediatePropagation();e.preventDefault();return;}
+    if(e.key==='Escape'||e.key==='Enter'){const m=BS.modal;if(e.key==='Escape'){const b=BS.bones[m.i];b.rot=m.rot0.slice();b.loc=m.loc0.slice();BS.update();refreshPanel();showToast('Bone pose cancelled');}else showToast('Bone pose confirmed');BS.modal=null;}e.stopImmediatePropagation();e.preventDefault();return;}
   if(!BS.active||BS.sel<0||!BS.bones[BS.sel]||BS.bones[BS.sel].removed||!BS.show||state.interactionMode==='SCULPT')return;
-  if(k==='r'||k==='g'){const b=BS.bones[BS.sel];BS.modal={type:k==='r'?'R':'G',i:BS.sel,sx:lastM.x,sy:lastM.y,rot0:b.rot.slice(),loc0:(b.loc||[0,0,0]).slice()};showToast(k==='r'?'Rotate bone: move mouse, click to confirm, Esc to cancel':'Move bone: move mouse, click to confirm, Esc to cancel');e.stopImmediatePropagation();e.preventDefault();}
+  if(k==='r'||k==='g'){const b=BS.bones[BS.sel];BS.modal={type:k==='r'?'R':'G',i:BS.sel,sx:lastM.x,sy:lastM.y,axis:null,depth:0,rot0:b.rot.slice(),loc0:(b.loc||[0,0,0]).slice()};showToast(k==='r'?'Rotate bone: move mouse (X/Y/Z locks an axis), click to confirm, Esc to cancel':'Move bone: move mouse, scroll wheel = forward/back, X/Y/Z locks an axis, click to confirm');e.stopImmediatePropagation();e.preventDefault();}
   else if(k==='x'||e.key==='Delete'||k==='s'){showToast('A bone is selected: use R / G, or the Bones panel. Click empty space to select objects again.');e.stopImmediatePropagation();e.preventDefault();}
 },true);
 window.addEventListener('mousedown',e=>{
@@ -11051,7 +11069,7 @@ function buildPanel(){if(panel)return;
   <label><input type="checkbox" id="bn-par" checked> Parent to selected bone</label>
   <div style="margin:4px 0"><button id="bn-add">Add bone</button> <button id="bn-del">Delete bone</button></div>
   <div><button id="bn-bind" title="Weights each vertex of the selected mesh to the nearest bones">Bind selected mesh (auto weights)</button></div>
-  <div style="color:#888;margin-top:4px">Click a bone in the viewport to select it. Bones follow the model when you move it. With a bone selected: R rotates, G moves (click to confirm, Esc cancels).</div>`;
+  <div style="color:#888;margin-top:4px">Click a bone in the viewport to select it. Bones follow the model when you move it. With a bone selected: R rotates, G moves (wheel = forward/back, X/Y/Z lock an axis; click confirms, Esc cancels).</div>`;
   document.body.appendChild(panel);const $=id=>document.getElementById(id);
   $('bn-show').onchange=e=>{BS.show=e.target.checked;state.needsRender=true;};
   $('bn-list').onchange=e=>{BS.sel=parseInt(e.target.value,10);refreshPanel();};
