@@ -10955,10 +10955,11 @@ BS.removeBone=(i)=>{const b=BS.bones[i];if(!b||b.removed)return;b.removed=true;
   BS.sel=-1;BS.update();};
 BS.computePose=()=>{const done=new Array(BS.bones.length).fill(false);
   const go=(i,depth)=>{const b=BS.bones[i];if(done[i])return b.G;if(depth>512){b.G=M_id();return b.G;}
-    const R=eulerM(b.rot[0],b.rot[1],b.rot[2]);const L=mmul(b.restLocal,R);
+    const R=eulerM(b.rot[0],b.rot[1],b.rot[2]);const lc=b.loc||[0,0,0];const Tm=M_id();Tm[12]=lc[0];Tm[13]=lc[1];Tm[14]=lc[2];const L=mmul(b.restLocal,mmul(Tm,R));
     b.G=b.parent>=0&&!BS.bones[b.parent].removed?mmul(go(b.parent,depth+1),L):L;done[i]=true;return b.G;};
   for(let i=0;i<BS.bones.length;i++)go(i,0);};
-BS.bind=(obj,P,N,J,W)=>{BS.bound=BS.bound.filter(e=>e.obj!==obj);BS.bound.push({obj,rest:new Float32Array(P),restN:new Float32Array(N),J,W});};
+BS.worldM=()=>{const o=BS.parentObj;if(o&&typeof state!=='undefined'&&state.objects.includes(o))return new Float64Array(Mat4.compose(o.pos,o.rot,o.scl));return M_id();};
+BS.bind=(obj,P,N,J,W)=>{if(!BS.parentObj||(typeof state!=='undefined'&&!state.objects.includes(BS.parentObj)))BS.parentObj=obj;BS.bound=BS.bound.filter(e=>e.obj!==obj);BS.bound.push({obj,rest:new Float32Array(P),restN:new Float32Array(N),J,W});};
 BS.update=()=>{BS.computePose();
   const SM=BS.bones.map(b=>b.removed?M_id():mmul(b.G,b.bindInv));
   BS.bound=BS.bound.filter(e=>state.objects.includes(e.obj));
@@ -10986,7 +10987,7 @@ BS.autoBind=(obj)=>{
   BS.bind(obj,P,N,J,W);BS.update();return null;};
 
 function boneScreen(){const gc=document.getElementById('gizmo-overlay-canvas');const rect=gc.getBoundingClientRect();return {gc,rect,w:rect.width||gc.width,h:rect.height||gc.height};}
-function boneSegments(vp,w,h){const out=[];BS.bones.forEach((b,i)=>{if(b.removed)return;const hd=[b.G[12],b.G[13],b.G[14]],tl=mpt(b.G,b.tailLocal);
+function boneSegments(vp,w,h){const out=[];const Mw=BS.worldM();BS.bones.forEach((b,i)=>{if(b.removed)return;const hd=mpt(Mw,[b.G[12],b.G[13],b.G[14]]),tl=mpt(Mw,mpt(b.G,b.tailLocal));
   const a=projectWorldToScreen(hd,vp,w,h),c=projectWorldToScreen(tl,vp,w,h);if(a&&c&&a.ndcZ>0&&c.ndcZ>0)out.push({i,a,c});});return out;}
 let bcv=null,bctx=null;
 function ensureBoneCanvas(){const cc=document.getElementById('canvas-container');if(!cc)return false;if(!bcv){bcv=document.createElement('canvas');bcv.id='bone-canvas';
@@ -11000,12 +11001,41 @@ function drawBones(){requestAnimationFrame(drawBones);
     bctx.beginPath();bctx.moveTo(s.a.sx,s.a.sy);bctx.lineTo(mx+nx*wd,my+ny*wd);bctx.lineTo(s.c.sx,s.c.sy);bctx.lineTo(mx-nx*wd,my-ny*wd);bctx.closePath();
     bctx.fillStyle=sel?'rgba(255,160,40,0.55)':'rgba(120,160,215,0.45)';bctx.fill();bctx.lineWidth=sel?2:1.2;bctx.strokeStyle=sel?'#ffb347':'#a9c4ea';bctx.stroke();
     bctx.beginPath();bctx.arc(s.a.sx,s.a.sy,3,0,6.283);bctx.fillStyle=sel?'#ffb347':'#dfe9f7';bctx.fill();});}
+
+/* modal handlers */
+let lastM={x:0,y:0};
+window.addEventListener('mousemove',e=>{lastM={x:e.clientX,y:e.clientY};const m=BS.modal;if(!m)return;
+  const dx=e.clientX-m.sx,dy=e.clientY-m.sy,b=BS.bones[m.i];
+  if(m.type==='R'){const f=getCameraBasis().forward;const Mi=minv(lin(BS.worldM()));const a=vnorm([Mi[0]*f[0]+Mi[4]*f[1]+Mi[8]*f[2],Mi[1]*f[0]+Mi[5]*f[1]+Mi[9]*f[2],Mi[2]*f[0]+Mi[6]*f[1]+Mi[10]*f[2]]);BS.applyRotate(m.i,m.rot0,a,dx*0.012);}
+  else{const {right,up}=getCameraBasis();const k=state.camDistance*0.0018;BS.applyMove(m.i,m.loc0,[(right[0]*dx-up[0]*dy)*k,(right[1]*dx-up[1]*dy)*k,(right[2]*dx-up[2]*dy)*k]);}
+  BS.update();refreshPanel();e.stopImmediatePropagation();},true);
+window.addEventListener('mousedown',e=>{if(!BS.modal)return;BS.modal=null;showToast('Bone pose confirmed');e.stopImmediatePropagation();e.preventDefault();},true);
+window.addEventListener('keydown',e=>{
+  const tag=(e.target&&e.target.tagName)||'';if(/INPUT|TEXTAREA|SELECT/.test(tag))return;const k=e.key.toLowerCase();
+  if(BS.modal){if(e.key==='Escape'||e.key==='Enter'){const m=BS.modal;if(e.key==='Escape'){const b=BS.bones[m.i];b.rot=m.rot0.slice();b.loc=m.loc0.slice();BS.update();refreshPanel();showToast('Bone pose cancelled');}else showToast('Bone pose confirmed');BS.modal=null;}e.stopImmediatePropagation();e.preventDefault();return;}
+  if(!BS.active||BS.sel<0||!BS.bones[BS.sel]||BS.bones[BS.sel].removed||!BS.show||state.interactionMode==='SCULPT')return;
+  if(k==='r'||k==='g'){const b=BS.bones[BS.sel];BS.modal={type:k==='r'?'R':'G',i:BS.sel,sx:lastM.x,sy:lastM.y,rot0:b.rot.slice(),loc0:(b.loc||[0,0,0]).slice()};showToast(k==='r'?'Rotate bone: move mouse, click to confirm, Esc to cancel':'Move bone: move mouse, click to confirm, Esc to cancel');e.stopImmediatePropagation();e.preventDefault();}
+  else if(k==='x'||e.key==='Delete'||k==='s'){showToast('A bone is selected: use R / G, or the Bones panel. Click empty space to select objects again.');e.stopImmediatePropagation();e.preventDefault();}
+},true);
 window.addEventListener('mousedown',e=>{
   if(e.button!==0||!BS.bones.length||!BS.show||e.target!==document.getElementById('gizmo-overlay-canvas')||state.interactionMode==='SCULPT'||state.modalAction||e.altKey)return;
   const S=boneScreen();const sx=e.clientX-S.rect.left,sy=e.clientY-S.rect.top;const aspect=Math.max(0.1,canvas.width/Math.max(1,canvas.height));const {viewProj}=getViewProjMatrix(aspect);
   let best=-1,bd=9;boneSegments(viewProj,S.w,S.h).forEach(s=>{const d=distToSegment2D(sx,sy,s.a.sx,s.a.sy,s.c.sx,s.c.sy);if(d<bd){bd=d;best=s.i;}});
-  if(best>=0){BS.sel=best;refreshPanel();e.stopImmediatePropagation();e.preventDefault();}
+  if(best>=0){BS.sel=best;BS.active=true;refreshPanel();showToast('Bone selected: R rotate, G move, click to confirm, Esc cancel');e.stopImmediatePropagation();e.preventDefault();}
+  else BS.active=false;
 },true);
+
+/* ---- Interactive bone posing (R rotate, G move) ---- */
+const lin=m=>{const o=new Float64Array(m);o[12]=o[13]=o[14]=0;o[3]=o[7]=o[11]=0;o[15]=1;return o;};
+function axisAngleM(a,ang){const c=Math.cos(ang),s=Math.sin(ang),t=1-c,x=a[0],y=a[1],z=a[2];
+  return new Float64Array([t*x*x+c,t*x*y+s*z,t*x*z-s*y,0, t*x*y-s*z,t*y*y+c,t*y*z+s*x,0, t*x*z+s*y,t*y*z-s*x,t*z*z+c,0, 0,0,0,1]);}
+function eulerFromM(m){const r=180/Math.PI;return [Math.atan2(m[6],m[10])*r,Math.asin(Math.max(-1,Math.min(1,-m[2])))*r,Math.atan2(m[1],m[0])*r];}
+BS.poseFrame=(i)=>{const b=BS.bones[i];const Gp=b.parent>=0?BS.bones[b.parent].G:M_id();return mmul(lin(Gp),lin(b.restLocal));};
+BS.applyRotate=(i,rot0,axisLocal,ang)=>{const P=BS.poseFrame(i),Pi=minv(P);const R0=eulerM(rot0[0],rot0[1],rot0[2]);
+  const Rn=mmul(Pi,mmul(axisAngleM(axisLocal,ang),mmul(P,R0)));BS.bones[i].rot=eulerFromM(Rn);};
+BS.applyMove=(i,loc0,dWorld)=>{const Mi=minv(lin(BS.worldM()));const dl=[Mi[0]*dWorld[0]+Mi[4]*dWorld[1]+Mi[8]*dWorld[2],Mi[1]*dWorld[0]+Mi[5]*dWorld[1]+Mi[9]*dWorld[2],Mi[2]*dWorld[0]+Mi[6]*dWorld[1]+Mi[10]*dWorld[2]];
+  const Pi=minv(BS.poseFrame(i));BS.bones[i].loc=[loc0[0]+Pi[0]*dl[0]+Pi[4]*dl[1]+Pi[8]*dl[2],loc0[1]+Pi[1]*dl[0]+Pi[5]*dl[1]+Pi[9]*dl[2],loc0[2]+Pi[2]*dl[0]+Pi[6]*dl[1]+Pi[10]*dl[2]];};
+
 let panel=null;
 function mkEl(t,css,html){const e=document.createElement(t);if(css)e.style.cssText=css;if(html!=null)e.innerHTML=html;return e;}
 function buildPanel(){if(panel)return;
@@ -11021,13 +11051,13 @@ function buildPanel(){if(panel)return;
   <label><input type="checkbox" id="bn-par" checked> Parent to selected bone</label>
   <div style="margin:4px 0"><button id="bn-add">Add bone</button> <button id="bn-del">Delete bone</button></div>
   <div><button id="bn-bind" title="Weights each vertex of the selected mesh to the nearest bones">Bind selected mesh (auto weights)</button></div>
-  <div style="color:#888;margin-top:4px">Click a bone in the viewport to select it. Bones draw in front of the model.</div>`;
+  <div style="color:#888;margin-top:4px">Click a bone in the viewport to select it. Bones follow the model when you move it. With a bone selected: R rotates, G moves (click to confirm, Esc cancels).</div>`;
   document.body.appendChild(panel);const $=id=>document.getElementById(id);
   $('bn-show').onchange=e=>{BS.show=e.target.checked;state.needsRender=true;};
   $('bn-list').onchange=e=>{BS.sel=parseInt(e.target.value,10);refreshPanel();};
   [0,1,2].forEach(k=>{const set=v=>{if(BS.sel<0)return;BS.bones[BS.sel].rot[k]=parseFloat(v)||0;$('bn-r'+k).value=v;$('bn-n'+k).value=v;BS.update();};$('bn-r'+k).oninput=e=>set(e.target.value);$('bn-n'+k).onchange=e=>set(e.target.value);});
-  $('bn-reset').onclick=()=>{if(BS.sel>=0){BS.bones[BS.sel].rot=[0,0,0];BS.update();refreshPanel();}};
-  $('bn-resetall').onclick=()=>{BS.bones.forEach(b=>b.rot=[0,0,0]);BS.update();refreshPanel();};
+  $('bn-reset').onclick=()=>{if(BS.sel>=0){BS.bones[BS.sel].rot=[0,0,0];BS.bones[BS.sel].loc=[0,0,0];BS.update();refreshPanel();}};
+  $('bn-resetall').onclick=()=>{BS.bones.forEach(b=>{b.rot=[0,0,0];b.loc=[0,0,0];});BS.update();refreshPanel();};
   $('bn-add').onclick=()=>{const g=id=>parseFloat($(id).value)||0;let head=[g('bn-hx'),g('bn-hy'),g('bn-hz')],tail=[g('bn-tx'),g('bn-ty'),g('bn-tz')],par=-1;
     if($('bn-par').checked&&BS.sel>=0&&!BS.bones[BS.sel].removed){const p=BS.bones[BS.sel];const t=mpt(p.restG,p.tailLocal);if(head[0]===0&&head[1]===0&&head[2]===0){head=t;tail=[t[0],t[1],t[2]+0.5];}par=BS.sel;}
     BS.addBone(head,tail,par);refreshPanel();};
