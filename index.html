@@ -10697,35 +10697,66 @@ requestAnimationFrame(mainLoop);
     let q=12,json=null,bin=null;
     while(q<buf.byteLength){const len=dv.getUint32(q,true),type=dv.getUint32(q+4,true);const data=buf.slice(q+8,q+8+len);
       if(type===0x4E4F534A)json=JSON.parse(new TextDecoder().decode(data));else if(type===0x004E4942)bin=data;q+=8+len;}
-    const readAcc=(ai)=>{const a=json.accessors[ai],v=json.bufferViews[a.bufferView];const nc={SCALAR:1,VEC2:2,VEC3:3,VEC4:4}[a.type];
-      const base=(v.byteOffset||0)+(a.byteOffset||0);const C={5126:Float32Array,5125:Uint32Array,5123:Uint16Array,5121:Uint8Array}[a.componentType];
-      const stride=v.byteStride||nc*C.BYTES_PER_ELEMENT;const out=new C(a.count*nc);
-      if(stride===nc*C.BYTES_PER_ELEMENT)out.set(new C(bin,base,a.count*nc));
-      else{const d=new DataView(bin);for(let i=0;i<a.count;i++)for(let j=0;j<nc;j++){const o=base+i*stride+j*C.BYTES_PER_ELEMENT;out[i*nc+j]=a.componentType===5126?d.getFloat32(o,true):a.componentType===5125?d.getUint32(o,true):a.componentType===5123?d.getUint16(o,true):d.getUint8(o);}}
+    const readAcc=(ai)=>{const a=json.accessors[ai];const nc={SCALAR:1,VEC2:2,VEC3:3,VEC4:4}[a.type];
+      const C={5126:Float32Array,5125:Uint32Array,5123:Uint16Array,5121:Uint8Array,5120:Int8Array,5122:Int16Array}[a.componentType];
+      const out=new Float32Array(a.count*nc);if(a.bufferView==null)return out;
+      const v=json.bufferViews[a.bufferView];const base=(v.byteOffset||0)+(a.byteOffset||0);const stride=v.byteStride||nc*C.BYTES_PER_ELEMENT;
+      const d=new DataView(bin);const norm=a.normalized&&a.componentType!==5126;const den={5121:255,5123:65535,5120:127,5122:32767}[a.componentType]||1;
+      for(let i=0;i<a.count;i++)for(let j=0;j<nc;j++){const o=base+i*stride+j*C.BYTES_PER_ELEMENT;let x;
+        switch(a.componentType){case 5126:x=d.getFloat32(o,true);break;case 5125:x=d.getUint32(o,true);break;case 5123:x=d.getUint16(o,true);break;case 5121:x=d.getUint8(o);break;case 5120:x=d.getInt8(o);break;default:x=d.getInt16(o,true);}
+        out[i*nc+j]=norm?x/den:x;}
       return out;};
     const fromY=(x,y,z)=>[x,-z,y];
-    const P=[],N=[],U=[];let color=null;
+    const buckets=new Map();
     const addMesh=(mi,M)=>{json.meshes[mi].primitives.forEach(pr=>{if(pr.mode!==undefined&&pr.mode!==4)return;
       const pa=readAcc(pr.attributes.POSITION);const idx=pr.indices!=null?readAcc(pr.indices):Array.from({length:pa.length/3},(_,i)=>i);
       const na=pr.attributes.NORMAL!=null?readAcc(pr.attributes.NORMAL):null;const ua=pr.attributes.TEXCOORD_0!=null?readAcc(pr.attributes.TEXCOORD_0):null;
-      if(color==null&&pr.material!=null){const m=json.materials&&json.materials[pr.material];if(m&&m.pbrMetallicRoughness&&m.pbrMetallicRoughness.baseColorFactor)color=m.pbrMetallicRoughness.baseColorFactor;}
-      const tx=(i)=>{const x=pa[i*3],y=pa[i*3+1],z=pa[i*3+2];const t=M?[M[0]*x+M[4]*y+M[8]*z+M[12],M[1]*x+M[5]*y+M[9]*z+M[13],M[2]*x+M[6]*y+M[10]*z+M[14]]:[x,y,z];return fromY(...t);};
-      for(let t=0;t<idx.length;t+=3)for(let k=0;k<3;k++){const i=idx[t+k];P.push(...tx(i));
-        if(na)N.push(...fromY(na[i*3],na[i*3+1],na[i*3+2]));if(ua)U.push(ua[i*2],1-ua[i*2+1]);else U.push(0,0);}
+      const key=pr.material!=null?pr.material:-1;let B=buckets.get(key);if(!B){B={P:[],N:[],U:[],hasN:true,mat:key};buckets.set(key,B);}
+      if(!na)B.hasN=false;
+      const tp=(i)=>{const x=pa[i*3],y=pa[i*3+1],z=pa[i*3+2];return M?[M[0]*x+M[4]*y+M[8]*z+M[12],M[1]*x+M[5]*y+M[9]*z+M[13],M[2]*x+M[6]*y+M[10]*z+M[14]]:[x,y,z];};
+      const rot=(x,y,z)=>M?[M[0]*x+M[4]*y+M[8]*z,M[1]*x+M[5]*y+M[9]*z,M[2]*x+M[6]*y+M[10]*z]:[x,y,z];
+      for(let t=0;t<idx.length;t+=3)for(let k=0;k<3;k++){const i=idx[t+k];B.P.push(...fromY(...tp(i)));
+        if(na){const r=rot(na[i*3],na[i*3+1],na[i*3+2]);const l=Math.hypot(...r)||1;B.N.push(...fromY(r[0]/l,r[1]/l,r[2]/l));}
+        if(ua)B.U.push(ua[i*2],1-ua[i*2+1]);else B.U.push(0,0);}
     });};
-    const walk=(ni,parent)=>{const n=json.nodes[ni];let M=Mat4.identity();
+    const walk=(ni,parent)=>{const n=json.nodes[ni];let M;
       if(n.matrix)M=new Float32Array(n.matrix);else{const T=n.translation||[0,0,0],S=n.scale||[1,1,1],R=n.rotation||[0,0,0,1];const[x,y,z,w]=R;
         const r=[1-2*(y*y+z*z),2*(x*y+z*w),2*(x*z-y*w),0,2*(x*y-z*w),1-2*(x*x+z*z),2*(y*z+x*w),0,2*(x*z+y*w),2*(y*z-x*w),1-2*(x*x+y*y),0];
         M=new Float32Array([r[0]*S[0],r[1]*S[0],r[2]*S[0],0,r[4]*S[1],r[5]*S[1],r[6]*S[1],0,r[8]*S[2],r[9]*S[2],r[10]*S[2],0,T[0],T[1],T[2],1]);}
       const W=parent?Mat4.multiply(parent,M):M;if(n.mesh!=null)addMesh(n.mesh,W);(n.children||[]).forEach(c=>walk(c,W));};
     const sc=json.scenes[json.scene||0];(sc.nodes||[]).forEach(n=>walk(n,null));
-    if(!P.length)throw new Error('no triangles');
+    if(!buckets.size)throw new Error('no triangles');
+    let mn=[1e30,1e30,1e30],mx=[-1e30,-1e30,-1e30];
+    buckets.forEach(B=>{for(let i=0;i<B.P.length;i+=3)for(let j=0;j<3;j++){mn[j]=Math.min(mn[j],B.P[i+j]);mx[j]=Math.max(mx[j],B.P[i+j]);}});
+    const maxDim=Math.max(mx[0]-mn[0],mx[1]-mn[1],mx[2]-mn[2])||1,sf=2.6/maxDim,cx=(mn[0]+mx[0])/2,cy=(mn[1]+mx[1])/2;
     pushUndoSnapshot();
-    const hex=color?'#'+color.slice(0,3).map(v=>Math.round(Math.min(1,v)*255).toString(16).padStart(2,'0')).join(''):'#b8b8b8';
-    const pa=new Float32Array(P);const na=N.length===P.length?new Float32Array(N):recomputeNormals(pa);
-    const obj=createSceneObject(name||'GLB',pa,na,new Float32Array(U),hex,'MESH');
-    normalizeObjectBounds(obj,2.6);fitViewportFull();showToast('Imported '+name+' ('+obj.triCount.toLocaleString()+' tris)');
+    let n=0,texCount=0;const total=buckets.size;
+    buckets.forEach(B=>{
+      const P=new Float32Array(B.P.length);for(let i=0;i<P.length;i+=3){P[i]=(B.P[i]-cx)*sf;P[i+1]=(B.P[i+1]-cy)*sf;P[i+2]=(B.P[i+2]-mn[2])*sf;}
+      const N=B.hasN?new Float32Array(B.N):recomputeNormals(P);
+      const m=B.mat>=0&&json.materials?json.materials[B.mat]:null;const pbr=m&&m.pbrMetallicRoughness||{};
+      let ti=pbr.baseColorTexture?pbr.baseColorTexture.index:null;
+      let imgIdx=(ti!=null&&json.textures&&json.textures[ti])?json.textures[ti].source:null;
+      if(imgIdx==null&&m&&m.extensions&&m.extensions.KHR_materials_pbrSpecularGlossiness&&m.extensions.KHR_materials_pbrSpecularGlossiness.diffuseTexture){ti=m.extensions.KHR_materials_pbrSpecularGlossiness.diffuseTexture.index;imgIdx=json.textures[ti].source;}
+      const cf=pbr.baseColorFactor||[1,1,1,1];
+      const hex=imgIdx!=null?'#ffffff':'#'+cf.slice(0,3).map(v=>Math.round(Math.min(1,Math.pow(v,1/2.2))*255).toString(16).padStart(2,'0')).join('');
+      const nm=(m&&m.name)||(total>1?name+'_'+(++n):name);
+      const obj=createSceneObject(nm,P,N,new Float32Array(B.U),hex,'MESH');
+      if(pbr.metallicFactor!=null)obj.metallic=pbr.metallicFactor;if(pbr.roughnessFactor!=null)obj.roughness=pbr.roughnessFactor;
+      if(imgIdx!=null){const im=json.images[imgIdx];let url=null;
+        if(im.bufferView!=null){const v=json.bufferViews[im.bufferView];const blob=new Blob([new Uint8Array(bin,v.byteOffset||0,v.byteLength)],{type:im.mimeType||'image/png'});
+          const fr=new FileReader();fr.onload=()=>loadTex(obj,fr.result);fr.readAsDataURL(blob);}
+        else if(im.uri&&im.uri.startsWith('data:'))loadTex(obj,im.uri);
+        else showToast('Texture "'+im.uri+'" is external; use a .glb with embedded textures');
+        texCount++;}
+    });
+    fitViewportFull();
+    showToast('Imported '+name+' ('+total+' material'+(total>1?'s':'')+', '+texCount+' textured)');
   }
+  function loadTex(obj,dataUrl){const img=new Image();img.onload=()=>{applyTextureToObjectFromImage(obj,img,dataUrl);
+      const w=img.width,h=img.height;if((w&(w-1))===0&&(h&(h-1))===0){gl.bindTexture(gl.TEXTURE_2D,obj.texture);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.REPEAT);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.REPEAT);}
+      setShadingMode('MATERIAL');state.needsRender=true;};
+    img.onerror=()=>showToast('Could not decode embedded texture');img.src=dataUrl;}
 
   /* ---- Animation render to video ---- */
   let rec=null;
