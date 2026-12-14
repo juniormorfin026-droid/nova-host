@@ -10744,8 +10744,9 @@ requestAnimationFrame(mainLoop);
       const obj=createSceneObject(nm,P,N,new Float32Array(B.U),hex,'MESH');
       if(pbr.metallicFactor!=null)obj.metallic=pbr.metallicFactor;if(pbr.roughnessFactor!=null)obj.roughness=pbr.roughnessFactor;
       if(imgIdx!=null){const im=json.images[imgIdx];let url=null;
-        if(im.bufferView!=null){const v=json.bufferViews[im.bufferView];const blob=new Blob([new Uint8Array(bin,v.byteOffset||0,v.byteLength)],{type:im.mimeType||'image/png'});
-          const fr=new FileReader();fr.onload=()=>loadTex(obj,fr.result);fr.readAsDataURL(blob);}
+        if(im.bufferView!=null){const v=json.bufferViews[im.bufferView];const bytes=new Uint8Array(bin,v.byteOffset||0,v.byteLength);
+          const mime=sniffMime(bytes,im.mimeType);const blob=new Blob([bytes],{type:mime});
+          const fr=new FileReader();fr.onload=()=>loadTex(obj,fr.result,blob,bytes);fr.readAsDataURL(blob);}
         else if(im.uri&&im.uri.startsWith('data:'))loadTex(obj,im.uri);
         else showToast('Texture "'+im.uri+'" is external; use a .glb with embedded textures');
         texCount++;}
@@ -10754,10 +10755,40 @@ requestAnimationFrame(mainLoop);
     console.log('GLB import',diag,json);
     showToast('Imported '+name+': '+total+' material(s), '+diag.imgs+' image(s) in file, '+texCount+' textured, '+diag.noUV+' primitive(s) without UVs'+(diag.ext?' | ext: '+diag.ext:''));
   }
-  function loadTex(obj,dataUrl){const img=new Image();img.onload=()=>{try{applyTextureToObjectFromImage(obj,img,dataUrl);}catch(err){console.error(err);showToast('Texture apply failed: '+err.message);}
-      const w=img.width,h=img.height;if((w&(w-1))===0&&(h&(h-1))===0){gl.bindTexture(gl.TEXTURE_2D,obj.texture);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.REPEAT);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.REPEAT);}
-      setShadingMode('MATERIAL');state.needsRender=true;};
-    img.onerror=()=>showToast('Could not decode embedded texture (format unsupported by this browser)');img.src=dataUrl;}
+  function sniffMime(b,fallback){
+    if(b[0]===0x89&&b[1]===0x50&&b[2]===0x4E&&b[3]===0x47)return 'image/png';
+    if(b[0]===0xFF&&b[1]===0xD8)return 'image/jpeg';
+    if(b[0]===0x52&&b[1]===0x49&&b[2]===0x46&&b[3]===0x46&&b[8]===0x57&&b[9]===0x45)return 'image/webp';
+    if(b[0]===0xAB&&b[1]===0x4B&&b[2]===0x54&&b[3]===0x58)return 'image/ktx2';
+    if(b[0]===0x47&&b[1]===0x49&&b[2]===0x46)return 'image/gif';
+    return fallback||'image/png';
+  }
+  function finishTex(obj,src,w,h){
+    if((w&(w-1))===0&&(h&(h-1))===0){gl.bindTexture(gl.TEXTURE_2D,obj.texture);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.REPEAT);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.REPEAT);}
+    setShadingMode('MATERIAL');state.needsRender=true;showToast('Texture applied to '+obj.name+' ('+w+'x'+h+')');
+  }
+  function loadTex(obj,dataUrl,blob,bytes){
+    const hex=bytes?Array.from(bytes.slice(0,8)).map(x=>x.toString(16).padStart(2,'0')).join(' '):'';
+    if(bytes&&sniffMime(bytes)==='image/ktx2'){showToast('Texture is KTX2/Basis compressed - browsers cannot decode it here. Re-export the GLB with PNG/JPEG textures.');return;}
+    const img=new Image();
+    img.onload=()=>{try{applyTextureToObjectFromImage(obj,img,dataUrl);finishTex(obj,img,img.width,img.height);}catch(err){console.error(err);showToast('Texture apply failed: '+err.message);}};
+    img.onerror=()=>{
+      if(!blob||!window.createImageBitmap){showToast('Could not decode texture (bytes: '+hex+')');return;}
+      createImageBitmap(blob,{imageOrientation:'flipY',premultiplyAlpha:'none'}).then(bmp=>{
+        try{
+          if(!obj.texture)obj.texture=gl.createTexture();
+          gl.bindTexture(gl.TEXTURE_2D,obj.texture);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);
+          gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,bmp);
+          const w=bmp.width,h=bmp.height,p2=(w&(w-1))===0&&(h&(h-1))===0;
+          if(p2){gl.generateMipmap(gl.TEXTURE_2D);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);}else gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
+          gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+          gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,p2?gl.REPEAT:gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,p2?gl.REPEAT:gl.CLAMP_TO_EDGE);
+          obj.textureDataUrl=dataUrl;updateTexturePreviewUI(obj);finishTex(obj,bmp,w,h);
+        }catch(err){console.error(err);showToast('Texture upload failed: '+err.message);}
+      }).catch(err=>{console.error(err);showToast('Could not decode texture (first bytes: '+hex+') - '+(err&&err.message||err));});
+    };
+    img.src=dataUrl;
+  }
 
   /* ---- Animation render to video ---- */
   let rec=null;
