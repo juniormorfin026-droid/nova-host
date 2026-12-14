@@ -5763,6 +5763,7 @@ function setShadingMode(mode) {
   else if (mode === 'SOLID') document.getElementById('shade-solid').classList.add('active');
   else if (mode === 'MATERIAL') document.getElementById('shade-mat').classList.add('active');
   else if (mode === 'RENDERED') document.getElementById('shade-render').classList.add('active');
+  resizeCanvasToContainer();
   state.needsRender = true;
   showToast('Viewport Shading: ' + mode);
 }
@@ -6655,6 +6656,7 @@ function getCameraBasis() {
 }
 
 function getViewProjMatrix(aspect) {
+  if (state.viewCam && getSceneCameraObject()) { const d = camCore(getSceneCameraObject(), aspect, 'view'); return { viewProj: Mat4.multiply(d.proj, d.view), eye: d.eye, forward: d.forward, right: d.right, up: d.up }; }
   const { eye, forward, right, up } = getCameraBasis();
   const view = Mat4.lookAt(eye, state.camTarget, [0, 0, 1]);
   let proj;
@@ -6857,6 +6859,7 @@ function applyGizmoDrag(sx, sy) {
 function getRayFromScreen(sx, sy, width, height) {
   const ndcX = (sx / width) * 2 - 1;
   const ndcY = -((sy / height) * 2 - 1);
+  if (state.viewCam && getSceneCameraObject()) { const d = camCore(getSceneCameraObject(), width / Math.max(1, height), 'view'); if (d.ortho) { return { ro: [d.eye[0] + d.right[0] * ndcX * d.orthoH * d.aspect + d.up[0] * ndcY * d.orthoH, d.eye[1] + d.right[1] * ndcX * d.orthoH * d.aspect + d.up[1] * ndcY * d.orthoH, d.eye[2] + d.right[2] * ndcX * d.orthoH * d.aspect + d.up[2] * ndcY * d.orthoH], rd: d.forward }; } const px = ndcX * d.tanX, py = ndcY * d.tanY; const dx = d.forward[0] + d.right[0] * px + d.up[0] * py, dy = d.forward[1] + d.right[1] * px + d.up[1] * py, dz = d.forward[2] + d.right[2] * px + d.up[2] * py; const dl = Math.hypot(dx, dy, dz) || 1; return { ro: d.eye, rd: [dx / dl, dy / dl, dz / dl] }; }
   const { eye, forward, right, up } = getCameraBasis();
 
   if (state.isOrtho) {
@@ -7737,7 +7740,7 @@ window.addEventListener('keydown', (e) => {
   if (key === '3' || e.code === 'Numpad3') { e.preventDefault(); setCameraPreset('RIGHT'); return; }
   if (key === '7' || e.code === 'Numpad7') { e.preventDefault(); setCameraPreset('TOP'); return; }
   if (key === '5' || e.code === 'Numpad5') { e.preventDefault(); toggleOrthoPersp(); return; }
-  if (e.code === 'Numpad0') { e.preventDefault(); setCameraPreset('PERSP'); return; }
+  if (e.code === 'Numpad0') { e.preventDefault(); if (e.ctrlKey && e.altKey) { alignCameraToView(); return; } if (e.ctrlKey) { setActiveCameraFromSelection(); return; } toggleCameraView(); return; }
   if (key === '.' || e.code === 'NumpadDecimal') { e.preventDefault(); focusSelected(); return; }
   if (e.key === 'F12') { e.preventDefault(); renderSnapshot(); return; }
 });
@@ -7747,7 +7750,7 @@ function resizeCanvasToContainer() {
   if (!container) return;
   const w = Math.max(10, container.clientWidth);
   const h = Math.max(10, container.clientHeight);
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const dpr = (state.shadingMode === 'SOLID' && state.solidFast !== false) ? Math.min(window.devicePixelRatio || 1, 1) * (state.solidScale || 1) : Math.min(window.devicePixelRatio || 1, 2);
 
   canvas.width = Math.floor(w * dpr);
   canvas.height = Math.floor(h * dpr);
@@ -7775,6 +7778,7 @@ function renderGLLegacy() {
     shadowFboReady &&
     activeShadowLight &&
     re.wbShadow &&
+    !(state.shadingMode === 'SOLID' && state.solidFast !== false) &&
     state.shadingMode !== 'WIRE' &&
     state.interactionMode !== 'WIREFRAME'
   );
@@ -8020,7 +8024,7 @@ function updateOverlayLabels() {
   const statsEl = document.getElementById('vp-stats-label');
   const obj = getSelectedObject();
 
-  perspEl.textContent = state.isOrtho ? 'Orthographic View' : 'User Perspective';
+  perspEl.textContent = (state.viewCam && getSceneCameraObject()) ? 'Camera Perspective' : (state.isOrtho ? 'Orthographic View' : 'User Perspective');
   activeEl.textContent = `(1) Collection | ${obj ? obj.name : 'None'}`;
 
   let totalVerts = 0, totalTris = 0;
@@ -8095,6 +8099,9 @@ const OPERATOR_COMMANDS = [
   { label: 'Add Sun Light', shortcut: '', category: 'Add', run: () => addHelperEntity('LIGHT', 'SunLight', 'SUN') },
   { label: 'Add Spot Light', shortcut: '', category: 'Add', run: () => addHelperEntity('LIGHT', 'SpotLight', 'SPOT') },
   { label: 'Add Area Light', shortcut: '', category: 'Add', run: () => addHelperEntity('LIGHT', 'AreaLight', 'AREA') },
+  { label: 'View Through Camera', shortcut: 'Numpad 0', category: 'View', run: () => toggleCameraView() },
+  { label: 'Align Camera to View', shortcut: 'Ctrl+Alt+Numpad 0', category: 'View', run: () => alignCameraToView() },
+  { label: 'Set Active Camera', shortcut: 'Ctrl+Numpad 0', category: 'View', run: () => setActiveCameraFromSelection() },
   { label: 'Add Camera', shortcut: '', category: 'Add', run: () => addHelperEntity('CAMERA', 'Camera') },
   { label: 'Toggle Shadows', shortcut: '', category: 'Render', run: () => setShadowEnabledState(!state.renderEngine.wbShadow) },
   { label: 'Frame All', shortcut: 'Home', category: 'View', run: () => fitViewportFull() },
@@ -9257,6 +9264,7 @@ function fallbackSunLight() {
 
 // Scene camera (F12) or viewport camera
 function getViewportCameraData(aspect) {
+  if (state.viewCam && getSceneCameraObject()) return camCore(getSceneCameraObject(), aspect, 'view');
   const cam = getCameraBasis();
   const view = Mat4.lookAt(cam.eye, state.camTarget, [0, 0, 1]);
   let proj, tanY, tanX, orthoH = 0;
@@ -9280,11 +9288,12 @@ function getViewportCameraData(aspect) {
 function getSceneCameraObject() {
   const cams = state.objects.filter(o => o.entityType === 'CAMERA' && o.visible !== false);
   if (!cams.length) return null;
-  return cams.find(c => c.id === state.selectedId) || cams[0];
+  return cams.find(c => c.id === state.activeCamId) || cams[0];
 }
 function getRenderCameraData(aspect) {
   const co = getSceneCameraObject();
   if (!co) return getViewportCameraData(aspect);
+  return camCore(co, aspect, 'render');
   const b = eulerBasis(co);
   const fwd = [-b.z[0], -b.z[1], -b.z[2]];
   const eye = [co.pos[0], co.pos[1], co.pos[2]];
@@ -9431,7 +9440,8 @@ function renderSamplePass(T, cfg, sIdx) {
 
   // ----- lights & shadows -----
   let lights = [];
-  const shadowsOn = !!re.wbShadow;
+  const solidFast = cfg.pipe === 'WB_SOLID' && state.solidFast !== false;
+  const shadowsOn = !solidFast && !!re.wbShadow;
   if (isWB) {
     const d = [0.55, -0.65, 0.85]; const l = Math.hypot(...d);
     lights = [{ obj: null, type: 'SUN', typeInt: 1, pos: d.map(v => v * 10 / l), dir: d.map(v => -v / l), color: [1, 1, 1], power: 1, radius: 0, shadow: true }];
@@ -9525,7 +9535,7 @@ function renderSamplePass(T, cfg, sIdx) {
     uShadowTexel: 1.0 / SHADOW_MAP_SIZE,
     uWorldColor: new Float32Array(wc), uEnvMode: isMP ? 1 : 0, uSsrOn: ssrOn ? 1 : 0,
     uWbLight: re.wbLighting === 'FLAT' ? 2 : (re.wbLighting === 'MATCAP' ? 1 : 0),
-    uWbMatcap: MATCAP_IDS[re.wbMatcap || 'BASIC'] || 0, uWbSpec: re.wbSpecular !== false ? 1 : 0,
+    uWbMatcap: MATCAP_IDS[re.wbMatcap || 'BASIC'] || 0, uWbSpec: (re.wbSpecular !== false && !solidFast) ? 1 : 0,
     uViewRot: viewRot, uWbShadowDir: new Float32Array(lights[0] ? lights[0].pos : [0, 0, 1]),
     uWbShadowIntensity: re.wbShadowIntensity ?? 0.5
   });
@@ -9576,7 +9586,7 @@ function renderSamplePass(T, cfg, sIdx) {
   if (isWB) {
     gl.useProgram(GP.wbpost.p); recon(GP.wbpost);
     bindTex(2, T.scene.tex); gpuSet(GP.wbpost, 'uScene', 2);
-    gpuSetAll(GP.wbpost, { uCavity: (re.wbCavity && !xray) ? 1 : 0, uRidge: re.wbCavityRidge ?? 1.0, uValley: re.wbCavityValley ?? 1.0, uCavRadius: re.wbCavityRadius ?? 1.5, uSeed: seed });
+    gpuSetAll(GP.wbpost, { uCavity: (re.wbCavity && !xray && !solidFast) ? 1 : 0, uRidge: re.wbCavityRidge ?? 1.0, uValley: re.wbCavityValley ?? 1.0, uCavRadius: re.wbCavityRadius ?? 1.5, uSeed: seed });
     drawQuad(GP.wbpost);
   } else {
     gl.useProgram(GP.combine.p); recon(GP.combine);
@@ -9676,7 +9686,7 @@ function drawViewportOverlays(T, cam, vpUnjittered) {
   const re = state.renderEngine;
   const sel = getSelectedObject();
   const selIsMesh = sel && sel.entityType === 'MESH' && sel.visible && sel.positions && sel.positions.length >= 9;
-  const wbOutline = (state.shadingMode === 'SOLID' || (state.shadingMode === 'RENDERED' && re.engine === 'WORKBENCH')) && re.wbOutline !== false;
+  const wbOutline = (state.shadingMode === 'SOLID' || (state.shadingMode === 'RENDERED' && re.engine === 'WORKBENCH')) && re.wbOutline !== false && !(state.shadingMode === 'SOLID' && state.solidFast !== false);
   const drawSel = !!(state.showOverlays && state.overlayOpts.outline && selIsMesh);
   if (drawSel || wbOutline) {
     gl.disable(gl.DEPTH_TEST); gl.depthMask(false);
@@ -9782,7 +9792,7 @@ function renderGL() {
 
   const isWB = pipe === 'WB_SOLID' || pipe === 'WB_RENDER';
   const maxS = isWB ? Math.min(re.viewportSamples || 16, 32) : Math.min(re.viewportSamples || 16, 64);
-  GPUacc.target = cycFallback ? 1 : Math.max(1, maxS);
+  GPUacc.target = (cycFallback || (pipe === 'WB_SOLID' && state.solidFast !== false)) ? 1 : Math.max(1, maxS);
   const sIdx = GPUacc.count;
   const r = renderSamplePass(T, cfg, sIdx);
   drawFinalTo(T, cfg, null, w, h, sIdx < 2);
@@ -11135,6 +11145,211 @@ function refreshPanel(){buildPanel();const $=id=>document.getElementById(id);con
 BS.openPanel=()=>{buildPanel();panel.style.display='block';refreshPanel();};
 window.addEventListener('load',()=>{buildPanel();drawBones();});
 window.BoneSys=BS;
+})();
+</script>
+
+
+<script>
+/* ===== Camera system (Blender-style): active camera, lens/sensor/clip/ortho, resolution, passepartout, lock-to-view, camera gizmos ===== */
+(function(){
+  const norm=a=>{const l=Math.hypot(a[0],a[1],a[2])||1;return [a[0]/l,a[1]/l,a[2]/l];};
+  const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+  const eulerFromBasis=(x,y,z)=>{const ry=-Math.asin(Math.max(-1,Math.min(1,x[2])));const rx=Math.atan2(y[2],z[2]);const rz=Math.atan2(x[1],x[0]);const d=180/Math.PI;return [rx*d,ry*d,rz*d];};
+  window.camEulerFromForward=function(f){f=norm(f);let r=cross(f,[0,0,1]);if(Math.hypot(r[0],r[1],r[2])<1e-4)r=[1,0,0];r=norm(r);const u=cross(r,f);return eulerFromBasis(r,u,[-f[0],-f[1],-f[2]]);};
+  const P=(co)=>({lens:Math.max(8,parseFloat(co.camLens)||50),sensor:Math.max(4,parseFloat(co.camSensor)||36),near:Math.max(0.001,parseFloat(co.camNear)||0.1),far:Math.max(1,parseFloat(co.camFar)||300),ortho:!!co.camOrtho,oscale:Math.max(0.01,parseFloat(co.camOrthoScale)||6)});
+  const resA=()=>{const re=state.renderEngine||{};return Math.max(0.1,(re.resX||1920)/Math.max(1,(re.resY||1080)));};
+  window.camCore=function(co,aspect,mode){
+    const p=P(co),b=eulerBasis(co),fwd=[-b.z[0],-b.z[1],-b.z[2]],eye=[co.pos[0],co.pos[1],co.pos[2]];
+    const view=Mat4.lookAt(eye,[eye[0]+fwd[0],eye[1]+fwd[1],eye[2]+fwd[2]],b.y);
+    const ext=(A)=>{if(p.ortho){let hw,hh;if(A>=1){hw=p.oscale/2;hh=hw/A;}else{hh=p.oscale/2;hw=hh*A;}return {hw,hh};}
+      let tx,ty;if(A>=1){tx=(p.sensor/2)/p.lens;ty=tx/A;}else{ty=(p.sensor/2)/p.lens;tx=ty*A;}return {tx,ty};};
+    if(mode==='render'){const e=ext(aspect);
+      if(p.ortho)return {eye,forward:fwd,right:b.x,up:b.y,view,proj:Mat4.ortho(-e.hw,e.hw,-e.hh,e.hh,p.near,p.far),ortho:true,orthoH:e.hh,tanY:0,tanX:0,aspect,fromSceneCamera:true};
+      return {eye,forward:fwd,right:b.x,up:b.y,view,proj:Mat4.perspective(2*Math.atan(e.ty),aspect,p.near,p.far),ortho:false,orthoH:0,tanY:e.ty,tanX:e.tx,aspect,fromSceneCamera:true};}
+    const er=ext(resA());
+    if(p.ortho){const hhv=Math.max(er.hh,er.hw/aspect)/0.9,hwv=hhv*aspect;
+      return {eye,forward:fwd,right:b.x,up:b.y,view,proj:Mat4.ortho(-hwv,hwv,-hhv,hhv,p.near,p.far),ortho:true,orthoH:hhv,tanY:0,tanX:0,aspect,fromSceneCamera:false,frame:{x:er.hw/hwv,y:er.hh/hhv}};}
+    const tyv=Math.max(er.ty,er.tx/aspect)/0.9,txv=tyv*aspect;
+    return {eye,forward:fwd,right:b.x,up:b.y,view,proj:Mat4.perspective(2*Math.atan(tyv),aspect,p.near,p.far),ortho:false,orthoH:0,tanY:tyv,tanX:txv,aspect,fromSceneCamera:false,frame:{x:er.tx/txv,y:er.ty/tyv}};
+  };
+  const cams=()=>state.objects.filter(o=>o.entityType==='CAMERA'&&o.visible!==false);
+  const target=()=>{const s=state.objects.find(o=>o.id===state.selectedId);return (s&&s.entityType==='CAMERA')?s:getSceneCameraObject();};
+  const sceneCenter=()=>{const t=state.objects.find(o=>o.id===state.selectedId&&o.entityType==='MESH')||state.objects.find(o=>o.entityType==='MESH');
+    return t&&t.bounds?[t.pos[0]+t.bounds.center[0]*t.scl[0],t.pos[1]+t.bounds.center[1]*t.scl[1],t.pos[2]+t.bounds.center[2]*t.scl[2]]:[0,0,0.8];};
+  window.toggleCameraView=function(force){
+    const co=getSceneCameraObject();if(!co){showToast('No camera yet: Add > Camera first');return;}
+    state.viewCam=(typeof force==='boolean')?force:!state.viewCam;
+    if(state.viewCam&&state.interactionMode==='SCULPT')setInteractionMode('OBJECT');
+    state.needsRender=true;updateOverlayLabels();syncCam();
+    showToast(state.viewCam?('Looking through '+co.name+(state.camLock?' (Lock Camera to View is ON: orbit moves the camera)':' (orbit leaves camera view)')):'Back to user view');
+  };
+  window.setActiveCameraFromSelection=function(){
+    const s=state.objects.find(o=>o.id===state.selectedId);
+    if(s&&s.entityType==='CAMERA'){state.activeCamId=s.id;state.viewCam=true;state.needsRender=true;updateOverlayLabels();syncCam();showToast(s.name+' is now the active camera');return;}
+    if(!cams().length){const o=addHelperEntity('CAMERA','Camera');if(o){alignCameraToView(o);state.activeCamId=o.id;state.viewCam=true;syncCam();}return;}
+    showToast('Select a camera first (click its outline in the viewport or the outliner), then press Ctrl+Numpad 0');
+  };
+  window.alignCameraToView=function(co){
+    co=(co&&co.entityType==='CAMERA')?co:target();if(!co){showToast('Add a camera first');return;}
+    pushUndoSnapshot();let eye,fwd;
+    if(state.viewCam&&getSceneCameraObject()){showToast('Leave camera view first (Numpad 0), then align');return;}
+    const cb=getCameraBasis();eye=cb.eye;fwd=cb.forward;co.pos=[eye[0],eye[1],eye[2]];co.rot=window.camEulerFromForward(fwd);
+    state.needsRender=true;updateUI();syncCam();showToast('Aligned '+co.name+' to the current view');
+  };
+  window.aimCameraAtSelection=function(){
+    const co=target();if(!co){showToast('Add a camera first');return;}const c=sceneCenter();
+    pushUndoSnapshot();co.rot=window.camEulerFromForward([c[0]-co.pos[0],c[1]-co.pos[1],c[2]-co.pos[2]]);state.needsRender=true;updateUI();syncCam();showToast(co.name+' aimed at the model');
+  };
+  const _add=window.addHelperEntity;
+  window.addHelperEntity=function(type,name,lt){const o=_add.apply(this,arguments);
+    if(o&&o.entityType==='CAMERA'){const c=sceneCenter();o.rot=window.camEulerFromForward([c[0]-o.pos[0],c[1]-o.pos[1],c[2]-o.pos[2]]);
+      o.camLens=50;o.camSensor=36;o.camNear=0.1;o.camFar=300;o.camOrtho=false;o.camOrthoScale=6;
+      if(!state.objects.some(x=>x.id===state.activeCamId&&x.entityType==='CAMERA'))state.activeCamId=o.id;
+      state.selectedId=o.id;updateUI();state.needsRender=true;openCamPanel();showToast('Camera added, aimed at the model. Numpad 0 looks through the active camera.');}
+    return o;};
+  /* warn when the render would be empty */
+  const _rs=window.renderSnapshot;
+  window.renderSnapshot=function(){
+    try{const co=getSceneCameraObject();if(co){const re=state.renderEngine||{};const A=resA(),d=camCore(co,A,'render');let any=false,meshes=0;
+      state.objects.forEach(o=>{if(o.entityType!=='MESH'||!o.visible||!o.bounds)return;meshes++;
+        const c=[o.pos[0]+o.bounds.center[0]*o.scl[0],o.pos[1]+o.bounds.center[1]*o.scl[1],o.pos[2]+o.bounds.center[2]*o.scl[2]];const r=(o.bounds.radius||1)*Math.max(Math.abs(o.scl[0]),Math.abs(o.scl[1]),Math.abs(o.scl[2]));
+        const v=[c[0]-d.eye[0],c[1]-d.eye[1],c[2]-d.eye[2]];const z=v[0]*d.forward[0]+v[1]*d.forward[1]+v[2]*d.forward[2],x=v[0]*d.right[0]+v[1]*d.right[1]+v[2]*d.right[2],y=v[0]*d.up[0]+v[1]*d.up[1]+v[2]*d.up[2];
+        if(d.ortho){if(z+r>0&&Math.abs(x)<d.orthoH*A+r&&Math.abs(y)<d.orthoH+r)any=true;}else if(z+r>0.05&&Math.abs(x)<d.tanX*Math.max(z,0.05)+r*1.5&&Math.abs(y)<d.tanY*Math.max(z,0.05)+r*1.5)any=true;});
+      if(meshes&&!any)showToast('Warning: the active camera ('+co.name+') is not looking at any object, so this render will be empty. Use Aim at model in the Camera panel.');
+      else showToast('Rendering from camera '+co.name);}
+    else showToast('No camera in the scene: rendering from the current viewport');}catch(e){console.error(e);}
+    return _rs.apply(this,arguments);};
+  /* ---- camera gizmos in the viewport ---- */
+  let cg=null,cgx=null,cgKey='';
+  const frustum=(co)=>{const p=P(co),b=eulerBasis(co),f=[-b.z[0],-b.z[1],-b.z[2]],A=resA(),d=1.3;let tx,ty;
+    if(p.ortho){const hw=A>=1?p.oscale/2:p.oscale*A/2,hh=A>=1?hw/A:p.oscale/2;tx=Math.min(hw,2.2);ty=Math.min(hh,2.2/A);}
+    else{let a=A>=1?(p.sensor/2)/p.lens:((p.sensor/2)/p.lens)*A;tx=Math.min(a*d,1.8);ty=tx/A;}
+    const at=(sx,sy,dd)=>[co.pos[0]+f[0]*dd+b.x[0]*sx*tx+b.y[0]*sy*ty,co.pos[1]+f[1]*dd+b.x[1]*sx*tx+b.y[1]*sy*ty,co.pos[2]+f[2]*dd+b.x[2]*sx*tx+b.y[2]*sy*ty];
+    const apex=[co.pos[0],co.pos[1],co.pos[2]];const C=[at(-1,1,d),at(1,1,d),at(1,-1,d),at(-1,-1,d)];const lines=[];
+    if(p.ortho){const C0=[at(-1,1,0),at(1,1,0),at(1,-1,0),at(-1,-1,0)];for(let i=0;i<4;i++){lines.push([C0[i],C0[(i+1)%4]],[C[i],C[(i+1)%4]],[C0[i],C[i]]);}}
+    else{for(let i=0;i<4;i++){lines.push([apex,C[i]],[C[i],C[(i+1)%4]]);}}
+    const tri=[at(-0.45,1.05,d),at(0.45,1.05,d),at(0,1.45,d)];lines.push([tri[0],tri[1]],[tri[1],tri[2]],[tri[2],tri[0]]);return {lines,tri};};
+  function drawCams(){requestAnimationFrame(drawCams);
+    const cc=document.getElementById('canvas-container');if(!cc)return;
+    if(!cg){cg=document.createElement('canvas');cg.style.cssText='position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;z-index:6';cc.insertBefore(cg,document.getElementById('vp-overlay-info'));cgx=cg.getContext('2d');}
+    const cl=cams();const gc=document.getElementById('gizmo-overlay-canvas');const w=gc.width,h=gc.height;
+    if(!cl.length){if(cgKey){cgx.clearRect(0,0,cg.width,cg.height);cgKey='';}return;}
+    const aspect=Math.max(0.1,canvas.width/Math.max(1,canvas.height));const vp=getViewProjMatrix(aspect).viewProj;
+    const key=Array.prototype.join.call(vp,',')+'|'+state.selectedId+'|'+state.activeCamId+'|'+state.viewCam+'|'+cl.map(c=>[c.id,c.pos,c.rot,c.camLens,c.camSensor,c.camOrtho,c.camOrthoScale].join()).join(';')+'|'+((state.renderEngine||{}).resX)+'x'+((state.renderEngine||{}).resY)+'|'+w+'x'+h;
+    if(key===cgKey)return;cgKey=key;if(cg.width!==w||cg.height!==h){cg.width=w;cg.height=h;}cgx.clearRect(0,0,w,h);
+    const active=getSceneCameraObject();
+    cl.forEach(c=>{if(state.viewCam&&c===active)return;const sel=c.id===state.selectedId;const fr=frustum(c);
+      cgx.strokeStyle=sel?'#ffa028':'#e6e6e6';cgx.lineWidth=sel?2:1.2;cgx.beginPath();
+      fr.lines.forEach(l=>{const a=projectWorldToScreen(l[0],vp,w,h),b=projectWorldToScreen(l[1],vp,w,h);if(a&&b&&a.ndcZ>0&&b.ndcZ>0){cgx.moveTo(a.sx,a.sy);cgx.lineTo(b.sx,b.sy);}});cgx.stroke();
+      if(c===active){const t=fr.tri.map(p=>projectWorldToScreen(p,vp,w,h));if(t.every(q=>q&&q.ndcZ>0)){cgx.beginPath();cgx.moveTo(t[0].sx,t[0].sy);cgx.lineTo(t[1].sx,t[1].sy);cgx.lineTo(t[2].sx,t[2].sy);cgx.closePath();cgx.fillStyle=sel?'#ffa028':'#e6e6e6';cgx.fill();}}});
+  }
+  /* click a camera outline to select it */
+  window.addEventListener('mousedown',e=>{
+    if(e.button!==0||e.altKey||state.viewCam||state.modalAction||state.interactionMode==='SCULPT'||e.target!==document.getElementById('gizmo-overlay-canvas')||(window.BoneSys&&BoneSys.modal))return;
+    const cl=cams();if(!cl.length)return;const gc=e.target,r=gc.getBoundingClientRect(),sx=e.clientX-r.left,sy=e.clientY-r.top,w=r.width||gc.width,h=r.height||gc.height;
+    const aspect=Math.max(0.1,canvas.width/Math.max(1,canvas.height));const vp=getViewProjMatrix(aspect).viewProj;let best=null,bd=8;
+    cl.forEach(c=>frustum(c).lines.forEach(l=>{const a=projectWorldToScreen(l[0],vp,w,h),b=projectWorldToScreen(l[1],vp,w,h);if(!a||!b||a.ndcZ<=0||b.ndcZ<=0)return;const d=distToSegment2D(sx,sy,a.sx,a.sy,b.sx,b.sy);if(d<bd){bd=d;best=c;}}));
+    if(best){state.selectedId=best.id;if(window.BoneSys)BoneSys.active=false;updateUI();state.needsRender=true;syncCam();showToast(best.name+' selected');e.stopImmediatePropagation();e.preventDefault();}
+  },true);
+  /* ---- Lock Camera to View + leaving camera view ---- */
+  let cd=null;
+  const pivotDist=()=>{const co=getSceneCameraObject(),c=sceneCenter();return Math.max(1,Math.min(60,Math.hypot(c[0]-co.pos[0],c[1]-co.pos[1],c[2]-co.pos[2])));};
+  window.addEventListener('mousedown',e=>{if(!state.viewCam||e.target!==document.getElementById('gizmo-overlay-canvas'))return;
+    const nav=(e.button===1||(e.button===0&&e.altKey));if(!nav)return;
+    if(state.camLock){cd={x:e.clientX,y:e.clientY,shift:e.shiftKey,ctrl:e.ctrlKey,d:pivotDist()};pushUndoSnapshot();e.stopImmediatePropagation();e.preventDefault();}
+    else{state.viewCam=false;state.needsRender=true;updateOverlayLabels();syncCam();}},true);
+  window.addEventListener('mousemove',e=>{if(!cd)return;const co=getSceneCameraObject();if(!co){cd=null;return;}
+    const dx=e.clientX-cd.x,dy=e.clientY-cd.y;cd.x=e.clientX;cd.y=e.clientY;const b=eulerBasis(co),fwd=[-b.z[0],-b.z[1],-b.z[2]];
+    if(e.shiftKey){const k=cd.d*0.0018;for(let i=0;i<3;i++)co.pos[i]+=(-b.x[i]*dx+b.y[i]*dy)*k;}
+    else if(e.ctrlKey){for(let i=0;i<3;i++)co.pos[i]+=fwd[i]*(-dy)*cd.d*0.005;}
+    else{const pv=[co.pos[0]+fwd[0]*cd.d,co.pos[1]+fwd[1]*cd.d,co.pos[2]+fwd[2]*cd.d];let v=[co.pos[0]-pv[0],co.pos[1]-pv[1],co.pos[2]-pv[2]];
+      const r=Math.hypot(v[0],v[1],v[2])||1,hh=Math.hypot(v[0],v[1]);let az=Math.atan2(v[1],v[0])+dx*0.008,el=Math.atan2(v[2],hh)+dy*0.008;el=Math.max(-1.45,Math.min(1.45,el));
+      v=[r*Math.cos(el)*Math.cos(az),r*Math.cos(el)*Math.sin(az),r*Math.sin(el)];co.pos=[pv[0]+v[0],pv[1]+v[1],pv[2]+v[2]];co.rot=window.camEulerFromForward([-v[0],-v[1],-v[2]]);}
+    state.needsRender=true;e.stopImmediatePropagation();},true);
+  window.addEventListener('mouseup',()=>{if(cd){cd=null;updateUI();}},true);
+  window.addEventListener('wheel',e=>{if(!state.viewCam||e.target!==document.getElementById('gizmo-overlay-canvas'))return;
+    if(state.camLock){const co=getSceneCameraObject();if(!co)return;const b=eulerBasis(co),f=[-b.z[0],-b.z[1],-b.z[2]],d=pivotDist()*0.1*(e.deltaY>0?-1:1);for(let i=0;i<3;i++)co.pos[i]+=f[i]*d;state.needsRender=true;e.preventDefault();e.stopImmediatePropagation();}
+    else{state.viewCam=false;state.needsRender=true;updateOverlayLabels();syncCam();}},{capture:true,passive:false});
+  /* ---- Camera panel ---- */
+  let box=null,mask=null;
+  const PRESETS={'1920x1080 (Full HD)':[1920,1080],'1280x720 (HD)':[1280,720],'3840x2160 (4K)':[3840,2160],'2560x1440':[2560,1440],'1080x1080 (Square)':[1080,1080],'1080x1920 (Portrait)':[1080,1920],'2048x1080 (2K cinema)':[2048,1080]};
+  const $=id=>document.getElementById(id);
+  function build(){
+    const btn=document.createElement('button');btn.textContent='\uD83C\uDFA5 Camera';btn.style.cssText='position:fixed;left:92px;bottom:40px;z-index:9998;background:#333;color:#ddd;border:1px solid #111;padding:4px 8px;font:12px sans-serif;cursor:pointer';btn.onclick=()=>{box.style.display=box.style.display==='none'?'block':'none';syncCam();};document.body.appendChild(btn);
+    box=document.createElement('div');box.style.cssText='position:fixed;left:56px;top:120px;z-index:9998;background:#262626f2;color:#ddd;border:1px solid #111;padding:8px;font:11px sans-serif;width:260px;max-height:72vh;overflow:auto;display:none';
+    const row=(l,inner)=>`<div style="display:flex;align-items:center;gap:4px;margin:3px 0"><span style="width:84px;color:#aaa">${l}</span>${inner}</div>`;
+    const num=(id,w)=>`<input id="${id}" type="number" style="width:${w||60}px;background:#1b1b1b;color:#ddd;border:1px solid #111">`;
+    box.innerHTML=`<b>\uD83C\uDFA5 Camera</b> <span id="cp-name" style="color:#e87d0d"></span>
+    ${row('Active camera','<select id="cp-active" style="flex:1;background:#1b1b1b;color:#ddd;border:1px solid #111"></select>')}
+    <div style="display:flex;gap:4px;flex-wrap:wrap;margin:4px 0"><button id="cp-add">Add</button><button id="cp-set" title="Ctrl+Numpad 0">Set active</button><button id="cp-view">View through (Num 0)</button><button id="cp-align" title="Ctrl+Alt+Numpad 0">Align to view</button><button id="cp-aim">Aim at model</button></div>
+    <hr style="border-color:#111"><b>Lens</b>
+    ${row('Type','<select id="cp-type" style="background:#1b1b1b;color:#ddd;border:1px solid #111"><option value="P">Perspective</option><option value="O">Orthographic</option></select>')}
+    ${row('Focal length',num('cp-lens')+' mm <input id="cp-lens-r" type="range" min="12" max="300" step="1" style="width:70px">')}
+    ${row('Sensor width',num('cp-sensor')+' mm')}${row('Ortho scale',num('cp-oscale'))}${row('Clip start',num('cp-near'))}${row('Clip end',num('cp-far'))}
+    <hr style="border-color:#111"><b>Output</b>
+    ${row('Preset','<select id="cp-preset" style="flex:1;background:#1b1b1b;color:#ddd;border:1px solid #111"><option value="">Custom</option>'+Object.keys(PRESETS).map(k=>`<option>${k}</option>`).join('')+'</select>')}
+    ${row('Resolution',num('cp-rx',54)+' x '+num('cp-ry',54))}${row('Scale %',num('cp-pct',54))}
+    <hr style="border-color:#111"><b>Viewport</b>
+    ${row('Passepartout','<input id="cp-pass" type="range" min="0" max="1" step="0.05" style="flex:1">')}
+    <label style="display:block;margin:3px 0"><input type="checkbox" id="cp-guides" checked> Composition guides (thirds)</label>
+    <label style="display:block;margin:3px 0"><input type="checkbox" id="cp-lock"> Lock camera to view <span style="color:#888">(orbit moves the camera)</span></label>
+    <div style="display:flex;gap:4px;margin-top:6px"><button id="cp-render">Render Image (F12)</button><button id="cp-anim">Render Animation</button></div><div id="cp-hint" style="color:#888;margin-top:4px"></div>`;
+    document.body.appendChild(box);
+    const bind=(id,fn)=>{const e=$(id);e.onchange=()=>fn(e.value);e.oninput=()=>{if(e.type==='range')fn(e.value);};};
+    const setCam=(k,parse,min)=>v=>{const t=target();if(!t)return;let x=parseFloat(v);if(!isFinite(x))return;if(min!=null)x=Math.max(min,x);t[k]=x;state.needsRender=true;syncCam();};
+    bind('cp-lens',setCam('camLens',0,8));bind('cp-lens-r',setCam('camLens',0,8));bind('cp-sensor',setCam('camSensor',0,4));bind('cp-oscale',setCam('camOrthoScale',0,0.01));bind('cp-near',setCam('camNear',0,0.001));bind('cp-far',setCam('camFar',0,1));
+    $('cp-type').onchange=e=>{const t=target();if(t){t.camOrtho=e.target.value==='O';state.needsRender=true;syncCam();}};
+    const re=()=>state.renderEngine;const upd=()=>{if(typeof syncRenderEngineUI==='function')try{syncRenderEngineUI();}catch(_){}state.needsRender=true;syncCam();};
+    $('cp-rx').onchange=e=>{re().resX=Math.max(64,Math.min(8192,parseInt(e.target.value)||1920));upd();};$('cp-ry').onchange=e=>{re().resY=Math.max(64,Math.min(8192,parseInt(e.target.value)||1080));upd();};
+    $('cp-pct').onchange=e=>{re().resPct=Math.max(1,Math.min(200,parseInt(e.target.value)||100));upd();};
+    $('cp-preset').onchange=e=>{const p=PRESETS[e.target.value];if(p){re().resX=p[0];re().resY=p[1];upd();}};
+    $('cp-pass').oninput=e=>{state.camPass=parseFloat(e.target.value);lastKey='';};
+    $('cp-guides').onchange=e=>{state.camGuides=e.target.checked;lastKey='';};$('cp-lock').onchange=e=>{state.camLock=e.target.checked;};
+    $('cp-add').onclick=()=>addHelperEntity('CAMERA','Camera');$('cp-set').onclick=setActiveCameraFromSelection;$('cp-view').onclick=()=>toggleCameraView();$('cp-align').onclick=()=>alignCameraToView();$('cp-aim').onclick=aimCameraAtSelection;
+    $('cp-active').onchange=e=>{state.activeCamId=parseInt(e.target.value,10);state.needsRender=true;syncCam();};
+    $('cp-render').onclick=()=>renderSnapshot();$('cp-anim').onclick=()=>{if(window.openAnimRender)openAnimRender();else showToast('Render Animation is in the File menu');};
+    state.camPass=0.5;state.camGuides=true;state.camLock=false;
+    mask=document.createElement('canvas');mask.style.cssText='position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;z-index:5;display:none';
+    document.getElementById('canvas-container').insertBefore(mask,document.getElementById('vp-overlay-info'));
+  }
+  window.openCamPanel=function(){if(box){box.style.display='block';syncCam();}};
+  window.syncCam=function(){if(!box)return;const t=target(),act=getSceneCameraObject(),cl=cams();
+    const sel=$('cp-active');if(document.activeElement!==sel){sel.innerHTML=cl.map(c=>`<option value="${c.id}"${act&&c.id===act.id?' selected':''}>${c.name}</option>`).join('');}
+    $('cp-name').textContent=t?('('+t.name+')'):'';
+    const set=(id,v)=>{const e=$(id);if(e&&document.activeElement!==e)e.value=v;};
+    if(t){const p=P(t);set('cp-lens',p.lens);set('cp-lens-r',p.lens);set('cp-sensor',p.sensor);set('cp-oscale',p.oscale);set('cp-near',p.near);set('cp-far',p.far);set('cp-type',p.ortho?'O':'P');}
+    const re=state.renderEngine||{};set('cp-rx',re.resX||1920);set('cp-ry',re.resY||1080);set('cp-pct',re.resPct||50);set('cp-pass',state.camPass==null?0.5:state.camPass);
+    $('cp-view').style.background=state.viewCam?'#4772b3':'';
+    $('cp-hint').textContent=cl.length?(state.viewCam?'Looking through '+(act?act.name:'')+'. Frame outside the white box is not rendered.':'Click a camera outline in the viewport to select it. Render uses the ACTIVE camera.'):'No camera in the scene. Press Add.';};
+  let lastKey='';
+  function loop(){requestAnimationFrame(loop);if(!mask)return;
+    const on=!!(state.viewCam&&getSceneCameraObject());const gc=document.getElementById('gizmo-overlay-canvas');const w=gc.width,h=gc.height;const co=getSceneCameraObject();
+    const key=on+'|'+w+'|'+h+'|'+(co?[co.camLens,co.camSensor,co.camOrtho,co.camOrthoScale].join():'')+'|'+((state.renderEngine||{}).resX)+'|'+((state.renderEngine||{}).resY)+'|'+state.camPass+'|'+state.camGuides;
+    if(key===lastKey)return;lastKey=key;
+    if(!on){mask.style.display='none';return;}
+    mask.style.display='block';mask.width=w;mask.height=h;const x=mask.getContext('2d');x.clearRect(0,0,w,h);
+    const d=camCore(co,w/Math.max(1,h),'view');const fw=d.frame.x*w,fh=d.frame.y*h,fx=(w-fw)/2,fy=(h-fh)/2;
+    x.fillStyle='rgba(0,0,0,'+(state.camPass==null?0.5:state.camPass)+')';x.fillRect(0,0,w,h);x.clearRect(fx,fy,fw,fh);x.strokeStyle='rgba(255,255,255,0.75)';x.lineWidth=1;x.strokeRect(fx+.5,fy+.5,fw,fh);
+    if(state.camGuides){x.setLineDash([4,4]);x.strokeStyle='rgba(255,255,255,0.3)';x.beginPath();x.moveTo(fx+fw/3,fy);x.lineTo(fx+fw/3,fy+fh);x.moveTo(fx+2*fw/3,fy);x.lineTo(fx+2*fw/3,fy+fh);x.moveTo(fx,fy+fh/3);x.lineTo(fx+fw,fy+fh/3);x.moveTo(fx,fy+2*fh/3);x.lineTo(fx+fw,fy+2*fh/3);x.stroke();x.setLineDash([]);}}
+  window.addEventListener('load',()=>{build();syncCam();loop();drawCams();setInterval(syncCam,800);});
+})();
+</script>
+
+<script>
+/* ===== Solid fast mode: lowest-cost Solid view (no shadows, no cavity, single sample, 1x pixel density) ===== */
+(function(){
+  state.solidFast=localStorage.getItem('solidFast')!=='0';state.solidScale=parseFloat(localStorage.getItem('solidScale'))||1;
+  function apply(){localStorage.setItem('solidFast',state.solidFast?'1':'0');localStorage.setItem('solidScale',String(state.solidScale));resizeCanvasToContainer();state.needsRender=true;sync();}
+  let b,s;
+  function sync(){if(!b)return;b.textContent='\u26A1 Solid Fast: '+(state.solidFast?'ON':'OFF');b.style.background=state.solidFast?'#2f6b2f':'#333';s.style.display=state.solidFast?'inline-block':'none';s.value=String(state.solidScale);}
+  window.addEventListener('load',()=>{
+    b=document.createElement('button');b.style.cssText='position:fixed;left:170px;bottom:40px;z-index:9998;color:#ddd;border:1px solid #111;padding:4px 8px;font:12px sans-serif;cursor:pointer';
+    b.title='Solid view runs at the lowest quality for speed: no shadows, no cavity, no AA accumulation, no hi-DPI. Material Preview and Rendered keep full quality.';
+    s=document.createElement('select');s.style.cssText='position:fixed;left:290px;bottom:40px;z-index:9998;background:#1b1b1b;color:#ddd;border:1px solid #111;padding:3px;font:12px sans-serif';
+    s.innerHTML='<option value="1">Res 100%</option><option value="0.75">Res 75%</option><option value="0.5">Res 50%</option>';s.title='Solid view internal resolution';
+    b.onclick=()=>{state.solidFast=!state.solidFast;apply();showToast(state.solidFast?'Solid view: fast mode (lowest quality)':'Solid view: full quality (shadows, cavity, AA)');};
+    s.onchange=()=>{state.solidScale=parseFloat(s.value)||1;apply();};
+    document.body.appendChild(b);document.body.appendChild(s);sync();apply();});
 })();
 </script>
 </body>
