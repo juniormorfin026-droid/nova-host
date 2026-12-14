@@ -6637,7 +6637,7 @@ function getCameraBasis() {
   let fl = Math.hypot(fx, fy, fz) || 1;
   fx /= fl; fy /= fl; fz /= fl;
 
-  let rx = fy * 0 - fz * 1, ry = fz * 0 - fx * 0, rz = fx * 1 - fy * 0;
+  let rx = fy, ry = -fx, rz = 0;   // right = forward x Z (Z-up)
   let rl = Math.hypot(rx, ry, rz);
   if (rl < 1e-4) { rx = 1; ry = 0; rz = 0; rl = 1; }
   rx /= rl; ry /= rl; rz /= rl;
@@ -7138,127 +7138,278 @@ function findClosestMeshHitLocal(obj, sx, sy, width, height) {
   return null;
 }
 
-function applySculptStroke(sx, sy, width, height, e) {
-  const obj = getSelectedObject();
-  if (!obj || !obj.basePositions || obj.basePositions.length === 0) return;
+// ============================================================================
+// Sculpt engine: welded topology, area-normal brushes, stroke spacing, symmetry.
+// The mesh is stored as an unindexed triangle list, so coincident corners are welded
+// into unique vertices; every brush moves unique vertices and writes the result to all
+// of their corners, which keeps the surface closed (no tearing).
+// ============================================================================
+function sculptInvAffine(m) {
+  const a = m[0], b = m[4], c = m[8], d = m[1], e = m[5], f = m[9], g = m[2], h = m[6], i = m[10];
+  const A = e * i - f * h, B = -(d * i - f * g), C = d * h - e * g;
+  const det = a * A + b * B + c * C || 1e-12; const id = 1 / det;
+  const r = [A * id, (c * h - b * i) * id, (b * f - c * e) * id,
+             B * id, (a * i - c * g) * id, (c * d - a * f) * id,
+             C * id, (b * g - a * h) * id, (a * e - b * d) * id];
+  const tx = m[12], ty = m[13], tz = m[14];
+  return { r, t: [-(r[0] * tx + r[1] * ty + r[2] * tz), -(r[3] * tx + r[4] * ty + r[5] * tz), -(r[6] * tx + r[7] * ty + r[8] * tz)] };
+}
+function sculptToLocalPt(inv, p) { const r = inv.r, t = inv.t; return [r[0] * p[0] + r[1] * p[1] + r[2] * p[2] + t[0], r[3] * p[0] + r[4] * p[1] + r[5] * p[2] + t[1], r[6] * p[0] + r[7] * p[1] + r[8] * p[2] + t[2]]; }
+function sculptToLocalVec(inv, v) { const r = inv.r; return [r[0] * v[0] + r[1] * v[1] + r[2] * v[2], r[3] * v[0] + r[4] * v[1] + r[5] * v[2], r[6] * v[0] + r[7] * v[1] + r[8] * v[2]]; }
 
-  const localPt = findClosestMeshHitLocal(obj, sx, sy, width, height);
-  if (!localPt) return;
-
-  if (!sculptState.dragStartLocalHit) {
-    sculptState.dragStartLocalHit = [...localPt];
+function sculptBuildTopology(obj) {
+  const p = obj.basePositions, nc = Math.floor(p.length / 3);
+  let mn = [Infinity, Infinity, Infinity], mx = [-Infinity, -Infinity, -Infinity];
+  for (let i = 0; i < p.length; i += 3) for (let k = 0; k < 3; k++) { if (p[i + k] < mn[k]) mn[k] = p[i + k]; if (p[i + k] > mx[k]) mx[k] = p[i + k]; }
+  const diag = Math.hypot(mx[0] - mn[0], mx[1] - mn[1], mx[2] - mn[2]) || 1;
+  const q = diag * 1e-5;
+  const map = new Int32Array(nc); const hash = new Map(); let nu = 0; const first = [];
+  for (let c = 0; c < nc; c++) {
+    const key = Math.round(p[c * 3] / q) + ',' + Math.round(p[c * 3 + 1] / q) + ',' + Math.round(p[c * 3 + 2] / q);
+    let id = hash.get(key);
+    if (id === undefined) { id = nu++; hash.set(key, id); first.push(c); }
+    map[c] = id;
   }
-  if (!sculptState.smoothedLocalHit) {
-    sculptState.smoothedLocalHit = [...localPt];
-  } else {
-    sculptState.smoothedLocalHit = [
-      sculptState.smoothedLocalHit[0] * 0.65 + localPt[0] * 0.35,
-      sculptState.smoothedLocalHit[1] * 0.65 + localPt[1] * 0.35,
-      sculptState.smoothedLocalHit[2] * 0.65 + localPt[2] * 0.35
-    ];
+  const nTri = Math.floor(nc / 3);
+  const nb = Array.from({ length: nu }, () => new Set());
+  for (let t = 0; t < nTri; t++) {
+    const a = map[t * 3], b = map[t * 3 + 1], c = map[t * 3 + 2];
+    if (a !== b) { nb[a].add(b); nb[b].add(a); }
+    if (b !== c) { nb[b].add(c); nb[c].add(b); }
+    if (a !== c) { nb[a].add(c); nb[c].add(a); }
   }
-
-  const maxS = Math.max(Math.abs(obj.scl[0]), Math.abs(obj.scl[1]), Math.abs(obj.scl[2]), 0.1);
-  const worldR = Math.max(0.12, (sculptState.radius / 120) * (state.camDistance * 0.25)) / maxS;
-
-  let brush = sculptState.brush;
-  if (e && e.shiftKey) brush = 'Smooth';
-  let dirSign = (sculptState.direction === 'SUB') ? -1 : 1;
-  if (e && e.ctrlKey) dirSign *= -1;
-  const str = sculptState.strength * 0.08 * dirSign;
-
-  const p = obj.basePositions;
-  const n = obj.baseNormals;
-  const origP = sculptState.brushOrigPositions || p;
-  const origN = sculptState.brushOrigNormals || n;
-
-  const centers = [[...localPt]];
-  if (sculptState.symX) centers.push([-localPt[0], localPt[1], localPt[2]]);
-  if (sculptState.symY) centers.push([localPt[0], -localPt[1], localPt[2]]);
-  if (sculptState.symZ) centers.push([localPt[0], localPt[1], -localPt[2]]);
-
-  const dragVec = sculptState.dragStartLocalHit
-    ? [localPt[0] - sculptState.dragStartLocalHit[0], localPt[1] - sculptState.dragStartLocalHit[1], localPt[2] - sculptState.dragStartLocalHit[2]]
-    : [0, 0, 0];
-
-  for (let cIdx = 0; cIdx < centers.length; cIdx++) {
-    const center = centers[cIdx];
-    const symSignX = (sculptState.symX && cIdx === 1) ? -1 : 1;
-    const symSignY = (sculptState.symY && cIdx === 2) ? -1 : 1;
-    const symSignZ = (sculptState.symZ && cIdx === 3) ? -1 : 1;
-
-    for (let i = 0; i < p.length; i += 3) {
-      const vx = p[i], vy = p[i+1], vz = p[i+2];
-      const dx = vx - center[0], dy = vy - center[1], dz = vz - center[2];
-      const dist = Math.hypot(dx, dy, dz);
-      if (dist > worldR) continue;
-
-      const t = 1 - dist / worldR;
-      const falloff = t * t * (3 - 2 * t);
-      const w = falloff * str;
-
-      if (brush === 'Draw' || brush === 'Draw Sharp') {
-        const sharpness = (brush === 'Draw Sharp') ? (t * t * t) : falloff;
-        p[i]   += n[i]   * sharpness * str * 1.3;
-        p[i+1] += n[i+1] * sharpness * str * 1.3;
-        p[i+2] += n[i+2] * sharpness * str * 1.3;
-      } else if (brush === 'Inflate' || brush === 'Blob') {
-        const factor = (brush === 'Blob') ? (falloff * 1.4) : falloff;
-        p[i]   += n[i]   * factor * str * 1.5;
-        p[i+1] += n[i+1] * factor * str * 1.5;
-        p[i+2] += n[i+2] * factor * str * 1.5;
-      } else if (brush === 'Clay' || brush === 'Clay Strips' || brush === 'Clay Thumb') {
-        p[i]   += n[i]   * falloff * str * 1.1;
-        p[i+1] += n[i+1] * falloff * str * 1.1;
-        p[i+2] += n[i+2] * falloff * str * 1.1;
-      } else if (brush === 'Layer') {
-        const layerCap = Math.min(1.0, falloff * 1.6);
-        p[i]   = origP[i]   + origN[i]   * layerCap * Math.abs(sculptState.strength) * 0.25 * dirSign;
-        p[i+1] = origP[i+1] + origN[i+1] * layerCap * Math.abs(sculptState.strength) * 0.25 * dirSign;
-        p[i+2] = origP[i+2] + origN[i+2] * layerCap * Math.abs(sculptState.strength) * 0.25 * dirSign;
-      } else if (brush === 'Crease') {
-        p[i]   -= (n[i]   * 0.6 + (dx / (dist + 1e-4)) * 0.4) * falloff * Math.abs(str) * 1.6;
-        p[i+1] -= (n[i+1] * 0.6 + (dy / (dist + 1e-4)) * 0.4) * falloff * Math.abs(str) * 1.6;
-        p[i+2] -= (n[i+2] * 0.6 + (dz / (dist + 1e-4)) * 0.4) * falloff * Math.abs(str) * 1.6;
-      } else if (brush === 'Pinch') {
-        p[i]   -= dx * falloff * Math.abs(sculptState.strength) * 0.22;
-        p[i+1] -= dy * falloff * Math.abs(sculptState.strength) * 0.22;
-        p[i+2] -= dz * falloff * Math.abs(sculptState.strength) * 0.22;
-      } else if (brush === 'Grab' || brush === 'Elastic Deform' || brush === 'Snake Hook' || brush === 'Thumb' || brush === 'Nudge') {
-        const pullScale = (brush === 'Snake Hook') ? 1.55 : (brush === 'Elastic Deform' ? 1.2 : 0.85);
-        p[i]   += dragVec[0] * symSignX * falloff * sculptState.strength * pullScale * 0.28;
-        p[i+1] += dragVec[1] * symSignY * falloff * sculptState.strength * pullScale * 0.28;
-        p[i+2] += dragVec[2] * symSignZ * falloff * sculptState.strength * pullScale * 0.28;
-      } else if (brush === 'Rotate' || brush === 'Pose') {
-        const ang = falloff * sculptState.strength * 0.14 * dirSign;
-        const ca = Math.cos(ang), sa = Math.sin(ang);
-        const rx = dx * ca - dy * sa;
-        const ry = dx * sa + dy * ca;
-        p[i]   = center[0] + rx;
-        p[i+1] = center[1] + ry;
-      } else if (brush === 'Flatten' || brush === 'Scrape' || brush === 'Multi-plane Scrape' || brush === 'Fill') {
-        const planeProj = dx * n[i] + dy * n[i+1] + dz * n[i+2];
-        const blend = Math.min(0.85, falloff * sculptState.strength * 0.65);
-        p[i]   -= n[i]   * planeProj * blend;
-        p[i+1] -= n[i+1] * planeProj * blend;
-        p[i+2] -= n[i+2] * planeProj * blend;
-      } else if (brush === 'Smooth' || brush === 'Slide Relax' || brush === 'Boundary' || brush === 'Cloth' || brush === 'Simplify') {
-        const relax = Math.min(0.75, falloff * sculptState.strength * 0.55);
-        p[i]   += (center[0] - vx) * relax * 0.35;
-        p[i+1] += (center[1] - vy) * relax * 0.35;
-        p[i+2] += (center[2] - vz) * relax * 0.35;
-      } else {
-        p[i]   += n[i] * w * 1.1;
-        p[i+1] += n[i+1] * w * 1.1;
-        p[i+2] += n[i+2] * w * 1.1;
-      }
+  const nbStart = new Int32Array(nu + 1); let tot = 0;
+  for (let i = 0; i < nu; i++) { nbStart[i] = tot; tot += nb[i].size; } nbStart[nu] = tot;
+  const nbList = new Int32Array(tot); let k = 0;
+  for (let i = 0; i < nu; i++) for (const j of nb[i]) nbList[k++] = j;
+  const upos = new Float32Array(nu * 3);
+  for (let i = 0; i < nu; i++) { const c = first[i]; upos[i * 3] = p[c * 3]; upos[i * 3 + 1] = p[c * 3 + 1]; upos[i * 3 + 2] = p[c * 3 + 2]; }
+  // flat-shaded meshes keep flat normals, smooth meshes get smooth normals
+  let flatCnt = 0, samp = 0; const step = Math.max(1, Math.floor(nTri / 400));
+  for (let t = 0; t < nTri; t += step) {
+    const i = t * 9; const ux = p[i + 3] - p[i], uy = p[i + 4] - p[i + 1], uz = p[i + 5] - p[i + 2];
+    const vx = p[i + 6] - p[i], vy = p[i + 7] - p[i + 1], vz = p[i + 8] - p[i + 2];
+    let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx; const l = Math.hypot(nx, ny, nz) || 1;
+    const bn = obj.baseNormals;
+    if (bn && bn.length === p.length) {
+      for (let v = 0; v < 3; v++) { samp++; if ((nx * bn[i + v * 3] + ny * bn[i + v * 3 + 1] + nz * bn[i + v * 3 + 2]) / l > 0.999) flatCnt++; }
     }
   }
+  const flat = samp === 0 ? true : flatCnt / samp > 0.97;
+  return { map, nu, nc, nTri, nbStart, nbList, upos, flat, vN: new Float32Array(nu * 3) };
+}
 
-  obj.baseNormals = recomputeNormals(p);
-  evaluateModifiers(obj);
-  updateStatusBar();
-  state.needsRender = true;
+function sculptComputeVertexNormals(T) {
+  const { map, nTri, upos, vN } = T; vN.fill(0);
+  for (let t = 0; t < nTri; t++) {
+    const a = map[t * 3] * 3, b = map[t * 3 + 1] * 3, c = map[t * 3 + 2] * 3;
+    const ux = upos[b] - upos[a], uy = upos[b + 1] - upos[a + 1], uz = upos[b + 2] - upos[a + 2];
+    const vx = upos[c] - upos[a], vy = upos[c + 1] - upos[a + 1], vz = upos[c + 2] - upos[a + 2];
+    const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx; // area weighted
+    for (const o of [a, b, c]) { vN[o] += nx; vN[o + 1] += ny; vN[o + 2] += nz; }
+  }
+  for (let i = 0; i < vN.length; i += 3) { const l = Math.hypot(vN[i], vN[i + 1], vN[i + 2]) || 1; vN[i] /= l; vN[i + 1] /= l; vN[i + 2] /= l; }
+}
+
+function sculptWriteBack(obj, T) {
+  const p = obj.basePositions, { map, nc, upos, vN } = T;
+  for (let c = 0; c < nc; c++) { const u = map[c] * 3; p[c * 3] = upos[u]; p[c * 3 + 1] = upos[u + 1]; p[c * 3 + 2] = upos[u + 2]; }
+  const n = (obj.baseNormals && obj.baseNormals.length === p.length) ? obj.baseNormals : (obj.baseNormals = new Float32Array(p.length));
+  if (T.flat) { const fl = recomputeNormals(p); n.set(fl); }
+  else for (let c = 0; c < nc; c++) { const u = map[c] * 3; n[c * 3] = vN[u]; n[c * 3 + 1] = vN[u + 1]; n[c * 3 + 2] = vN[u + 2]; }
+}
+
+function sculptRaycast(obj, inv, ro, rd) {
+  const rl = sculptToLocalPt(inv, ro), dl = sculptToLocalVec(inv, rd);
+  const p = obj.basePositions; let best = Infinity;
+  for (let i = 0; i < p.length; i += 9) {
+    const e1x = p[i + 3] - p[i], e1y = p[i + 4] - p[i + 1], e1z = p[i + 5] - p[i + 2];
+    const e2x = p[i + 6] - p[i], e2y = p[i + 7] - p[i + 1], e2z = p[i + 8] - p[i + 2];
+    const hx = dl[1] * e2z - dl[2] * e2y, hy = dl[2] * e2x - dl[0] * e2z, hz = dl[0] * e2y - dl[1] * e2x;
+    const det = e1x * hx + e1y * hy + e1z * hz; if (Math.abs(det) < 1e-12) continue;
+    const id = 1 / det; const sx = rl[0] - p[i], sy = rl[1] - p[i + 1], sz = rl[2] - p[i + 2];
+    const u = id * (sx * hx + sy * hy + sz * hz); if (u < 0 || u > 1) continue;
+    const qx = sy * e1z - sz * e1y, qy = sz * e1x - sx * e1z, qz = sx * e1y - sy * e1x;
+    const v = id * (dl[0] * qx + dl[1] * qy + dl[2] * qz); if (v < 0 || u + v > 1) continue;
+    const t = id * (e2x * qx + e2y * qy + e2z * qz);
+    if (t > 1e-4 && t < best) best = t;
+  }
+  if (best === Infinity) return null;
+  return { t: best, local: [rl[0] + dl[0] * best, rl[1] + dl[1] * best, rl[2] + dl[2] * best], world: [ro[0] + rd[0] * best, ro[1] + rd[1] * best, ro[2] + rd[2] * best] };
+}
+
+function sculptFalloff(t) { // t = 1 - dist/R
+  const h = sculptState.hardness;
+  const sm = t * t * (3 - 2 * t), sp = Math.sqrt(Math.max(0, 1 - (1 - t) * (1 - t))), cs = Math.min(1, t * 5);
+  if (h <= 0.5) { const k = h / 0.5; return sm * (1 - k) + sp * k; }
+  const k = Math.min(1, (h - 0.5) / 0.35); return sp * (1 - k) + cs * k;
+}
+
+const SCULPT_UNSUPPORTED = ['Mask', 'Box Mask', 'Lasso Mask', 'Draw Face Sets', 'Paint', 'Smear'];
+const SCULPT_ALIAS = { 'Slide Relax': 'Smooth', 'Simplify': 'Smooth', 'Boundary': 'Grab', 'Cloth': 'Grab', 'Elastic Deform': 'Grab', 'Clay Strips': 'Clay', 'Clay Thumb': 'Clay', 'Multi-plane Scrape': 'Scrape', 'Pose': 'Rotate' };
+
+function sculptMirrors() {
+  const out = [];
+  for (const sx of (sculptState.symX ? [1, -1] : [1])) for (const sy of (sculptState.symY ? [1, -1] : [1])) for (const sz of (sculptState.symZ ? [1, -1] : [1])) out.push([sx, sy, sz]);
+  return out;
+}
+
+function sculptGather(T, c, R) {
+  const { nu, upos } = T; const idx = [], wt = []; const R2 = R * R;
+  for (let i = 0; i < nu; i++) {
+    const dx = upos[i * 3] - c[0], dy = upos[i * 3 + 1] - c[1], dz = upos[i * 3 + 2] - c[2];
+    const d2 = dx * dx + dy * dy + dz * dz; if (d2 > R2) continue;
+    idx.push(i); wt.push(sculptFalloff(1 - Math.sqrt(d2) / R));
+  }
+  return { idx, wt };
+}
+
+function sculptAreaFrame(T, set) {
+  const { upos, vN } = T; let nx = 0, ny = 0, nz = 0, cx = 0, cy = 0, cz = 0, ws = 0;
+  for (let k = 0; k < set.idx.length; k++) { const i = set.idx[k] * 3, w = set.wt[k]; nx += vN[i] * w; ny += vN[i + 1] * w; nz += vN[i + 2] * w; cx += upos[i] * w; cy += upos[i + 1] * w; cz += upos[i + 2] * w; ws += w; }
+  const l = Math.hypot(nx, ny, nz) || 1; ws = ws || 1;
+  return { n: [nx / l, ny / l, nz / l], c: [cx / ws, cy / ws, cz / ws] };
+}
+
+function sculptDab(S, c, mir, brush, A, dirSign, delta, e) {
+  const T = S.T, up = T.upos, vN = T.vN, R = S.R;
+  const set = sculptGather(T, c, R); if (!set.idx.length) return;
+  const fr = sculptAreaFrame(T, set); const aN = fr.n;
+  const idx = set.idx, wt = set.wt; const str = Math.abs(sculptState.strength);
+  const sgn = (v) => v * 1;
+  if (brush === 'Draw' || brush === 'Draw Sharp') {
+    for (let k = 0; k < idx.length; k++) { const i = idx[k] * 3; const w = brush === 'Draw Sharp' ? wt[k] * wt[k] : wt[k]; up[i] += aN[0] * A * w; up[i + 1] += aN[1] * A * w; up[i + 2] += aN[2] * A * w; }
+  } else if (brush === 'Inflate') {
+    for (let k = 0; k < idx.length; k++) { const i = idx[k] * 3, w = wt[k]; up[i] += vN[i] * A * w; up[i + 1] += vN[i + 1] * A * w; up[i + 2] += vN[i + 2] * A * w; }
+  } else if (brush === 'Blob') {
+    for (let k = 0; k < idx.length; k++) { const i = idx[k] * 3, w = wt[k]; let ox = up[i] - c[0], oy = up[i + 1] - c[1], oz = up[i + 2] - c[2]; const l = Math.hypot(ox, oy, oz) || 1;
+      up[i] += (vN[i] * 0.6 + ox / l * 0.4) * A * 1.4 * w; up[i + 1] += (vN[i + 1] * 0.6 + oy / l * 0.4) * A * 1.4 * w; up[i + 2] += (vN[i + 2] * 0.6 + oz / l * 0.4) * A * 1.4 * w; }
+  } else if (brush === 'Clay') {
+    const q = [fr.c[0] + aN[0] * A * 0.6, fr.c[1] + aN[1] * A * 0.6, fr.c[2] + aN[2] * A * 0.6];
+    for (let k = 0; k < idx.length; k++) { const i = idx[k] * 3, w = wt[k]; const d = (up[i] - q[0]) * aN[0] + (up[i + 1] - q[1]) * aN[1] + (up[i + 2] - q[2]) * aN[2];
+      const b = Math.min(1, w * (0.35 + str * 0.5)); up[i] -= aN[0] * d * b; up[i + 1] -= aN[1] * d * b; up[i + 2] -= aN[2] * d * b; }
+  } else if (brush === 'Layer') {
+    const L = A * 6;
+    for (let k = 0; k < idx.length; k++) { const i = idx[k] * 3; const w = wt[k]; const tx = S.up0[i] + S.vN0[i] * L * w, ty = S.up0[i + 1] + S.vN0[i + 1] * L * w, tz = S.up0[i + 2] + S.vN0[i + 2] * L * w;
+      const b = Math.min(1, 0.5 + str * 0.5); up[i] += (tx - up[i]) * b; up[i + 1] += (ty - up[i + 1]) * b; up[i + 2] += (tz - up[i + 2]) * b; }
+  } else if (brush === 'Crease') {
+    for (let k = 0; k < idx.length; k++) { const i = idx[k] * 3, w = wt[k]; const dx = up[i] - c[0], dy = up[i + 1] - c[1], dz = up[i + 2] - c[2]; const dn = dx * aN[0] + dy * aN[1] + dz * aN[2];
+      const tx = dx - aN[0] * dn, ty = dy - aN[1] * dn, tz = dz - aN[2] * dn; const pk = Math.min(0.5, str * 0.25) * w * dirSign;
+      up[i] -= aN[0] * A * w * 0.9 + tx * pk; up[i + 1] -= aN[1] * A * w * 0.9 + ty * pk; up[i + 2] -= aN[2] * A * w * 0.9 + tz * pk; }
+  } else if (brush === 'Pinch') {
+    for (let k = 0; k < idx.length; k++) { const i = idx[k] * 3, w = wt[k]; const dx = up[i] - c[0], dy = up[i + 1] - c[1], dz = up[i + 2] - c[2]; const dn = dx * aN[0] + dy * aN[1] + dz * aN[2];
+      const b = Math.min(0.6, str * 0.3) * w * dirSign; up[i] -= (dx - aN[0] * dn) * b; up[i + 1] -= (dy - aN[1] * dn) * b; up[i + 2] -= (dz - aN[2] * dn) * b; }
+  } else if (brush === 'Smooth') {
+    const s = Math.min(1, 0.25 + str * 0.75); const nbS = T.nbStart, nbL = T.nbList; const out = new Float32Array(idx.length * 3);
+    for (let k = 0; k < idx.length; k++) { const v = idx[k], i = v * 3; const a = nbS[v], b = nbS[v + 1]; if (b === a) { out[k * 3] = up[i]; out[k * 3 + 1] = up[i + 1]; out[k * 3 + 2] = up[i + 2]; continue; }
+      let sx = 0, sy = 0, sz = 0; for (let j = a; j < b; j++) { const o = nbL[j] * 3; sx += up[o]; sy += up[o + 1]; sz += up[o + 2]; } const n = b - a;
+      const w = Math.min(1, wt[k] * s); out[k * 3] = up[i] + (sx / n - up[i]) * w; out[k * 3 + 1] = up[i + 1] + (sy / n - up[i + 1]) * w; out[k * 3 + 2] = up[i + 2] + (sz / n - up[i + 2]) * w; }
+    for (let k = 0; k < idx.length; k++) { const i = idx[k] * 3; up[i] = out[k * 3]; up[i + 1] = out[k * 3 + 1]; up[i + 2] = out[k * 3 + 2]; }
+  } else if (brush === 'Flatten' || brush === 'Scrape' || brush === 'Fill') {
+    for (let k = 0; k < idx.length; k++) { const i = idx[k] * 3, w = wt[k]; const d = (up[i] - fr.c[0]) * aN[0] + (up[i + 1] - fr.c[1]) * aN[1] + (up[i + 2] - fr.c[2]) * aN[2];
+      const above = dirSign > 0 ? d > 0 : d < 0; if (brush === 'Scrape' && !(d > 0 === (dirSign > 0))) continue; if (brush === 'Fill' && !(d < 0 === (dirSign > 0))) continue;
+      const b = Math.min(1, w * (0.3 + str * 0.7)); up[i] -= aN[0] * d * b; up[i + 1] -= aN[1] * d * b; up[i + 2] -= aN[2] * d * b; }
+  } else if (brush === 'Snake Hook' || brush === 'Thumb' || brush === 'Nudge') {
+    let dl = delta; if (brush !== 'Snake Hook') { const dn = dl[0] * aN[0] + dl[1] * aN[1] + dl[2] * aN[2]; dl = [dl[0] - aN[0] * dn, dl[1] - aN[1] * dn, dl[2] - aN[2] * dn]; }
+    const m = brush === 'Snake Hook' ? 1.0 : 0.8;
+    for (let k = 0; k < idx.length; k++) { const i = idx[k] * 3, w = wt[k] * m; up[i] += dl[0] * mir[0] * w; up[i + 1] += dl[1] * mir[1] * w; up[i + 2] += dl[2] * mir[2] * w; }
+  }
+}
+
+// Grab / Rotate: captured vertex set with fixed weights, moved relative to stroke start
+function sculptCaptureGrab(S) {
+  S.grabSets = [];
+  for (const mir of S.mirrors) {
+    const c = [S.hit0[0] * mir[0], S.hit0[1] * mir[1], S.hit0[2] * mir[2]];
+    const set = sculptGather(S.T, c, S.R); const fr = sculptAreaFrame(S.T, set);
+    S.grabSets.push({ mir, set, c, n: fr.n, orig: set.idx.map(v => [S.up0[v * 3], S.up0[v * 3 + 1], S.up0[v * 3 + 2]]) });
+  }
+}
+function sculptApplyGrab(S, brush, delta, angle) {
+  const up = S.T.upos;
+  for (const g of S.grabSets) {
+    for (let k = 0; k < g.set.idx.length; k++) {
+      const i = g.set.idx[k] * 3; const w = brush === 'Grab' ? g.set.wt[k] : g.set.wt[k];
+      const o = g.orig[k];
+      if (brush === 'Rotate') {
+        const a = angle * w * (g.mir[0] * g.mir[1] * g.mir[2]); const ca = Math.cos(a), sa = Math.sin(a);
+        const rx = o[0] - g.c[0], ry = o[1] - g.c[1], rz = o[2] - g.c[2]; const n = g.n; const dn = rx * n[0] + ry * n[1] + rz * n[2];
+        const cx = n[1] * rz - n[2] * ry, cy = n[2] * rx - n[0] * rz, cz = n[0] * ry - n[1] * rx;
+        up[i] = g.c[0] + rx * ca + cx * sa + n[0] * dn * (1 - ca); up[i + 1] = g.c[1] + ry * ca + cy * sa + n[1] * dn * (1 - ca); up[i + 2] = g.c[2] + rz * ca + cz * sa + n[2] * dn * (1 - ca);
+      } else { up[i] = o[0] + delta[0] * g.mir[0] * w; up[i + 1] = o[1] + delta[1] * g.mir[1] * w; up[i + 2] = o[2] + delta[2] * g.mir[2] * w; }
+    }
+  }
+}
+
+function applySculptStroke(sx, sy, width, height, e) {
+  const obj = getSelectedObject();
+  if (!obj || !obj.basePositions || obj.basePositions.length < 9) return;
+  let brush = sculptState.brush;
+  if (e && e.shiftKey) brush = 'Smooth';
+  if (SCULPT_UNSUPPORTED.includes(brush)) { if (!sculptState.warned || sculptState.warned !== brush) { sculptState.warned = brush; showToast(brush + ' is not implemented yet'); } return; }
+  const eff = SCULPT_ALIAS[brush] || brush;
+  const { ro, rd } = getRayFromScreen(sx, sy, width, height);
+  const m = Mat4.compose(obj.pos, obj.rot, obj.scl); const inv = sculptInvAffine(m);
+  let S = sculptState.stroke;
+  const grabLike = (eff === 'Grab' || eff === 'Rotate');
+  if (!S) {
+    const hit = sculptRaycast(obj, inv, ro, rd);
+    if (!hit) return;
+    const T = sculptBuildTopology(obj); sculptComputeVertexNormals(T);
+    const cam = getCameraBasis();
+    const depth = Math.max(0.05, (hit.world[0] - cam.eye[0]) * cam.forward[0] + (hit.world[1] - cam.eye[1]) * cam.forward[1] + (hit.world[2] - cam.eye[2]) * cam.forward[2]);
+    const viewH = Math.max(1, height); let wpp;
+    if (state.isOrtho) wpp = 2 * (state.camDistance * 0.45) / viewH;
+    else { const fov = (Math.max(12, Math.min(95, 35 * (50 / Math.max(15, Math.min(200, state.focalLength))))) * Math.PI) / 180; wpp = 2 * Math.tan(fov / 2) * depth / viewH; }
+    const sc = (Math.abs(obj.scl[0]) + Math.abs(obj.scl[1]) + Math.abs(obj.scl[2])) / 3 || 1;
+    const R = Math.max(1e-4, sculptState.radius * wpp / sc);
+    S = sculptState.stroke = { T, R, hit0: hit.local, hitW0: hit.world, depth, brush: eff, lastX: sx, lastY: sy, first: true, mirrors: sculptMirrors(), up0: new Float32Array(T.upos), vN0: new Float32Array(T.vN), prevPlane: null, totalDx: 0, lastLocal: hit.local };
+    S.fwd = cam.forward;
+    if (grabLike) sculptCaptureGrab(S);
+    if (SCULPT_ALIAS[brush] && !S.warnedAlias && ['Cloth', 'Boundary', 'Simplify'].includes(brush)) { S.warnedAlias = true; showToast(brush + ': approximated with ' + eff); }
+  }
+  const T = S.T;
+  // point on the plane through the first hit that faces the camera (used by drag brushes)
+  const dn = rd[0] * S.fwd[0] + rd[1] * S.fwd[1] + rd[2] * S.fwd[2];
+  let planeW = null;
+  if (Math.abs(dn) > 1e-5) { const tt = ((S.hitW0[0] - ro[0]) * S.fwd[0] + (S.hitW0[1] - ro[1]) * S.fwd[1] + (S.hitW0[2] - ro[2]) * S.fwd[2]) / dn; planeW = [ro[0] + rd[0] * tt, ro[1] + rd[1] * tt, ro[2] + rd[2] * tt]; }
+  const dirSign = ((sculptState.direction === 'SUB') ? -1 : 1) * ((e && e.ctrlKey) ? -1 : 1);
+  const A = S.R * sculptState.strength * 0.12 * dirSign;
+  let changed = false;
+  if (grabLike) {
+    if (!planeW) return;
+    const l0 = sculptToLocalPt(inv, S.hitW0), l1 = sculptToLocalPt(inv, planeW);
+    const delta = [l1[0] - l0[0], l1[1] - l0[1], l1[2] - l0[2]];
+    S.totalDx += sx - S.lastX; S.lastX = sx;
+    sculptApplyGrab(S, eff, delta, S.totalDx * 0.012 * dirSign);
+    changed = true;
+  } else if (eff === 'Snake Hook' || eff === 'Thumb' || eff === 'Nudge') {
+    if (!planeW) return;
+    const lp = sculptToLocalPt(inv, planeW);
+    if (!S.prevPlane) { S.prevPlane = lp; S.center = S.hit0.slice(); }
+    const delta = [lp[0] - S.prevPlane[0], lp[1] - S.prevPlane[1], lp[2] - S.prevPlane[2]]; S.prevPlane = lp;
+    for (const mir of S.mirrors) { const c = [S.center[0] * mir[0], S.center[1] * mir[1], S.center[2] * mir[2]]; sculptDab(S, c, mir, eff, A, dirSign, delta, e); }
+    S.center = [S.center[0] + delta[0], S.center[1] + delta[1], S.center[2] + delta[2]];
+    sculptComputeVertexNormals(T);
+    changed = true;
+  } else {
+    // spaced dabs along the stroke (10% of the brush diameter)
+    const spacingPx = Math.max(2, sculptState.radius * 0.2);
+    const moved = Math.hypot(sx - S.lastX, sy - S.lastY);
+    if (!S.first && moved < spacingPx) return;
+    const hit = sculptRaycast(obj, inv, ro, rd);
+    if (!hit) return;
+    S.first = false; S.lastX = sx; S.lastY = sy;
+    for (const mir of S.mirrors) { const c = [hit.local[0] * mir[0], hit.local[1] * mir[1], hit.local[2] * mir[2]]; sculptDab(S, c, mir, eff, A, dirSign, [0, 0, 0], e); }
+    sculptComputeVertexNormals(T);
+    changed = true;
+  }
+  if (changed) {
+    sculptWriteBack(obj, T);
+    evaluateModifiers(obj);
+    updateStatusBar();
+    state.needsRender = true;
+  }
 }
 
 function smoothEntireMesh() {
@@ -7303,7 +7454,7 @@ gizmoOverlayCanvas.addEventListener('mousedown', (e) => {
     return;
   }
 
-  if (state.interactionMode === 'SCULPT' && e.button === 0 && !e.shiftKey && !e.altKey) {
+  if (state.interactionMode === 'SCULPT' && e.button === 0 && !e.altKey) {
     const obj = getSelectedObject();
     if (obj && obj.basePositions) {
       pushUndoSnapshot();
@@ -7315,6 +7466,7 @@ gizmoOverlayCanvas.addEventListener('mousedown', (e) => {
     sculptState.lastScreenY = sy;
     sculptState.dragStartLocalHit = null;
     sculptState.smoothedLocalHit = null;
+    sculptState.stroke = null;
     updateSculptCursorRing(sx, sy);
     applySculptStroke(sx, sy, width, height, e);
     return;
@@ -7426,6 +7578,7 @@ window.addEventListener('mouseup', () => {
     sculptState.smoothedLocalHit = null;
     sculptState.brushOrigPositions = null;
     sculptState.brushOrigNormals = null;
+    sculptState.stroke = null;
   }
   if (state.activeGizmoDrag) {
     state.activeGizmoDrag = null;
