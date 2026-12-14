@@ -3255,55 +3255,53 @@ const FS_MESH = `
       lit += lit * bloomAmt;
     }
 
-    // Strong, reliable planar + contact shadow (Z-up)
-    // Designed to always produce a visible dark area under objects.
+    // Blender-style visible shadow under objects
+    // Strong contact + projected shadow so a dark area always appears under the cube.
     if (uWbShadow && uLightCount > 0) {
       vec3 Lpos = uLightPos[0];
       int Ltype = uLightType[0];
 
-      // Direction from light toward scene center
-      vec3 toOrigin;
+      vec3 lightToCube;
       if (Ltype == 1) {
-        toOrigin = normalize(Lpos);
+        lightToCube = normalize(Lpos);
       } else {
-        toOrigin = normalize(vec3(0.0, 0.0, 0.5) - Lpos);
+        lightToCube = normalize(vec3(0.0, 0.0, 0.8) - Lpos);
       }
 
-      // 1. Self-shadow on object faces
+      // Self-shadow on the object
       vec3 lightRay = (Ltype == 1) ? normalize(Lpos) : normalize(vWorldPos - Lpos);
-      float NdotL = max(dot(N, -lightRay), 0.0);
-      float selfShadow = pow(1.0 - smoothstep(0.0, 0.55, NdotL), 1.25);
+      float facing = max(dot(N, -lightRay), 0.0);
+      float selfShadow = pow(1.0 - smoothstep(0.0, 0.5, facing), 1.4);
 
-      // 2. Projected ground shadow (blob on the plane)
-      float groundShadow = 0.0;
-      if (toOrigin.z < -0.02) {
-        float t = 0.9 / max(0.05, -toOrigin.z);
-        vec2 shadowCenter = toOrigin.xy * t;
-        float dist = length(vWorldPos.xy - shadowCenter);
-        float radius = 1.4 + t * 0.4;
-        float core  = 1.0 - smoothstep(0.0, radius * 0.35, dist);
-        float outer = 1.0 - smoothstep(0.0, radius * 1.3, dist);
-        groundShadow = mix(outer * 0.75, core, 0.8);
-        groundShadow *= smoothstep(1.5, 0.02, max(vWorldPos.z, 0.0));
+      // Projected soft shadow on the ground
+      float projectedShadow = 0.0;
+      if (lightToCube.z < -0.01) {
+        float t = 1.0 / max(0.04, -lightToCube.z);
+        vec2 center = lightToCube.xy * t;
+        float d = length(vWorldPos.xy - center);
+        float r = 1.6 + t * 0.5;
+        float soft = 1.0 - smoothstep(r * 0.25, r * 1.1, d);
+        projectedShadow = soft * smoothstep(1.8, 0.0, max(vWorldPos.z, 0.0));
       }
 
-      // 3. Strong contact shadow under any object near the ground
-      //    This guarantees a visible dark patch under the cube.
-      float contactShadow = 0.0;
-      if (vWorldPos.z < 1.3) {
-        float heightFade = smoothstep(1.15, 0.0, vWorldPos.z);
-        float radial = 1.0 - smoothstep(0.0, 1.7, length(vWorldPos.xy));
-        contactShadow = heightFade * radial * 0.95;
+      // Strong contact shadow under the cube (always visible)
+      float contact = 0.0;
+      float h = max(vWorldPos.z, 0.0);
+      if (h < 1.6) {
+        float heightFactor = 1.0 - smoothstep(0.0, 1.4, h);
+        float distFromCube = length(vWorldPos.xy);
+        float radialFactor = 1.0 - smoothstep(0.3, 2.2, distFromCube);
+        contact = heightFactor * radialFactor;
       }
 
-      float total = clamp(
-        selfShadow * 0.5 +
-        groundShadow * 1.4 +
-        contactShadow * 1.1,
-        0.0, 0.98
+      float shadowAmount = clamp(
+        selfShadow * 0.55 +
+        projectedShadow * 1.6 +
+        contact * 1.5,
+        0.0, 0.97
       );
 
-      lit *= (1.0 - total * 0.93);
+      lit *= (1.0 - shadowAmount * 0.88);
     }
 
     if (uSelected && uShowOutline) {
@@ -7241,13 +7239,13 @@ function initDefaultScene() {
   // Default cube sitting on the plane
   const cube = addPrimitive('CUBE', { skipOffset: true, baseName: 'Cube' });
   if (cube) {
-    cube.pos = [0, 0, 1.0]; // sit on the plane (Z-up)
+    cube.pos = [0, 0, 1.01]; // slightly above plane so bottom sits cleanly
   }
   // Point light above and to the side so a clear shadow is cast
   const light = addHelperEntity('LIGHT', 'PointLight', 'POINT');
   if (light) {
-    light.pos = [3.2, -2.8, 5.0];
-    light.lightEnergy = 180;          // lower energy so shadow contrast is visible
+    light.pos = [2.8, -2.2, 4.2];
+    light.lightEnergy = 250;
     light.useShadow = true;
   }
   fitViewportFull();
