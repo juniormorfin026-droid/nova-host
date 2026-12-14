@@ -1777,7 +1777,11 @@
   <div id="popover-shading-opts" class="extra-opts-popover">
     <div style="padding:3px 12px;font-size:10px;font-weight:600;color:#bbb;">Viewport Shading</div>
     <div class="dropdown-sep"></div>
-    <label class="popover-chk-row" onclick="event.stopPropagation()"><span>Backface Culling</span><input type="checkbox" onchange="showToast('Backface Culling: '+this.checked)"></label>
+    <label class="popover-chk-row" onclick="event.stopPropagation()"><span>Lighting</span><select class="blender-select" data-re="wbLighting" style="width:90px;" onchange="updateRenderEngineParam('wbLighting', this.value)"><option value="STUDIO">Studio</option><option value="MATCAP">MatCap</option><option value="FLAT">Flat</option></select></label>
+    <label class="popover-chk-row" onclick="event.stopPropagation()"><span>Color</span><select class="blender-select" data-re="wbColorType" style="width:90px;" onchange="updateRenderEngineParam('wbColorType', this.value)"><option value="MATERIAL">Material</option><option value="SINGLE">Single</option><option value="RANDOM">Random</option><option value="TEXTURE">Texture</option></select></label>
+    <label class="popover-chk-row" onclick="event.stopPropagation()"><span>Specular Lighting</span><input type="checkbox" data-re="wbSpecular" checked onchange="updateRenderEngineParam('wbSpecular', this.checked)"></label>
+    <label class="popover-chk-row" onclick="event.stopPropagation()"><span>Outline</span><input type="checkbox" data-re="wbOutline" checked onchange="updateRenderEngineParam('wbOutline', this.checked)"></label>
+    <label class="popover-chk-row" onclick="event.stopPropagation()"><span>Backface Culling</span><input type="checkbox" data-bfc onchange="setBackfaceCulling(this.checked)"></label>
     <label class="popover-chk-row" onclick="event.stopPropagation()"><span>Cavity / Ridge Highlight</span><input type="checkbox" checked onchange="updateRenderEngineParam('wbCavity', this.checked); showToast('Cavity: '+this.checked)"></label>
     <label class="popover-chk-row" onclick="event.stopPropagation()"><span>Shadow</span><input id="chk-shading-shadow" type="checkbox" checked onchange="setShadowEnabledState(this.checked)"></label>
   </div>
@@ -2424,6 +2428,120 @@
                 </div>
               </div>
 
+              <div id="re-eevee-extra" class="prop-section">
+                <div class="re-section-toggle" onclick="togglePropSectionBody(this)">
+                  <span>▼</span><span>Raytracing &amp; Shadows</span>
+                </div>
+                <div class="prop-section-body">
+                  <div class="re-row">
+                    <span class="re-label">Raytracing</span>
+                    <div class="re-control"><input type="checkbox" class="re-chk" data-re="ssrEnabled" onchange="updateRenderEngineParam('ssrEnabled', this.checked)"><span style="color:#a9a9a9;font-size:10px;">Screen-space reflections</span></div>
+                  </div>
+                  <div class="re-row">
+                    <span class="re-label">Max Roughness</span>
+                    <div class="re-control"><div class="re-num-pill"><input class="re-num-input" type="number" min="0" max="1" step="0.05" data-re="ssrMaxRoughness" onchange="updateRenderEngineParam('ssrMaxRoughness', this.value)"></div></div>
+                  </div>
+                  <div class="re-row">
+                    <span class="re-label">Thickness</span>
+                    <div class="re-control"><div class="re-num-pill"><input class="re-num-input" type="number" min="0.01" max="5" step="0.05" data-re="ssrThickness" onchange="updateRenderEngineParam('ssrThickness', this.value)"><span class="re-unit">m</span></div></div>
+                  </div>
+                  <div class="re-row">
+                    <span class="re-label">Resolution</span>
+                    <div class="re-control"><div class="re-num-pill"><input class="re-num-input" type="number" min="0" max="1" step="0.05" data-re="ssrQuality" onchange="updateRenderEngineParam('ssrQuality', this.value)"></div></div>
+                  </div>
+                  <div class="re-row">
+                    <span class="re-label">Bloom Radius</span>
+                    <div class="re-control"><div class="re-num-pill"><input class="re-num-input" type="number" min="0.1" max="4" step="0.1" data-re="bloomRadius" onchange="updateRenderEngineParam('bloomRadius', this.value)"></div></div>
+                  </div>
+                  <div class="re-row">
+                    <span class="re-label">Shadows</span>
+                    <div class="re-control"><input id="re-eevee-shadow" type="checkbox" class="re-chk" checked onchange="setShadowEnabledState(this.checked)"><span style="color:#a9a9a9;font-size:10px;">Soft (jittered light radius)</span></div>
+                  </div>
+                </div>
+              </div>
+
+              <div id="re-wb-extra" class="prop-section">
+                <div class="re-section-toggle" onclick="togglePropSectionBody(this)">
+                  <span>▼</span><span>Workbench Options</span>
+                </div>
+                <div class="prop-section-body">
+                  <div id="re-wb-matcap-row" class="re-row" style="display:none;"><span class="re-label">MatCap</span><div class="re-control"><select class="blender-select" style="flex:1;" data-re="wbMatcap" onchange="updateRenderEngineParam('wbMatcap', this.value)"><option value="BASIC">Basic</option><option value="CLAY">Clay</option><option value="CERAMIC">Ceramic</option><option value="METAL">Metal</option><option value="JADE">Jade</option></select></div></div>
+                  <div class="re-row">
+                    <span class="re-label">Color</span>
+                    <div class="re-control"><select class="blender-select" style="flex:1;" data-re="wbColorType" onchange="updateRenderEngineParam('wbColorType', this.value)"><option value="MATERIAL">Material</option><option value="SINGLE">Single</option><option value="RANDOM">Random</option><option value="TEXTURE">Texture</option></select></div>
+                  </div>
+                  <div id="re-wb-single-row" class="re-row" style="display:none;"><span class="re-label">Single Color</span><div class="re-control"><input type="color" data-re="wbSingleColor" style="flex:1;height:22px;border:1px solid #111;" onchange="updateRenderEngineParam('wbSingleColor', this.value)"></div></div>
+                  <div class="re-row">
+                    <span class="re-label">Specular Lighting</span>
+                    <div class="re-control"><input type="checkbox" class="re-chk" data-re="wbSpecular" onchange="updateRenderEngineParam('wbSpecular', this.checked)"></div>
+                  </div>
+                  <div class="re-row">
+                    <span class="re-label">Backface Culling</span>
+                    <div class="re-control"><input type="checkbox" class="re-chk" data-bfc onchange="setBackfaceCulling(this.checked)"></div>
+                  </div>
+                  <div class="re-row">
+                    <span class="re-label">Outline</span>
+                    <div class="re-control"><input type="checkbox" class="re-chk" data-re="wbOutline" onchange="updateRenderEngineParam('wbOutline', this.checked)"></div>
+                  </div>
+                  <div class="re-row">
+                    <span class="re-label">Outline Color</span>
+                    <div class="re-control"><input type="color" data-re="wbOutlineColor" style="flex:1;height:22px;border:1px solid #111;" onchange="updateRenderEngineParam('wbOutlineColor', this.value)"></div>
+                  </div>
+                  <div class="re-row">
+                    <span class="re-label">Cavity Ridge</span>
+                    <div class="re-control"><div class="re-num-pill"><input class="re-num-input" type="number" min="0" max="2" step="0.05" data-re="wbCavityRidge" onchange="updateRenderEngineParam('wbCavityRidge', this.value)"></div></div>
+                  </div>
+                  <div class="re-row">
+                    <span class="re-label">Cavity Valley</span>
+                    <div class="re-control"><div class="re-num-pill"><input class="re-num-input" type="number" min="0" max="2" step="0.05" data-re="wbCavityValley" onchange="updateRenderEngineParam('wbCavityValley', this.value)"></div></div>
+                  </div>
+                  <div class="re-row">
+                    <span class="re-label">Cavity Radius</span>
+                    <div class="re-control"><div class="re-num-pill"><input class="re-num-input" type="number" min="0.5" max="6" step="0.1" data-re="wbCavityRadius" onchange="updateRenderEngineParam('wbCavityRadius', this.value)"><span class="re-unit">px</span></div></div>
+                  </div>
+                  <div class="re-row">
+                    <span class="re-label">Shadow Intensity</span>
+                    <div class="re-control"><div class="re-num-pill"><input class="re-num-input" type="number" min="0" max="1" step="0.05" data-re="wbShadowIntensity" onchange="updateRenderEngineParam('wbShadowIntensity', this.value)"></div></div>
+                  </div>
+                </div>
+              </div>
+
+              <div id="re-cycles-extra" class="prop-section">
+                <div class="re-section-toggle" onclick="togglePropSectionBody(this)">
+                  <span>▼</span><span>Clamping &amp; Performance</span>
+                </div>
+                <div class="prop-section-body">
+                  <div class="re-row">
+                    <span class="re-label">Clamp Direct</span>
+                    <div class="re-control"><div class="re-num-pill"><input class="re-num-input" type="number" min="0" max="100" step="0.5" data-re="cyclesClampDirect" onchange="updateRenderEngineParam('cyclesClampDirect', this.value)"></div></div>
+                  </div>
+                  <div class="re-row">
+                    <span class="re-label">Clamp Indirect</span>
+                    <div class="re-control"><div class="re-num-pill"><input class="re-num-input" type="number" min="0" max="100" step="0.5" data-re="cyclesClampIndirect" onchange="updateRenderEngineParam('cyclesClampIndirect', this.value)"></div></div>
+                  </div>
+                  <div class="re-row">
+                    <span class="re-label">Pixel Size</span>
+                    <div class="re-control"><select class="blender-select" style="flex:1;" data-re="cyclesPixelSize" onchange="updateRenderEngineParam('cyclesPixelSize', this.value)"><option value="AUTO">Automatic</option><option value="1">1x</option><option value="2">2x</option><option value="4">4x</option><option value="8">8x</option></select></div>
+                  </div>
+                  <div class="re-row">
+                    <span class="re-label">Denoise (Final)</span>
+                    <div class="re-control"><input type="checkbox" class="re-chk" data-re="cyclesRenderDenoise" onchange="updateRenderEngineParam('cyclesRenderDenoise', this.checked)"><span style="color:#a9a9a9;font-size:10px;">Edge-aware à-trous</span></div>
+                  </div>
+                </div>
+              </div>
+
+              <div id="re-film-panel" class="prop-section">
+                <div class="re-section-toggle" onclick="togglePropSectionBody(this)">
+                  <span>▼</span><span>Film</span>
+                </div>
+                <div class="prop-section-body">
+                  <div class="re-row">
+                    <span class="re-label">Filter Size</span>
+                    <div class="re-control"><div class="re-num-pill"><input class="re-num-input" type="number" min="0.5" max="5" step="0.1" data-re="filterSize" onchange="updateRenderEngineParam('filterSize', this.value)"><span class="re-unit">px</span></div></div>
+                  </div>
+                </div>
+              </div>
+
               <div class="prop-section">
                 <div class="re-section-toggle" onclick="togglePropSectionBody(this)">
                   <span>▼</span><span>Color Management</span>
@@ -2436,6 +2554,9 @@
                         <option value="AgX" selected>AgX</option>
                         <option value="Filmic">Filmic</option>
                         <option value="Standard">Standard</option>
+                        <option value="Khronos PBR Neutral">Khronos PBR Neutral</option>
+                        <option value="Raw">Raw</option>
+                        <option value="False Color">False Color</option>
                       </select>
                     </div>
                   </div>
@@ -2507,6 +2628,21 @@
                         <input id="light-radius-input" class="blender-num-input" type="number" step="0.01" min="0" max="50" value="0.25" onchange="updateSelectedLightParam('lightRadius', this.value)">
                         <span class="re-unit">m</span>
                       </div>
+                    </div>
+                    <div id="light-spot-rows">
+                    <div class="prop-row">
+                      <div class="prop-label">Spot Size</div>
+                      <div class="blender-num-row" style="flex:1;">
+                        <input id="light-spot-size" class="blender-num-input" type="number" step="1" min="1" max="180" value="45" onchange="updateSelectedLightParam('spotSize', this.value)">
+                        <span class="re-unit">°</span>
+                      </div>
+                    </div>
+                    <div class="prop-row">
+                      <div class="prop-label">Blend</div>
+                      <div class="blender-num-row" style="flex:1;">
+                        <input id="light-spot-blend" class="blender-num-input" type="number" step="0.05" min="0" max="1" value="0.15" onchange="updateSelectedLightParam('spotBlend', this.value)">
+                      </div>
+                    </div>
                     </div>
                     <div class="prop-row">
                       <div class="prop-label">Soft Falloff</div>
@@ -2657,6 +2793,7 @@
               <div class="prop-section"><div class="prop-section-header">▼ Format &amp; Frame Range</div><div class="prop-section-body">
                 <div class="prop-row"><div class="prop-label">Resolution X</div><div class="blender-num-row" style="flex:1;"><input id="re-res-x" type="number" value="1920" class="blender-num-input" onchange="updateRenderEngineParam('resX', this.value)"></div></div>
                 <div class="prop-row"><div class="prop-label">Resolution Y</div><div class="blender-num-row" style="flex:1;"><input id="re-res-y" type="number" value="1080" class="blender-num-input" onchange="updateRenderEngineParam('resY', this.value)"></div></div>
+                <div class="prop-row"><div class="prop-label">Resolution %</div><div class="blender-num-row" style="flex:1;"><input type="number" min="1" max="200" value="50" class="blender-num-input" data-re="resPct" onchange="updateRenderEngineParam('resPct', this.value)"></div></div>
                 <div class="prop-row"><div class="prop-label">Frame Start</div><div class="blender-num-row" style="flex:1;"><input type="number" value="1" class="blender-num-input"></div></div>
                 <div class="prop-row"><div class="prop-label">Frame End</div><div class="blender-num-row" style="flex:1;"><input type="number" value="250" class="blender-num-input"></div></div>
                 <button class="blender-btn primary" onclick="renderSnapshot()">Render PNG Image (F12)</button>
@@ -2803,7 +2940,7 @@
                     <input id="world-bg-picker" type="color" value="#383838" style="flex:1; height:22px; border:1px solid #111;" onchange="updateWorldBg(this.value)">
                   </div>
                   <div class="prop-row">
-                    <div class="prop-label">Sun Energy</div>
+                    <div class="prop-label" title="Used as a fallback sun when the scene has no lights">Sun (no lights)</div>
                     <input id="world-sun-power" type="range" min="0.2" max="2.5" step="0.1" value="1.1" style="flex:1;" oninput="updateSunPower(this.value)">
                   </div>
                   <div class="prop-row">
@@ -2889,7 +3026,7 @@
   <div id="cycles-render-modal" onclick="if(event.target===this)closeCyclesRenderModal()">
     <div id="cycles-render-window">
       <div id="cycles-render-hdr">
-        <span id="cycles-render-title">Cycles Path Trace Render</span>
+        <span id="cycles-render-title">Render Result</span>
         <span style="cursor:pointer;color:#bbb;" onclick="closeCyclesRenderModal()">✕ Close</span>
       </div>
       <div id="cycles-render-stage">
@@ -2965,8 +3102,17 @@ const state = {
     colorLook: 'None',
     exposure: 0.0,
     resX: 1920,
-    resY: 1080
+    resY: 1080,
+    resPct: 50,
+    filterSize: 1.5,
+    ssrEnabled: false, ssrMaxRoughness: 0.5, ssrThickness: 0.2, ssrQuality: 0.25,
+    bloomRadius: 1.0,
+    wbColorType: 'MATERIAL', wbSingleColor: '#808080', wbMatcap: 'BASIC', wbSpecular: true,
+    wbOutline: true, wbOutlineColor: '#000000', wbShadowIntensity: 0.5,
+    wbCavityRidge: 1.0, wbCavityValley: 1.0, wbCavityRadius: 1.5,
+    cyclesClampDirect: 0, cyclesClampIndirect: 10, cyclesPixelSize: 'AUTO', cyclesRenderDenoise: true
   },
+  backfaceCulling: false,
   frame: 1,
   isPlaying: false,
   needsRender: true,
@@ -4013,6 +4159,10 @@ function updateSelectedLightParam(key, rawVal) {
     obj.lightEnergy = Math.max(0, Math.min(10000, parseFloat(rawVal) || 0));
   } else if (key === 'lightRadius') {
     obj.lightRadius = Math.max(0, parseFloat(rawVal) || 0);
+  } else if (key === 'spotSize') {
+    obj.spotSize = Math.max(1, Math.min(180, parseFloat(rawVal) || 45));
+  } else if (key === 'spotBlend') {
+    obj.spotBlend = Math.max(0, Math.min(1, parseFloat(rawVal) || 0));
   } else if (key === 'softFalloff') {
     obj.softFalloff = !!rawVal;
   } else if (key === 'useShadow') {
@@ -5021,6 +5171,9 @@ function syncPropsFromSelected() {
       const lInfVol = document.getElementById('light-inf-volume');
 
       if (lType) lType.value = obj.lightType || 'POINT';
+      const sRows = document.getElementById('light-spot-rows'); if (sRows) sRows.style.display = (obj.lightType === 'SPOT') ? 'block' : 'none';
+      const sSize = document.getElementById('light-spot-size'); if (sSize) sSize.value = obj.spotSize ?? 45;
+      const sBlend = document.getElementById('light-spot-blend'); if (sBlend) sBlend.value = obj.spotBlend ?? 0.15;
       if (lColor) lColor.value = obj.lightColor || '#fff2cc';
       if (lEnergy) lEnergy.value = obj.lightEnergy ?? 1000;
       if (lRadius) lRadius.value = obj.lightRadius ?? 0.25;
@@ -5143,8 +5296,32 @@ function setRenderEngine(engineName) {
   showToast('Render Engine: ' + labels[upper]);
 }
 
+const RE_EXTRA = {
+  filterSize: { t: 'n', min: 0.5, max: 5 }, ssrEnabled: { t: 'b' }, ssrMaxRoughness: { t: 'n', min: 0, max: 1 },
+  ssrThickness: { t: 'n', min: 0.01, max: 5 }, ssrQuality: { t: 'n', min: 0, max: 1 }, bloomRadius: { t: 'n', min: 0.1, max: 4 },
+  wbColorType: { t: 's' }, wbSingleColor: { t: 's' }, wbMatcap: { t: 's' }, wbSpecular: { t: 'b' }, wbOutline: { t: 'b' },
+  wbOutlineColor: { t: 's' }, wbShadowIntensity: { t: 'n', min: 0, max: 1 }, wbCavityRidge: { t: 'n', min: 0, max: 2 },
+  wbCavityValley: { t: 'n', min: 0, max: 2 }, wbCavityRadius: { t: 'n', min: 0.5, max: 6 },
+  cyclesClampDirect: { t: 'n', min: 0, max: 100 }, cyclesClampIndirect: { t: 'n', min: 0, max: 100 },
+  cyclesPixelSize: { t: 's' }, cyclesRenderDenoise: { t: 'b' }, resPct: { t: 'n', min: 1, max: 200 }
+};
+function setBackfaceCulling(on) {
+  state.backfaceCulling = !!on;
+  document.querySelectorAll('[data-bfc]').forEach(el => { el.checked = !!on; });
+  state.needsRender = true;
+  showToast('Backface Culling: ' + (on ? 'ON' : 'OFF'));
+}
 function updateRenderEngineParam(key, rawVal) {
   const re = state.renderEngine;
+  if (RE_EXTRA[key]) {
+    const sp = RE_EXTRA[key];
+    if (sp.t === 'b') re[key] = !!rawVal;
+    else if (sp.t === 'n') { const v = parseFloat(rawVal); re[key] = Math.max(sp.min, Math.min(sp.max, isFinite(v) ? v : sp.min)); }
+    else re[key] = String(rawVal);
+    syncRenderEngineUI();
+    state.needsRender = true;
+    return;
+  }
   if (key === 'renderSamples') re.renderSamples = Math.max(1, Math.min(4096, parseInt(rawVal, 10) || 64));
   else if (key === 'viewportSamples') re.viewportSamples = Math.max(1, Math.min(1024, parseInt(rawVal, 10) || 16));
   else if (key === 'viewportDenoise') re.viewportDenoise = !!rawVal;
@@ -5191,7 +5368,7 @@ function syncRenderEngineUI() {
   if (rSamples) rSamples.value = re.renderSamples;
   if (vSamples) vSamples.value = re.viewportSamples;
   if (vDenoise) vDenoise.checked = !!re.viewportDenoise;
-  if (denoiseLbl) denoiseLbl.textContent = re.engine === 'CYCLES' ? 'OpenImageDenoise (AI)' : 'Temporal / Spatial';
+  if (denoiseLbl) denoiseLbl.textContent = re.engine === 'CYCLES' ? 'Edge-aware à-trous (albedo + normal + depth)' : 'Temporal accumulation';
   if (devRow) devRow.style.display = re.engine === 'CYCLES' ? 'flex' : 'none';
   if (devSel) devSel.value = re.cyclesDevice;
 
@@ -5226,6 +5403,20 @@ function syncRenderEngineUI() {
   if (wbShad) wbShad.checked = !!re.wbShadow;
   if (shChk) shChk.checked = !!re.wbShadow;
 
+  document.querySelectorAll('[data-re]').forEach(el => {
+    const k = el.getAttribute('data-re');
+    if (!(k in re)) return;
+    if (el.type === 'checkbox') el.checked = !!re[k];
+    else if (document.activeElement !== el) el.value = re[k];
+  });
+  const showIf = (id, on) => { const e = document.getElementById(id); if (e) e.style.display = on ? 'block' : 'none'; };
+  showIf('re-eevee-extra', re.engine === 'EEVEE');
+  showIf('re-film-panel', re.engine === 'EEVEE' || re.engine === 'CYCLES');
+  showIf('re-wb-extra', re.engine === 'WORKBENCH');
+  showIf('re-cycles-extra', re.engine === 'CYCLES');
+  const bfc = document.querySelectorAll('[data-bfc]'); bfc.forEach(el => { el.checked = !!state.backfaceCulling; });
+  const wbMc = document.getElementById('re-wb-matcap-row'); if (wbMc) wbMc.style.display = re.wbLighting === 'MATCAP' ? 'flex' : 'none';
+  const wbSc = document.getElementById('re-wb-single-row'); if (wbSc) wbSc.style.display = re.wbColorType === 'SINGLE' ? 'flex' : 'none';
   const cB = document.getElementById('re-cycles-bounces');
   const cD = document.getElementById('re-cycles-diffuse');
   const cG = document.getElementById('re-cycles-glossy');
@@ -5332,97 +5523,7 @@ function computeLightShadowMatrix(lightObj) {
   return Mat4.multiply(proj, view);
 }
 
-let cyclesRenderTimer = null;
 let cyclesSampleCur = 0;
-
-function renderSnapshot() {
-  if (state.renderEngine.engine === 'CYCLES') {
-    openCyclesPathTraceModal();
-    return;
-  }
-  state.needsRender = true;
-  renderGL();
-  const link = document.createElement('a');
-  link.download = `blender_render_${state.renderEngine.engine.toLowerCase()}_f${state.frame}.png`;
-  link.href = canvas.toDataURL('image/png');
-  link.click();
-  showToast('Rendered PNG (' + state.renderEngine.engine + ')');
-}
-
-function openCyclesPathTraceModal() {
-  const modal = document.getElementById('cycles-render-modal');
-  const rCanvas = document.getElementById('cycles-render-canvas');
-  const titleEl = document.getElementById('cycles-render-title');
-  const progEl = document.getElementById('cycles-render-progress');
-  if (!modal || !rCanvas) return;
-
-  if (cyclesRenderTimer) {
-    clearInterval(cyclesRenderTimer);
-    cyclesRenderTimer = null;
-  }
-
-  state.needsRender = true;
-  renderGL();
-
-  const aspect = Math.max(0.5, Math.min(2.0, (canvas.width || 640) / (canvas.height || 360)));
-  rCanvas.width = 640;
-  rCanvas.height = Math.round(640 / aspect);
-
-  const totalSamples = Math.min(128, Math.max(16, state.renderEngine.renderSamples || 64));
-  cyclesSampleCur = 0;
-  if (titleEl) {
-    titleEl.textContent = `Cycles Path Trace Render — ${state.renderEngine.cyclesDevice === 'CPU' ? 'CPU' : 'GPU Compute'} (${state.renderEngine.viewTransform})`;
-  }
-  if (progEl) progEl.textContent = `Sample 0 / ${totalSamples} • Bounces: ${state.renderEngine.cyclesBounces}`;
-  modal.classList.add('show');
-
-  const ctx = rCanvas.getContext('2d');
-  const stepSamples = Math.max(2, Math.ceil(totalSamples / 16));
-
-  cyclesRenderTimer = setInterval(() => {
-    cyclesSampleCur = Math.min(totalSamples, cyclesSampleCur + stepSamples);
-    ctx.clearRect(0, 0, rCanvas.width, rCanvas.height);
-    ctx.drawImage(canvas, 0, 0, rCanvas.width, rCanvas.height);
-
-    const noiseAlpha = Math.max(0.0, (1.0 - cyclesSampleCur / totalSamples) * 0.14);
-    if (noiseAlpha > 0.005) {
-      ctx.fillStyle = `rgba(255,255,255,${noiseAlpha.toFixed(3)})`;
-      for (let i = 0; i < 140; i++) {
-        const nx = ((cyclesSampleCur * 97 + i * 53) % rCanvas.width);
-        const ny = ((cyclesSampleCur * 71 + i * 89) % rCanvas.height);
-        ctx.fillRect(nx, ny, 2, 2);
-      }
-    }
-
-    if (progEl) {
-      const statusTxt = cyclesSampleCur >= totalSamples ? 'Completed' : 'Path Tracing';
-      progEl.textContent = `${statusTxt}: Sample ${cyclesSampleCur} / ${totalSamples} • Denoise: ${state.renderEngine.viewportDenoise ? 'ON' : 'OFF'}`;
-    }
-    if (cyclesSampleCur >= totalSamples) {
-      clearInterval(cyclesRenderTimer);
-      cyclesRenderTimer = null;
-    }
-  }, 75);
-}
-
-function closeCyclesRenderModal() {
-  if (cyclesRenderTimer) {
-    clearInterval(cyclesRenderTimer);
-    cyclesRenderTimer = null;
-  }
-  const modal = document.getElementById('cycles-render-modal');
-  if (modal) modal.classList.remove('show');
-}
-
-function downloadCyclesRenderCanvas() {
-  const rCanvas = document.getElementById('cycles-render-canvas');
-  if (!rCanvas) return;
-  const link = document.createElement('a');
-  link.download = `cycles_render_${cyclesSampleCur}samples_f${state.frame}.png`;
-  link.href = rCanvas.toDataURL('image/png');
-  link.click();
-  showToast('Saved Cycles render PNG');
-}
 
 function renderOutliner() {
   const tree = document.getElementById('outliner-tree');
@@ -5657,10 +5758,6 @@ function setShadingMode(mode) {
   else if (mode === 'SOLID') document.getElementById('shade-solid').classList.add('active');
   else if (mode === 'MATERIAL') document.getElementById('shade-mat').classList.add('active');
   else if (mode === 'RENDERED') document.getElementById('shade-render').classList.add('active');
-  if (mode === 'RENDERED' && state.renderEngine.engine === 'WORKBENCH') {
-    state.renderEngine.engine = 'EEVEE';
-    syncRenderEngineUI();
-  }
   state.needsRender = true;
   showToast('Viewport Shading: ' + mode);
 }
@@ -5940,7 +6037,7 @@ function openWorkspaceDrawer(wsName) {
       </div>
       <div class="ws-properties">
         <div class="ws-panel-title">Output</div>
-        <div class="ws-panel-content"><div class="ws-note">Click Render PNG (F12) to capture the current viewport frame.</div></div>
+        <div class="ws-panel-content"><div class="ws-note">Press F12 to render with the active engine (Eevee, Workbench or Cycles) from the scene camera.</div></div>
       </div>
     `;
     return;
@@ -6021,7 +6118,7 @@ function pushUndoSnapshot() {
       lightType: o.lightType,
       lightColor: o.lightColor,
       lightEnergy: o.lightEnergy,
-      lightRadius: o.lightRadius,
+      lightRadius: o.lightRadius, spotSize: o.spotSize, spotBlend: o.spotBlend,
       softFalloff: o.softFalloff,
       useShadow: o.useShadow,
       useJitter: o.useJitter,
@@ -6077,7 +6174,7 @@ function restoreSnapshot(snap) {
     o.lightType = s.lightType || 'POINT';
     o.lightColor = s.lightColor || '#fff2cc';
     o.lightEnergy = s.lightEnergy ?? 1000;
-    o.lightRadius = s.lightRadius ?? 0.25;
+    o.lightRadius = s.lightRadius ?? 0.25; o.spotSize = s.spotSize; o.spotBlend = s.spotBlend;
     o.softFalloff = s.softFalloff !== false;
     o.useShadow = s.useShadow !== false;
     o.useJitter = !!s.useJitter;
@@ -6136,7 +6233,7 @@ function undoAction() {
     objects: state.objects.map(o => ({
       id: o.id, name: o.name, entityType: o.entityType,
       lightType: o.lightType, lightColor: o.lightColor, lightEnergy: o.lightEnergy,
-      lightRadius: o.lightRadius, softFalloff: o.softFalloff, useShadow: o.useShadow,
+      lightRadius: o.lightRadius, spotSize: o.spotSize, spotBlend: o.spotBlend, softFalloff: o.softFalloff, useShadow: o.useShadow,
       useJitter: o.useJitter, overblur: o.overblur, shadowFilter: o.shadowFilter,
       resolutionLimit: o.resolutionLimit, absoluteResolution: o.absoluteResolution,
       useCustomDistance: o.useCustomDistance, customDistance: o.customDistance,
@@ -6219,7 +6316,7 @@ function saveSceneJSON() {
       lightType: o.lightType,
       lightColor: o.lightColor,
       lightEnergy: o.lightEnergy,
-      lightRadius: o.lightRadius,
+      lightRadius: o.lightRadius, spotSize: o.spotSize, spotBlend: o.spotBlend,
       softFalloff: o.softFalloff,
       useShadow: o.useShadow,
       useJitter: o.useJitter,
@@ -6300,7 +6397,7 @@ function handleSceneFileSelected(event) {
         obj.lightType = item.lightType || 'POINT';
         obj.lightColor = item.lightColor || '#fff2cc';
         obj.lightEnergy = item.lightEnergy ?? 1000;
-        obj.lightRadius = item.lightRadius ?? 0.25;
+        obj.lightRadius = item.lightRadius ?? 0.25; obj.spotSize = item.spotSize; obj.spotBlend = item.spotBlend;
         obj.softFalloff = item.softFalloff !== false;
         obj.useShadow = item.useShadow !== false;
         obj.useJitter = !!item.useJitter;
@@ -7403,6 +7500,7 @@ function isEditableTarget(el) {
 }
 
 window.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') { const rm = document.getElementById('cycles-render-modal'); if (rm && rm.classList.contains('show')) { e.preventDefault(); closeCyclesRenderModal(); return; } }
   if (e.key === 'F3') {
     e.preventDefault();
     const bd = document.getElementById('operator-search-backdrop');
@@ -7480,7 +7578,7 @@ function resizeCanvasToContainer() {
 
 window.addEventListener('resize', resizeCanvasToContainer);
 
-function renderGL() {
+function renderGLLegacy() {
   if (!gl) return;
   const w = canvas.width, h = canvas.height;
   if (w === 0 || h === 0) return;
@@ -7791,8 +7889,11 @@ function mainLoop(now) {
   }
 
   if (state.needsRender) {
-    renderGL();
     state.needsRender = false;
+    GPUacc.count = 0;
+    renderGL();
+  } else if (GPU.ok && GPUacc.target > 0 && GPUacc.count < GPUacc.target) {
+    renderGL();      // progressive sample accumulation (soft shadows, AO, anti-aliasing converge)
   }
 
   requestAnimationFrame(mainLoop);
@@ -7952,6 +8053,2413 @@ function addMonkeyHeadPreset() {
   showLastOperationPanel('MONKEY', obj, { radius: 1 });
   return obj;
 }
+
+// ============================================================================
+// BLENDER-STYLE RENDER ENGINES — GPU PIPELINE (Eevee / Workbench)
+// Multi-pass HDR pipeline: shadow maps -> scene (linear HDR) -> aux G-buffer
+// (normal / object id / depth / specular reflectance) -> screen-space AO, SSR,
+// bloom, cavity, outline -> jittered temporal accumulation -> view transform.
+// ============================================================================
+const GLSL_COMMON = `
+  const float PI = 3.14159265359;
+  float srgbToLinear1(float c){ return c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4); }
+  float luma(vec3 c){ return dot(c, vec3(0.2126, 0.7152, 0.0722)); }
+  float hash12(vec2 p){ vec3 p3 = fract(vec3(p.xyx) * .1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }
+`;
+
+// Procedural environment shared by the scene shader and the SSR fallback.
+const GLSL_ENV = `
+  uniform vec3 uWorldColor;
+  uniform int uEnvMode;   // 0 = flat world colour (Rendered), 1 = studio HDRI (Material Preview)
+  vec3 envRadiance(vec3 d, float rough) {
+    if (uEnvMode == 0) return uWorldColor;
+    float z = d.z;
+    vec3 sky = mix(vec3(0.34, 0.36, 0.40), vec3(0.95, 0.97, 1.05), smoothstep(-0.1, 0.9, z));
+    vec3 gnd = mix(vec3(0.20, 0.19, 0.18), vec3(0.34, 0.36, 0.40), smoothstep(-1.0, 0.0, z));
+    vec3 c = z > 0.0 ? sky : gnd;
+    float w = mix(0.015, 0.55, rough * rough);
+    vec3 k1 = normalize(vec3(0.5, -0.6, 0.8));
+    vec3 k2 = normalize(vec3(-0.8, 0.3, 0.45));
+    vec3 k3 = normalize(vec3(0.1, 0.9, 0.25));
+    c += vec3(5.0, 4.9, 4.7) * smoothstep(0.93 - w, 0.97 + w * 0.2, dot(d, k1)) / (1.0 + 4.0 * w);
+    c += vec3(2.2, 2.4, 2.8) * smoothstep(0.90 - w, 0.95 + w * 0.2, dot(d, k2)) / (1.0 + 4.0 * w);
+    c += vec3(1.4, 1.3, 1.2) * smoothstep(0.88 - w, 0.94 + w * 0.2, dot(d, k3)) / (1.0 + 4.0 * w);
+    return c;
+  }
+  vec3 envIrradiance(vec3 n) {
+    if (uEnvMode == 0) return uWorldColor;
+    float z = n.z * 0.5 + 0.5;
+    vec3 c = mix(vec3(0.22, 0.21, 0.20), vec3(0.62, 0.65, 0.72), z);
+    c += vec3(0.55) * max(dot(n, normalize(vec3(0.5, -0.6, 0.8))), 0.0);
+    c += vec3(0.28, 0.30, 0.36) * max(dot(n, normalize(vec3(-0.8, 0.3, 0.45))), 0.0);
+    return c;
+  }
+  vec3 envSpec(vec3 r, float rough) {
+    float t = clamp(rough * rough * 1.6, 0.0, 1.0);
+    return mix(envRadiance(r, rough), envIrradiance(r), t);
+  }
+  vec3 envBrdfApprox(vec3 F0, float rough, float NoV) {
+    const vec4 c0 = vec4(-1.0, -0.0275, -0.572, 0.022);
+    const vec4 c1 = vec4(1.0, 0.0425, 1.04, -0.04);
+    vec4 r = rough * c0 + c1;
+    float a004 = min(r.x * r.x, exp2(-9.28 * NoV)) * r.x + r.y;
+    vec2 AB = vec2(-1.04, 1.04) * a004 + r.zw;
+    return F0 * AB.x + AB.y;
+  }
+`;
+
+const VS_SCENE = `
+  attribute vec3 aPosition;
+  attribute vec3 aNormal;
+  attribute vec2 aTexCoord;
+  uniform mat4 uModel;
+  uniform mat4 uViewProj;
+  uniform mat3 uNormalMat;
+  varying vec3 vWorldPos;
+  varying vec3 vNormal;
+  varying vec2 vTexCoord;
+  void main() {
+    vec4 wp = uModel * vec4(aPosition, 1.0);
+    vWorldPos = wp.xyz;
+    vNormal = normalize(uNormalMat * aNormal);
+    vTexCoord = aTexCoord;
+    gl_Position = uViewProj * wp;
+  }
+`;
+
+const FS_SCENE = `
+  ${hasDerivativesExt ? '#extension GL_OES_standard_derivatives : enable' : ''}
+  precision highp float;
+  ${GLSL_COMMON}
+  ${GLSL_ENV}
+  varying vec3 vWorldPos;
+  varying vec3 vNormal;
+  varying vec2 vTexCoord;
+
+  uniform int uMode;            // 0 Eevee, 1 Workbench
+  uniform vec3 uBaseColor;
+  uniform vec3 uEyePos;
+  uniform float uMetallic, uRoughness, uSpecular, uEmission, uAlpha;
+  uniform sampler2D uTexture;
+  uniform bool uHasTexture;
+  uniform bool uSsrOn;
+  uniform float uJitter;
+
+  uniform int uLightCount;
+  uniform vec3 uLightPos[4];
+  uniform vec3 uLightDir[4];
+  uniform vec3 uLightColor[4];
+  uniform float uLightPower[4];
+  uniform float uLightRadius[4];
+  uniform float uLightShadowOn[4];
+  uniform float uLightFilter[4];
+  uniform float uLightBias[4];
+  uniform int uLightType[4];       // 0 point 1 sun 2 spot 3 area
+  uniform vec2 uLightSpot[4];      // cos(outer), blend width in cos space
+
+  uniform sampler2D uSM0; uniform sampler2D uSM1; uniform sampler2D uSM2; uniform sampler2D uSM3;
+  uniform mat4 uLVP0; uniform mat4 uLVP1; uniform mat4 uLVP2; uniform mat4 uLVP3;
+  uniform float uShadowTexel;
+
+  // Workbench
+  uniform int uWbLight;      // 0 studio 1 matcap 2 flat
+  uniform int uWbMatcap;
+  uniform bool uWbSpec;
+  uniform mat3 uViewRot;
+  uniform vec3 uWbShadowDir;
+  uniform float uWbShadowIntensity;
+
+  float unpackDepthRGBA(vec4 rgba) {
+    return dot(rgba, vec4(1.0, 1.0 / 255.0, 1.0 / 65025.0, 1.0 / 16581375.0));
+  }
+  float sm(sampler2D s, vec2 uv) {
+    if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) return 1.0;
+    return unpackDepthRGBA(texture2D(s, uv));
+  }
+  float shadowPCF(sampler2D s, mat4 M, vec3 N, vec3 Ld, float seed, float filt, float biasBase) {
+    float ndl0 = clamp(dot(N, Ld), 0.0, 1.0);
+    vec4 lc = M * vec4(vWorldPos + N * (0.025 + 0.06 * (1.0 - ndl0)), 1.0);
+    if (abs(lc.w) < 1e-5) return 0.0;
+    vec3 pc = lc.xyz / lc.w;
+    vec2 uv = pc.xy * 0.5 + 0.5;
+    float cd = pc.z * 0.5 + 0.5;
+    if (cd > 1.0 || cd < 0.0 || uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) return 0.0;
+    float ndl = clamp(dot(N, Ld), 0.0, 1.0);
+    float slope = sqrt(max(0.0, 1.0 - ndl * ndl)) / max(ndl, 0.25);
+    float bias = clamp(biasBase * 2.0 + slope * uShadowTexel * 4.0, 0.0004, 0.02);
+    float ang = seed * 6.2831853;
+    float ca = cos(ang), sa = sin(ang);
+    mat2 rot = mat2(ca, -sa, sa, ca);
+    float occ = 0.0;
+    for (int i = 0; i < 9; i++) {
+      float fi = float(i);
+      vec2 o = (i == 0) ? vec2(0.0) : vec2(cos(fi * 0.7853982 * 1.0), sin(fi * 0.7853982 * 1.0)) * (0.55 + 0.45 * mod(fi, 2.0));
+      vec2 ru = rot * o * filt * uShadowTexel;
+      occ += step(sm(s, uv + ru) + bias, cd);
+    }
+    vec2 ed = min(uv, 1.0 - uv);
+    float edge = smoothstep(0.0, 0.03, min(ed.x, ed.y));
+    return occ / 9.0 * edge;
+  }
+  float shadowFor(int i, float on, float filt, float biasB, vec3 N, vec3 Ld) {
+    if (on < 0.5) return 0.0;
+    if (i == 0) return shadowPCF(uSM0, uLVP0, N, Ld, uJitter, filt, biasB);
+    if (i == 1) return shadowPCF(uSM1, uLVP1, N, Ld, uJitter, filt, biasB);
+    if (i == 2) return shadowPCF(uSM2, uLVP2, N, Ld, uJitter, filt, biasB);
+    return shadowPCF(uSM3, uLVP3, N, Ld, uJitter, filt, biasB);
+  }
+
+  float D_GGX(float NoH, float a) { float a2 = a * a; float d = NoH * NoH * (a2 - 1.0) + 1.0; return a2 / (PI * d * d + 1e-7); }
+  float Vis_Smith(float NoV, float NoL, float a) {
+    float a2 = a * a;
+    float gv = NoL * sqrt(NoV * NoV * (1.0 - a2) + a2);
+    float gl = NoV * sqrt(NoL * NoL * (1.0 - a2) + a2);
+    return 0.5 / max(gv + gl, 1e-5);
+  }
+  vec3 F_Schlick(vec3 F0, float VoH) { return F0 + (1.0 - F0) * pow(1.0 - VoH, 5.0); }
+
+  vec3 matcapColor(vec3 n, int kind) {
+    float up = n.y * 0.5 + 0.5;
+    float fres = pow(1.0 - clamp(n.z, 0.0, 1.0), 2.0);
+    vec3 hl = vec3(1.0) * pow(max(dot(n, normalize(vec3(-0.35, 0.55, 0.76))), 0.0), 40.0);
+    if (kind == 1) { // clay
+      vec3 c = mix(vec3(0.28, 0.16, 0.12), vec3(0.86, 0.60, 0.48), pow(clamp(n.z * 0.6 + up * 0.5, 0.0, 1.0), 1.2));
+      return c + hl * 0.08;
+    } else if (kind == 2) { // ceramic
+      vec3 c = mix(vec3(0.42, 0.44, 0.48), vec3(0.97, 0.97, 0.98), clamp(n.z * 0.55 + up * 0.55, 0.0, 1.0));
+      return c + hl * 0.55 + fres * 0.08;
+    } else if (kind == 3) { // metal
+      float band = smoothstep(0.35, 0.65, n.y * 0.5 + 0.5 + 0.12 * sin(n.x * 5.0));
+      vec3 c = mix(vec3(0.05, 0.055, 0.07), vec3(0.78, 0.82, 0.9), band);
+      return c + hl * 0.5;
+    } else if (kind == 4) { // jade
+      vec3 c = mix(vec3(0.04, 0.16, 0.10), vec3(0.45, 0.82, 0.62), clamp(n.z * 0.6 + up * 0.45, 0.0, 1.0));
+      return c + hl * 0.25;
+    }
+    vec3 c = mix(vec3(0.20), vec3(0.88), pow(clamp(n.z * 0.62 + up * 0.5, 0.0, 1.0), 1.1)); // basic
+    return c + hl * 0.12;
+  }
+
+  void main() {
+    vec3 albedo = uBaseColor;
+    if (uHasTexture) {
+      vec3 tc = texture2D(uTexture, vTexCoord).rgb;
+      albedo = vec3(srgbToLinear1(tc.r), srgbToLinear1(tc.g), srgbToLinear1(tc.b));
+    }
+    vec3 N = normalize(vNormal);
+    if (!gl_FrontFacing) N = -N;
+    vec3 V = normalize(uEyePos - vWorldPos);
+
+    if (uMode == 1) {
+      // -------- WORKBENCH --------
+      vec3 Nv = normalize(uViewRot * N);
+      vec3 lit;
+      if (uWbLight == 2) {
+        lit = albedo;
+      } else if (uWbLight == 1) {
+        lit = matcapColor(Nv, uWbMatcap);
+      } else {
+        // Studio lighting: four lights fixed in view space (rotate with the viewport like Blender's default studio light)
+        vec3 L0 = normalize(vec3(-0.40, 0.55, 0.74));
+        vec3 L1 = normalize(vec3(0.70, 0.18, 0.69));
+        vec3 L2 = normalize(vec3(0.05, -0.80, 0.60));
+        vec3 L3 = normalize(vec3(0.0, 0.35, -0.94));
+        float d = 0.16 + max(dot(Nv, L0), 0.0) * 0.78 + max(dot(Nv, L1), 0.0) * 0.30 + max(dot(Nv, L2), 0.0) * 0.12 + max(dot(Nv, L3), 0.0) * 0.06;
+        vec3 diffc = albedo * (1.0 - uMetallic * 0.7);
+        lit = diffc * d;
+        if (uWbSpec) {
+          vec3 Vv = vec3(0.0, 0.0, 1.0);
+          float shin = mix(180.0, 14.0, clamp(uRoughness, 0.0, 1.0));
+          float sp = pow(max(dot(Nv, normalize(L0 + Vv)), 0.0), shin) * 0.55 + pow(max(dot(Nv, normalize(L1 + Vv)), 0.0), shin) * 0.22;
+          vec3 spc = mix(vec3(0.28 + 0.6 * uSpecular * 0.5), albedo, uMetallic);
+          lit += spc * sp * (1.0 - uRoughness * 0.6);
+        }
+      }
+      if (uLightShadowOn[0] > 0.5) {
+        float sh = shadowFor(0, uLightShadowOn[0], uLightFilter[0], uLightBias[0], N, normalize(uWbShadowDir));
+        float ndl = max(dot(N, normalize(uWbShadowDir)), 0.0);
+        lit *= 1.0 - uWbShadowIntensity * max(sh, 1.0 - smoothstep(0.0, 0.2, ndl) ) * 0.9;
+      }
+      gl_FragColor = vec4(lit, uAlpha);
+      return;
+    }
+
+    // -------- EEVEE (physically based, linear scene-referred) --------
+    float rough = clamp(uRoughness, 0.035, 1.0);
+    float a = rough * rough;
+    float NoV = max(dot(N, V), 1e-3);
+    vec3 diffc = albedo * (1.0 - uMetallic);
+    vec3 F0 = mix(vec3(0.08 * uSpecular), albedo, uMetallic);
+    vec3 R = reflect(-V, N);
+
+    vec3 direct = vec3(0.0);
+    for (int i = 0; i < 4; i++) {
+      if (i >= uLightCount) break;
+      vec3 Ld; vec3 Ls; float E; float dist = 1.0;
+      if (uLightType[i] == 1) {
+        Ld = normalize(uLightPos[i]);
+        Ls = Ld;
+        E = PI * uLightPower[i];
+      } else {
+        vec3 toL = uLightPos[i] - vWorldPos;
+        dist = max(length(toL), 0.05);
+        Ld = toL / dist;
+        // Representative-point sphere light for the specular lobe (soft highlights from Radius)
+        vec3 c2r = dot(toL, R) * R - toL;
+        vec3 cp = toL + c2r * clamp(uLightRadius[i] / max(length(c2r), 1e-4), 0.0, 1.0);
+        Ls = normalize(cp);
+        float I0 = (uLightType[i] == 3) ? uLightPower[i] / (PI * PI) : uLightPower[i] / (4.0 * PI * PI);
+        E = I0 / (dist * dist);
+        if (uLightType[i] == 3) {
+          E *= max(dot(-Ld, normalize(uLightDir[i])), 0.0) * 1.0;
+        } else if (uLightType[i] == 2) {
+          float cs = dot(-Ld, normalize(uLightDir[i]));
+          E *= smoothstep(uLightSpot[i].x, uLightSpot[i].x + max(uLightSpot[i].y, 1e-3), cs);
+        }
+      }
+      float vis = 1.0 - shadowFor(i, uLightShadowOn[i], uLightFilter[i], uLightBias[i], N, Ld);
+      float NoL = max(dot(N, Ld), 0.0);
+      float NoLs = max(dot(N, Ls), 1e-3);
+      vec3 H = normalize(V + Ls);
+      float aN = clamp(a + ((uLightType[i] == 1) ? 0.0 : uLightRadius[i] / (2.0 * dist)), 0.0, 1.0);
+      float norm = (a / max(aN, 1e-3)); norm *= norm;
+      vec3 spec = D_GGX(max(dot(N, H), 0.0), max(aN, 0.02)) * Vis_Smith(NoV, NoLs, max(a, 0.02)) * F_Schlick(F0, max(dot(V, H), 0.0)) * norm;
+      vec3 diff = diffc / PI;
+      direct += uLightColor[i] * E * vis * (diff * NoL + spec * NoLs);
+    }
+
+    vec3 ambD = diffc * envIrradiance(N);
+    vec3 envBrdf = envBrdfApprox(F0, rough, NoV);
+    vec3 ambS = uSsrOn ? vec3(0.0) : envSpec(R, rough) * envBrdf;
+    vec3 emis = albedo * uEmission;
+    vec3 total = direct + ambD + ambS + emis;
+    float indirectFrac = clamp(luma(ambD + ambS) / max(luma(total), 1e-4), 0.0, 1.0);
+    gl_FragColor = vec4(total, (uAlpha < 0.999) ? uAlpha : indirectFrac);
+  }
+`;
+
+const FS_AUX = `
+  precision highp float;
+  ${GLSL_COMMON}
+  varying vec3 vWorldPos;
+  varying vec3 vNormal;
+  varying vec2 vTexCoord;
+  uniform int uAuxMode;
+  uniform float uObjId;
+  uniform vec3 uBaseColor;
+  uniform vec3 uEyePos;
+  uniform float uMetallic, uRoughness, uSpecular;
+  uniform sampler2D uTexture;
+  uniform bool uHasTexture;
+  vec3 envBrdfApproxA(vec3 F0, float rough, float NoV) {
+    const vec4 c0 = vec4(-1.0, -0.0275, -0.572, 0.022);
+    const vec4 c1 = vec4(1.0, 0.0425, 1.04, -0.04);
+    vec4 r = rough * c0 + c1;
+    float a004 = min(r.x * r.x, exp2(-9.28 * NoV)) * r.x + r.y;
+    vec2 AB = vec2(-1.04, 1.04) * a004 + r.zw;
+    return F0 * AB.x + AB.y;
+  }
+  void main() {
+    vec3 N = normalize(vNormal);
+    if (!gl_FrontFacing) N = -N;
+    if (uAuxMode == 0) {
+      gl_FragColor = vec4(N * 0.5 + 0.5, uObjId);
+    } else {
+      vec3 albedo = uBaseColor;
+      if (uHasTexture) { vec3 tc = texture2D(uTexture, vTexCoord).rgb; albedo = vec3(srgbToLinear1(tc.r), srgbToLinear1(tc.g), srgbToLinear1(tc.b)); }
+      float rough = clamp(uRoughness, 0.035, 1.0);
+      vec3 V = normalize(uEyePos - vWorldPos);
+      vec3 F0 = mix(vec3(0.08 * uSpecular), albedo, uMetallic);
+      vec3 s = envBrdfApproxA(F0, rough, max(dot(N, V), 1e-3));
+      gl_FragColor = vec4(clamp(s, 0.0, 1.0), rough);
+    }
+  }
+`;
+
+const VS_QUAD = `
+  attribute vec2 aPos;
+  varying vec2 vUv;
+  void main() { vUv = aPos * 0.5 + 0.5; gl_Position = vec4(aPos, 0.0, 1.0); }
+`;
+
+const GLSL_RECON = `
+  uniform sampler2D uDepth;
+  uniform sampler2D uNormalTex;
+  uniform mat4 uInvVP;
+  uniform mat4 uVP;
+  uniform vec3 uEye;
+  uniform vec3 uFwd;
+  uniform vec2 uRes;
+  vec3 worldPosAt(vec2 uv, float d) {
+    vec4 w = uInvVP * vec4(uv * 2.0 - 1.0, d * 2.0 - 1.0, 1.0);
+    return w.xyz / w.w;
+  }
+  vec3 decodeN(vec2 uv) { return normalize(texture2D(uNormalTex, uv).rgb * 2.0 - 1.0); }
+`;
+
+const FS_AO = `
+  precision highp float;
+  ${GLSL_COMMON}
+  varying vec2 vUv;
+  ${GLSL_RECON}
+  uniform float uRadius;
+  uniform float uFactor;
+  uniform float uSeed;
+  void main() {
+    float d = texture2D(uDepth, vUv).r;
+    if (d >= 0.99999) { gl_FragColor = vec4(1.0); return; }
+    vec3 P = worldPosAt(vUv, d);
+    vec3 N = decodeN(vUv);
+    float rnd = hash12(gl_FragCoord.xy + uSeed * 17.0);
+    float rnd2 = hash12(gl_FragCoord.yx * 1.37 + uSeed * 31.0);
+    vec3 up = abs(N.z) < 0.99 ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0);
+    vec3 T = normalize(cross(up, N));
+    vec3 B = cross(N, T);
+    float pvd = dot(P - uEye, uFwd);
+    float occ = 0.0;
+    for (int i = 0; i < 16; i++) {
+      float fi = float(i);
+      float u1 = (fi + rnd) / 16.0;
+      float ang = fi * 2.399963 + rnd2 * 6.2831853;
+      float r = sqrt(u1);
+      vec3 h = T * (r * cos(ang)) + B * (r * sin(ang)) + N * sqrt(max(1.0 - u1, 0.0));
+      float sc = mix(0.12, 1.0, (fi + 0.5) / 16.0);
+      vec3 S = P + N * (uRadius * 0.02) + h * (uRadius * sc);
+      vec4 c = uVP * vec4(S, 1.0);
+      vec2 suv = (c.xy / c.w) * 0.5 + 0.5;
+      if (suv.x < 0.0 || suv.x > 1.0 || suv.y < 0.0 || suv.y > 1.0) continue;
+      float sd = texture2D(uDepth, suv).r;
+      if (sd >= 0.99999) continue;
+      vec3 Ps = worldPosAt(suv, sd);
+      float svd = dot(Ps - uEye, uFwd);
+      float mvd = dot(S - uEye, uFwd);
+      float diff = mvd - svd;
+      float range = smoothstep(0.0, 1.0, uRadius / max(abs(pvd - svd), 1e-4));
+      occ += step(0.015 * uRadius, diff) * range;
+    }
+    float ao = 1.0 - clamp(occ / 16.0 * 1.35 * uFactor, 0.0, 1.0);
+    gl_FragColor = vec4(ao, ao, ao, 1.0);
+  }
+`;
+
+// Combine: apply AO to the indirect term, add screen-space reflections, write HDR frame.
+const FS_COMBINE = `
+  precision highp float;
+  ${GLSL_COMMON}
+  ${GLSL_ENV}
+  varying vec2 vUv;
+  ${GLSL_RECON}
+  uniform sampler2D uScene;
+  uniform sampler2D uAo;
+  uniform sampler2D uMat;
+  uniform bool uAoOn;
+  uniform bool uSsrOn;
+  uniform float uSsrMaxRough;
+  uniform float uSsrThick;
+  uniform float uSsrQuality;
+  void main() {
+    vec4 sc = texture2D(uScene, vUv);
+    vec3 col = sc.rgb;
+    float d = texture2D(uDepth, vUv).r;
+    if (d >= 0.99999) { gl_FragColor = vec4(col, 1.0); return; }
+    if (uAoOn) {
+      vec2 px = 1.0 / uRes;
+      float acc = 0.0, wsum = 0.0;
+      float vd0 = dot(worldPosAt(vUv, d) - uEye, uFwd);
+      for (int j = -2; j <= 2; j++) {
+        for (int i = -2; i <= 2; i++) {
+          vec2 o = vUv + vec2(float(i), float(j)) * px;
+          float od = texture2D(uDepth, o).r;
+          float vd = dot(worldPosAt(o, od) - uEye, uFwd);
+          float w = exp(-abs(vd - vd0) * 12.0 / max(vd0, 0.5));
+          acc += texture2D(uAo, o).r * w; wsum += w;
+        }
+      }
+      float ao = acc / max(wsum, 1e-4);
+      col *= mix(1.0, ao, sc.a);
+    }
+    if (uSsrOn) {
+      vec4 m = texture2D(uMat, vUv);
+      float rough = m.a;
+      if (rough < uSsrMaxRough && luma(m.rgb) > 0.002) {
+        vec3 P = worldPosAt(vUv, d);
+        vec3 N = decodeN(vUv);
+        vec3 V = normalize(uEye - P);
+        if (dot(uFwd, uFwd) < 0.5) V = vec3(0.0, 0.0, 1.0);
+        vec3 R = reflect(-V, N);
+        float vd0 = dot(P - uEye, uFwd);
+        float stepLen = max(0.02, vd0 * 0.02) * (1.0 + (1.0 - uSsrQuality) * 2.0);
+        float t = stepLen * (1.0 + hash12(gl_FragCoord.xy));
+        float off = 0.01 + 0.004 * vd0;
+        vec3 hit = vec3(0.0); float conf = 0.0;
+        vec3 prev = P;
+        for (int i = 0; i < 64; i++) {
+          vec3 S = P + N * off + R * t;
+          vec4 c = uVP * vec4(S, 1.0);
+          vec2 suv = (c.xy / c.w) * 0.5 + 0.5;
+          if (suv.x < 0.0 || suv.x > 1.0 || suv.y < 0.0 || suv.y > 1.0) break;
+          float sd = texture2D(uDepth, suv).r;
+          if (sd < 0.99999) {
+            vec3 Ps = worldPosAt(suv, sd);
+            float diff = dot(S - uEye, uFwd) - dot(Ps - uEye, uFwd);
+            if (diff > 0.0 && diff < uSsrThick * (1.0 + t * 0.08) && dot(decodeN(suv), R) < 0.1 && length(Ps - P) > 0.08 + 0.01 * vd0) {
+              // binary refinement
+              float lo = t - stepLen, hi = t;
+              for (int k = 0; k < 5; k++) {
+                float mid = 0.5 * (lo + hi);
+                vec3 S2 = P + N * off + R * mid;
+                vec4 c2 = uVP * vec4(S2, 1.0);
+                vec2 uv2 = (c2.xy / c2.w) * 0.5 + 0.5;
+                float sd2 = texture2D(uDepth, uv2).r;
+                vec3 Pp2 = worldPosAt(uv2, sd2);
+                if (dot(S2 - uEye, uFwd) > dot(Pp2 - uEye, uFwd)) hi = mid; else lo = mid;
+              }
+              vec3 S3 = P + N * off + R * hi;
+              vec4 c3 = uVP * vec4(S3, 1.0);
+              vec2 uv3 = (c3.xy / c3.w) * 0.5 + 0.5;
+              hit = texture2D(uScene, uv3).rgb;
+              vec2 e = min(uv3, 1.0 - uv3);
+              conf = smoothstep(0.0, 0.08, min(e.x, e.y));
+              break;
+            }
+          }
+          t += stepLen;
+          stepLen *= 1.045;
+        }
+        vec3 env = envSpec(R, rough);
+        conf *= 1.0 - smoothstep(uSsrMaxRough * 0.6, uSsrMaxRough, rough);
+        conf *= smoothstep(0.2, 0.55, dot(N, V));
+        col += m.rgb * mix(env, hit, conf);
+      } else if (luma(m.rgb) > 0.0) {
+        vec3 P = worldPosAt(vUv, d);
+        vec3 N = decodeN(vUv);
+        vec3 V = normalize(uEye - P);
+        col += m.rgb * envSpec(reflect(-V, N), rough);
+      }
+    }
+    gl_FragColor = vec4(col, 1.0);
+  }
+`;
+
+const FS_BLOOM_DOWN = `
+  precision highp float;
+  ${GLSL_COMMON}
+  varying vec2 vUv;
+  uniform sampler2D uSrc;
+  uniform vec2 uTexel;
+  uniform float uThreshold;
+  uniform float uPre;
+  vec3 pre(vec3 c) {
+    if (uPre < 0.5) return c;
+    float l = luma(c);
+    float knee = uThreshold * 0.5 + 1e-4;
+    float soft = clamp(l - uThreshold + knee, 0.0, 2.0 * knee);
+    soft = soft * soft / (4.0 * knee + 1e-5);
+    float contrib = max(soft, l - uThreshold) / max(l, 1e-4);
+    return min(c * contrib, vec3(64.0));
+  }
+  void main() {
+    vec3 c = pre(texture2D(uSrc, vUv).rgb) * 4.0;
+    c += pre(texture2D(uSrc, vUv + vec2(-1.0, -1.0) * uTexel).rgb);
+    c += pre(texture2D(uSrc, vUv + vec2( 1.0, -1.0) * uTexel).rgb);
+    c += pre(texture2D(uSrc, vUv + vec2(-1.0,  1.0) * uTexel).rgb);
+    c += pre(texture2D(uSrc, vUv + vec2( 1.0,  1.0) * uTexel).rgb);
+    gl_FragColor = vec4(c / 8.0, 1.0);
+  }
+`;
+const FS_BLOOM_UP = `
+  precision highp float;
+  varying vec2 vUv;
+  uniform sampler2D uLow;
+  uniform sampler2D uHigh;
+  uniform vec2 uTexel;   // texel size of uLow
+  uniform float uRadius;
+  void main() {
+    vec2 t = uTexel * uRadius;
+    vec3 c = texture2D(uLow, vUv + vec2(-1.0, 0.0) * t).rgb * 2.0 + texture2D(uLow, vUv + vec2(1.0, 0.0) * t).rgb * 2.0
+           + texture2D(uLow, vUv + vec2(0.0, -1.0) * t).rgb * 2.0 + texture2D(uLow, vUv + vec2(0.0, 1.0) * t).rgb * 2.0
+           + texture2D(uLow, vUv + vec2(-1.0, -1.0) * t).rgb + texture2D(uLow, vUv + vec2(1.0, -1.0) * t).rgb
+           + texture2D(uLow, vUv + vec2(-1.0, 1.0) * t).rgb + texture2D(uLow, vUv + vec2(1.0, 1.0) * t).rgb;
+    c /= 12.0;
+    gl_FragColor = vec4(c * 0.6 + texture2D(uHigh, vUv).rgb, 1.0);
+  }
+`;
+
+// Workbench post: screen-space cavity (ridge + valley)
+const FS_WBPOST = `
+  precision highp float;
+  ${GLSL_COMMON}
+  varying vec2 vUv;
+  ${GLSL_RECON}
+  uniform sampler2D uScene;
+  uniform bool uCavity;
+  uniform float uRidge;
+  uniform float uValley;
+  uniform float uCavRadius;
+  uniform float uSeed;
+  void main() {
+    vec4 sc = texture2D(uScene, vUv);
+    vec3 col = sc.rgb;
+    float d = texture2D(uDepth, vUv).r;
+    if (d >= 0.99999 || !uCavity) { gl_FragColor = vec4(col, 1.0); return; }
+    vec3 P = worldPosAt(vUv, d);
+    vec3 N = decodeN(vUv);
+    float rnd = hash12(gl_FragCoord.xy + uSeed * 7.0) * 6.2831853;
+    float valley = 0.0, ridge = 0.0, wsum = 0.0;
+    float pvd = max(dot(P - uEye, uFwd), 0.1);
+    vec2 px = 1.0 / uRes;
+    for (int i = 0; i < 12; i++) {
+      float fi = float(i);
+      float ang = rnd + fi * 2.399963;
+      float rad = (1.0 + fi * 0.55) * uCavRadius;
+      vec2 o = vec2(cos(ang), sin(ang)) * rad * px;
+      vec2 suv = vUv + o;
+      float sd = texture2D(uDepth, suv).r;
+      if (sd >= 0.99999) continue;
+      vec3 Ps = worldPosAt(suv, sd);
+      vec3 v = Ps - P;
+      float dist = length(v);
+      float svd = dot(Ps - uEye, uFwd);
+      if (abs(svd - pvd) > 0.08 * pvd + 0.05) continue; // silhouette: ignore
+      float w = 1.0 / (1.0 + dist * 8.0 / (0.02 * pvd + 0.05));
+      float c = dot(N, v) / max(dist, 1e-4);
+      valley += max(c, 0.0) * w;
+      ridge += max(-c, 0.0) * w;
+      wsum += w;
+    }
+    if (wsum > 0.0) { valley /= wsum; ridge /= wsum; }
+    col *= 1.0 - clamp(valley * 1.6, 0.0, 1.0) * uValley;
+    col *= 1.0 + clamp(ridge * 1.1, 0.0, 1.0) * uRidge * 0.9;
+    gl_FragColor = vec4(col, 1.0);
+  }
+`;
+
+const FS_ACCUM = `
+  precision highp float;
+  varying vec2 vUv;
+  uniform sampler2D uFrame;
+  uniform sampler2D uBloom;
+  uniform float uBloomI;
+  void main() {
+    vec3 c = texture2D(uFrame, vUv).rgb;
+    if (uBloomI > 0.0) c += texture2D(uBloom, vUv).rgb * uBloomI;
+    gl_FragColor = vec4(c, 1.0);
+  }
+`;
+
+const FS_FINAL = `
+  precision highp float;
+  ${GLSL_COMMON}
+  varying vec2 vUv;
+  uniform sampler2D uAccum;
+  uniform vec2 uTexel;
+  uniform float uExposure;
+  uniform int uVT;       // 0 AgX 1 Filmic 2 Standard 3 Khronos Neutral 4 Raw 5 False Color
+  uniform int uLook;     // 0 none 1 medium-high 2 high 3 punchy
+  uniform float uFxaa;
+  uniform float uSeed;
+  uniform float uGamma;  // 1 = sRGB encode, 0 = no encode (raw)
+
+  vec3 agxContrast(vec3 x) {
+    vec3 x2 = x * x; vec3 x4 = x2 * x2;
+    return + 15.5 * x4 * x2 - 40.14 * x4 * x + 31.96 * x4 - 6.868 * x2 * x + 0.4298 * x2 + 0.1191 * x - 0.00232;
+  }
+  vec3 agx(vec3 c, int look) {
+    const mat3 toRec2020 = mat3(0.6274, 0.0691, 0.0164, 0.3293, 0.9195, 0.0880, 0.0433, 0.0113, 0.8956);
+    const mat3 fromRec2020 = mat3(1.6605, -0.1246, -0.0182, -0.5876, 1.1329, -0.1006, -0.0728, -0.0083, 1.1187);
+    const mat3 inset = mat3(0.856627153315983, 0.0951212405381588, 0.0482516061458583, 0.137318972929847, 0.761241990602591, 0.101439036467562, 0.11189821299995, 0.0767994186031903, 0.811302368396859);
+    const mat3 outset = mat3(1.1271005818144368, -0.11060664309660323, -0.016493938717834573, -0.1413297634984383, 1.157823702216272, -0.016493938717834257, -0.14132976349843826, -0.11060664309660294, 1.2519364065950405);
+    c = toRec2020 * c;
+    c = inset * c;
+    c = max(c, vec3(1e-10));
+    c = clamp((log2(c) + 12.47393) / 16.500, 0.0, 1.0);
+    c = agxContrast(c);
+    if (look == 1) { c = pow(max(c, 0.0), vec3(1.12)); }
+    else if (look == 2) { c = pow(max(c, 0.0), vec3(1.28)); float l = luma(c); c = mix(vec3(l), c, 1.1); }
+    else if (look == 3) { c = pow(max(c, 0.0), vec3(1.35)); float l = luma(c); c = mix(vec3(l), c, 1.4); }
+    c = outset * c;
+    c = pow(max(c, vec3(0.0)), vec3(2.4));
+    c = fromRec2020 * c;
+    return clamp(c, 0.0, 1.0);
+  }
+  vec3 acesFilmic(vec3 c, int look) {
+    c *= 0.6;
+    vec3 x = (c * (2.51 * c + 0.03)) / (c * (2.43 * c + 0.59) + 0.14);
+    if (look == 1) x = x * x * (3.0 - 2.0 * x) * 0.5 + x * 0.5;
+    if (look == 2) x = mix(x, x * x * (3.0 - 2.0 * x), 0.8);
+    return clamp(x, 0.0, 1.0);
+  }
+  vec3 khronosNeutral(vec3 c) {
+    const float startComp = 0.8 - 0.04; const float desat = 0.15;
+    float x = min(c.r, min(c.g, c.b));
+    float offset = x < 0.08 ? x - 6.25 * x * x : 0.04;
+    c -= offset;
+    float peak = max(c.r, max(c.g, c.b));
+    if (peak < startComp) return c;
+    float d = 1.0 - startComp;
+    float newPeak = 1.0 - d * d / (peak + d - startComp);
+    c *= newPeak / peak;
+    float g = 1.0 - 1.0 / (desat * (peak - newPeak) + 1.0);
+    return mix(c, vec3(newPeak), g);
+  }
+  vec3 falseColor(vec3 c) {
+    float l = luma(c);
+    float ev = log2(max(l, 1e-5) / 0.18);
+    if (ev < -6.0) return vec3(0.4, 0.0, 0.6);
+    if (ev < -4.0) return vec3(0.0, 0.0, 0.9);
+    if (ev < -2.0) return vec3(0.0, 0.6, 0.9);
+    if (ev < -0.5) return vec3(0.0, 0.7, 0.2);
+    if (ev < 0.5) return vec3(0.5, 0.5, 0.5);
+    if (ev < 2.0) return vec3(0.9, 0.9, 0.2);
+    if (ev < 4.0) return vec3(0.95, 0.5, 0.1);
+    return vec3(1.0, 0.1, 0.1);
+  }
+  vec3 viewTransform(vec3 c) {
+    c *= exp2(uExposure);
+    c = max(c, vec3(0.0));
+    if (uVT == 0) return agx(c, uLook);
+    if (uVT == 1) return acesFilmic(c, uLook);
+    if (uVT == 3) return clamp(khronosNeutral(c), 0.0, 1.0);
+    if (uVT == 5) return falseColor(c);
+    return clamp(c, 0.0, 1.0);
+  }
+  vec3 encode(vec3 lin) {
+    if (uGamma < 0.5) return lin;
+    vec3 lo = lin * 12.92;
+    vec3 hi = 1.055 * pow(max(lin, vec3(1e-6)), vec3(1.0 / 2.4)) - 0.055;
+    return mix(lo, hi, step(vec3(0.0031308), lin));
+  }
+  vec3 shade(vec2 uv) { return encode(viewTransform(texture2D(uAccum, uv).rgb)); }
+  void main() {
+    vec3 c = shade(vUv);
+    if (uFxaa > 0.5) {
+      vec3 n = shade(vUv + vec2(0.0, uTexel.y)), s = shade(vUv - vec2(0.0, uTexel.y));
+      vec3 e = shade(vUv + vec2(uTexel.x, 0.0)), w = shade(vUv - vec2(uTexel.x, 0.0));
+      float lM = luma(c), lN = luma(n), lS = luma(s), lE = luma(e), lW = luma(w);
+      float lMin = min(lM, min(min(lN, lS), min(lE, lW)));
+      float lMax = max(lM, max(max(lN, lS), max(lE, lW)));
+      float rng = lMax - lMin;
+      if (rng > max(0.04, lMax * 0.12)) {
+        float blend = clamp(rng * 2.0, 0.0, 0.5);
+        c = mix(c, (n + s + e + w + c) / 5.0, blend);
+      }
+    }
+    float dn = (hash12(gl_FragCoord.xy + uSeed) - 0.5) / 255.0;
+    gl_FragColor = vec4(c + dn, 1.0);
+  }
+`;
+
+const FS_TEXQUAD = `
+  precision highp float;
+  varying vec2 vUv;
+  uniform sampler2D uTex;
+  void main() { gl_FragColor = vec4(texture2D(uTex, vUv).rgb, 1.0); }
+`;
+
+// Selection outline (Blender overlay) + Workbench object outline
+const FS_OUTLINE = `
+  precision highp float;
+  varying vec2 vUv;
+  uniform sampler2D uNormalTex;   // a = object id
+  uniform sampler2D uDepth;
+  uniform vec2 uTexel;
+  uniform float uSelId;
+  uniform float uActiveId;
+  uniform float uDrawSel;
+  uniform float uDrawObj;
+  uniform vec3 uObjColor;
+  uniform float uWidth;
+  void main() {
+    float id = texture2D(uNormalTex, vUv).a;
+    float d0 = texture2D(uDepth, vUv).r;
+    float bestSel = 0.0; float bestObj = 0.0;
+    float isSel = (abs(id - uSelId) < 0.002 && uSelId > 0.0) ? 1.0 : 0.0;
+    for (int k = 0; k < 8; k++) {
+      float fk = float(k);
+      vec2 o = vec2(cos(fk * 0.7853982), sin(fk * 0.7853982)) * uTexel * uWidth;
+      float nid = texture2D(uNormalTex, vUv + o).a;
+      float nd = texture2D(uDepth, vUv + o).r;
+      if (abs(nid - id) > 0.002) {
+        // pixel is on the outline if it is nearer than neighbour (or neighbour is empty)
+        bool nearer = (nid < 0.001) || (d0 < nd);
+        float nSel = (abs(nid - uSelId) < 0.002 && uSelId > 0.0) ? 1.0 : 0.0;
+        if (nearer && id > 0.001) { bestObj = 1.0; if (isSel > 0.5) bestSel = 1.0; }
+        // selected object behind another still gets an outline on the occluder boundary? (Blender draws it) -> draw on selected side only
+        if (nSel > 0.5 && id < 0.001) { bestSel = 1.0; }
+      }
+    }
+    if (uDrawSel > 0.5 && bestSel > 0.5) {
+      bool act = abs(uSelId - uActiveId) < 0.002;
+      gl_FragColor = vec4(act ? vec3(1.0, 0.67, 0.25) : vec3(0.93, 0.34, 0.0), 1.0);
+    } else if (uDrawObj > 0.5 && bestObj > 0.5 && id > 0.001) {
+      gl_FragColor = vec4(uObjColor, 1.0);
+    } else {
+      discard;
+    }
+  }
+`;
+
+// ---------------------------------------------------------------------------
+// GPU runtime: programs, render targets, passes
+// ---------------------------------------------------------------------------
+const GPU = { ok: false, hdrType: null, hdrLinear: false, depthExt: null, reason: '' };
+
+function gpuMakeProg(vs, fs) {
+  const p = gl.createProgram();
+  const mk = (type, src) => {
+    const s = gl.createShader(type);
+    gl.shaderSource(s, src); gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
+      console.error('Shader error:', gl.getShaderInfoLog(s));
+      throw new Error('shader compile failed: ' + gl.getShaderInfoLog(s));
+    }
+    return s;
+  };
+  gl.attachShader(p, mk(gl.VERTEX_SHADER, vs));
+  gl.attachShader(p, mk(gl.FRAGMENT_SHADER, fs));
+  gl.bindAttribLocation(p, 0, vs.indexOf('aPos;') >= 0 ? 'aPos' : 'aPosition');
+  gl.linkProgram(p);
+  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error('link failed: ' + gl.getProgramInfoLog(p));
+  const P = { p, u: {}, t: {}, a: {} };
+  const n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS);
+  for (let i = 0; i < n; i++) {
+    const info = gl.getActiveUniform(p, i);
+    const name = info.name.replace(/\[0\]$/, '');
+    P.u[name] = gl.getUniformLocation(p, info.name);
+    P.t[name] = { type: info.type, size: info.size };
+  }
+  for (const nm of ['aPosition', 'aNormal', 'aTexCoord', 'aPos']) {
+    const l = gl.getAttribLocation(p, nm);
+    if (l >= 0) P.a[nm] = l;
+  }
+  return P;
+}
+
+function gpuSet(P, name, v) {
+  const loc = P.u[name];
+  if (loc === undefined || loc === null) return;
+  const t = P.t[name];
+  const T = gl;
+  switch (t.type) {
+    case T.FLOAT: if (t.size > 1) gl.uniform1fv(loc, v); else gl.uniform1f(loc, v); break;
+    case T.INT: case T.BOOL: case T.SAMPLER_2D:
+      if (t.size > 1) gl.uniform1iv(loc, v); else gl.uniform1i(loc, (v === true ? 1 : (v === false ? 0 : v))); break;
+    case T.FLOAT_VEC2: gl.uniform2fv(loc, v); break;
+    case T.FLOAT_VEC3: gl.uniform3fv(loc, v); break;
+    case T.FLOAT_VEC4: gl.uniform4fv(loc, v); break;
+    case T.FLOAT_MAT3: gl.uniformMatrix3fv(loc, false, v); break;
+    case T.FLOAT_MAT4: gl.uniformMatrix4fv(loc, false, v); break;
+  }
+}
+function gpuSetAll(P, obj) { for (const k in obj) gpuSet(P, k, obj[k]); }
+
+function mat4Invert(m) {
+  const a00 = m[0], a01 = m[1], a02 = m[2], a03 = m[3], a10 = m[4], a11 = m[5], a12 = m[6], a13 = m[7],
+        a20 = m[8], a21 = m[9], a22 = m[10], a23 = m[11], a30 = m[12], a31 = m[13], a32 = m[14], a33 = m[15];
+  const b00 = a00 * a11 - a01 * a10, b01 = a00 * a12 - a02 * a10, b02 = a00 * a13 - a03 * a10,
+        b03 = a01 * a12 - a02 * a11, b04 = a01 * a13 - a03 * a11, b05 = a02 * a13 - a03 * a12,
+        b06 = a20 * a31 - a21 * a30, b07 = a20 * a32 - a22 * a30, b08 = a20 * a33 - a23 * a30,
+        b09 = a21 * a32 - a22 * a31, b10 = a21 * a33 - a23 * a31, b11 = a22 * a33 - a23 * a32;
+  let det = b00 * b11 - b01 * b10 + b02 * b09 + b03 * b08 - b04 * b07 + b05 * b06;
+  if (!det) return Mat4.identity();
+  det = 1.0 / det;
+  return new Float32Array([
+    (a11 * b11 - a12 * b10 + a13 * b09) * det, (a02 * b10 - a01 * b11 - a03 * b09) * det, (a31 * b05 - a32 * b04 + a33 * b03) * det, (a22 * b04 - a21 * b05 - a23 * b03) * det,
+    (a12 * b08 - a10 * b11 - a13 * b07) * det, (a00 * b11 - a02 * b08 + a03 * b07) * det, (a32 * b02 - a30 * b05 - a33 * b01) * det, (a20 * b05 - a22 * b02 + a23 * b01) * det,
+    (a10 * b10 - a11 * b08 + a13 * b06) * det, (a01 * b08 - a00 * b10 - a03 * b06) * det, (a30 * b04 - a31 * b02 + a33 * b00) * det, (a21 * b02 - a20 * b04 - a23 * b00) * det,
+    (a11 * b07 - a10 * b09 - a12 * b06) * det, (a00 * b09 - a01 * b07 + a02 * b06) * det, (a31 * b01 - a30 * b03 - a32 * b00) * det, (a20 * b03 - a21 * b01 + a22 * b00) * det
+  ]);
+}
+
+let GP = null;          // programs
+let quadBuf = null;
+const SMAP = [];        // shadow map render targets (up to 4)
+let smapDepthRb = null;
+
+function createRT(w, h, opts) {
+  opts = opts || {};
+  const rt = { w, h, fbo: gl.createFramebuffer(), tex: gl.createTexture(), depthTex: null, depthRb: null };
+  gl.bindTexture(gl.TEXTURE_2D, rt.tex);
+  const type = opts.type || gl.UNSIGNED_BYTE;
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, type, null);
+  const f = opts.linear ? gl.LINEAR : gl.NEAREST;
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, f);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, f);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, rt.fbo);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, rt.tex, 0);
+  if (opts.depth === 'tex') {
+    rt.depthTex = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, rt.depthTex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.DEPTH_COMPONENT, w, h, 0, gl.DEPTH_COMPONENT, gl.UNSIGNED_INT, null);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, rt.depthTex, 0);
+  } else if (opts.depth === 'rb') {
+    rt.depthRb = gl.createRenderbuffer();
+    gl.bindRenderbuffer(gl.RENDERBUFFER, rt.depthRb);
+    gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, w, h);
+    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, rt.depthRb);
+  }
+  const st = gl.checkFramebufferStatus(gl.FRAMEBUFFER);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  gl.bindTexture(gl.TEXTURE_2D, null);
+  rt.complete = (st === gl.FRAMEBUFFER_COMPLETE);
+  return rt;
+}
+function destroyRT(rt) {
+  if (!rt) return;
+  gl.deleteFramebuffer(rt.fbo); gl.deleteTexture(rt.tex);
+  if (rt.depthTex) gl.deleteTexture(rt.depthTex);
+  if (rt.depthRb) gl.deleteRenderbuffer(rt.depthRb);
+}
+
+function gpuInit() {
+  if (!gl) { GPU.reason = 'no webgl'; return false; }
+  try {
+    GPU.depthExt = gl.getExtension('WEBGL_depth_texture');
+    if (!GPU.depthExt) { GPU.reason = 'WEBGL_depth_texture missing'; return false; }
+    gl.getExtension('OES_standard_derivatives');
+    const hf = gl.getExtension('OES_texture_half_float');
+    const hfLin = gl.getExtension('OES_texture_half_float_linear');
+    gl.getExtension('EXT_color_buffer_half_float');
+    const ft = gl.getExtension('OES_texture_float');
+    const ftLin = gl.getExtension('OES_texture_float_linear');
+    gl.getExtension('WEBGL_color_buffer_float');
+    const candidates = [];
+    if (hf) candidates.push({ type: hf.HALF_FLOAT_OES, linear: !!hfLin, name: 'half' });
+    if (ft) candidates.push({ type: gl.FLOAT, linear: !!ftLin, name: 'float' });
+    candidates.push({ type: gl.UNSIGNED_BYTE, linear: true, name: 'byte' });
+    for (const c of candidates) {
+      const t = createRT(8, 8, { type: c.type, linear: c.linear, depth: 'rb' });
+      const ok = t.complete; destroyRT(t);
+      if (ok) { GPU.hdrType = c.type; GPU.hdrLinear = c.linear; GPU.hdrName = c.name; break; }
+    }
+    if (GPU.hdrType === null) { GPU.reason = 'no renderable HDR format'; return false; }
+    GP = {
+      scene: gpuMakeProg(VS_SCENE, FS_SCENE),
+      aux: gpuMakeProg(VS_SCENE, FS_AUX),
+      ao: gpuMakeProg(VS_QUAD, FS_AO),
+      combine: gpuMakeProg(VS_QUAD, FS_COMBINE),
+      bdown: gpuMakeProg(VS_QUAD, FS_BLOOM_DOWN),
+      bup: gpuMakeProg(VS_QUAD, FS_BLOOM_UP),
+      wbpost: gpuMakeProg(VS_QUAD, FS_WBPOST),
+      accum: gpuMakeProg(VS_QUAD, FS_ACCUM),
+      final: gpuMakeProg(VS_QUAD, FS_FINAL),
+      texq: gpuMakeProg(VS_QUAD, FS_TEXQUAD),
+      outline: gpuMakeProg(VS_QUAD, FS_OUTLINE)
+    };
+    quadBuf = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, quadBuf);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+    // shadow maps (4)
+    smapDepthRb = gl.createRenderbuffer();
+    gl.bindRenderbuffer(gl.RENDERBUFFER, smapDepthRb);
+    gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, SHADOW_MAP_SIZE, SHADOW_MAP_SIZE);
+    gl.bindRenderbuffer(gl.RENDERBUFFER, null);
+    for (let i = 0; i < 4; i++) {
+      const rt = createRT(SHADOW_MAP_SIZE, SHADOW_MAP_SIZE, { type: gl.UNSIGNED_BYTE, linear: false, depth: null });
+      gl.bindFramebuffer(gl.FRAMEBUFFER, rt.fbo);
+      gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, smapDepthRb);
+      rt.complete = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      if (!rt.complete) throw new Error('shadow RT incomplete');
+      SMAP.push(rt);
+    }
+    GPU.ok = true;
+    console.info('[Render] GPU pipeline ready, HDR format:', GPU.hdrName);
+    return true;
+  } catch (err) {
+    GPU.reason = String(err && err.message || err);
+    console.warn('[Render] GPU pipeline unavailable, using legacy path:', GPU.reason);
+    return false;
+  }
+}
+
+// Target set for one resolution
+function createTargetSet(w, h) {
+  const hdr = (ww, hh, depth) => createRT(ww, hh, { type: GPU.hdrType, linear: GPU.hdrLinear, depth: depth || null });
+  const T = { w, h };
+  T.scene = hdr(w, h, 'rb');
+  T.aux = createRT(w, h, { type: gl.UNSIGNED_BYTE, linear: false, depth: 'tex' });
+  T.mat = createRT(w, h, { type: gl.UNSIGNED_BYTE, linear: false, depth: 'rb' });
+  T.ao = createRT(w, h, { type: gl.UNSIGNED_BYTE, linear: true });
+  T.frame = hdr(w, h);
+  T.accum = hdr(w, h);
+  T.down = []; T.up = [];
+  let bw = w, bh = h;
+  for (let i = 0; i < 5; i++) {
+    bw = Math.max(1, bw >> 1); bh = Math.max(1, bh >> 1);
+    T.down.push(hdr(bw, bh)); T.up.push(hdr(bw, bh));
+  }
+  T.out8 = null;
+  T.ok = [T.scene, T.aux, T.mat, T.ao, T.frame, T.accum].every(r => r.complete);
+  return T;
+}
+function destroyTargetSet(T) {
+  if (!T) return;
+  [T.scene, T.aux, T.mat, T.ao, T.frame, T.accum, T.out8].forEach(destroyRT);
+  T.down.forEach(destroyRT); T.up.forEach(destroyRT);
+}
+let VPT = null; // viewport targets
+function getViewportTargets(w, h) {
+  if (VPT && VPT.w === w && VPT.h === h) return VPT;
+  destroyTargetSet(VPT);
+  VPT = createTargetSet(w, h);
+  GPUacc.count = 0;
+  return VPT;
+}
+
+function drawQuad(P) {
+  gl.bindBuffer(gl.ARRAY_BUFFER, quadBuf);
+  gl.enableVertexAttribArray(0);
+  gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+  gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+}
+function bindTex(unit, tex) { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, tex); return unit; }
+
+// ---------------------------------------------------------------------------
+// Colour helpers + scene gathering
+// ---------------------------------------------------------------------------
+function srgb2lin(c) { return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); }
+function rgbLin(rgb) { return [srgb2lin(rgb[0]), srgb2lin(rgb[1]), srgb2lin(rgb[2])]; }
+function worldRadiance() {
+  const k = Math.max(0, state.ambientPower) * 4.0;
+  const b = rgbLin(state.bgColor);
+  return [b[0] * k, b[1] * k, b[2] * k];
+}
+function lightStrength(o) {
+  const e = parseFloat(o.lightEnergy);
+  const en = isFinite(e) ? e : 1000;
+  if ((o.lightType || 'POINT').toUpperCase() === 'SUN') return en > 20 ? en / 1000 * 2.5 : en;   // legacy W values -> W/m2
+  return en;
+}
+function eulerBasis(o) {
+  const m = Mat4.compose([0, 0, 0], o.rot || [0, 0, 0], [1, 1, 1]);
+  return { x: [m[0], m[1], m[2]], y: [m[4], m[5], m[6]], z: [m[8], m[9], m[10]] };
+}
+function lightAimDir(o, center) {
+  const r = o.rot || [0, 0, 0];
+  if (Math.abs(r[0]) + Math.abs(r[1]) + Math.abs(r[2]) < 1e-4) {
+    const d = [center[0] - o.pos[0], center[1] - o.pos[1], center[2] - o.pos[2]];
+    const l = Math.hypot(d[0], d[1], d[2]) || 1;
+    return [d[0] / l, d[1] / l, d[2] / l];
+  }
+  const b = eulerBasis(o);
+  return [-b.z[0], -b.z[1], -b.z[2]];
+}
+function gatherSceneLights() {
+  const bounds = computeSceneBoundingSphere();
+  const lights = state.objects.filter(o => o.visible !== false && o.entityType === 'LIGHT').map(o => {
+    const type = (o.lightType || 'POINT').toUpperCase();
+    return {
+      obj: o, type, typeInt: { POINT: 0, SUN: 1, SPOT: 2, AREA: 3 }[type] ?? 0,
+      pos: [o.pos[0], o.pos[1], o.pos[2]],
+      dir: lightAimDir(o, bounds.center),
+      color: rgbLin(hexToRgb(o.lightColor || '#fff2cc')),
+      power: lightStrength(o),
+      radius: Math.max(0, parseFloat(o.lightRadius) || 0),
+      spotSize: (o.spotSize ?? 45) * Math.PI / 180,
+      spotBlend: o.spotBlend ?? 0.15,
+      shadow: o.useShadow !== false
+    };
+  });
+  return lights;
+}
+function fallbackSunLight() {
+  const d = [0.55, -0.65, 0.85]; const l = Math.hypot(...d);
+  return { obj: null, type: 'SUN', typeInt: 1, pos: d.map(v => v * 10 / l), dir: [-d[0] / l, -d[1] / l, -d[2] / l], color: [1, 1, 1], power: state.sunPower, radius: 0, spotSize: 0, spotBlend: 0, shadow: true, fallback: true };
+}
+
+// Scene camera (F12) or viewport camera
+function getViewportCameraData(aspect) {
+  const cam = getCameraBasis();
+  const view = Mat4.lookAt(cam.eye, state.camTarget, [0, 0, 1]);
+  let proj, tanY, tanX, orthoH = 0;
+  if (state.isOrtho) {
+    orthoH = state.camDistance * 0.45;
+    proj = Mat4.ortho(-orthoH * aspect, orthoH * aspect, -orthoH, orthoH, 0.05, 300);
+    tanY = 0; tanX = 0;
+  } else {
+    const baseFovDeg = 35 * (50 / Math.max(15, Math.min(200, state.focalLength)));
+    const fovRad = (Math.max(12, Math.min(95, baseFovDeg)) * Math.PI) / 180;
+    proj = Mat4.perspective(fovRad, aspect, 0.05, 300);
+    tanY = Math.tan(fovRad / 2); tanX = tanY * aspect;
+  }
+  const f = cam.forward;
+  let r = [f[1] * 1 - f[2] * 0, f[2] * 0 - f[0] * 1, 0]; // fwd x Z
+  let rl = Math.hypot(r[0], r[1]); if (rl < 1e-4) { r = [1, 0, 0]; rl = 1; }
+  r = [r[0] / rl, r[1] / rl, 0];
+  const u = [r[1] * f[2] - r[2] * f[1], r[2] * f[0] - r[0] * f[2], r[0] * f[1] - r[1] * f[0]];
+  return { eye: cam.eye, forward: f, right: r, up: u, view, proj, ortho: state.isOrtho, orthoH, tanY, tanX, aspect, fromSceneCamera: false };
+}
+function getSceneCameraObject() {
+  const cams = state.objects.filter(o => o.entityType === 'CAMERA' && o.visible !== false);
+  if (!cams.length) return null;
+  return cams.find(c => c.id === state.selectedId) || cams[0];
+}
+function getRenderCameraData(aspect) {
+  const co = getSceneCameraObject();
+  if (!co) return getViewportCameraData(aspect);
+  const b = eulerBasis(co);
+  const fwd = [-b.z[0], -b.z[1], -b.z[2]];
+  const eye = [co.pos[0], co.pos[1], co.pos[2]];
+  const view = Mat4.lookAt(eye, [eye[0] + fwd[0], eye[1] + fwd[1], eye[2] + fwd[2]], b.y);
+  const lens = Math.max(8, parseFloat(co.camLens) || 50);
+  const sensor = 36;
+  let tanX, tanY;
+  if (aspect >= 1) { tanX = (sensor / 2) / lens; tanY = tanX / aspect; } else { tanY = (sensor / 2) / lens; tanX = tanY * aspect; }
+  const fovY = 2 * Math.atan(tanY);
+  const proj = Mat4.perspective(fovY, aspect, 0.05, 300);
+  return { eye, forward: fwd, right: b.x, up: b.y, view, proj, ortho: false, orthoH: 0, tanY, tanX, aspect, fromSceneCamera: true };
+}
+
+function shadowMatrixWithJitter(L, j) {
+  // j = [u, v] in [-1,1]^2 disc sample ; returns light view-projection for a jittered light position
+  const lo = L.obj ? L.obj : { pos: L.pos, lightType: L.type, useCustomDistance: false, customDistance: 40 };
+  if (!j || (j[0] === 0 && j[1] === 0)) {
+    const proxy = Object.assign({}, lo, { pos: L.pos.slice(), lightType: L.type });
+    return computeLightShadowMatrix(proxy);
+  }
+  const bounds = computeSceneBoundingSphere();
+  let pos = L.pos.slice();
+  const dir = [bounds.center[0] - pos[0], bounds.center[1] - pos[1], bounds.center[2] - pos[2]];
+  let dl = Math.hypot(...dir) || 1; dir.forEach((v, i) => dir[i] = v / dl);
+  let ax = Math.abs(dir[2]) < 0.99 ? [0, 0, 1] : [1, 0, 0];
+  let t1 = [dir[1] * ax[2] - dir[2] * ax[1], dir[2] * ax[0] - dir[0] * ax[2], dir[0] * ax[1] - dir[1] * ax[0]];
+  let tl = Math.hypot(...t1) || 1; t1 = t1.map(v => v / tl);
+  const t2 = [dir[1] * t1[2] - dir[2] * t1[1], dir[2] * t1[0] - dir[0] * t1[2], dir[0] * t1[1] - dir[1] * t1[0]];
+  if (L.type === 'SUN') {
+    const amt = 0.0092 * Math.max(1, dl) * 0 + 0.0092;       // ~0.53 deg sun disc
+    const dn = Math.hypot(...pos) || 1;
+    pos = pos.map((v, i) => v + (t1[i] * j[0] + t2[i] * j[1]) * amt * dn);
+  } else {
+    const r = Math.max(L.radius, 0.0);
+    pos = pos.map((v, i) => v + (t1[i] * j[0] + t2[i] * j[1]) * r);
+  }
+  const proxy = Object.assign({}, lo, { pos, lightType: L.type });
+  return computeLightShadowMatrix(proxy);
+}
+
+function halton(i, b) { let f = 1, r = 0; while (i > 0) { f /= b; r += f * (i % b); i = Math.floor(i / b); } return r; }
+
+const GPUacc = { count: 0, target: 1, sig: '' };
+const GPUstat = { pipeline: 'legacy', lastMs: 0 };
+
+// ---------------------------------------------------------------------------
+// Frame rendering
+// ---------------------------------------------------------------------------
+const VT_IDS = { 'AgX': 0, 'Filmic': 1, 'Standard': 2, 'Khronos PBR Neutral': 3, 'Raw': 4, 'False Color': 5 };
+const LOOK_IDS = { 'None': 0, 'AgX - Medium High Contrast': 1, 'AgX - High Contrast': 2, 'AgX - Punchy': 3 };
+const MATCAP_IDS = { BASIC: 0, CLAY: 1, CERAMIC: 2, METAL: 3, JADE: 4 };
+
+function gpuMeshes() {
+  return state.objects.filter(o => o.visible && o.entityType === 'MESH' && o.positions && o.positions.length >= 9 && o.posBuf && isEntityTypeVisible(o.entityType));
+}
+function objIdByte(o) { return ((o.id % 254) + 1) / 255; }
+function hashColor(id) {
+  const x = Math.sin(id * 12.9898) * 43758.5453; const f = x - Math.floor(x);
+  const y = Math.sin(id * 78.233) * 12345.6789; const g = y - Math.floor(y);
+  const z = Math.sin(id * 37.719) * 9876.5432; const b = z - Math.floor(z);
+  return rgbLin([0.35 + 0.55 * f, 0.35 + 0.55 * g, 0.35 + 0.55 * b]);
+}
+
+function bindMeshAttribs(P, o, withUV) {
+  gl.bindBuffer(gl.ARRAY_BUFFER, o.posBuf);
+  gl.enableVertexAttribArray(P.a.aPosition); gl.vertexAttribPointer(P.a.aPosition, 3, gl.FLOAT, false, 0, 0);
+  if (P.a.aNormal !== undefined) {
+    gl.bindBuffer(gl.ARRAY_BUFFER, o.normBuf);
+    gl.enableVertexAttribArray(P.a.aNormal); gl.vertexAttribPointer(P.a.aNormal, 3, gl.FLOAT, false, 0, 0);
+  }
+  if (P.a.aTexCoord !== undefined) {
+    gl.bindBuffer(gl.ARRAY_BUFFER, o.uvBuf);
+    gl.enableVertexAttribArray(P.a.aTexCoord); gl.vertexAttribPointer(P.a.aTexCoord, 2, gl.FLOAT, false, 0, 0);
+  }
+}
+function unbindTexUnits() { for (let i = 0; i < 6; i++) { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, null); } gl.activeTexture(gl.TEXTURE0); }
+function disableAllAttribs() { for (let i = 0; i < 8; i++) gl.disableVertexAttribArray(i); }
+
+function renderShadowMaps(lights, sIdx, shadowOn) {
+  const used = [];
+  if (!shadowFboReady || !shadowOn) return used;
+  const meshes = gpuMeshes();
+  gl.useProgram(shadowProg);
+  gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LESS); gl.depthMask(true);
+  gl.colorMask(true, true, true, true); gl.disable(gl.BLEND);
+  gl.enable(gl.CULL_FACE); gl.cullFace(gl.FRONT);
+  let slot = 0;
+  for (const L of lights) {
+    if (slot >= 4) break;
+    if (!L.shadow) { used.push(null); slot++; continue; }
+    let j = null;
+    if (sIdx > 0) {
+      const u = halton(sIdx + 1 + slot * 7, 5), v = halton(sIdx + 1 + slot * 3, 7);
+      const r = Math.sqrt(u), th = 6.2831853 * v;
+      j = [r * Math.cos(th), r * Math.sin(th)];
+    }
+    const M = shadowMatrixWithJitter(L, j);
+    const rt = SMAP[slot];
+    gl.bindFramebuffer(gl.FRAMEBUFFER, rt.fbo);
+    gl.viewport(0, 0, SHADOW_MAP_SIZE, SHADOW_MAP_SIZE);
+    gl.clearColor(1, 1, 1, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    gl.uniformMatrix4fv(shadowLoc.uLightViewProj, false, M);
+    for (const o of meshes) {
+      gl.uniformMatrix4fv(shadowLoc.uModel, false, Mat4.compose(o.pos, o.rot, o.scl));
+      gl.bindBuffer(gl.ARRAY_BUFFER, o.posBuf);
+      gl.enableVertexAttribArray(shadowLoc.aPosition);
+      gl.vertexAttribPointer(shadowLoc.aPosition, 3, gl.FLOAT, false, 0, 0);
+      gl.drawArrays(gl.TRIANGLES, 0, o.vertCount);
+    }
+    used.push({ M, slot });
+    slot++;
+  }
+  gl.cullFace(gl.BACK); gl.disable(gl.CULL_FACE);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  return used;
+}
+
+function applyJitter(vp, dx, dy) {
+  const o = new Float32Array(vp);
+  for (let c = 0; c < 4; c++) {
+    o[c * 4 + 0] = vp[c * 4 + 0] + dx * vp[c * 4 + 3];
+    o[c * 4 + 1] = vp[c * 4 + 1] + dy * vp[c * 4 + 3];
+  }
+  return o;
+}
+
+// One accumulated sample of the Eevee / Workbench pipelines into T.accum
+function renderSamplePass(T, cfg, sIdx) {
+  const re = state.renderEngine;
+  const W = T.w, H = T.h;
+  const isWB = cfg.pipe === 'WB_SOLID' || cfg.pipe === 'WB_RENDER';
+  const isMP = cfg.pipe === 'EEVEE_MP';
+  const cam = cfg.cam;
+  const filter = isWB ? 1.0 : Math.max(0.5, re.filterSize || 1.5);
+  let jx = 0, jy = 0;
+  if (sIdx > 0) { jx = (halton(sIdx, 2) - 0.5) * filter; jy = (halton(sIdx, 3) - 0.5) * filter; }
+  const vp0 = Mat4.multiply(cam.proj, cam.view);
+  const vp = applyJitter(vp0, 2 * jx / W, 2 * jy / H);
+  const invVP = mat4Invert(vp);
+  const seed = (sIdx * 0.61803398875) % 1.0;
+  const xray = state.xrayEnabled;
+  const cull = !!state.backfaceCulling;
+  const meshes = gpuMeshes();
+
+  // ----- lights & shadows -----
+  let lights = [];
+  const shadowsOn = !!re.wbShadow;
+  if (isWB) {
+    const d = [0.55, -0.65, 0.85]; const l = Math.hypot(...d);
+    lights = [{ obj: null, type: 'SUN', typeInt: 1, pos: d.map(v => v * 10 / l), dir: d.map(v => -v / l), color: [1, 1, 1], power: 1, radius: 0, shadow: true }];
+  } else if (isMP) {
+    lights = [];
+  } else {
+    lights = gatherSceneLights();
+    if (lights.length === 0) lights = [fallbackSunLight()];
+    lights = lights.slice(0, 4);
+  }
+  const shadowUsed = renderShadowMaps(lights, sIdx, shadowsOn && lights.length > 0 && state.shadingMode !== 'WIRE');
+
+  gl.disable(gl.SCISSOR_TEST);
+  gl.colorMask(true, true, true, true);
+
+  unbindTexUnits();
+  // ----- AUX pass (normal + object id + depth) -----
+  gl.bindFramebuffer(gl.FRAMEBUFFER, T.aux.fbo);
+  gl.viewport(0, 0, W, H);
+  gl.clearColor(0.5, 0.5, 0.5, 0); gl.clearDepth(1.0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LESS); gl.depthMask(true); gl.disable(gl.BLEND);
+  if (cull) { gl.enable(gl.CULL_FACE); gl.cullFace(gl.BACK); } else gl.disable(gl.CULL_FACE);
+  gl.useProgram(GP.aux.p);
+  gpuSet(GP.aux, 'uViewProj', vp);
+  gpuSet(GP.aux, 'uAuxMode', 0);
+  gpuSet(GP.aux, 'uEyePos', new Float32Array(cam.eye));
+  for (const o of meshes) {
+    const mm = Mat4.compose(o.pos, o.rot, o.scl);
+    gpuSet(GP.aux, 'uModel', mm); gpuSet(GP.aux, 'uNormalMat', Mat4.normalFromMat4(mm));
+    gpuSet(GP.aux, 'uObjId', objIdByte(o));
+    bindMeshAttribs(GP.aux, o);
+    gl.drawArrays(gl.TRIANGLES, 0, o.vertCount);
+  }
+
+  const ssrOn = !!(re.ssrEnabled && !isWB && !xray);
+  if (ssrOn) {
+    gl.bindFramebuffer(gl.FRAMEBUFFER, T.mat.fbo);
+    gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    gpuSet(GP.aux, 'uAuxMode', 1);
+    for (const o of meshes) {
+      const mm = Mat4.compose(o.pos, o.rot, o.scl);
+      gpuSet(GP.aux, 'uModel', mm); gpuSet(GP.aux, 'uNormalMat', Mat4.normalFromMat4(mm));
+      gpuSet(GP.aux, 'uBaseColor', new Float32Array(rgbLin(o.colorRgb)));
+      gpuSet(GP.aux, 'uMetallic', o.metallic || 0); gpuSet(GP.aux, 'uRoughness', o.roughness ?? 0.5); gpuSet(GP.aux, 'uSpecular', o.specular ?? 0.5);
+      const useTex = !!o.texture && cfg.pipe !== 'WB_SOLID';
+      gpuSet(GP.aux, 'uHasTexture', useTex ? 1 : 0);
+      if (useTex) { bindTex(0, o.texture); gpuSet(GP.aux, 'uTexture', 0); }
+      bindMeshAttribs(GP.aux, o);
+      gl.drawArrays(gl.TRIANGLES, 0, o.vertCount);
+    }
+  }
+
+  // ----- SCENE pass (linear HDR) -----
+  gl.bindFramebuffer(gl.FRAMEBUFFER, T.scene.fbo);
+  gl.viewport(0, 0, W, H);
+  let bg;
+  if (isWB && cfg.pipe === 'WB_SOLID') bg = rgbLin(state.bgColor);
+  else if (isMP) bg = [0.10, 0.105, 0.115];
+  else if (isWB) bg = rgbLin(state.bgColor);
+  else bg = worldRadiance();
+  gl.clearColor(bg[0], bg[1], bg[2], 1.0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LESS);
+  if (xray) { gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); }
+  else { gl.disable(gl.BLEND); gl.depthMask(true); }
+  if (cull) { gl.enable(gl.CULL_FACE); gl.cullFace(gl.BACK); } else gl.disable(gl.CULL_FACE);
+
+  const S = GP.scene;
+  gl.useProgram(S.p);
+  const lc = Math.min(4, lights.length);
+  const lPos = new Float32Array(12), lDir = new Float32Array(12), lCol = new Float32Array(12), lPow = new Float32Array(4), lRad = new Float32Array(4);
+  const lSh = new Float32Array(4), lFil = new Float32Array(4), lBias = new Float32Array(4), lSpot = new Float32Array(8);
+  const lType = new Int32Array(4);
+  for (let i = 0; i < lc; i++) {
+    const L = lights[i];
+    lPos.set(L.pos, i * 3); lDir.set(L.dir, i * 3); lCol.set(L.color, i * 3);
+    lPow[i] = L.power; lRad[i] = L.radius; lType[i] = L.typeInt;
+    const so = L.obj ? L.obj : {};
+    const half = (L.spotSize || 0.78) * 0.5;
+    lSpot[i * 2] = Math.cos(half);
+    lSpot[i * 2 + 1] = Math.max(0.001, (L.spotBlend ?? 0.15) * (1 - Math.cos(half)));
+    lSh[i] = (shadowUsed[i] ? 1 : 0);
+    lFil[i] = 0.8 + 0.5 * (so.shadowFilter ?? 1.5) * (1 + (so.overblur ?? 0.1));
+    lBias[i] = L.type === 'SUN' ? 0.0012 : 0.0018;
+  }
+  const viewRot = new Float32Array([cam.view[0], cam.view[1], cam.view[2], cam.view[4], cam.view[5], cam.view[6], cam.view[8], cam.view[9], cam.view[10]]);
+  const wc = worldRadiance();
+  gpuSetAll(S, {
+    uViewProj: vp, uEyePos: new Float32Array(cam.eye), uMode: isWB ? 1 : 0, uJitter: seed,
+    uLightCount: lc, uLightPos: lPos, uLightDir: lDir, uLightColor: lCol, uLightPower: lPow, uLightRadius: lRad,
+    uLightShadowOn: lSh, uLightFilter: lFil, uLightBias: lBias, uLightType: lType, uLightSpot: lSpot,
+    uShadowTexel: 1.0 / SHADOW_MAP_SIZE,
+    uWorldColor: new Float32Array(wc), uEnvMode: isMP ? 1 : 0, uSsrOn: ssrOn ? 1 : 0,
+    uWbLight: re.wbLighting === 'FLAT' ? 2 : (re.wbLighting === 'MATCAP' ? 1 : 0),
+    uWbMatcap: MATCAP_IDS[re.wbMatcap || 'BASIC'] || 0, uWbSpec: re.wbSpecular !== false ? 1 : 0,
+    uViewRot: viewRot, uWbShadowDir: new Float32Array(lights[0] ? lights[0].pos : [0, 0, 1]),
+    uWbShadowIntensity: re.wbShadowIntensity ?? 0.5
+  });
+  for (let i = 0; i < 4; i++) {
+    const rt = SMAP[i]; bindTex(1 + i, rt.tex);
+    gpuSet(S, 'uSM' + i, 1 + i);
+    gpuSet(S, 'uLVP' + i, (shadowUsed[i] && shadowUsed[i].M) ? shadowUsed[i].M : Mat4.identity());
+  }
+  const wbColorType = re.wbColorType || 'MATERIAL';
+  for (const o of meshes) {
+    const mm = Mat4.compose(o.pos, o.rot, o.scl);
+    gpuSet(S, 'uModel', mm); gpuSet(S, 'uNormalMat', Mat4.normalFromMat4(mm));
+    let base;
+    let useTex = false;
+    if (isWB) {
+      if (wbColorType === 'SINGLE') base = rgbLin(hexToRgb(re.wbSingleColor || '#808080'));
+      else if (wbColorType === 'RANDOM') base = hashColor(o.id);
+      else if (wbColorType === 'TEXTURE') { base = rgbLin(o.colorRgb); useTex = !!o.texture; }
+      else base = rgbLin(o.colorRgb);
+    } else { base = rgbLin(o.colorRgb); useTex = !!o.texture; }
+    gpuSet(S, 'uBaseColor', new Float32Array(base));
+    gpuSet(S, 'uMetallic', o.metallic || 0); gpuSet(S, 'uRoughness', o.roughness ?? 0.5);
+    gpuSet(S, 'uSpecular', o.specular ?? 0.5); gpuSet(S, 'uEmission', o.emission || 0);
+    gpuSet(S, 'uAlpha', xray ? 0.35 : 1.0);
+    gpuSet(S, 'uHasTexture', useTex ? 1 : 0);
+    if (useTex) { bindTex(0, o.texture); gpuSet(S, 'uTexture', 0); }
+    bindMeshAttribs(S, o);
+    gl.drawArrays(gl.TRIANGLES, 0, o.vertCount);
+  }
+  gl.disable(gl.CULL_FACE); gl.disable(gl.BLEND); gl.depthMask(true);
+  gl.disable(gl.DEPTH_TEST);
+  disableAllAttribs();
+
+  // ----- POST: AO / SSR / cavity -> frame -----
+  const recon = (P) => {
+    gpuSetAll(P, { uInvVP: invVP, uVP: vp, uEye: new Float32Array(cam.eye), uFwd: new Float32Array(cam.ortho ? [cam.forward[0], cam.forward[1], cam.forward[2]] : cam.forward), uRes: new Float32Array([W, H]) });
+    bindTex(0, T.aux.depthTex); gpuSet(P, 'uDepth', 0);
+    bindTex(1, T.aux.tex); gpuSet(P, 'uNormalTex', 1);
+  };
+  const aoOn = !!(re.aoEnabled && !isWB && !xray);
+  if (aoOn) {
+    gl.bindFramebuffer(gl.FRAMEBUFFER, T.ao.fbo); gl.viewport(0, 0, W, H);
+    gl.useProgram(GP.ao.p); recon(GP.ao);
+    gpuSetAll(GP.ao, { uRadius: Math.max(0.02, re.aoDistance || 0.2), uFactor: re.aoFactor ?? 1, uSeed: seed });
+    drawQuad(GP.ao);
+  }
+  gl.bindFramebuffer(gl.FRAMEBUFFER, T.frame.fbo); gl.viewport(0, 0, W, H);
+  if (isWB) {
+    gl.useProgram(GP.wbpost.p); recon(GP.wbpost);
+    bindTex(2, T.scene.tex); gpuSet(GP.wbpost, 'uScene', 2);
+    gpuSetAll(GP.wbpost, { uCavity: (re.wbCavity && !xray) ? 1 : 0, uRidge: re.wbCavityRidge ?? 1.0, uValley: re.wbCavityValley ?? 1.0, uCavRadius: re.wbCavityRadius ?? 1.5, uSeed: seed });
+    drawQuad(GP.wbpost);
+  } else {
+    gl.useProgram(GP.combine.p); recon(GP.combine);
+    bindTex(2, T.scene.tex); gpuSet(GP.combine, 'uScene', 2);
+    bindTex(3, T.ao.tex); gpuSet(GP.combine, 'uAo', 3);
+    bindTex(4, T.mat.tex); gpuSet(GP.combine, 'uMat', 4);
+    gpuSetAll(GP.combine, { uAoOn: aoOn ? 1 : 0, uSsrOn: ssrOn ? 1 : 0, uSsrMaxRough: re.ssrMaxRoughness ?? 0.5, uSsrThick: re.ssrThickness ?? 0.2, uSsrQuality: re.ssrQuality ?? 0.25, uWorldColor: new Float32Array(wc), uEnvMode: isMP ? 1 : 0 });
+    drawQuad(GP.combine);
+  }
+
+  // ----- Bloom -----
+  const bloomOn = !!(re.bloomEnabled && !isWB);
+  if (bloomOn) {
+    let src = T.frame;
+    for (let i = 0; i < 5; i++) {
+      const d = T.down[i];
+      gl.bindFramebuffer(gl.FRAMEBUFFER, d.fbo); gl.viewport(0, 0, d.w, d.h);
+      gl.useProgram(GP.bdown.p);
+      bindTex(2, src.tex); gpuSet(GP.bdown, 'uSrc', 2);
+      gpuSetAll(GP.bdown, { uTexel: new Float32Array([1 / src.w, 1 / src.h]), uThreshold: re.bloomThreshold ?? 0.8, uPre: i === 0 ? 1 : 0 });
+      drawQuad(GP.bdown);
+      src = d;
+    }
+    for (let i = 4; i >= 0; i--) {
+      const u = T.up[i];
+      gl.bindFramebuffer(gl.FRAMEBUFFER, u.fbo); gl.viewport(0, 0, u.w, u.h);
+      gl.useProgram(GP.bup.p);
+      const low = (i === 4) ? T.down[4] : T.up[i + 1];
+      bindTex(2, low.tex); gpuSet(GP.bup, 'uLow', 2);
+      bindTex(3, T.down[i].tex); gpuSet(GP.bup, 'uHigh', 3);
+      gpuSetAll(GP.bup, { uTexel: new Float32Array([1 / low.w, 1 / low.h]), uRadius: re.bloomRadius ?? 1.0 });
+      drawQuad(GP.bup);
+    }
+  }
+
+  // ----- Accumulate -----
+  gl.bindFramebuffer(gl.FRAMEBUFFER, T.accum.fbo); gl.viewport(0, 0, W, H);
+  gl.useProgram(GP.accum.p);
+  bindTex(2, T.frame.tex); gpuSet(GP.accum, 'uFrame', 2);
+  bindTex(3, bloomOn ? T.up[0].tex : T.frame.tex); gpuSet(GP.accum, 'uBloom', 3);
+  gpuSet(GP.accum, 'uBloomI', bloomOn ? (re.bloomIntensity ?? 0.05) * 4.0 : 0);
+  if (sIdx > 0) {
+    gl.enable(gl.BLEND);
+    gl.blendColor(0, 0, 0, 1 / (sIdx + 1));
+    gl.blendFunc(gl.CONSTANT_ALPHA, gl.ONE_MINUS_CONSTANT_ALPHA);
+  } else gl.disable(gl.BLEND);
+  drawQuad(GP.accum);
+  gl.disable(gl.BLEND);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  return { vp0, vp };
+}
+
+function drawFinalTo(T, cfg, fbo, W, H, fxaa, srcTex) {
+  const re = state.renderEngine;
+  gl.bindFramebuffer(gl.FRAMEBUFFER, fbo); gl.viewport(0, 0, W, H);
+  gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.depthMask(false);
+  gl.useProgram(GP.final.p);
+  bindTex(2, srcTex || T.accum.tex); gpuSet(GP.final, 'uAccum', 2);
+  const solid = cfg.pipe === 'WB_SOLID';
+  const vtName = solid ? 'Standard' : (re.viewTransform || 'AgX');
+  gpuSetAll(GP.final, {
+    uTexel: new Float32Array([1 / W, 1 / H]),
+    uExposure: solid ? 0 : (re.exposure || 0),
+    uVT: VT_IDS[vtName] ?? 0,
+    uLook: solid ? 0 : (LOOK_IDS[re.colorLook || 'None'] || 0),
+    uFxaa: fxaa ? 1 : 0, uSeed: Math.random() * 100, uGamma: vtName === 'Raw' ? 0 : 1
+  });
+  drawQuad(GP.final);
+  gl.depthMask(true);
+}
+
+function drawViewportOverlays(T, cam, vpUnjittered) {
+  const W = T.w, H = T.h;
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  gl.viewport(0, 0, W, H);
+  gl.clearDepth(1.0); gl.clear(gl.DEPTH_BUFFER_BIT);
+  gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LESS); gl.depthMask(true);
+  const meshes = gpuMeshes();
+
+  // depth pre-pass so grid / wire overlay are occluded by solid geometry
+  gl.colorMask(false, false, false, false);
+  gl.useProgram(shadowProg);
+  gl.uniformMatrix4fv(shadowLoc.uLightViewProj, false, vpUnjittered);
+  gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(1.0, 1.0);
+  for (const o of meshes) {
+    gl.uniformMatrix4fv(shadowLoc.uModel, false, Mat4.compose(o.pos, o.rot, o.scl));
+    gl.bindBuffer(gl.ARRAY_BUFFER, o.posBuf);
+    gl.enableVertexAttribArray(shadowLoc.aPosition);
+    gl.vertexAttribPointer(shadowLoc.aPosition, 3, gl.FLOAT, false, 0, 0);
+    gl.drawArrays(gl.TRIANGLES, 0, o.vertCount);
+  }
+  gl.disable(gl.POLYGON_OFFSET_FILL);
+  gl.colorMask(true, true, true, true);
+  disableAllAttribs();
+
+  // outlines (selection = Blender orange; Workbench object outline)
+  const re = state.renderEngine;
+  const sel = getSelectedObject();
+  const selIsMesh = sel && sel.entityType === 'MESH' && sel.visible && sel.positions && sel.positions.length >= 9;
+  const wbOutline = (state.shadingMode === 'SOLID' || (state.shadingMode === 'RENDERED' && re.engine === 'WORKBENCH')) && re.wbOutline !== false;
+  const drawSel = !!(state.showOverlays && state.overlayOpts.outline && selIsMesh);
+  if (drawSel || wbOutline) {
+    gl.disable(gl.DEPTH_TEST); gl.depthMask(false);
+    gl.useProgram(GP.outline.p);
+    bindTex(1, T.aux.tex); gpuSet(GP.outline, 'uNormalTex', 1);
+    bindTex(0, T.aux.depthTex); gpuSet(GP.outline, 'uDepth', 0);
+    const oc = rgbLin ? hexToRgb(re.wbOutlineColor || '#000000') : [0, 0, 0];
+    gpuSetAll(GP.outline, {
+      uTexel: new Float32Array([1 / W, 1 / H]), uSelId: selIsMesh ? objIdByte(sel) : 0, uActiveId: selIsMesh ? objIdByte(sel) : 0,
+      uDrawSel: drawSel ? 1 : 0, uDrawObj: wbOutline ? 1 : 0, uObjColor: new Float32Array(oc), uWidth: 1.0
+    });
+    drawQuad(GP.outline);
+    gl.depthMask(true);
+  }
+  disableAllAttribs();
+
+  gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL);
+  if (state.showGrid && state.overlayOpts.grid && gridBuffer && gridVertCount > 0) {
+    gl.useProgram(lineProg);
+    gl.uniformMatrix4fv(lineLoc.uViewProj, false, vpUnjittered);
+    gl.bindBuffer(gl.ARRAY_BUFFER, gridBuffer);
+    gl.enableVertexAttribArray(lineLoc.aPosition);
+    gl.vertexAttribPointer(lineLoc.aPosition, 3, gl.FLOAT, false, 24, 0);
+    gl.enableVertexAttribArray(lineLoc.aColor);
+    gl.vertexAttribPointer(lineLoc.aColor, 3, gl.FLOAT, false, 24, 12);
+    gl.drawArrays(gl.LINES, 0, gridVertCount);
+    gl.disableVertexAttribArray(lineLoc.aColor);
+  }
+
+  if (state.interactionMode === 'EDIT' && state.showOverlays) {
+    gl.useProgram(meshProg);
+    gl.uniformMatrix4fv(meshLoc.uViewProj, false, vpUnjittered);
+    gl.uniform1i(meshLoc.uUnlitWire, 1);
+    gl.uniform1f(meshLoc.uAlpha, 1.0);
+    gl.uniform1i(meshLoc.uShowOutline, (state.overlayOpts.outline) ? 1 : 0);
+    gl.uniform1i(meshLoc.uLightCount, 0);
+    for (const o of meshes) {
+      if (!(o.wireVertCount > 0)) continue;
+      const mm = Mat4.compose(o.pos, o.rot, o.scl);
+      gl.uniformMatrix4fv(meshLoc.uModel, false, mm);
+      gl.uniformMatrix3fv(meshLoc.uNormalMat, false, Mat4.normalFromMat4(mm));
+      gl.uniform1i(meshLoc.uSelected, o.id === state.selectedId ? 1 : 0);
+      gl.bindBuffer(gl.ARRAY_BUFFER, o.wireBuf);
+      gl.enableVertexAttribArray(meshLoc.aPosition);
+      gl.vertexAttribPointer(meshLoc.aPosition, 3, gl.FLOAT, false, 0, 0);
+      gl.drawArrays(gl.LINES, 0, o.wireVertCount);
+    }
+    disableAllAttribs();
+  }
+  gl.depthFunc(gl.LESS);
+  drawTransformGizmoOverlay(vpUnjittered, gizmoOverlayCanvas.width, gizmoOverlayCanvas.height);
+  drawAxisGizmo();
+}
+
+function renderGL() {
+  if (!gl) return;
+  const w = canvas.width, h = canvas.height;
+  if (w === 0 || h === 0) return;
+  const wireMode = (state.shadingMode === 'WIRE' || state.interactionMode === 'WIREFRAME');
+  if (!GPU.ok || wireMode) {
+    GPUacc.target = 0; GPUstat.pipeline = 'legacy';
+    renderGLLegacy();
+    return;
+  }
+  const re = state.renderEngine;
+  const sh = state.shadingMode;
+  let pipe;
+  if (sh === 'RENDERED') pipe = re.engine === 'WORKBENCH' ? 'WB_RENDER' : (re.engine === 'CYCLES' ? 'CYCLES' : 'EEVEE');
+  else if (sh === 'MATERIAL') pipe = 'EEVEE_MP';
+  else pipe = 'WB_SOLID';
+  GPUstat.pipeline = pipe;
+  const T = getViewportTargets(w, h);
+  if (!T.ok) { GPUacc.target = 0; renderGLLegacy(); return; }
+  const cam = getViewportCameraData(w / h);
+  const cfg = { pipe, cam };
+  const t0 = performance.now();
+
+  let cycFallback = false;
+  if (pipe === 'CYCLES') {
+    const have = cyclesViewportUpdate(cam, w, h) && cyclesViewportHasImage();
+    if (!have) { pipe = 'EEVEE'; cfg.pipe = 'EEVEE'; cycFallback = true; }
+  }
+  if (pipe === 'CYCLES') {
+    GPUacc.target = 0;
+    const vp0 = Mat4.multiply(cam.proj, cam.view);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, T.aux.fbo); gl.viewport(0, 0, w, h);
+    gl.clearColor(0.5, 0.5, 0.5, 0); gl.clearDepth(1.0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LESS); gl.depthMask(true); gl.disable(gl.BLEND);
+    if (state.backfaceCulling) { gl.enable(gl.CULL_FACE); gl.cullFace(gl.BACK); } else gl.disable(gl.CULL_FACE);
+    gl.useProgram(GP.aux.p); gpuSet(GP.aux, 'uViewProj', vp0); gpuSet(GP.aux, 'uAuxMode', 0);
+    for (const o of gpuMeshes()) {
+      const mm = Mat4.compose(o.pos, o.rot, o.scl);
+      gpuSet(GP.aux, 'uModel', mm); gpuSet(GP.aux, 'uNormalMat', Mat4.normalFromMat4(mm)); gpuSet(GP.aux, 'uObjId', objIdByte(o));
+      bindMeshAttribs(GP.aux, o); gl.drawArrays(gl.TRIANGLES, 0, o.vertCount);
+    }
+    gl.disable(gl.CULL_FACE); disableAllAttribs();
+    const tex = cyclesDisplayTexture(w, h);
+    drawFinalTo(T, cfg, null, w, h, false, tex);
+    drawViewportOverlays(T, cam, vp0);
+    GPUstat.lastMs = performance.now() - t0;
+    return;
+  }
+
+  const isWB = pipe === 'WB_SOLID' || pipe === 'WB_RENDER';
+  const maxS = isWB ? Math.min(re.viewportSamples || 16, 32) : Math.min(re.viewportSamples || 16, 64);
+  GPUacc.target = cycFallback ? 1 : Math.max(1, maxS);
+  const sIdx = GPUacc.count;
+  const r = renderSamplePass(T, cfg, sIdx);
+  drawFinalTo(T, cfg, null, w, h, sIdx < 2);
+  GPUacc.count = sIdx + 1;
+  drawViewportOverlays(T, cam, r.vp0);
+  GPUstat.lastMs = performance.now() - t0;
+}
+
+// ============================================================================
+// CYCLES-STYLE PATH TRACER (runs inside Web Workers)
+// Unidirectional path tracing with BVH (binned SAH), Principled-style BSDF
+// (Lambert diffuse + GGX microfacet specular with Fresnel, metallic workflow),
+// next-event estimation for sun / point / spot / area lights with soft shadows,
+// constant-colour world lighting, Russian roulette, per-type bounce limits and
+// direct / indirect clamping — following the Light Paths model of Cycles.
+// ============================================================================
+function cyclesWorkerBody() {
+  const PI = Math.PI;
+  let S = null, B = null, cur = { epoch: -1 }, cam = null;
+  let rngS = 1;
+  function rnd() { // xorshift32
+    rngS ^= rngS << 13; rngS ^= rngS >>> 17; rngS ^= rngS << 5;
+    return ((rngS >>> 0) / 4294967296);
+  }
+  function seedRng(a, b) {
+    let h = (a * 374761393 + b * 668265263) | 0;
+    h = (h ^ (h >>> 13)) * 1274126177 | 0; h ^= h >>> 16;
+    rngS = h || 1; for (let i = 0; i < 3; i++) rnd();
+  }
+
+  // ------------------------------------------------------------------ BVH
+  function buildBVH() {
+    const n = S.M.length; const P = S.P;
+    const cx = new Float32Array(n), cy = new Float32Array(n), cz = new Float32Array(n);
+    const bminA = new Float32Array(n * 3), bmaxA = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) {
+      const o = i * 9;
+      for (let a = 0; a < 3; a++) {
+        const v0 = P[o + a], v1 = P[o + 3 + a], v2 = P[o + 6 + a];
+        bminA[i * 3 + a] = Math.min(v0, v1, v2); bmaxA[i * 3 + a] = Math.max(v0, v1, v2);
+      }
+      cx[i] = (bminA[i * 3] + bmaxA[i * 3]) * 0.5; cy[i] = (bminA[i * 3 + 1] + bmaxA[i * 3 + 1]) * 0.5; cz[i] = (bminA[i * 3 + 2] + bmaxA[i * 3 + 2]) * 0.5;
+    }
+    const cen = [cx, cy, cz];
+    const idx = new Uint32Array(n); for (let i = 0; i < n; i++) idx[i] = i;
+    const nb = [], ni = []; // node bounds (6 floats), node info (a,b,axis)
+    const BINS = 12;
+    function build(start, end) {
+      const node = ni.length / 3;
+      ni.push(0, 0, 0); for (let k = 0; k < 6; k++) nb.push(0);
+      let mnx = Infinity, mny = Infinity, mnz = Infinity, mxx = -Infinity, mxy = -Infinity, mxz = -Infinity;
+      let cmn = [Infinity, Infinity, Infinity], cmx = [-Infinity, -Infinity, -Infinity];
+      for (let i = start; i < end; i++) {
+        const t = idx[i];
+        if (bminA[t * 3] < mnx) mnx = bminA[t * 3]; if (bminA[t * 3 + 1] < mny) mny = bminA[t * 3 + 1]; if (bminA[t * 3 + 2] < mnz) mnz = bminA[t * 3 + 2];
+        if (bmaxA[t * 3] > mxx) mxx = bmaxA[t * 3]; if (bmaxA[t * 3 + 1] > mxy) mxy = bmaxA[t * 3 + 1]; if (bmaxA[t * 3 + 2] > mxz) mxz = bmaxA[t * 3 + 2];
+        for (let a = 0; a < 3; a++) { const c = cen[a][t]; if (c < cmn[a]) cmn[a] = c; if (c > cmx[a]) cmx[a] = c; }
+      }
+      nb[node * 6] = mnx; nb[node * 6 + 1] = mny; nb[node * 6 + 2] = mnz; nb[node * 6 + 3] = mxx; nb[node * 6 + 4] = mxy; nb[node * 6 + 5] = mxz;
+      const count = end - start;
+      let axis = 0, ext = cmx[0] - cmn[0];
+      if (cmx[1] - cmn[1] > ext) { axis = 1; ext = cmx[1] - cmn[1]; }
+      if (cmx[2] - cmn[2] > ext) { axis = 2; ext = cmx[2] - cmn[2]; }
+      if (count <= 4 || ext < 1e-9) { ni[node * 3] = start; ni[node * 3 + 1] = count; ni[node * 3 + 2] = 0; return node; }
+      // binned SAH
+      const binCnt = new Int32Array(BINS);
+      const bb = new Float32Array(BINS * 6);
+      for (let b = 0; b < BINS; b++) { bb[b * 6] = bb[b * 6 + 1] = bb[b * 6 + 2] = Infinity; bb[b * 6 + 3] = bb[b * 6 + 4] = bb[b * 6 + 5] = -Infinity; }
+      const k1 = BINS / ext, c0 = cmn[axis], carr = cen[axis];
+      for (let i = start; i < end; i++) {
+        const t = idx[i]; let b = ((carr[t] - c0) * k1) | 0; if (b >= BINS) b = BINS - 1;
+        binCnt[b]++;
+        for (let a = 0; a < 3; a++) { if (bminA[t * 3 + a] < bb[b * 6 + a]) bb[b * 6 + a] = bminA[t * 3 + a]; if (bmaxA[t * 3 + a] > bb[b * 6 + 3 + a]) bb[b * 6 + 3 + a] = bmaxA[t * 3 + a]; }
+      }
+      const area = (a0, a1, a2, b0, b1, b2) => { const x = b0 - a0, y = b1 - a1, z = b2 - a2; return (x < 0) ? 0 : 2 * (x * y + y * z + z * x); };
+      const leftA = new Float32Array(BINS), leftN = new Int32Array(BINS);
+      let l0 = Infinity, l1 = Infinity, l2 = Infinity, h0 = -Infinity, h1 = -Infinity, h2 = -Infinity, ln = 0;
+      for (let b = 0; b < BINS - 1; b++) {
+        if (binCnt[b]) { l0 = Math.min(l0, bb[b * 6]); l1 = Math.min(l1, bb[b * 6 + 1]); l2 = Math.min(l2, bb[b * 6 + 2]); h0 = Math.max(h0, bb[b * 6 + 3]); h1 = Math.max(h1, bb[b * 6 + 4]); h2 = Math.max(h2, bb[b * 6 + 5]); ln += binCnt[b]; }
+        leftA[b] = ln ? area(l0, l1, l2, h0, h1, h2) : 0; leftN[b] = ln;
+      }
+      let r0 = Infinity, r1 = Infinity, r2 = Infinity, q0 = -Infinity, q1 = -Infinity, q2 = -Infinity, rn = 0;
+      let best = -1, bestCost = Infinity;
+      for (let b = BINS - 1; b >= 1; b--) {
+        if (binCnt[b]) { r0 = Math.min(r0, bb[b * 6]); r1 = Math.min(r1, bb[b * 6 + 1]); r2 = Math.min(r2, bb[b * 6 + 2]); q0 = Math.max(q0, bb[b * 6 + 3]); q1 = Math.max(q1, bb[b * 6 + 4]); q2 = Math.max(q2, bb[b * 6 + 5]); rn += binCnt[b]; }
+        const ra = rn ? area(r0, r1, r2, q0, q1, q2) : 0;
+        const cost = leftA[b - 1] * leftN[b - 1] + ra * rn;
+        if (leftN[b - 1] > 0 && rn > 0 && cost < bestCost) { bestCost = cost; best = b; }
+      }
+      let mid = start;
+      if (best < 0) { mid = (start + end) >> 1; }
+      else {
+        let i = start, j = end - 1;
+        while (i <= j) {
+          const t = idx[i]; let b = ((carr[t] - c0) * k1) | 0; if (b >= BINS) b = BINS - 1;
+          if (b < best) i++; else { idx[i] = idx[j]; idx[j] = t; j--; }
+        }
+        mid = i;
+        if (mid === start || mid === end) mid = (start + end) >> 1;
+      }
+      const left = build(start, mid);
+      const right = build(mid, end);
+      ni[node * 3] = right; ni[node * 3 + 1] = 0; ni[node * 3 + 2] = axis;
+      return node;
+    }
+    build(0, n);
+    const tv = new Float32Array(n * 9); // v0, e1, e2
+    for (let i = 0; i < n; i++) {
+      const t = idx[i], o = t * 9;
+      tv[i * 9] = P[o]; tv[i * 9 + 1] = P[o + 1]; tv[i * 9 + 2] = P[o + 2];
+      tv[i * 9 + 3] = P[o + 3] - P[o]; tv[i * 9 + 4] = P[o + 4] - P[o + 1]; tv[i * 9 + 5] = P[o + 5] - P[o + 2];
+      tv[i * 9 + 6] = P[o + 6] - P[o]; tv[i * 9 + 7] = P[o + 7] - P[o + 1]; tv[i * 9 + 8] = P[o + 8] - P[o + 2];
+    }
+    B = { nb: new Float32Array(nb), ni: new Int32Array(ni), tv, order: idx, nodes: ni.length / 3 };
+  }
+
+  // hit record
+  let hT = 0, hTri = -1, hU = 0, hV = 0;
+  const stack = new Int32Array(96);
+  function intersect(ox, oy, oz, dx, dy, dz, tmax, anyHit) {
+    if (!B || B.nodes === 0) return false;
+    const nb = B.nb, ni = B.ni, tv = B.tv;
+    const ix = 1 / (dx === 0 ? 1e-30 : dx), iy = 1 / (dy === 0 ? 1e-30 : dy), iz = 1 / (dz === 0 ? 1e-30 : dz);
+    let sp = 0; stack[sp++] = 0; let found = false; let tBest = tmax;
+    while (sp > 0) {
+      const node = stack[--sp];
+      const o = node * 6;
+      let t0 = (nb[o] - ox) * ix, t1 = (nb[o + 3] - ox) * ix;
+      let tn = t0 < t1 ? t0 : t1, tf = t0 < t1 ? t1 : t0;
+      t0 = (nb[o + 1] - oy) * iy; t1 = (nb[o + 4] - oy) * iy;
+      let a = t0 < t1 ? t0 : t1, b = t0 < t1 ? t1 : t0; if (a > tn) tn = a; if (b < tf) tf = b;
+      t0 = (nb[o + 2] - oz) * iz; t1 = (nb[o + 5] - oz) * iz;
+      a = t0 < t1 ? t0 : t1; b = t0 < t1 ? t1 : t0; if (a > tn) tn = a; if (b < tf) tf = b;
+      if (tn > tf * 1.0000004 || tf < 0 || tn > tBest) continue;
+      const n3 = node * 3; const cnt = ni[n3 + 1];
+      if (cnt > 0) {
+        const first = ni[n3];
+        for (let i = first; i < first + cnt; i++) {
+          const q = i * 9;
+          const e1x = tv[q + 3], e1y = tv[q + 4], e1z = tv[q + 5], e2x = tv[q + 6], e2y = tv[q + 7], e2z = tv[q + 8];
+          const px = dy * e2z - dz * e2y, py = dz * e2x - dx * e2z, pz = dx * e2y - dy * e2x;
+          const det = e1x * px + e1y * py + e1z * pz;
+          if (det > -1e-12 && det < 1e-12) continue;
+          const id = 1 / det;
+          const tx = ox - tv[q], ty = oy - tv[q + 1], tz = oz - tv[q + 2];
+          const u = (tx * px + ty * py + tz * pz) * id; if (u < 0 || u > 1) continue;
+          const qx = ty * e1z - tz * e1y, qy = tz * e1x - tx * e1z, qz = tx * e1y - ty * e1x;
+          const v = (dx * qx + dy * qy + dz * qz) * id; if (v < 0 || u + v > 1) continue;
+          const t = (e2x * qx + e2y * qy + e2z * qz) * id;
+          if (t > 1e-5 && t < tBest) { tBest = t; hT = t; hTri = i; hU = u; hV = v; found = true; if (anyHit) return true; }
+        }
+      } else {
+        const axis = ni[n3 + 2]; const right = ni[n3], left = node + 1;
+        const dneg = axis === 0 ? dx < 0 : (axis === 1 ? dy < 0 : dz < 0);
+        if (dneg) { stack[sp++] = left; stack[sp++] = right; } else { stack[sp++] = right; stack[sp++] = left; }
+      }
+    }
+    return found;
+  }
+
+  // ------------------------------------------------------------------ BSDF helpers
+  function lum(r, g, b) { return 0.2126 * r + 0.7152 * g + 0.0722 * b; }
+  function Dggx(NoH, a) { const a2 = a * a; const d = NoH * NoH * (a2 - 1) + 1; return a2 / (PI * d * d + 1e-12); }
+  function Vsmith(NoV, NoL, a) {
+    const a2 = a * a;
+    const gv = NoL * Math.sqrt(NoV * NoV * (1 - a2) + a2), gl = NoV * Math.sqrt(NoL * NoL * (1 - a2) + a2);
+    return 0.5 / Math.max(gv + gl, 1e-6);
+  }
+  function tex(ti, u, v, out) {
+    const T = S.texs[ti]; if (!T) return false;
+    u = u - Math.floor(u); v = v - Math.floor(v);
+    const fx = u * (T.w - 1), fy = (1 - v) * (T.h - 1);
+    const x0 = fx | 0, y0 = fy | 0, x1 = Math.min(x0 + 1, T.w - 1), y1 = Math.min(y0 + 1, T.h - 1);
+    const wx = fx - x0, wy = fy - y0; const d = T.data;
+    for (let c = 0; c < 3; c++) {
+      const a = d[(y0 * T.w + x0) * 4 + c] * (1 - wx) + d[(y0 * T.w + x1) * 4 + c] * wx;
+      const b = d[(y1 * T.w + x0) * 4 + c] * (1 - wx) + d[(y1 * T.w + x1) * 4 + c] * wx;
+      const s = (a * (1 - wy) + b * wy) / 255;
+      out[c] = s <= 0.04045 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+    }
+    return true;
+  }
+
+  const tmpC = [0, 0, 0];
+  const Lout = [0, 0, 0];
+  let aovA = null, aovN = null, aovD = null, aovOn = false, aovIdx = 0;
+
+  // returns radiance in Lout
+  function trace(ox, oy, oz, dx, dy, dz) {
+    const st = cur.settings;
+    const maxB = st.maxBounces, maxD = st.maxDiffuse, maxG = st.maxGlossy;
+    const clD = st.clampDirect, clI = st.clampIndirect;
+    const lights = S.lights, nL = lights.length;
+    let Lr = 0, Lg = 0, Lb = 0;
+    let Tr = 1, Tg = 1, Tb = 1;
+    let nD = 0, nG = 0;
+    const W = S.world;
+    for (let bounce = 0; ; bounce++) {
+      if (!intersect(ox, oy, oz, dx, dy, dz, 1e30, false)) {
+        let cr = Tr * W[0], cg = Tg * W[1], cb = Tb * W[2];
+        const cl = bounce > 0 ? clI : clD;
+        if (cl > 0) { const m = Math.max(cr, cg, cb); if (m > cl) { const s = cl / m; cr *= s; cg *= s; cb *= s; } }
+        Lr += cr; Lg += cg; Lb += cb;
+        if (bounce === 0 && aovOn) { aovA[aovIdx * 3] = 1; aovA[aovIdx * 3 + 1] = 1; aovA[aovIdx * 3 + 2] = 1; aovN[aovIdx * 3] = 0; aovN[aovIdx * 3 + 1] = 0; aovN[aovIdx * 3 + 2] = 0; aovD[aovIdx] = 1e9; }
+        break;
+      }
+      const tri = B.order[hTri]; const t = hT, u = hU, v = hV;
+      const o9 = tri * 9, o6 = tri * 6;
+      const w0 = 1 - u - v;
+      const Np = S.N;
+      let nx = w0 * Np[o9] + u * Np[o9 + 3] + v * Np[o9 + 6];
+      let ny = w0 * Np[o9 + 1] + u * Np[o9 + 4] + v * Np[o9 + 7];
+      let nz = w0 * Np[o9 + 2] + u * Np[o9 + 5] + v * Np[o9 + 8];
+      let nl = Math.hypot(nx, ny, nz) || 1; nx /= nl; ny /= nl; nz /= nl;
+      const q = hTri * 9;
+      const e1x = B.tv[q + 3], e1y = B.tv[q + 4], e1z = B.tv[q + 5], e2x = B.tv[q + 6], e2y = B.tv[q + 7], e2z = B.tv[q + 8];
+      let gx = e1y * e2z - e1z * e2y, gy = e1z * e2x - e1x * e2z, gz = e1x * e2y - e1y * e2x;
+      let gl = Math.hypot(gx, gy, gz) || 1; gx /= gl; gy /= gl; gz /= gl;
+      if (gx * dx + gy * dy + gz * dz > 0) { gx = -gx; gy = -gy; gz = -gz; }   // geometric normal faces the ray
+      if (nx * gx + ny * gy + nz * gz < 0) { nx = -nx; ny = -ny; nz = -nz; }
+      const px = ox + dx * t, py = oy + dy * t, pz = oz + dz * t;
+      const M = S.mats[S.M[tri]];
+      let ar = M.base[0], ag = M.base[1], ab = M.base[2];
+      if (M.tex >= 0) {
+        const uu = w0 * S.UV[o6] + u * S.UV[o6 + 2] + v * S.UV[o6 + 4];
+        const vv = w0 * S.UV[o6 + 1] + u * S.UV[o6 + 3] + v * S.UV[o6 + 5];
+        if (tex(M.tex, uu, vv, tmpC)) { ar = tmpC[0]; ag = tmpC[1]; ab = tmpC[2]; }
+      }
+      if (bounce === 0 && aovOn) {
+        aovA[aovIdx * 3] = ar; aovA[aovIdx * 3 + 1] = ag; aovA[aovIdx * 3 + 2] = ab;
+        aovN[aovIdx * 3] = nx; aovN[aovIdx * 3 + 1] = ny; aovN[aovIdx * 3 + 2] = nz; aovD[aovIdx] = t;
+      }
+      const metal = M.metallic, rough = Math.max(0.035, M.rough), a = rough * rough;
+      const dr = ar * (1 - metal), dg = ag * (1 - metal), db = ab * (1 - metal);
+      const f0s = 0.08 * M.spec;
+      const F0r = f0s * (1 - metal) + ar * metal, F0g = f0s * (1 - metal) + ag * metal, F0b = f0s * (1 - metal) + ab * metal;
+      const wox = -dx, woy = -dy, woz = -dz;
+      const NoV = Math.max(nx * wox + ny * woy + nz * woz, 1e-4);
+
+      // emission
+      if (M.emission > 0) {
+        let er = Tr * ar * M.emission, eg = Tg * ag * M.emission, eb = Tb * ab * M.emission;
+        const cl = bounce > 0 ? clI : clD;
+        if (cl > 0) { const m = Math.max(er, eg, eb); if (m > cl) { const s = cl / m; er *= s; eg *= s; eb *= s; } }
+        Lr += er; Lg += eg; Lb += eb;
+      }
+
+      // shadow-ray origin offset
+      const sx = px + gx * 1e-4 * (1 + t * 0.002), sy = py + gy * 1e-4 * (1 + t * 0.002), sz = pz + gz * 1e-4 * (1 + t * 0.002);
+
+      // ---- next event estimation (one light sampled uniformly) ----
+      if (nL > 0) {
+        const li = Math.min(nL - 1, (rnd() * nL) | 0); const Lg_ = lights[li];
+        let wx, wy, wz, E = 0, dist = 1e30;
+        if (Lg_.type === 1) { // sun
+          let lx = Lg_.pos[0], ly = Lg_.pos[1], lz = Lg_.pos[2]; const ll = Math.hypot(lx, ly, lz) || 1; lx /= ll; ly /= ll; lz /= ll;
+          // jitter inside sun disc
+          const r1 = Math.sqrt(rnd()) * 0.0092, ph = rnd() * 2 * PI;
+          let t1x, t1y, t1z; if (Math.abs(lz) < 0.99) { t1x = ly; t1y = -lx; t1z = 0; } else { t1x = 0; t1y = lz; t1z = -ly; }
+          const tl = Math.hypot(t1x, t1y, t1z) || 1; t1x /= tl; t1y /= tl; t1z /= tl;
+          const t2x = ly * t1z - lz * t1y, t2y = lz * t1x - lx * t1z, t2z = lx * t1y - ly * t1x;
+          wx = lx + (t1x * Math.cos(ph) + t2x * Math.sin(ph)) * r1; wy = ly + (t1y * Math.cos(ph) + t2y * Math.sin(ph)) * r1; wz = lz + (t1z * Math.cos(ph) + t2z * Math.sin(ph)) * r1;
+          const wl = Math.hypot(wx, wy, wz); wx /= wl; wy /= wl; wz /= wl;
+          E = PI * Lg_.power;
+        } else {
+          let lx = Lg_.pos[0], ly = Lg_.pos[1], lz = Lg_.pos[2];
+          if (Lg_.radius > 0) { // sample disc facing the shading point
+            let ax = lx - px, ay = ly - py, az = lz - pz; const al = Math.hypot(ax, ay, az) || 1; ax /= al; ay /= al; az /= al;
+            let t1x, t1y, t1z; if (Math.abs(az) < 0.99) { t1x = ay; t1y = -ax; t1z = 0; } else { t1x = 0; t1y = az; t1z = -ay; }
+            const tl = Math.hypot(t1x, t1y, t1z) || 1; t1x /= tl; t1y /= tl; t1z /= tl;
+            const t2x = ay * t1z - az * t1y, t2y = az * t1x - ax * t1z, t2z = ax * t1y - ay * t1x;
+            const rr = Math.sqrt(rnd()) * Lg_.radius, ph = rnd() * 2 * PI;
+            lx += (t1x * Math.cos(ph) + t2x * Math.sin(ph)) * rr; ly += (t1y * Math.cos(ph) + t2y * Math.sin(ph)) * rr; lz += (t1z * Math.cos(ph) + t2z * Math.sin(ph)) * rr;
+          }
+          wx = lx - px; wy = ly - py; wz = lz - pz;
+          dist = Math.hypot(wx, wy, wz); if (dist < 1e-4) dist = 1e-4;
+          wx /= dist; wy /= dist; wz /= dist;
+          const d2 = Math.max(dist * dist, 0.0025);
+          if (Lg_.type === 3) {
+            const cl = Math.max(-(wx * Lg_.dir[0] + wy * Lg_.dir[1] + wz * Lg_.dir[2]), 0);
+            E = (Lg_.power / (PI * PI)) * cl / d2;
+          } else {
+            E = Lg_.power / (4 * PI * PI) / d2;
+            if (Lg_.type === 2) {
+              const cs = -(wx * Lg_.dir[0] + wy * Lg_.dir[1] + wz * Lg_.dir[2]);
+              const x = Math.min(Math.max((cs - Lg_.spot[0]) / Lg_.spot[1], 0), 1); E *= x * x * (3 - 2 * x);
+            }
+          }
+        }
+        const NoL = nx * wx + ny * wy + nz * wz;
+        if (E > 0 && NoL > 0 && !intersect(sx, sy, sz, wx, wy, wz, dist - 2e-4, true)) {
+          let hx = wox + wx, hy = woy + wy, hz = woz + wz; const hl = Math.hypot(hx, hy, hz) || 1; hx /= hl; hy /= hl; hz /= hl;
+          const NoH = Math.max(nx * hx + ny * hy + nz * hz, 0), VoH = Math.max(wox * hx + woy * hy + woz * hz, 0);
+          const sp = Dggx(NoH, a) * Vsmith(NoV, NoL, a);
+          const fw = Math.pow(1 - VoH, 5);
+          const Fr = F0r + (1 - F0r) * fw, Fg = F0g + (1 - F0g) * fw, Fb = F0b + (1 - F0b) * fw;
+          const sc = E * NoL * nL;
+          let cr = Tr * Lg_.color[0] * sc * (dr / PI + Fr * sp), cg = Tg * Lg_.color[1] * sc * (dg / PI + Fg * sp), cb = Tb * Lg_.color[2] * sc * (db / PI + Fb * sp);
+          const cl = bounce > 0 ? clI : clD;
+          if (cl > 0) { const m = Math.max(cr, cg, cb); if (m > cl) { const s = cl / m; cr *= s; cg *= s; cb *= s; } }
+          Lr += cr; Lg += cg; Lb += cb;
+        }
+      }
+
+      if (bounce >= maxB) break;
+
+      // ---- sample BSDF ----
+      const wD = (1 - metal) * Math.max(lum(ar, ag, ab), 0.02);
+      const wS = Math.max(lum(F0r, F0g, F0b), 0.04) * (1 + (1 - rough));
+      const pS = metal >= 0.999 ? 1 : wS / (wD + wS);
+      // tangent frame
+      let t1x, t1y, t1z; if (Math.abs(nz) < 0.99) { t1x = ny; t1y = -nx; t1z = 0; } else { t1x = 0; t1y = nz; t1z = -ny; }
+      const tl = Math.hypot(t1x, t1y, t1z) || 1; t1x /= tl; t1y /= tl; t1z /= tl;
+      const t2x = ny * t1z - nz * t1y, t2y = nz * t1x - nx * t1z, t2z = nx * t1y - ny * t1x;
+      let wix, wiy, wiz; let glossy = false;
+      if (rnd() < pS) {
+        glossy = true;
+        const r1 = rnd(), r2 = rnd();
+        const phi = 2 * PI * r1, cosT = Math.sqrt((1 - r2) / (1 + (a * a - 1) * r2)), sinT = Math.sqrt(Math.max(0, 1 - cosT * cosT));
+        const lx = sinT * Math.cos(phi), ly = sinT * Math.sin(phi), lz = cosT;
+        const hx = t1x * lx + t2x * ly + nx * lz, hy = t1y * lx + t2y * ly + ny * lz, hz = t1z * lx + t2z * ly + nz * lz;
+        const vh = wox * hx + woy * hy + woz * hz;
+        wix = 2 * vh * hx - wox; wiy = 2 * vh * hy - woy; wiz = 2 * vh * hz - woz;
+      } else {
+        const r1 = rnd(), r2 = rnd();
+        const rr = Math.sqrt(r1), phi = 2 * PI * r2;
+        const lx = rr * Math.cos(phi), ly = rr * Math.sin(phi), lz = Math.sqrt(Math.max(0, 1 - r1));
+        wix = t1x * lx + t2x * ly + nx * lz; wiy = t1y * lx + t2y * ly + ny * lz; wiz = t1z * lx + t2z * ly + nz * lz;
+      }
+      const NoLi = nx * wix + ny * wiy + nz * wiz;
+      if (NoLi <= 1e-5) break;
+      if (glossy) { if (nG >= maxG) break; nG++; } else { if (nD >= maxD) break; nD++; }
+      let hx = wox + wix, hy = woy + wiy, hz = woz + wiz; const hl = Math.hypot(hx, hy, hz) || 1; hx /= hl; hy /= hl; hz /= hl;
+      const NoH = Math.max(nx * hx + ny * hy + nz * hz, 1e-5), VoH = Math.max(wox * hx + woy * hy + woz * hz, 1e-5);
+      const D = Dggx(NoH, a);
+      const spec = D * Vsmith(NoV, NoLi, a);
+      const fw = Math.pow(1 - VoH, 5);
+      const Fr = F0r + (1 - F0r) * fw, Fg = F0g + (1 - F0g) * fw, Fb = F0b + (1 - F0b) * fw;
+      const pdf = pS * (D * NoH / (4 * VoH)) + (1 - pS) * (NoLi / PI);
+      if (pdf < 1e-8) break;
+      const k = NoLi / pdf;
+      Tr *= (dr / PI + Fr * spec) * k; Tg *= (dg / PI + Fg * spec) * k; Tb *= (db / PI + Fb * spec) * k;
+      if (!(Tr >= 0 && Tg >= 0 && Tb >= 0) || !isFinite(Tr + Tg + Tb)) break;
+      // Russian roulette
+      if (bounce >= 3) {
+        const pr = Math.min(Math.max(Tr, Tg, Tb), 0.95);
+        if (pr < 0.05) { if (rnd() > 0.05 / 1) break; const s = 1 / 0.05; Tr *= s; Tg *= s; Tb *= s; }
+        else { if (rnd() > pr) break; Tr /= pr; Tg /= pr; Tb /= pr; }
+      }
+      ox = sx; oy = sy; oz = sz; dx = wix; dy = wiy; dz = wiz;
+    }
+    Lout[0] = Lr; Lout[1] = Lg; Lout[2] = Lb;
+  }
+
+  // ------------------------------------------------------------------ render loop
+  async function renderLoop(msg) {
+    const epoch = msg.epoch; cur = msg; cam = msg.cam;
+    const w = msg.w, h = msg.h, st = msg.settings;
+    let pass = msg.firstPass;
+    while (cur.epoch === epoch && pass < msg.firstPass + msg.maxPasses) {
+      const buf = new Float32Array(w * h * 3);
+      const wantAov = (pass === msg.aovPass);
+      if (wantAov) { aovA = new Float32Array(w * h * 3); aovN = new Float32Array(w * h * 3); aovD = new Float32Array(w * h); aovOn = true; } else aovOn = false;
+      let lastYield = performance.now();
+      for (let y = 0; y < h; y++) {
+        for (let x = 0; x < w; x++) {
+          const pi = y * w + x;
+          seedRng(pi + 1, pass * 7919 + msg.workerId * 104729 + 13);
+          const jx = (rnd() + rnd() - 1) * st.filter * 0.5 + 0, jy = (rnd() + rnd() - 1) * st.filter * 0.5;
+          const ndx = ((x + 0.5 + jx) / w) * 2 - 1, ndy = 1 - ((y + 0.5 + jy) / h) * 2;
+          let ox, oy, oz, dx, dy, dz;
+          if (cam.ortho) {
+            ox = cam.eye[0] + cam.right[0] * ndx * cam.orthoH * cam.aspect + cam.up[0] * ndy * cam.orthoH;
+            oy = cam.eye[1] + cam.right[1] * ndx * cam.orthoH * cam.aspect + cam.up[1] * ndy * cam.orthoH;
+            oz = cam.eye[2] + cam.right[2] * ndx * cam.orthoH * cam.aspect + cam.up[2] * ndy * cam.orthoH;
+            dx = cam.fwd[0]; dy = cam.fwd[1]; dz = cam.fwd[2];
+          } else {
+            ox = cam.eye[0]; oy = cam.eye[1]; oz = cam.eye[2];
+            dx = cam.fwd[0] + cam.right[0] * ndx * cam.tanX + cam.up[0] * ndy * cam.tanY;
+            dy = cam.fwd[1] + cam.right[1] * ndx * cam.tanX + cam.up[1] * ndy * cam.tanY;
+            dz = cam.fwd[2] + cam.right[2] * ndx * cam.tanX + cam.up[2] * ndy * cam.tanY;
+            const dl = Math.hypot(dx, dy, dz); dx /= dl; dy /= dl; dz /= dl;
+          }
+          aovIdx = pi;
+          trace(ox, oy, oz, dx, dy, dz);
+          const r = Lout[0], g = Lout[1], b = Lout[2];
+          if (isFinite(r + g + b)) { buf[pi * 3] = r; buf[pi * 3 + 1] = g; buf[pi * 3 + 2] = b; }
+        }
+        if ((y & 7) === 7 && performance.now() - lastYield > 40) {
+          await new Promise(res => setTimeout(res, 0));
+          lastYield = performance.now();
+          if (cur.epoch !== epoch) return;
+        }
+      }
+      if (cur.epoch !== epoch) return;
+      const out = { type: 'pass', epoch, workerId: msg.workerId, pass, buf };
+      const tr = [buf.buffer];
+      if (wantAov) { out.aovA = aovA; out.aovN = aovN; out.aovD = aovD; tr.push(aovA.buffer, aovN.buffer, aovD.buffer); }
+      self.postMessage(out, tr);
+      pass++;
+      await new Promise(res => setTimeout(res, 0));
+    }
+    if (cur.epoch === epoch) self.postMessage({ type: 'done', epoch, workerId: msg.workerId });
+  }
+
+  self.onmessage = (e) => {
+    const m = e.data;
+    if (m.type === 'scene') { S = m; cur = { epoch: -1 }; buildBVH(); self.postMessage({ type: 'ready', sceneId: m.sceneId, tris: S.M.length }); }
+    else if (m.type === 'stop') { cur = { epoch: -1 }; }
+    else if (m.type === 'render') { renderLoop(m); }
+  };
+}
+
+// ============================================================================
+// CYCLES — main-thread driver: scene export, worker pool, accumulation,
+// denoising, display, Render window (F12)
+// ============================================================================
+const Cyc = {
+  workers: [], ready: [], nW: 0, sceneId: 0, epoch: 0, sceneSig: '', camSig: '',
+  w: 0, h: 0, sum: null, samples: 0, target: 32, aovA: null, aovN: null, aovD: null,
+  tex: null, texW: 0, texH: 0, dirty: false, lastUpload: 0, active: false, doneFlag: false,
+  mode: 'viewport', cam: null, onProgress: null, onDone: null, t0: 0, failed: false, texCache: new Map(),
+  pendingPacket: null, tris: 0, floatOK: false
+};
+
+function cycEnsureWorkers() {
+  if (Cyc.workers.length || Cyc.failed) return !Cyc.failed;
+  try {
+    const src = '(' + cyclesWorkerBody.toString() + ')();';
+    const url = URL.createObjectURL(new Blob([src], { type: 'text/javascript' }));
+    const n = Math.max(1, Math.min(6, (navigator.hardwareConcurrency || 4) - 1));
+    for (let i = 0; i < n; i++) {
+      const wk = new Worker(url);
+      wk.onmessage = (e) => cycOnMessage(i, e.data);
+      wk.onerror = (e) => { console.error('Cycles worker error', e.message); };
+      Cyc.workers.push(wk); Cyc.ready.push(false);
+    }
+    Cyc.nW = n;
+    Cyc.floatOK = !!gl.getExtension('OES_texture_float');
+    return true;
+  } catch (err) {
+    console.warn('Cycles workers unavailable:', err);
+    Cyc.failed = true; return false;
+  }
+}
+
+function cycGetTexture(o) {
+  if (!o.textureDataUrl) return null;
+  const c = Cyc.texCache.get(o.textureDataUrl);
+  if (c && c !== 'loading') return c;
+  if (!c) {
+    Cyc.texCache.set(o.textureDataUrl, 'loading');
+    const img = new Image();
+    img.onload = () => {
+      const s = Math.min(1, 1024 / Math.max(img.width, img.height));
+      const cv = document.createElement('canvas'); cv.width = Math.max(1, Math.round(img.width * s)); cv.height = Math.max(1, Math.round(img.height * s));
+      const cx = cv.getContext('2d'); cx.drawImage(img, 0, 0, cv.width, cv.height);
+      const id = cx.getImageData(0, 0, cv.width, cv.height);
+      Cyc.texCache.set(o.textureDataUrl, { w: id.width, h: id.height, data: id.data });
+      Cyc.sceneSig = ''; state.needsRender = true;
+    };
+    img.src = o.textureDataUrl;
+  }
+  return null;
+}
+
+function cycSceneSignature() {
+  const re = state.renderEngine;
+  let s = '';
+  for (const o of state.objects) {
+    if (!o.visible) continue;
+    if (o.entityType === 'MESH' && o.positions && o.positions.length >= 9) {
+      const p = o.positions; const n = p.length;
+      s += o.id + ':' + o.pos.map(v => v.toFixed(4)) + ',' + o.rot.map(v => v.toFixed(3)) + ',' + o.scl.map(v => v.toFixed(4)) + '|' + o.colorHex + (o.metallic || 0) + (o.roughness ?? .5) + (o.specular ?? .5) + (o.emission || 0) + '|' + n + ':';
+      for (let k = 0; k < 12; k++) s += p[Math.floor(k * (n - 1) / 11)].toFixed(3) + ',';
+      s += (o.textureDataUrl ? o.textureDataUrl.length : 0) + ';';
+    } else if (o.entityType === 'LIGHT') {
+      s += 'L' + o.id + o.lightType + o.pos.map(v => v.toFixed(3)) + o.rot.map(v => v.toFixed(2)) + o.lightColor + o.lightEnergy + o.lightRadius + o.useShadow + ';';
+    }
+  }
+  s += 'W' + state.bgColor + state.ambientPower + state.sunPower;
+  s += 'S' + re.cyclesBounces + re.cyclesDiffuse + re.cyclesGlossy + re.cyclesClampDirect + re.cyclesClampIndirect + re.filterSize + !!state.backfaceCulling;
+  return s;
+}
+
+function cycBuildPacket() {
+  const meshes = gpuMeshes();
+  let nt = 0; meshes.forEach(o => nt += Math.floor(o.positions.length / 9));
+  const P = new Float32Array(nt * 9), N = new Float32Array(nt * 9), UV = new Float32Array(nt * 6), M = new Int32Array(nt);
+  const mats = [], texs = []; const texIndex = new Map();
+  let ti = 0;
+  meshes.forEach(o => {
+    const mm = Mat4.compose(o.pos, o.rot, o.scl);
+    const nm = Mat4.normalFromMat4(mm);
+    const cnt = Math.floor(o.positions.length / 9);
+    const hasUV = o.uvs && o.uvs.length >= cnt * 6;
+    let texI = -1;
+    const t = cycGetTexture(o);
+    if (t) { if (!texIndex.has(o.textureDataUrl)) { texIndex.set(o.textureDataUrl, texs.length); texs.push(t); } texI = texIndex.get(o.textureDataUrl); }
+    const mi = mats.length;
+    mats.push({ base: rgbLin(o.colorRgb), metallic: o.metallic || 0, rough: o.roughness ?? 0.5, spec: o.specular ?? 0.5, emission: o.emission || 0, tex: texI });
+    for (let t3 = 0; t3 < cnt; t3++) {
+      M[ti] = mi;
+      for (let v = 0; v < 3; v++) {
+        const i = (t3 * 3 + v) * 3; const x = o.positions[i], y = o.positions[i + 1], z = o.positions[i + 2];
+        const d = ti * 9 + v * 3;
+        P[d] = mm[0] * x + mm[4] * y + mm[8] * z + mm[12];
+        P[d + 1] = mm[1] * x + mm[5] * y + mm[9] * z + mm[13];
+        P[d + 2] = mm[2] * x + mm[6] * y + mm[10] * z + mm[14];
+        const nx = o.normals[i], ny = o.normals[i + 1], nz = o.normals[i + 2];
+        let wx = nm[0] * nx + nm[3] * ny + nm[6] * nz, wy = nm[1] * nx + nm[4] * ny + nm[7] * nz, wz = nm[2] * nx + nm[5] * ny + nm[8] * nz;
+        const l = Math.hypot(wx, wy, wz) || 1;
+        N[d] = wx / l; N[d + 1] = wy / l; N[d + 2] = wz / l;
+        if (hasUV) { UV[ti * 6 + v * 2] = o.uvs[(t3 * 3 + v) * 2]; UV[ti * 6 + v * 2 + 1] = o.uvs[(t3 * 3 + v) * 2 + 1]; }
+      }
+      ti++;
+    }
+  });
+  let lights = gatherSceneLights();
+  if (lights.length === 0) lights = [fallbackSunLight()];
+  const lp = lights.map(L => {
+    const half = (L.spotSize || 0.78) * 0.5;
+    return { type: L.typeInt, pos: L.pos, dir: L.dir, color: L.color, power: L.power, radius: L.radius, spot: [Math.cos(half), Math.max(0.001, (L.spotBlend ?? 0.15) * (1 - Math.cos(half)))] };
+  });
+  if (!mats.length) mats.push({ base: [0.8, 0.8, 0.8], metallic: 0, rough: 0.5, spec: 0.5, emission: 0, tex: -1 });
+  return { type: 'scene', sceneId: ++Cyc.sceneId, P, N, UV, M, mats, texs, lights: lp, world: worldRadiance(), tris: nt };
+}
+
+function cycSettings() {
+  const re = state.renderEngine;
+  const total = re.cyclesBounces;
+  return { maxBounces: total, maxDiffuse: Math.min(re.cyclesDiffuse, total), maxGlossy: Math.min(re.cyclesGlossy, total), clampDirect: re.cyclesClampDirect || 0, clampIndirect: re.cyclesClampIndirect ?? 10, filter: re.filterSize || 1.5 };
+}
+function cycCamPacket(cam) {
+  return { eye: cam.eye, fwd: cam.forward, right: cam.right, up: cam.up, ortho: cam.ortho, orthoH: cam.orthoH, tanX: cam.tanX, tanY: cam.tanY, aspect: cam.aspect };
+}
+
+function cycStopAll() {
+  Cyc.epoch++;
+  Cyc.workers.forEach(w => w.postMessage({ type: 'stop' }));
+}
+function cycLaunchWorker(i) {
+  if (!Cyc.active || !Cyc.ready[i]) return;
+  Cyc.workers[i].postMessage({
+    type: 'render', epoch: Cyc.epoch, workerId: i, cam: Cyc.camPacket, w: Cyc.w, h: Cyc.h, firstPass: 0, maxPasses: 1000000,
+    aovPass: i === 0 ? 0 : -1, settings: Cyc.settingsPacket
+  });
+}
+// (re)start rendering with the current scene packet
+function cycBegin(cam, w, h, target, mode) {
+  Cyc.mode = mode; Cyc.w = w; Cyc.h = h; Cyc.target = target; Cyc.cam = cam;
+  Cyc.camPacket = cycCamPacket(cam); Cyc.settingsPacket = cycSettings();
+  Cyc.sum = new Float32Array(w * h * 3); Cyc.samples = 0; Cyc.aovA = Cyc.aovN = Cyc.aovD = null; Cyc.doneFlag = false;
+  Cyc.t0 = performance.now(); Cyc.active = true; Cyc.dirty = false;
+  cycStopAll();
+  for (let i = 0; i < Cyc.nW; i++) cycLaunchWorker(i);
+}
+function cycSendScene(packet) {
+  Cyc.ready = Cyc.ready.map(() => false);
+  Cyc.tris = packet.tris;
+  cycStopAll();
+  Cyc.workers.forEach(w => w.postMessage(packet));
+}
+
+function cycOnMessage(i, m) {
+  if (m.type === 'ready') {
+    if (m.sceneId !== Cyc.sceneId) return;
+    Cyc.ready[i] = true; cycLaunchWorker(i);
+  } else if (m.type === 'pass') {
+    if (m.epoch !== Cyc.epoch || !Cyc.active) return;
+    const s = Cyc.sum, b = m.buf;
+    for (let k = 0; k < s.length; k++) s[k] += b[k];
+    Cyc.samples++;
+    if (m.aovA) { Cyc.aovA = m.aovA; Cyc.aovN = m.aovN; Cyc.aovD = m.aovD; }
+    Cyc.dirty = true;
+    if (Cyc.samples >= Cyc.target) {
+      Cyc.active = false; Cyc.doneFlag = true; cycStopAll();
+      if (Cyc.onDone) Cyc.onDone();
+    }
+    if (Cyc.mode === 'viewport') state.needsRender = true;
+    if (Cyc.onProgress) Cyc.onProgress();
+  }
+}
+
+// ---------------- Denoise: edge-avoiding a-trous wavelet filter guided by albedo / normal / depth AOVs
+function cycDenoise(avg, w, h, samples) {
+  const A = Cyc.aovA, Nn = Cyc.aovN, D = Cyc.aovD;
+  if (!A || !Nn || !D || A.length !== avg.length) return avg;
+  const n = w * h;
+  let E = new Float32Array(n * 3); // demodulated irradiance
+  for (let i = 0; i < n; i++) for (let c = 0; c < 3; c++) E[i * 3 + c] = avg[i * 3 + c] / Math.max(A[i * 3 + c], 0.04);
+  const h5 = [1 / 16, 1 / 4, 3 / 8, 1 / 4, 1 / 16];
+  let tmp = new Float32Array(n * 3);
+  const iters = 4;
+  const sigmaC0 = 0.55 + 6 / Math.sqrt(Math.max(1, samples));
+  for (let it = 0; it < iters; it++) {
+    const step = 1 << it;
+    const phiC = sigmaC0 * Math.pow(0.55, it);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const p = y * w + x;
+      const cr = E[p * 3], cg = E[p * 3 + 1], cb = E[p * 3 + 2];
+      const nx = Nn[p * 3], ny = Nn[p * 3 + 1], nz = Nn[p * 3 + 2], dp = D[p];
+      let sr = 0, sg = 0, sb = 0, sw = 0;
+      for (let j = -2; j <= 2; j++) {
+        const yy = y + j * step; if (yy < 0 || yy >= h) continue;
+        for (let k = -2; k <= 2; k++) {
+          const xx = x + k * step; if (xx < 0 || xx >= w) continue;
+          const q = yy * w + xx;
+          const dn = nx * Nn[q * 3] + ny * Nn[q * 3 + 1] + nz * Nn[q * 3 + 2];
+          const wn = Math.pow(Math.max(dn, 0), 24);
+          const dd = Math.abs(dp - D[q]) / (0.02 * Math.max(dp, 0.5) + 1e-4);
+          const wd = Math.exp(-dd * dd);
+          const dr = E[q * 3] - cr, dg = E[q * 3 + 1] - cg, db = E[q * 3 + 2] - cb;
+          const wc = Math.exp(-(dr * dr + dg * dg + db * db) / (phiC * phiC * (cr + cg + cb + 0.3)));
+          const wt = h5[j + 2] * h5[k + 2] * wn * wd * wc;
+          sr += E[q * 3] * wt; sg += E[q * 3 + 1] * wt; sb += E[q * 3 + 2] * wt; sw += wt;
+        }
+      }
+      if (sw > 1e-8) { tmp[p * 3] = sr / sw; tmp[p * 3 + 1] = sg / sw; tmp[p * 3 + 2] = sb / sw; }
+      else { tmp[p * 3] = cr; tmp[p * 3 + 1] = cg; tmp[p * 3 + 2] = cb; }
+    }
+    const sw_ = E; E = tmp; tmp = sw_;
+  }
+  const out = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) for (let c = 0; c < 3; c++) out[i * 3 + c] = E[i * 3 + c] * Math.max(A[i * 3 + c], 0.04);
+  return out;
+}
+
+function cycResolve(denoise) {
+  const n = Cyc.w * Cyc.h; const inv = 1 / Math.max(1, Cyc.samples);
+  let avg = new Float32Array(n * 3);
+  for (let i = 0; i < avg.length; i++) avg[i] = Cyc.sum[i] * inv;
+  if (denoise && Cyc.samples >= 2) avg = cycDenoise(avg, Cyc.w, Cyc.h, Cyc.samples);
+  return avg;
+}
+// Pack linear RGB -> RGBA float (flipped vertically for GL) and upload to a texture
+function cycUpload(avg, w, h) {
+  if (!Cyc.tex) Cyc.tex = gl.createTexture();
+  const rgba = new Float32Array(w * h * 4);
+  for (let y = 0; y < h; y++) {
+    const sy = h - 1 - y;
+    for (let x = 0; x < w; x++) {
+      const s = (sy * w + x) * 3, d = (y * w + x) * 4;
+      rgba[d] = avg[s]; rgba[d + 1] = avg[s + 1]; rgba[d + 2] = avg[s + 2]; rgba[d + 3] = 1;
+    }
+  }
+  gl.bindTexture(gl.TEXTURE_2D, Cyc.tex);
+  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.FLOAT, rgba);
+  const lin = !!gl.getExtension('OES_texture_float_linear');
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, lin ? gl.LINEAR : gl.NEAREST);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, lin ? gl.LINEAR : gl.NEAREST);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  Cyc.texW = w; Cyc.texH = h;
+}
+
+// ---------------- Viewport integration
+function cycViewportScale(w, h) {
+  const ps = state.renderEngine.cyclesPixelSize || 'AUTO';
+  if (ps !== 'AUTO') return parseInt(ps, 10) || 1;
+  return Math.max(1, Math.ceil(Math.sqrt((w * h) / 110000)));
+}
+let cycViewCamSig = '';
+// returns true when a Cycles image for the current view is available
+function cyclesViewportFrame(cam, W, H) { return cyclesViewportUpdate(cam, W, H); }
+function cyclesViewportUpdate(cam, W, H) {
+  if (!cycEnsureWorkers() || !Cyc.floatOK) return false;
+  const re = state.renderEngine;
+  const s = cycViewportScale(W, H);
+  const cw = Math.max(16, Math.ceil(W / s)), ch = Math.max(16, Math.ceil(H / s));
+  const sSig = cycSceneSignature();
+  const cSig = [cam.eye.map(v => v.toFixed(4)), cam.forward.map(v => v.toFixed(4)), cam.ortho, cam.orthoH.toFixed(3), cam.tanX.toFixed(4), cw, ch, re.viewportSamples, re.cyclesBounces].join('|');
+  const sceneChanged = sSig !== Cyc.sceneSig;
+  if (Cyc.mode === 'final' && Cyc.active) return Cyc.samples > 0 && Cyc.tex && Cyc.texW === Cyc.w;
+  if (sceneChanged) {
+    Cyc.sceneSig = sSig; Cyc.camSig = cSig;
+    Cyc.mode = 'viewport'; Cyc.w = cw; Cyc.h = ch; Cyc.target = Math.max(1, re.viewportSamples);
+    Cyc.cam = cam; Cyc.camPacket = cycCamPacket(cam); Cyc.settingsPacket = cycSettings();
+    Cyc.sum = new Float32Array(cw * ch * 3); Cyc.samples = 0; Cyc.aovA = null; Cyc.active = true; Cyc.doneFlag = false; Cyc.dirty = false;
+    cycSendScene(cycBuildPacket());
+  } else if (cSig !== Cyc.camSig) {
+    Cyc.camSig = cSig;
+    cycBegin(cam, cw, ch, Math.max(1, re.viewportSamples), 'viewport');
+  } else if (Cyc.mode === 'viewport' && !Cyc.active && !Cyc.doneFlag && Cyc.samples < Cyc.target) {
+    cycBegin(cam, cw, ch, Math.max(1, re.viewportSamples), 'viewport');
+  }
+  return Cyc.samples > 0 && !!Cyc.tex || (Cyc.samples > 0);
+}
+function cyclesDisplayTexture(W, H) {
+  const now = performance.now();
+  if (Cyc.samples > 0 && (Cyc.dirty || !Cyc.tex) && (now - Cyc.lastUpload > 120 || Cyc.doneFlag || !Cyc.tex)) {
+    const dn = state.renderEngine.viewportDenoise && (Cyc.samples >= 3);
+    cycUpload(cycResolve(dn), Cyc.w, Cyc.h);
+    Cyc.dirty = false; Cyc.lastUpload = now;
+  } else if (Cyc.dirty) { state.needsRender = true; }   // throttled: draw again soon
+  return Cyc.tex;
+}
+function cyclesViewportHasImage() { return Cyc.samples > 0 && Cyc.mode === 'viewport' && !!Cyc.tex; }
+
+// ---------------- Float texture -> tonemapped RGBA8 canvas (Render window)
+function tonemapTexToCanvas(srcTex, w, h, cv) {
+  const rt = createRT(w, h, { type: gl.UNSIGNED_BYTE, linear: false });
+  const re = state.renderEngine;
+  gl.bindFramebuffer(gl.FRAMEBUFFER, rt.fbo); gl.viewport(0, 0, w, h);
+  gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND);
+  gl.useProgram(GP.final.p);
+  bindTex(2, srcTex); gpuSet(GP.final, 'uAccum', 2);
+  const vtName = re.viewTransform || 'AgX';
+  gpuSetAll(GP.final, { uTexel: new Float32Array([1 / w, 1 / h]), uExposure: re.exposure || 0, uVT: VT_IDS[vtName] ?? 0, uLook: LOOK_IDS[re.colorLook || 'None'] || 0, uFxaa: 0, uSeed: 3.7, uGamma: vtName === 'Raw' ? 0 : 1 });
+  drawQuad(GP.final);
+  const px = new Uint8Array(w * h * 4);
+  gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  destroyRT(rt);
+  cv.width = w; cv.height = h;
+  const ctx = cv.getContext('2d');
+  const id = ctx.createImageData(w, h);
+  for (let y = 0; y < h; y++) {
+    const sy = h - 1 - y;
+    id.data.set(px.subarray(sy * w * 4, sy * w * 4 + w * 4), y * w * 4);
+  }
+  for (let i = 3; i < id.data.length; i += 4) id.data[i] = 255;
+  ctx.putImageData(id, 0, 0);
+}
+
+// ============================================================================
+// RENDER WINDOW (F12) — all three engines
+// ============================================================================
+const RW = { active: false, kind: '', T: null, raf: 0, sample: 0, total: 0, t0: 0, cfg: null, srcTex: null, cancelled: false, label: '' };
+
+function getFinalSize() {
+  const re = state.renderEngine;
+  const pct = Math.max(1, Math.min(200, re.resPct || 50)) / 100;
+  let w = Math.max(16, Math.round(re.resX * pct)), h = Math.max(16, Math.round(re.resY * pct));
+  const mx = Math.min(4096, gl.getParameter(gl.MAX_RENDERBUFFER_SIZE) || 4096);
+  const s = Math.min(1, mx / Math.max(w, h)); w = Math.max(16, Math.floor(w * s)); h = Math.max(16, Math.floor(h * s));
+  return { w, h };
+}
+
+function fmtTime(ms) { const s = ms / 1000; const m = Math.floor(s / 60); return (m ? m + ':' : '') + (s - m * 60).toFixed(m ? 0 : 1).padStart(m ? 2 : 1, '0') + (m ? '' : 's'); }
+
+function renderSnapshot() {
+  if (!gl) return;
+  if (!GPU.ok) {
+    state.needsRender = true; renderGLLegacy();
+    const a = document.createElement('a'); a.download = 'blender_render_f' + state.frame + '.png'; a.href = canvas.toDataURL('image/png'); a.click();
+    showToast('Rendered PNG (legacy renderer)'); return;
+  }
+  closeCyclesRenderModal(true);
+  const re = state.renderEngine;
+  const { w, h } = getFinalSize();
+  const modal = document.getElementById('cycles-render-modal');
+  const cv = document.getElementById('cycles-render-canvas');
+  const title = document.getElementById('cycles-render-title');
+  const names = { EEVEE: 'Eevee', WORKBENCH: 'Workbench', CYCLES: 'Cycles' };
+  const camObj = getSceneCameraObject();
+  title.textContent = `Render Result — ${names[re.engine]} — ${w}×${h}` + (camObj ? '' : ' (viewport camera)');
+  cv.width = w; cv.height = h;
+  const c2 = cv.getContext('2d'); c2.fillStyle = '#1c1c1c'; c2.fillRect(0, 0, w, h);
+  modal.classList.add('show');
+  RW.active = true; RW.cancelled = false; RW.t0 = performance.now(); RW.sample = 0; RW.kind = re.engine;
+  RW.total = Math.max(1, re.renderSamples);
+  const cam = getRenderCameraData(w / h);
+  if (!camObj) showToast('No scene camera — rendering from the viewport (add a Camera to frame the shot)');
+  if (re.engine === 'CYCLES') {
+    if (!cycEnsureWorkers() || !Cyc.floatOK) { showToast('Cycles needs Web Workers and float textures; falling back to Eevee'); re.engine = 'EEVEE'; syncRenderEngineUI(); return renderSnapshot(); }
+    Cyc.sceneSig = ''; // force rebuild on return to viewport
+    Cyc.mode = 'final'; Cyc.sceneId++;
+    const packet = cycBuildPacket(); packet.sceneId = Cyc.sceneId;
+    Cyc.w = w; Cyc.h = h; Cyc.target = RW.total; Cyc.cam = cam; Cyc.camPacket = cycCamPacket(cam); Cyc.settingsPacket = cycSettings();
+    Cyc.sum = new Float32Array(w * h * 3); Cyc.samples = 0; Cyc.aovA = null; Cyc.active = true; Cyc.doneFlag = false; Cyc.t0 = performance.now();
+    Cyc.onProgress = cycRWUpdate; Cyc.onDone = cycRWDone;
+    cycSendScene(packet);
+    RW.label = 'Path Tracing';
+    cycRWUpdate();
+  } else {
+    RW.T = createTargetSet(w, h);
+    RW.cfg = { pipe: re.engine === 'WORKBENCH' ? 'WB_RENDER' : 'EEVEE', cam };
+    RW.label = re.engine === 'WORKBENCH' ? 'Workbench' : 'Eevee';
+    const step = () => {
+      if (!RW.active || RW.cancelled) return;
+      const tEnd = performance.now() + 30;
+      let i = 0;
+      do {
+        renderSamplePass(RW.T, RW.cfg, RW.sample); RW.sample++; i++;
+      } while (RW.sample < RW.total && performance.now() < tEnd);
+      rasterRWPresent();
+      if (RW.sample >= RW.total) {
+        RW.active = false; destroyTargetSet(RW.T); RW.T = null; state.needsRender = true;
+        document.getElementById('cycles-render-progress').textContent = `Finished: ${RW.sample} samples • ${fmtTime(performance.now() - RW.t0)}`;
+        return;
+      }
+      RW.raf = requestAnimationFrame(step);
+    };
+    RW.raf = requestAnimationFrame(step);
+  }
+}
+
+function rasterRWPresent() {
+  const T = RW.T; if (!T) return;
+  const cv = document.getElementById('cycles-render-canvas');
+  tonemapTexToCanvas(T.accum.tex, T.w, T.h, cv);
+  document.getElementById('cycles-render-progress').textContent = `${RW.label}: Sample ${RW.sample} / ${RW.total} • ${fmtTime(performance.now() - RW.t0)}`;
+}
+
+let cycRWLastDraw = 0;
+function cycRWUpdate() {
+  if (!RW.active && !Cyc.doneFlag) return;
+  const now = performance.now();
+  const prog = document.getElementById('cycles-render-progress');
+  const elapsed = fmtTime(now - RW.t0);
+  const re = state.renderEngine;
+  if (Cyc.doneFlag) return;
+  prog.textContent = `Path Tracing: Sample ${Cyc.samples} / ${Cyc.target} • ${elapsed} • Bounces ${re.cyclesBounces} • ${Cyc.nW} threads • ${Cyc.tris.toLocaleString()} tris`;
+  if (now - cycRWLastDraw > 250 && Cyc.samples > 0) {
+    cycRWLastDraw = now;
+    cycUpload(cycResolve(false), Cyc.w, Cyc.h);
+    tonemapTexToCanvas(Cyc.tex, Cyc.w, Cyc.h, document.getElementById('cycles-render-canvas'));
+  }
+}
+function cycRWDone() {
+  if (!RW.active) return;
+  RW.active = false;
+  const re = state.renderEngine;
+  const den = re.cyclesRenderDenoise !== false;
+  cycUpload(cycResolve(den), Cyc.w, Cyc.h);
+  tonemapTexToCanvas(Cyc.tex, Cyc.w, Cyc.h, document.getElementById('cycles-render-canvas'));
+  document.getElementById('cycles-render-progress').textContent = `Finished: ${Cyc.samples} samples • ${fmtTime(performance.now() - RW.t0)}` + (den ? ' • Denoised (edge-aware à-trous)' : '');
+  Cyc.onProgress = null; Cyc.onDone = null; Cyc.mode = 'viewport'; Cyc.sceneSig = '';
+  state.needsRender = true;
+}
+
+function closeCyclesRenderModal(silent) {
+  if (RW.active) {
+    RW.cancelled = true; RW.active = false; cancelAnimationFrame(RW.raf);
+    if (RW.T) { destroyTargetSet(RW.T); RW.T = null; }
+    if (RW.kind === 'CYCLES') { cycStopAll(); Cyc.active = false; Cyc.mode = 'viewport'; Cyc.sceneSig = ''; Cyc.onProgress = null; Cyc.onDone = null; }
+    if (!silent) showToast('Render cancelled');
+  }
+  const modal = document.getElementById('cycles-render-modal');
+  if (modal) modal.classList.remove('show');
+  state.needsRender = true;
+}
+
+function downloadCyclesRenderCanvas() {
+  const cv = document.getElementById('cycles-render-canvas');
+  if (!cv) return;
+  const link = document.createElement('a');
+  link.download = `render_${(RW.kind || 'eevee').toLowerCase()}_f${state.frame}.png`;
+  link.href = cv.toDataURL('image/png');
+  link.click();
+  showToast('Saved render PNG');
+}
+// kept for compatibility with older callers
+function openCyclesPathTraceModal() { renderSnapshot(); }
+
+gpuInit();
 
 // Bootstrap Scene
 addPrimitive('CUBE', { baseName: 'Cube', skipOffset: true });
