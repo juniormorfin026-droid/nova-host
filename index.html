@@ -7572,16 +7572,17 @@ window.addEventListener('mousemove', (e) => {
   lastMouseX = e.clientX;
   lastMouseY = e.clientY;
 
-  if (dragButton === 2 || (dragButton === 0 && dragShift) || (dragButton === 1 && (dragShift || e.shiftKey))) {
+  const _alt = e.altKey, _sh = e.shiftKey, _ct = e.ctrlKey;
+  if ((dragButton === 1 && _sh) || (dragButton === 0 && _alt && _sh)) {
     const panScale = state.camDistance * 0.0018;
     const { right, up } = getCameraBasis();
     state.camTarget[0] += (-right[0] * dx + up[0] * dy) * panScale;
     state.camTarget[1] += (-right[1] * dx + up[1] * dy) * panScale;
     state.camTarget[2] += (-right[2] * dx + up[2] * dy) * panScale;
     state.needsRender = true;
-  } else if (dragButton === 1 && e.ctrlKey) {
+  } else if ((dragButton === 1 && _ct) || (dragButton === 0 && _alt && _ct)) {
     state.camDistance = Math.max(0.6, Math.min(100, state.camDistance * (1 + dy * 0.01))); state.needsRender = true;
-  } else if (dragButton === 0 || dragButton === 1) {
+  } else if (dragButton === 1 || (dragButton === 0 && _alt)) {
     state.camYaw += dx * 0.008;
     state.camPitch = Math.max(-1.45, Math.min(1.45, state.camPitch + dy * 0.008));
     state.needsRender = true;
@@ -7609,8 +7610,14 @@ gizmoOverlayCanvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
 gizmoOverlayCanvas.addEventListener('wheel', (e) => {
   e.preventDefault();
-  const factor = e.deltaY > 0 ? 1.12 : 0.89;
-  state.camDistance = Math.max(0.6, Math.min(100, state.camDistance * factor));
+  const dir = e.deltaY > 0 ? 1 : -1;
+  if (e.ctrlKey || e.shiftKey) {
+    const { right, up } = getCameraBasis(); const k = state.camDistance * 0.06 * dir;
+    const v = e.ctrlKey ? right : up; const s = e.ctrlKey ? 1 : -1;
+    for (let i = 0; i < 3; i++) state.camTarget[i] += v[i] * k * s;
+  } else {
+    state.camDistance = Math.max(0.6, Math.min(100, state.camDistance * (dir > 0 ? 1.12 : 0.89)));
+  }
   state.needsRender = true;
 }, { passive: false });
 
@@ -10746,7 +10753,7 @@ requestAnimationFrame(mainLoop);
   }
 
   /* ---- Shortcut cheat sheet ---- */
-  const SC=[['Mouse','MMB drag: orbit | Shift+MMB: pan | Ctrl+MMB: zoom | Wheel: zoom | LMB drag: orbit | RMB drag: pan'],['Sculpt','LMB drag: stroke | Shift+drag: smooth | Ctrl+drag: invert'],['Modes','Tab: cycle Object/Edit/Sculpt'],['Transform','G move | R rotate | S scale | X/Y/Z axis during transform | Click confirm | Esc cancel'],['Object','Shift+D duplicate | X/Del delete | Ctrl+Z undo | Ctrl+Y or Ctrl+Shift+Z redo'],['View','Num1 front | Num3 right | Num7 top | Num0 persp | 5 ortho | Home frame all | . frame selected'],['Shading','Z wire/solid | Alt+Z x-ray'],['Other','Space play | F12 render | F3 search | N sidebar | I keyframe | F1 this sheet | Ctrl+S save project | Ctrl+Shift+E export GLB']];
+  const SC=[['Mouse','LMB click: select (drag on gizmo: transform; sculpt: brush stroke) | MMB drag: orbit | Shift+MMB: pan | Ctrl+MMB: zoom | Alt+LMB: orbit (no middle button) | Shift+Alt+LMB: pan | Wheel: zoom | Ctrl+Wheel: pan sideways | Shift+Wheel: pan up/down | RMB click: context menu'],['Sculpt','LMB drag: stroke | Shift+drag: smooth | Ctrl+drag: invert'],['Modes','Tab: cycle Object/Edit/Sculpt'],['Transform','G move | R rotate | S scale | X/Y/Z axis during transform | Click confirm | Esc cancel'],['Object','Shift+D duplicate | X/Del delete | Ctrl+Z undo | Ctrl+Y or Ctrl+Shift+Z redo'],['View','Num1 front | Num3 right | Num7 top | Num0 persp | 5 ortho | Home frame all | . frame selected'],['Shading','Z wire/solid | Alt+Z x-ray'],['Other','Space play | F12 render | F3 search | N sidebar | I keyframe | F1 this sheet | Ctrl+S save project | Ctrl+Shift+E export GLB']];
   window.toggleShortcutSheet=function(){const o=document.getElementById('sc-sheet');if(o){o.remove();return;}
     const d=mk('div','position:fixed;left:50%;top:15%;transform:translateX(-50%);background:#2b2b2bee;color:#ddd;border:1px solid #111;padding:16px;z-index:99999;font:12px sans-serif;width:560px;max-width:92vw',
       '<b>Keyboard &amp; Mouse Shortcuts</b> (F1 / Esc to close)<table style="margin-top:8px;border-spacing:0 6px">'+SC.map(r=>'<tr><td style="color:#e87d0d;padding-right:12px;vertical-align:top">'+r[0]+'</td><td>'+r[1]+'</td></tr>').join('')+'</table>');d.id='sc-sheet';document.body.appendChild(d);};
@@ -10766,6 +10773,30 @@ requestAnimationFrame(mainLoop);
     inp.addEventListener('input',()=>{const o=getSelectedObject();if(!o){showToast('Select an object first');return;}updateMaterialColor(inp.value);const mp=document.getElementById('mat-color-picker');if(mp)mp.value=inp.value;});
     setInterval(()=>{const o=getSelectedObject();if(o&&o.colorHex&&document.activeElement!==inp)inp.value=o.colorHex;},500);}
   window.addEventListener('load',()=>setTimeout(addSwatch,300));
+})();
+</script>
+
+<script>
+/* ===== Blender mouse: RMB context menu ===== */
+(function(){
+  const cv=document.getElementById('gizmo-overlay-canvas');let down=null;
+  cv.addEventListener('mousedown',e=>{if(e.button===2)down={x:e.clientX,y:e.clientY};},true);
+  window.addEventListener('mouseup',e=>{
+    if(e.button!==2||!down)return;const moved=Math.hypot(e.clientX-down.x,e.clientY-down.y);down=null;
+    if(moved>4||e.target!==cv)return;
+    if(state.interactionMode==='SCULPT'){showToast('Sculpt: use the Radius / Strength sliders; Shift+drag smooths, Ctrl+drag inverts');return;}
+    const old=document.getElementById('rmb-menu');if(old)old.remove();
+    const items=[['Move  (G)',()=>{setActiveTool('MOVE');startModalTransform('MOVE');}],['Rotate  (R)',()=>{setActiveTool('ROTATE');startModalTransform('ROTATE');}],['Scale  (S)',()=>{setActiveTool('SCALE');startModalTransform('SCALE');}],null,
+      ['Duplicate  (Shift+D)',duplicateSelected],['Delete  (X)',deleteSelected],null,['Frame Selected  (.)',focusSelected],['Object Mode',()=>setInteractionMode('OBJECT')],['Edit Mode',()=>setInteractionMode('EDIT')],['Sculpt Mode',()=>setInteractionMode('SCULPT')]];
+    const m=document.createElement('div');m.id='rmb-menu';
+    m.style.cssText='position:fixed;left:'+Math.min(e.clientX,innerWidth-190)+'px;top:'+Math.min(e.clientY,innerHeight-300)+'px;background:#232323;border:1px solid #000;box-shadow:0 6px 20px #000a;z-index:99999;font:12px sans-serif;color:#ddd;min-width:180px;padding:4px 0';
+    items.forEach(it=>{if(!it){const s=document.createElement('div');s.style.cssText='height:1px;background:#444;margin:4px 0';m.appendChild(s);return;}
+      const d=document.createElement('div');d.textContent=it[0];d.style.cssText='padding:4px 14px;cursor:pointer';
+      d.onmouseenter=()=>d.style.background='#4772b3';d.onmouseleave=()=>d.style.background='';
+      d.onclick=ev=>{ev.stopPropagation();m.remove();it[1]();};m.appendChild(d);});
+    document.body.appendChild(m);
+    setTimeout(()=>window.addEventListener('mousedown',function h(ev){if(!m.contains(ev.target)){m.remove();}window.removeEventListener('mousedown',h);},true),0);
+  });
 })();
 </script>
 </body>
