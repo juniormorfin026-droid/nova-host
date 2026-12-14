@@ -1789,6 +1789,9 @@
     <label class="popover-chk-row" onclick="event.stopPropagation()"><span>Backface Culling</span><input type="checkbox" data-bfc onchange="setBackfaceCulling(this.checked)"></label>
     <label class="popover-chk-row" onclick="event.stopPropagation()"><span>Cavity / Ridge Highlight</span><input type="checkbox" checked onchange="updateRenderEngineParam('wbCavity', this.checked); showToast('Cavity: '+this.checked)"></label>
     <label class="popover-chk-row" onclick="event.stopPropagation()"><span>Shadow</span><input id="chk-shading-shadow" type="checkbox" checked onchange="setShadowEnabledState(this.checked)"></label>
+    <div class="dropdown-sep"></div>
+    <label class="popover-chk-row" onclick="event.stopPropagation()" title="Lowest-cost Solid view: no shadows, no cavity, no AA build-up, 1x pixel density"><span>Fast Mode (Solid)</span><input id="chk-solid-fast" type="checkbox" checked onchange="setSolidFast(this.checked)"></label>
+    <label class="popover-chk-row" onclick="event.stopPropagation()"><span>Fast Mode Resolution</span><select id="sel-solid-scale" class="blender-select" style="width:90px;" onchange="setSolidScale(this.value)"><option value="1">100%</option><option value="0.75">75%</option><option value="0.5">50%</option></select></label>
   </div>
 
   <div id="popover-tool-options" class="extra-opts-popover">
@@ -4897,7 +4900,6 @@ function renameSelectedObject(newName) {
 function deleteSelected() {
   const obj = getSelectedObject();
   if (!obj) return;
-  if (state.objects.length <= 1) { showToast('Cannot delete the last object in scene'); return; }
   pushUndoSnapshot();
   const idx = state.objects.findIndex(o => o.id === obj.id);
   if (idx !== -1) {
@@ -10921,6 +10923,15 @@ requestAnimationFrame(mainLoop);
 })();
 </script>
 <script>
+/* Properties-editor tab helper: add Blender-style tabs next to the built-in ones */
+window.addPropTab=function(name,icon,title){
+  let pane=document.getElementById('tab-'+name);if(pane)return pane;
+  const strip=document.getElementById('prop-tabs');const mat=strip.querySelector('[data-tab="MATERIAL"]');
+  const btn=document.createElement('button');btn.className='prop-tab-btn';btn.dataset.tab=name;btn.title=title;btn.textContent=icon;btn.onclick=()=>switchPropTab(name,btn);strip.insertBefore(btn,mat);
+  pane=document.createElement('div');pane.id='tab-'+name;pane.className='prop-tab-pane';pane.style.display='none';document.getElementById('prop-content').appendChild(pane);return pane;};
+window.openPropTab=function(name){const b=document.querySelector('.prop-tab-btn[data-tab="'+name+'"]');if(b)switchPropTab(name,b);};
+</script>
+<script>
 /* ===== Bone / armature system ===== */
 (function(){
 const BS = {bones:[], bound:[], sel:-1, show:true};
@@ -11112,20 +11123,22 @@ BS.applyMove=(i,loc0,dWorld)=>{const Mi=minv(lin(BS.worldM()));const dl=[Mi[0]*d
 let panel=null;
 function mkEl(t,css,html){const e=document.createElement(t);if(css)e.style.cssText=css;if(html!=null)e.innerHTML=html;return e;}
 function buildPanel(){if(panel)return;
-  const btn=mkEl('button','position:fixed;left:8px;bottom:40px;z-index:9998;background:#333;color:#ddd;border:1px solid #111;padding:4px 8px;font:12px sans-serif;cursor:pointer','\uD83E\uDDB4 Bones');btn.onclick=()=>{panel.style.display=panel.style.display==='none'?'block':'none';refreshPanel();};document.body.appendChild(btn);
-  panel=mkEl('div','position:fixed;left:8px;bottom:68px;width:250px;max-height:70vh;overflow:auto;background:#262626f2;color:#ddd;border:1px solid #111;padding:8px;z-index:9998;font:11px sans-serif;display:none');
-  panel.innerHTML=`<b>Armature</b> <span id="bn-count" style="color:#888"></span><label style="float:right"><input type="checkbox" id="bn-show" checked> Show</label>
-  <select id="bn-list" size="7" style="width:100%;margin:6px 0;background:#1b1b1b;color:#ddd;border:1px solid #111"></select>
-  <div>Pose rotation (deg) for selected bone</div>
-  ${['X','Y','Z'].map((a,k)=>`<div style="display:flex;gap:4px;align-items:center">${a}<input type="range" id="bn-r${k}" min="-180" max="180" step="1" value="0" style="flex:1"><input type="number" id="bn-n${k}" value="0" style="width:48px;background:#1b1b1b;color:#ddd;border:1px solid #111"></div>`).join('')}
-  <div style="margin:4px 0"><button id="bn-reset">Reset bone</button> <button id="bn-resetall">Reset all</button></div><hr style="border-color:#111">
-  <div>New bone: head XYZ / tail XYZ</div>
-  <div style="display:flex;gap:2px">${['hx','hy','hz'].map((k,i)=>`<input id="bn-${k}" type="number" step="0.1" value="0" style="width:38px;background:#1b1b1b;color:#ddd;border:1px solid #111">`).join('')}<span>\u2192</span>${['tx','ty','tz'].map((k,i)=>`<input id="bn-${k}" type="number" step="0.1" value="${i==2?0.5:0}" style="width:38px;background:#1b1b1b;color:#ddd;border:1px solid #111">`).join('')}</div>
-  <label><input type="checkbox" id="bn-par" checked> Parent to selected bone</label>
-  <div style="margin:4px 0"><button id="bn-add">Add bone</button> <button id="bn-del">Delete bone</button></div>
-  <div><button id="bn-bind" title="Weights each vertex of the selected mesh to the nearest bones">Bind selected mesh (auto weights)</button></div>
-  <div style="color:#888;margin-top:4px">Click a bone in the viewport to select it. Bones follow the model when you move it. With a bone selected: R rotates (like Blender: mouse around the bone, X/Y/Z world axis, press again for bone-local, R again = trackball), G moves (wheel = forward/back). Click confirms, Esc cancels.</div>`;
-  document.body.appendChild(panel);const $=id=>document.getElementById(id);
+  panel=addPropTab('BONES','\uD83E\uDDB4','Armature / Bone Properties');
+  const row=(l,inner)=>`<div class="prop-row"><div class="prop-label">${l}</div><div style="flex:1;display:flex;gap:4px;align-items:center">${inner}</div></div>`;
+  const ni=(id,v,w)=>`<input id="${id}" type="number" step="0.1" value="${v}" class="blender-num-input" style="width:${w||46}px">`;
+  panel.innerHTML=`<div class="prop-section"><div class="prop-section-header">\u25BC Armature <span id="bn-count" style="color:#888;font-weight:normal"></span></div><div class="prop-section-body">
+    <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="bn-show" checked> Show bones (in front)</label>
+    <select id="bn-list" size="8" style="width:100%;margin:6px 0;background:#1b1b1b;color:#ddd;border:1px solid #111"></select>
+    <div style="color:#888;font-size:10px">Click a bone in the viewport to select it. R rotate, G move, X/Y/Z axis (again = bone-local), wheel = forward/back, click confirms, Esc cancels.</div></div></div>
+  <div class="prop-section"><div class="prop-section-header">\u25BC Pose \u2013 Rotation (deg)</div><div class="prop-section-body">
+    ${['X','Y','Z'].map((a,k)=>row(a,`<input type="range" id="bn-r${k}" min="-180" max="180" step="1" value="0" style="flex:1"><input id="bn-n${k}" type="number" value="0" class="blender-num-input" style="width:52px">`)).join('')}
+    <div style="display:flex;gap:4px"><button class="blender-btn" id="bn-reset">Reset Bone</button><button class="blender-btn" id="bn-resetall">Reset All</button></div></div></div>
+  <div class="prop-section"><div class="prop-section-header">\u25BC Create / Rig</div><div class="prop-section-body">
+    ${row('Head',ni('bn-hx',0)+ni('bn-hy',0)+ni('bn-hz',0))}${row('Tail',ni('bn-tx',0)+ni('bn-ty',0)+ni('bn-tz',0.5))}
+    <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="bn-par" checked> Parent to selected bone</label>
+    <div style="display:flex;gap:4px;margin:4px 0"><button class="blender-btn" id="bn-add">Add Bone</button><button class="blender-btn" id="bn-del">Delete Bone</button></div>
+    <button class="blender-btn primary" id="bn-bind" title="Weights each vertex of the selected mesh to the nearest bones">Bind Selected Mesh (Auto Weights)</button></div></div>`;
+  const $=id=>document.getElementById(id);
   $('bn-show').onchange=e=>{BS.show=e.target.checked;state.needsRender=true;};
   $('bn-list').onchange=e=>{BS.sel=parseInt(e.target.value,10);refreshPanel();};
   [0,1,2].forEach(k=>{const set=v=>{if(BS.sel<0)return;BS.bones[BS.sel].rot=BS.bones[BS.sel].rotM?eulerFromM(BS.bones[BS.sel].rotM):BS.bones[BS.sel].rot;BS.bones[BS.sel].rotM=null;BS.bones[BS.sel].rot[k]=parseFloat(v)||0;$('bn-r'+k).value=v;$('bn-n'+k).value=v;BS.update();};$('bn-r'+k).oninput=e=>set(e.target.value);$('bn-n'+k).onchange=e=>set(e.target.value);});
@@ -11142,7 +11155,7 @@ function refreshPanel(){buildPanel();const $=id=>document.getElementById(id);con
   const depth=i=>{let d=0,p=BS.bones[i].parent;while(p>=0&&d<64){d++;p=BS.bones[p].parent;}return d;};
   const sel=$('bn-list');sel.innerHTML='';BS.bones.forEach((b,i)=>{if(b.removed)return;const o=document.createElement('option');o.value=i;o.textContent='\u00A0\u00A0'.repeat(depth(i))+b.name;if(i===BS.sel)o.selected=true;sel.appendChild(o);});
   const b=BS.sel>=0?BS.bones[BS.sel]:null;[0,1,2].forEach(k=>{$('bn-r'+k).value=b?b.rot[k]:0;$('bn-n'+k).value=b?b.rot[k]:0;});}
-BS.openPanel=()=>{buildPanel();panel.style.display='block';refreshPanel();};
+BS.openPanel=()=>{buildPanel();refreshPanel();openPropTab('BONES');};
 window.addEventListener('load',()=>{buildPanel();drawBones();});
 window.BoneSys=BS;
 })();
@@ -11275,26 +11288,25 @@ window.BoneSys=BS;
   const PRESETS={'1920x1080 (Full HD)':[1920,1080],'1280x720 (HD)':[1280,720],'3840x2160 (4K)':[3840,2160],'2560x1440':[2560,1440],'1080x1080 (Square)':[1080,1080],'1080x1920 (Portrait)':[1080,1920],'2048x1080 (2K cinema)':[2048,1080]};
   const $=id=>document.getElementById(id);
   function build(){
-    const btn=document.createElement('button');btn.textContent='\uD83C\uDFA5 Camera';btn.style.cssText='position:fixed;left:92px;bottom:40px;z-index:9998;background:#333;color:#ddd;border:1px solid #111;padding:4px 8px;font:12px sans-serif;cursor:pointer';btn.onclick=()=>{box.style.display=box.style.display==='none'?'block':'none';syncCam();};document.body.appendChild(btn);
-    box=document.createElement('div');box.style.cssText='position:fixed;left:56px;top:120px;z-index:9998;background:#262626f2;color:#ddd;border:1px solid #111;padding:8px;font:11px sans-serif;width:260px;max-height:72vh;overflow:auto;display:none';
-    const row=(l,inner)=>`<div style="display:flex;align-items:center;gap:4px;margin:3px 0"><span style="width:84px;color:#aaa">${l}</span>${inner}</div>`;
-    const num=(id,w)=>`<input id="${id}" type="number" style="width:${w||60}px;background:#1b1b1b;color:#ddd;border:1px solid #111">`;
-    box.innerHTML=`<b>\uD83C\uDFA5 Camera</b> <span id="cp-name" style="color:#e87d0d"></span>
-    ${row('Active camera','<select id="cp-active" style="flex:1;background:#1b1b1b;color:#ddd;border:1px solid #111"></select>')}
-    <div style="display:flex;gap:4px;flex-wrap:wrap;margin:4px 0"><button id="cp-add">Add</button><button id="cp-set" title="Ctrl+Numpad 0">Set active</button><button id="cp-view">View through (Num 0)</button><button id="cp-align" title="Ctrl+Alt+Numpad 0">Align to view</button><button id="cp-aim">Aim at model</button></div>
-    <hr style="border-color:#111"><b>Lens</b>
-    ${row('Type','<select id="cp-type" style="background:#1b1b1b;color:#ddd;border:1px solid #111"><option value="P">Perspective</option><option value="O">Orthographic</option></select>')}
-    ${row('Focal length',num('cp-lens')+' mm <input id="cp-lens-r" type="range" min="12" max="300" step="1" style="width:70px">')}
-    ${row('Sensor width',num('cp-sensor')+' mm')}${row('Ortho scale',num('cp-oscale'))}${row('Clip start',num('cp-near'))}${row('Clip end',num('cp-far'))}
-    <hr style="border-color:#111"><b>Output</b>
-    ${row('Preset','<select id="cp-preset" style="flex:1;background:#1b1b1b;color:#ddd;border:1px solid #111"><option value="">Custom</option>'+Object.keys(PRESETS).map(k=>`<option>${k}</option>`).join('')+'</select>')}
-    ${row('Resolution',num('cp-rx',54)+' x '+num('cp-ry',54))}${row('Scale %',num('cp-pct',54))}
-    <hr style="border-color:#111"><b>Viewport</b>
+    box=addPropTab('CAMERA','\uD83C\uDFA5','Camera Data Properties');
+    const row=(l,inner)=>`<div class="prop-row"><div class="prop-label">${l}</div><div style="flex:1;display:flex;gap:4px;align-items:center">${inner}</div></div>`;
+    const num=(id,w)=>`<input id="${id}" type="number" class="blender-num-input" style="width:${w||70}px">`;
+    const sel='style="flex:1;background:#1b1b1b;color:#ddd;border:1px solid #111"';
+    box.innerHTML=`<div class="prop-section"><div class="prop-section-header">\u25BC Camera <span id="cp-name" style="color:#e87d0d;font-weight:normal"></span></div><div class="prop-section-body">
+    ${row('Scene Camera',`<select id="cp-active" ${sel}></select>`)}
+    <div style="display:flex;gap:4px;flex-wrap:wrap"><button class="blender-btn" id="cp-add">Add</button><button class="blender-btn" id="cp-set" title="Ctrl+Numpad 0">Set Active</button><button class="blender-btn" id="cp-view" title="Numpad 0">View Through</button><button class="blender-btn" id="cp-align" title="Ctrl+Alt+Numpad 0">Align to View</button><button class="blender-btn" id="cp-aim">Aim at Model</button></div></div></div>
+    <div class="prop-section"><div class="prop-section-header">\u25BC Lens</div><div class="prop-section-body">
+    ${row('Type',`<select id="cp-type" ${sel}><option value="P">Perspective</option><option value="O">Orthographic</option></select>`)}
+    ${row('Focal Length',num('cp-lens',64)+'mm<input id="cp-lens-r" type="range" min="12" max="300" step="1" style="flex:1">')}
+    ${row('Sensor Width',num('cp-sensor')+'mm')}${row('Ortho Scale',num('cp-oscale'))}${row('Clip Start',num('cp-near'))}${row('Clip End',num('cp-far'))}</div></div>
+    <div class="prop-section"><div class="prop-section-header">\u25BC Format</div><div class="prop-section-body">
+    ${row('Preset',`<select id="cp-preset" ${sel}><option value="">Custom</option>`+Object.keys(PRESETS).map(k=>`<option>${k}</option>`).join('')+'</select>')}
+    ${row('Resolution',num('cp-rx',58)+'\u00D7'+num('cp-ry',58))}${row('Resolution %',num('cp-pct',58))}</div></div>
+    <div class="prop-section"><div class="prop-section-header">\u25BC Viewport Display</div><div class="prop-section-body">
     ${row('Passepartout','<input id="cp-pass" type="range" min="0" max="1" step="0.05" style="flex:1">')}
-    <label style="display:block;margin:3px 0"><input type="checkbox" id="cp-guides" checked> Composition guides (thirds)</label>
-    <label style="display:block;margin:3px 0"><input type="checkbox" id="cp-lock"> Lock camera to view <span style="color:#888">(orbit moves the camera)</span></label>
-    <div style="display:flex;gap:4px;margin-top:6px"><button id="cp-render">Render Image (F12)</button><button id="cp-anim">Render Animation</button></div><div id="cp-hint" style="color:#888;margin-top:4px"></div>`;
-    document.body.appendChild(box);
+    <label style="display:flex;gap:6px;align-items:center;margin:3px 0"><input type="checkbox" id="cp-guides" checked> Composition Guides (thirds)</label>
+    <label style="display:flex;gap:6px;align-items:center;margin:3px 0"><input type="checkbox" id="cp-lock"> Lock Camera to View</label></div></div>
+    <div class="prop-section"><div class="prop-section-body"><div style="display:flex;gap:4px"><button class="blender-btn primary" id="cp-render">Render Image (F12)</button><button class="blender-btn" id="cp-anim">Render Animation</button></div><div id="cp-hint" style="color:#888;margin-top:4px;font-size:10px"></div></div></div>`;
     const bind=(id,fn)=>{const e=$(id);e.onchange=()=>fn(e.value);e.oninput=()=>{if(e.type==='range')fn(e.value);};};
     const setCam=(k,parse,min)=>v=>{const t=target();if(!t)return;let x=parseFloat(v);if(!isFinite(x))return;if(min!=null)x=Math.max(min,x);t[k]=x;state.needsRender=true;syncCam();};
     bind('cp-lens',setCam('camLens',0,8));bind('cp-lens-r',setCam('camLens',0,8));bind('cp-sensor',setCam('camSensor',0,4));bind('cp-oscale',setCam('camOrthoScale',0,0.01));bind('cp-near',setCam('camNear',0,0.001));bind('cp-far',setCam('camFar',0,1));
@@ -11312,7 +11324,7 @@ window.BoneSys=BS;
     mask=document.createElement('canvas');mask.style.cssText='position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;z-index:5;display:none';
     document.getElementById('canvas-container').insertBefore(mask,document.getElementById('vp-overlay-info'));
   }
-  window.openCamPanel=function(){if(box){box.style.display='block';syncCam();}};
+  window.openCamPanel=function(){if(box){syncCam();openPropTab('CAMERA');}};
   window.syncCam=function(){if(!box)return;const t=target(),act=getSceneCameraObject(),cl=cams();
     const sel=$('cp-active');if(document.activeElement!==sel){sel.innerHTML=cl.map(c=>`<option value="${c.id}"${act&&c.id===act.id?' selected':''}>${c.name}</option>`).join('');}
     $('cp-name').textContent=t?('('+t.name+')'):'';
@@ -11336,20 +11348,14 @@ window.BoneSys=BS;
 </script>
 
 <script>
-/* ===== Solid fast mode: lowest-cost Solid view (no shadows, no cavity, single sample, 1x pixel density) ===== */
+/* ===== Solid fast mode: lowest-cost Solid view (no shadows, no cavity, single sample, 1x pixel density). Controls live in the Viewport Shading popover. ===== */
 (function(){
   state.solidFast=localStorage.getItem('solidFast')!=='0';state.solidScale=parseFloat(localStorage.getItem('solidScale'))||1;
+  function sync(){const c=document.getElementById('chk-solid-fast'),s=document.getElementById('sel-solid-scale');if(c)c.checked=state.solidFast;if(s){s.value=String(state.solidScale);s.disabled=!state.solidFast;}}
   function apply(){localStorage.setItem('solidFast',state.solidFast?'1':'0');localStorage.setItem('solidScale',String(state.solidScale));resizeCanvasToContainer();state.needsRender=true;sync();}
-  let b,s;
-  function sync(){if(!b)return;b.textContent='\u26A1 Solid Fast: '+(state.solidFast?'ON':'OFF');b.style.background=state.solidFast?'#2f6b2f':'#333';s.style.display=state.solidFast?'inline-block':'none';s.value=String(state.solidScale);}
-  window.addEventListener('load',()=>{
-    b=document.createElement('button');b.style.cssText='position:fixed;left:170px;bottom:40px;z-index:9998;color:#ddd;border:1px solid #111;padding:4px 8px;font:12px sans-serif;cursor:pointer';
-    b.title='Solid view runs at the lowest quality for speed: no shadows, no cavity, no AA accumulation, no hi-DPI. Material Preview and Rendered keep full quality.';
-    s=document.createElement('select');s.style.cssText='position:fixed;left:290px;bottom:40px;z-index:9998;background:#1b1b1b;color:#ddd;border:1px solid #111;padding:3px;font:12px sans-serif';
-    s.innerHTML='<option value="1">Res 100%</option><option value="0.75">Res 75%</option><option value="0.5">Res 50%</option>';s.title='Solid view internal resolution';
-    b.onclick=()=>{state.solidFast=!state.solidFast;apply();showToast(state.solidFast?'Solid view: fast mode (lowest quality)':'Solid view: full quality (shadows, cavity, AA)');};
-    s.onchange=()=>{state.solidScale=parseFloat(s.value)||1;apply();};
-    document.body.appendChild(b);document.body.appendChild(s);sync();apply();});
+  window.setSolidFast=function(v){state.solidFast=!!v;apply();showToast(state.solidFast?'Solid view: Fast Mode (lowest quality)':'Solid view: full quality (shadows, cavity, AA)');};
+  window.setSolidScale=function(v){state.solidScale=parseFloat(v)||1;apply();};
+  window.addEventListener('load',()=>{sync();apply();});
 })();
 </script>
 </body>
