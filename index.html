@@ -6423,7 +6423,8 @@ function saveSceneJSON() {
       basePositions: Array.from(o.basePositions),
       baseNormals: Array.from(o.baseNormals),
       baseUvs: Array.from(o.baseUvs),
-      modifiers: o.modifiers, keyframes: o.keyframes, spinAnim: o.spinAnim
+      modifiers: o.modifiers, keyframes: o.keyframes, spinAnim: o.spinAnim,
+      alphaCut: o.alphaCut || 0
     }))
   };
   const blob = new Blob([JSON.stringify(payload)], { type: 'application/json' });
@@ -6507,10 +6508,30 @@ function handleSceneFileSelected(event) {
         obj.modifiers = item.modifiers || [];
         obj.keyframes = item.keyframes || [];
         obj.spinAnim = !!item.spinAnim;
+        obj.alphaCut = item.alphaCut || 0;
         evaluateModifiers(obj);
         if (item.textureDataUrl) {
           const img = new Image();
-          img.onload = () => applyTextureToObjectFromImage(obj, img, item.textureDataUrl);
+          img.onload = () => {
+            applyTextureToObjectFromImage(obj, img, item.textureDataUrl);
+            const w = img.width, h = img.height;
+            if (gl && (w & (w - 1)) === 0 && (h & (h - 1)) === 0) {
+              gl.bindTexture(gl.TEXTURE_2D, obj.texture);
+              gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
+              gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
+            }
+            if (item.alphaCut === undefined) {
+              try {
+                const c = document.createElement('canvas'); c.width = c.height = 64;
+                const cx = c.getContext('2d'); cx.drawImage(img, 0, 0, 64, 64);
+                const d = cx.getImageData(0, 0, 64, 64).data; let clear = 0;
+                for (let q = 3; q < d.length; q += 4) if (d[q] < 128) clear++;
+                const fr = clear / (64 * 64);
+                if (fr > 0.05 && fr < 0.97) { obj.alphaCut = 0.5; }
+              } catch (_) {}
+            }
+            state.needsRender = true;
+          };
           img.src = item.textureDataUrl;
         }
       });
