@@ -1433,6 +1433,24 @@
     font-size: 10.5px;
     color: #ccc;
   }
+
+/* ===== Blender-style areas: splitters, preferences, viewport-first layout ===== */
+.area-split{flex:0 0 4px;background:#141414;z-index:40;touch-action:none}
+.area-split:hover,.area-split.drag{background:#4772b3}
+.area-split.v{width:4px;cursor:col-resize}
+.area-split.h{height:4px;cursor:row-resize}
+#right-sidebar{max-width:60vw}
+#outliner-panel{flex:0 0 auto}
+#center-work-stack>#timeline-panel{width:auto;flex:0 0 auto;border-top:0}
+body.km-max .area-split{display:none}
+#workspace-drawer.workspace-dock[data-sculpt="1"]{height:28% !important;max-height:28% !important}
+#prefs-modal{position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:9000;display:none;align-items:center;justify-content:center}
+#prefs-modal.show{display:flex}
+#prefs-box{width:430px;max-width:94vw;background:#2b2b2b;border:1px solid #111;border-radius:6px;box-shadow:0 10px 30px rgba(0,0,0,.7);color:#ddd;font-size:11px}
+#prefs-box h3{margin:0;padding:8px 12px;background:#232323;border-bottom:1px solid #111;font-size:12px;display:flex;justify-content:space-between}
+#prefs-box .pr{display:grid;grid-template-columns:150px 1fr 46px;gap:8px;align-items:center;padding:6px 12px}
+#prefs-box .pr input[type=range]{width:100%}
+#prefs-box .pb{display:flex;gap:6px;padding:10px 12px;flex-wrap:wrap}
 </style>
 </head>
 <body data-mode="OBJECT">
@@ -11823,7 +11841,7 @@ window.addEventListener('load',()=>{buildUI();draw();EM.onMode(state.interaction
 /* ===== Blender keymap layer: dispatches shortcuts, adds the features some of them need (multi-select, parenting, join, apply transforms, hide, local view, ...) ===== */
 (function(){
 const $=id=>document.getElementById(id);
-const DOC=[["Global", "Ctrl+N / Ctrl+Alt+N", "New file (reset scene). Chrome reserves Ctrl+N, so use Ctrl+Alt+N", "ok"], ["Global", "Ctrl+O", "Open project (.json)", "new"], ["Global", "Ctrl+S", "Save project (.json)", "ok"], ["Global", "Ctrl+Shift+S", "Save project as", "new"], ["Global", "Ctrl+Z", "Undo", "ok"], ["Global", "Ctrl+Shift+Z / Ctrl+Y", "Redo", "ok"], ["Global", "Ctrl+Q", "Quit (not possible in a browser tab)", "na"], ["Global", "F1", "Keyboard shortcut sheet (help)", "ok"], ["Global", "F2", "Rename active object", "new"], ["Global", "F3", "Operator search", "ok"], ["Global", "F4", "Open File menu", "new"], ["Global", "F11", "Show last render window", "new"], ["Global", "F12", "Render image", "ok"], ["Global", "Ctrl+F12", "Render animation", "new"], ["Global", "Ctrl+Space", "Maximize / restore the 3D viewport", "new"], ["Global", "Ctrl+Alt+Space", "Fullscreen browser", "new"], ["Global", "Ctrl+PageUp/Down / Ctrl+Alt+PageUp/Down", "Previous / next workspace tab. Browsers reserve Ctrl+PageUp/Down, so use Ctrl+Alt+", "new"], ["Global", "Ctrl+Tab / Ctrl+Alt+M", "Mode menu (Object / Edit / Sculpt). Browsers reserve Ctrl+Tab, so use Ctrl+Alt+M", "new"], ["Global", "Tab", "Cycle Object / Edit / Sculpt mode", "ok"], ["Global", "Esc", "Cancel the running operation", "ok"], ["Global", "Shift+R", "Repeat last operation", "new"], ["Global", "Shift+F? / F9 / F10", "Editor-type switching, adjust-last-operation panel", "na"], ["View", "Ctrl+W / Ctrl+T / Ctrl+Shift+T", "Reserved by the browser; the app cannot use them", "na"], ["View", "Numpad 0", "Look through camera (toggle)", "ok"], ["View", "Ctrl+Numpad 0", "Set active object as camera", "ok"], ["View", "Ctrl+Alt+Numpad 0", "Align camera to view", "ok"], ["View", "Numpad 1 / 3 / 7", "Front / Right / Top view", "ok"], ["View", "Ctrl+Numpad 1 / 3 / 7", "Back / Left / Bottom view", "new"], ["View", "Numpad 2 / 4 / 6 / 8", "Orbit view by 15 degrees", "new"], ["View", "Ctrl+Numpad 4 / 6 / 8 / 2", "Pan view left / right / up / down", "new"], ["View", "Numpad + / -", "Zoom in / out", "new"], ["View", "Numpad 9", "Flip to the opposite side", "new"], ["View", "Numpad 5", "Toggle perspective / orthographic", "ok"], ["View", "Numpad . / Alt+.", "Frame selected (Alt+. for keyboards with no numpad)", "ok"], ["View", "Numpad /", "Local view (isolate selection) toggle", "new"], ["View", "Home", "Frame all", "ok"], ["View", "Shift+C", "Reset view and frame all", "new"], ["View", "` (backquote)", "View pie menu (Front, Back, Left, Right, Top, Bottom, Camera)", "new"], ["View", "Ctrl+`", "Toggle gizmos", "new"], ["View", "Shift+`", "Fly / walk navigation", "na"], ["View", "MMB drag / Shift+MMB / Ctrl+MMB", "Orbit / pan / zoom", "ok"], ["View", "Alt+LMB / Shift+Alt+LMB / Ctrl+Alt+LMB", "Orbit / pan / zoom without a middle button", "ok"], ["View", "Wheel / Ctrl+Wheel / Shift+Wheel", "Zoom / pan sideways / pan up-down", "ok"], ["View", "Digits 0-9 (Emulate Numpad)", "Act as Numpad keys outside Edit Mode, for laptops", "new"], ["View", "N", "Toggle sidebar", "ok"], ["View", "T", "Toggle toolbar", "new"], ["View", "Ctrl+Alt+Q", "Quad view", "na"], ["Shading", "Z", "Shading menu (Wireframe, Solid, Material Preview, Rendered)", "new"], ["Shading", "Shift+Z", "Toggle wireframe", "new"], ["Shading", "Alt+Z", "Toggle X-ray", "ok"], ["Shading", "Shift+Alt+Z", "Toggle overlays", "new"], ["Shading", "Period (.)", "Pivot point menu", "new"], ["Shading", "Comma (,)", "Transform orientation menu", "new"], ["Shading", "Shift+Tab", "Toggle snapping", "new"], ["Shading", "O", "Toggle proportional editing", "new"], ["Object", "A", "Select all", "new"], ["Object", "Alt+A", "Select none", "new"], ["Object", "Ctrl+I", "Invert selection", "new"], ["Object", "B", "Box select objects", "new"], ["Object", "Shift+Click", "Extend selection (multi-select)", "new"], ["Object", "C", "Circle select", "na"], ["Object", "Shift+A", "Add menu", "new"], ["Object", "Shift+D / Alt+D", "Duplicate (then move)", "ok"], ["Object", "X / Delete", "Delete selected", "ok"], ["Object", "G / R / S", "Move / Rotate / Scale (X, Y, Z lock axis)", "ok"], ["Object", "Alt+G / Alt+R / Alt+S", "Clear location / rotation / scale", "new"], ["Object", "Ctrl+A", "Apply menu (Location, Rotation, Scale, All Transforms)", "new"], ["Object", "H / Shift+H / Alt+H", "Hide selected / hide others / reveal", "new"], ["Object", "Ctrl+J", "Join selected meshes into the active one", "new"], ["Object", "Ctrl+P", "Parent selected to the active object", "new"], ["Object", "Alt+P", "Clear parent (keep transform)", "new"], ["Object", "Shift+S", "Snap menu (to world origin, grid, ground)", "new"], ["Object", "Ctrl+C / Ctrl+V", "Copy / paste objects", "new"], ["Object", "M", "Move to collection", "na"], ["Object", "Ctrl+G", "Group / collection", "na"], ["Object", "Ctrl+L", "Link / transfer data", "na"], ["Object", "Ctrl+1..5", "Subdivision-surface level", "na"], ["Object", "Q", "Quick favorites", "na"], ["Object", "P", "Separate by loose parts", "na"], ["Animation", "Space", "Play / pause", "ok"], ["Animation", "Left / Right", "Previous / next frame", "new"], ["Animation", "Up / Down", "Jump to next / previous keyframe", "new"], ["Animation", "Shift+Left / Shift+Right", "Jump to start / end frame", "new"], ["Animation", "I", "Insert keyframe", "new"], ["Animation", "Alt+I", "Delete keyframe on the current frame", "new"], ["Animation", "Shift+Alt+I", "Clear all keyframes of the object", "new"], ["Animation", "K", "Keying set menu", "na"], ["Edit Mode", "1 / 2 / 3", "Vertex / Edge / Face select mode", "ok"], ["Edit Mode", "A / Alt+A / Ctrl+I", "Select all / none / invert", "ok"], ["Edit Mode", "B", "Box select", "ok"], ["Edit Mode", "L / Ctrl+L", "Select linked under cursor / from selection", "ok"], ["Edit Mode", "Ctrl+Numpad + / -", "Select more / less", "ok"], ["Edit Mode", "Shift+G", "Select similar (Normal)", "new"], ["Edit Mode", "G / R / S", "Move / Rotate / Scale selection (X, Y, Z lock axis)", "ok"], ["Edit Mode", "O", "Proportional editing (wheel changes size)", "ok"], ["Edit Mode", "Alt+S", "Shrink / Fatten along normals", "new"], ["Edit Mode", "E", "Extrude region", "ok"], ["Edit Mode", "Alt+E", "Extrude menu", "new"], ["Edit Mode", "I", "Inset faces", "ok"], ["Edit Mode", "Ctrl+B", "Bevel (whole mesh)", "ok"], ["Edit Mode", "F", "Fill: make face from 3+ selected vertices", "new"], ["Edit Mode", "X / Delete", "Delete menu", "ok"], ["Edit Mode", "Shift+D", "Duplicate selection", "ok"], ["Edit Mode", "P", "Separate selection", "ok"], ["Edit Mode", "M", "Merge menu", "ok"], ["Edit Mode", "H / Shift+H / Alt+H", "Hide selected / hide unselected / reveal", "new"], ["Edit Mode", "Shift+N", "Recalculate normals outside", "ok"], ["Edit Mode", "Alt+N", "Normals menu", "new"], ["Edit Mode", "Ctrl+V / Ctrl+E / Ctrl+F", "Vertex / Edge / Face menus", "new"], ["Edit Mode", "U", "UV menu", "new"], ["Edit Mode", "Ctrl+T", "Triangulate (mesh is already triangles)", "new"], ["Edit Mode", "Ctrl+R", "Loop cut (needs quads)", "na"], ["Edit Mode", "K", "Knife (needs quads)", "na"], ["Edit Mode", "J", "Connect vertex path", "na"], ["Edit Mode", "Alt+J", "Triangles to quads", "na"], ["Edit Mode", "Alt+Click", "Edge / face loop select (needs quads)", "na"], ["Edit Mode", "Ctrl+Shift+B", "Bevel vertices", "na"], ["Sculpt", "LMB drag", "Brush stroke", "ok"], ["Sculpt", "Shift+drag / Ctrl+drag", "Smooth / invert stroke", "ok"], ["Sculpt", "F", "Adjust brush radius with the mouse", "new"], ["Sculpt", "Shift+F", "Adjust brush strength with the mouse", "new"], ["Sculpt", "[ / ]", "Decrease / increase brush radius", "new"], ["Sculpt", "Ctrl+R", "Voxel remesh (subdivide)", "new"], ["Sculpt", "M / Ctrl+M / Alt+M", "Mask tools (masking not implemented)", "na"], ["Armature", "Click bone", "Select bone", "ok"], ["Armature", "R / G", "Rotate / move selected bone (X, Y, Z axis; R,R trackball)", "ok"]];
+const DOC=[["Global", "Ctrl+N / Ctrl+Alt+N", "New file (reset scene). Chrome reserves Ctrl+N, so use Ctrl+Alt+N", "ok"], ["Global", "Ctrl+O", "Open project (.json)", "new"], ["Global", "Ctrl+S", "Save project (.json)", "ok"], ["Global", "Ctrl+Shift+S", "Save project as", "new"], ["Global", "Ctrl+Z", "Undo", "ok"], ["Global", "Ctrl+Shift+Z / Ctrl+Y", "Redo", "ok"], ["Global", "Ctrl+Q", "Quit (not possible in a browser tab)", "na"], ["Global", "F1", "Keyboard shortcut sheet (help)", "ok"], ["Global", "F2", "Rename active object", "new"], ["Global", "F3", "Operator search", "ok"], ["Global", "F4", "Open File menu", "new"], ["Global", "F11", "Show last render window", "new"], ["Global", "F12", "Render image", "ok"], ["Global", "Ctrl+F12", "Render animation", "new"], ["Global", "Ctrl+Space", "Maximize / restore the 3D viewport", "new"], ["Global", "Ctrl+Alt+Space", "Fullscreen browser", "new"], ["Global", "Ctrl+PageUp/Down / Ctrl+Alt+PageUp/Down", "Previous / next workspace tab. Browsers reserve Ctrl+PageUp/Down, so use Ctrl+Alt+", "new"], ["Global", "Ctrl+Tab / Ctrl+Alt+M", "Mode menu (Object / Edit / Sculpt). Browsers reserve Ctrl+Tab, so use Ctrl+Alt+M", "new"], ["Global", "Tab", "Cycle Object / Edit / Sculpt mode", "ok"], ["Global", "Esc", "Cancel the running operation", "ok"], ["Global", "Shift+R", "Repeat last operation", "new"], ["Global", "Shift+F? / F9 / F10", "Editor-type switching, adjust-last-operation panel", "na"], ["View", "Ctrl+W / Ctrl+T / Ctrl+Shift+T", "Reserved by the browser; the app cannot use them", "na"], ["View", "Numpad 0", "Look through camera (toggle)", "ok"], ["View", "Ctrl+Numpad 0", "Set active object as camera", "ok"], ["View", "Ctrl+Alt+Numpad 0", "Align camera to view", "ok"], ["View", "Numpad 1 / 3 / 7", "Front / Right / Top view", "ok"], ["View", "Ctrl+Numpad 1 / 3 / 7", "Back / Left / Bottom view", "new"], ["View", "Numpad 2 / 4 / 6 / 8", "Orbit view by 15 degrees", "new"], ["View", "Ctrl+Numpad 4 / 6 / 8 / 2", "Pan view left / right / up / down", "new"], ["View", "Numpad + / -", "Zoom in / out", "new"], ["View", "Numpad 9", "Flip to the opposite side", "new"], ["View", "Numpad 5", "Toggle perspective / orthographic", "ok"], ["View", "Numpad . / Alt+.", "Frame selected (Alt+. for keyboards with no numpad)", "ok"], ["View", "Numpad /", "Local view (isolate selection) toggle", "new"], ["View", "Home", "Frame all", "ok"], ["View", "Shift+C", "Reset view and frame all", "new"], ["View", "` (backquote)", "View pie menu (Front, Back, Left, Right, Top, Bottom, Camera)", "new"], ["View", "Ctrl+`", "Toggle gizmos", "new"], ["View", "Shift+`", "Fly / walk navigation", "na"], ["View", "MMB drag / Shift+MMB / Ctrl+MMB", "Orbit / pan / zoom", "ok"], ["View", "Alt+LMB / Shift+Alt+LMB / Ctrl+Alt+LMB", "Orbit / pan / zoom without a middle button", "ok"], ["View", "Wheel / Ctrl+Wheel / Shift+Wheel", "Zoom / pan sideways / pan up-down", "ok"], ["View", "Digits 0-9 (Emulate Numpad)", "Act as Numpad keys outside Edit Mode, for laptops", "new"], ["View", "N", "Toggle sidebar", "ok"], ["View", "T", "Toggle toolbar", "new"], ["View", "Ctrl+Alt+Q", "Quad view", "na"], ["Shading", "Z", "Shading menu (Wireframe, Solid, Material Preview, Rendered)", "new"], ["Shading", "Shift+Z", "Toggle wireframe", "new"], ["Shading", "Alt+Z", "Toggle X-ray", "ok"], ["Shading", "Shift+Alt+Z", "Toggle overlays", "new"], ["Shading", "Period (.)", "Pivot point menu", "new"], ["Shading", "Comma (,)", "Transform orientation menu", "new"], ["Shading", "Shift+Tab", "Toggle snapping", "new"], ["Shading", "O", "Toggle proportional editing", "new"], ["Object", "A", "Select all", "new"], ["Object", "Alt+A", "Select none", "new"], ["Object", "Ctrl+I", "Invert selection", "new"], ["Object", "B", "Box select objects", "new"], ["Object", "Shift+Click", "Extend selection (multi-select)", "new"], ["Object", "C", "Circle select", "na"], ["Object", "Shift+A", "Add menu", "new"], ["Object", "Shift+D / Alt+D", "Duplicate (then move)", "ok"], ["Object", "X / Delete", "Delete selected", "ok"], ["Object", "G / R / S", "Move / Rotate / Scale (X, Y, Z lock axis)", "ok"], ["Object", "Alt+G / Alt+R / Alt+S", "Clear location / rotation / scale", "new"], ["Object", "Ctrl+A", "Apply menu (Location, Rotation, Scale, All Transforms)", "new"], ["Object", "H / Shift+H / Alt+H", "Hide selected / hide others / reveal", "new"], ["Object", "Ctrl+J", "Join selected meshes into the active one", "new"], ["Object", "Ctrl+P", "Parent selected to the active object", "new"], ["Object", "Alt+P", "Clear parent (keep transform)", "new"], ["Object", "Shift+S", "Snap menu (to world origin, grid, ground)", "new"], ["Object", "Ctrl+C / Ctrl+V", "Copy / paste objects", "new"], ["Object", "M", "Move to collection", "na"], ["Object", "Ctrl+G", "Group / collection", "na"], ["Object", "Ctrl+L", "Link / transfer data", "na"], ["Object", "Ctrl+1..5", "Subdivision-surface level", "na"], ["Object", "Q", "Quick favorites", "na"], ["Object", "P", "Separate by loose parts", "na"], ["Animation", "Space", "Play / pause", "ok"], ["Animation", "Left / Right", "Previous / next frame", "new"], ["Animation", "Up / Down", "Jump to next / previous keyframe", "new"], ["Animation", "Shift+Left / Shift+Right", "Jump to start / end frame", "new"], ["Animation", "I", "Insert keyframe", "new"], ["Animation", "Alt+I", "Delete keyframe on the current frame", "new"], ["Animation", "Shift+Alt+I", "Clear all keyframes of the object", "new"], ["Animation", "K", "Keying set menu", "na"], ["Edit Mode", "1 / 2 / 3", "Vertex / Edge / Face select mode", "ok"], ["Edit Mode", "A / Alt+A / Ctrl+I", "Select all / none / invert", "ok"], ["Edit Mode", "B", "Box select", "ok"], ["Edit Mode", "L / Ctrl+L", "Select linked under cursor / from selection", "ok"], ["Edit Mode", "Ctrl+Numpad + / -", "Select more / less", "ok"], ["Edit Mode", "Shift+G", "Select similar (Normal)", "new"], ["Edit Mode", "G / R / S", "Move / Rotate / Scale selection (X, Y, Z lock axis)", "ok"], ["Edit Mode", "O", "Proportional editing (wheel changes size)", "ok"], ["Edit Mode", "Alt+S", "Shrink / Fatten along normals", "new"], ["Edit Mode", "E", "Extrude region", "ok"], ["Edit Mode", "Alt+E", "Extrude menu", "new"], ["Edit Mode", "I", "Inset faces", "ok"], ["Edit Mode", "Ctrl+B", "Bevel (whole mesh)", "ok"], ["Edit Mode", "F", "Fill: make face from 3+ selected vertices", "new"], ["Edit Mode", "X / Delete", "Delete menu", "ok"], ["Edit Mode", "Shift+D", "Duplicate selection", "ok"], ["Edit Mode", "P", "Separate selection", "ok"], ["Edit Mode", "M", "Merge menu", "ok"], ["Edit Mode", "H / Shift+H / Alt+H", "Hide selected / hide unselected / reveal", "new"], ["Edit Mode", "Shift+N", "Recalculate normals outside", "ok"], ["Edit Mode", "Alt+N", "Normals menu", "new"], ["Edit Mode", "Ctrl+V / Ctrl+E / Ctrl+F", "Vertex / Edge / Face menus", "new"], ["Edit Mode", "U", "UV menu", "new"], ["Edit Mode", "Ctrl+T", "Triangulate (mesh is already triangles)", "new"], ["Edit Mode", "Ctrl+R", "Loop cut (needs quads)", "na"], ["Edit Mode", "K", "Knife (needs quads)", "na"], ["Edit Mode", "J", "Connect vertex path", "na"], ["Edit Mode", "Alt+J", "Triangles to quads", "na"], ["Edit Mode", "Alt+Click", "Edge / face loop select (needs quads)", "na"], ["Edit Mode", "Ctrl+Shift+B", "Bevel vertices", "na"], ["Sculpt", "LMB drag", "Brush stroke", "ok"], ["Sculpt", "Shift+drag / Ctrl+drag", "Smooth / invert stroke", "ok"], ["Sculpt", "F", "Adjust brush radius with the mouse", "new"], ["Sculpt", "Shift+F", "Adjust brush strength with the mouse", "new"], ["Sculpt", "[ / ]", "Decrease / increase brush radius", "new"], ["Sculpt", "Ctrl+R", "Voxel remesh (subdivide)", "new"], ["Sculpt", "S", "Switch to the Smooth brush", "new"], ["Sculpt", "Alt+S", "Smooth the whole mesh (same as the Smooth Mesh button)", "new"], ["Sculpt", "M / B / Ctrl+M / Alt+M / Ctrl+I", "Mask paint, box mask, clear / invert mask (masking not implemented)", "na"], ["Sculpt", "H / Shift+H / Alt+H", "Hide face set / isolate / show all (face sets not implemented)", "na"], ["Sculpt", "Ctrl+F / Alt+W", "Rotate brush texture / face-set pie menu", "na"], ["Armature", "Click bone", "Select bone", "ok"], ["Armature", "R / G", "Rotate / move selected bone (X, Y, Z axis; R,R trackball)", "ok"]];
 state.multi=new Set();state.emulateNumpad=localStorage.getItem('emuNumpad')!=='0';
 let lastM={x:innerWidth/2,y:innerHeight/2};window.addEventListener('mousemove',e=>{lastM={x:e.clientX,y:e.clientY};},true);
 let lastOp=null;const rec=(label,fn)=>{lastOp={label,fn};return fn;};
@@ -11956,6 +11974,7 @@ function orientMenu(x,y){popup('Transform Orientation',[['Global',()=>selSet('tr
 function modeMenu(x,y){popup('Mode',[['Object Mode',()=>setInteractionMode('OBJECT')],['Edit Mode',()=>setInteractionMode('EDIT')],['Sculpt Mode',()=>setInteractionMode('SCULPT')]],x,y);}
 function addMenu(){const b=document.querySelector('#vp-obj-menus .menu-btn:nth-child(3)')||document.querySelector('[onclick*="menu-vp-add"]');if(!b)return;openMenu('menu-vp-add',b,{stopPropagation(){}});const m=$('menu-vp-add');if(m){m.style.left=Math.min(lastM.x,innerWidth-250)+'px';m.style.top=Math.min(lastM.y,innerHeight-300)+'px';}}
 function maximize(){const on=!document.body.classList.contains('km-max');document.body.classList.toggle('km-max',on);['right-sidebar','timeline-panel'].forEach(id=>{const e=$(id);if(e)e.style.display=on?'none':'';});setTimeout(()=>resizeCanvasToContainer(),30);T(on?'Viewport maximized (Ctrl+Space to restore)':'Viewport restored');}
+window.maximize=maximize;
 function wsCycle(d){const tabs=[...document.querySelectorAll('.ws-tab')];if(!tabs.length)return;let i=tabs.findIndex(t=>t.classList.contains('active'));if(i<0)i=0;i=(i+d+tabs.length)%tabs.length;tabs[i].click();}
 function fileMenu(){const b=document.querySelector('[data-menu="menu-file"]');if(b)openMenu('menu-file',b,{stopPropagation(){}});}
 function renameActive(){const o=objs().find(x=>x.id===state.selectedId);if(!o)return T('Select an object first');const n=prompt('Rename object',o.name);if(n)renameSelectedObject(n);}
@@ -12015,7 +12034,7 @@ K('ALL','Num0',()=>toggleCameraView());K('ALL','Ctrl+Num0',()=>setActiveCameraFr
 /* edit-mode extras handled in the Edit Mode script; leftovers fall through */
 /* sculpt */
 K('SCULPT','F',()=>startAdjust('r'));K('SCULPT','Shift+F',()=>startAdjust('s'));K('SCULPT','[',()=>brushRadius(0.9));K('SCULPT',']',()=>brushRadius(1.1));
-K('SCULPT','Ctrl+R',()=>{subdivideSelectedMesh();});K('SCULPT','M|Ctrl+M|Alt+M',na('Masking','mask brushes are not implemented'));
+K('SCULPT','Ctrl+R',()=>{subdivideSelectedMesh();});K('SCULPT','Alt+S',()=>{smoothEntireMesh();});K('SCULPT','S',()=>{selectBrush(null,'Smooth');T('Smooth brush');});K('SCULPT','M|B|Ctrl+M|Alt+M|Ctrl+I',na('Masking','mask brushes are not implemented'));K('SCULPT','H|Shift+H|Alt+H',na('Sculpt hide / face sets','face sets are not implemented'));K('SCULPT','Ctrl+F|Alt+W',na('This sculpt shortcut'));
 window.addEventListener('keydown',e=>{
   const tag=(e.target&&e.target.tagName)||'';if(/INPUT|TEXTAREA|SELECT/.test(tag)||e.isComposing)return;
   if(state.modalAction||(window.BoneSys&&BoneSys.modal)||(window.EditMesh&&EditMesh.modal)||adj||box)return;
@@ -12041,6 +12060,91 @@ window.toggleShortcutSheet=function(){const o=$('sc-sheet');if(o){o.remove();ret
     h+='<tr style="border-top:1px solid #333"><td style="padding:3px 8px 3px 0;white-space:nowrap;font-family:monospace;color:#fff">'+r[1]+'</td><td style="padding:3px 8px">'+r[2]+'</td><td style="padding:3px 0;color:'+col[r[3]]+';white-space:nowrap">'+lab[r[3]]+'</td></tr>';});body.innerHTML=h+'</table>';};
   render('');$('sc-q').oninput=e=>render(e.target.value);$('sc-q').focus();$('sc-emu').onchange=e=>{state.emulateNumpad=e.target.checked;localStorage.setItem('emuNumpad',e.target.checked?'1':'0');T('Emulate Numpad '+(e.target.checked?'ON':'OFF'));};};
 window.addEventListener('load',()=>{loop();drawOv();});
+})();
+</script>
+
+<script>
+(function(){
+const $=id=>document.getElementById(id);
+const DEF={sw:280,oh:36,th:96,scale:1,tl:true,tools:true};
+let L=Object.assign({},DEF);
+try{Object.assign(L,JSON.parse(localStorage.getItem('bs_layout')||'{}'));}catch(e){}
+const side=$('right-sidebar'),outl=$('outliner-panel'),props=$('properties-panel'),tl=$('timeline-panel'),stack=$('center-work-stack'),main=$('main-container');
+if(!side||!outl||!props||!tl||!stack||!main)return;
+stack.appendChild(tl);
+function mk(cls){const d=document.createElement('div');d.className='area-split '+cls;return d;}
+const sv=mk('v'),sh=mk('h'),st=mk('h');
+main.insertBefore(sv,side);outl.after(sh);stack.insertBefore(st,tl);
+let raf=0;
+function refit(){if(raf)return;raf=requestAnimationFrame(()=>{raf=0;if(window.resizeCanvasToContainer)resizeCanvasToContainer();});}
+function apply(){
+ L.sw=Math.max(200,Math.min(Math.round(innerWidth*.55),L.sw));
+ side.style.width=L.sw+'px';
+ outl.style.height=L.oh+'%';
+ tl.style.height=L.th+'px';
+ if(!document.body.classList.contains('km-max')){tl.style.display=L.tl?'':'none';st.style.display=L.tl?'':'none';}
+ const ts=$('tool-shelf');if(ts)ts.style.display=L.tools?'':'none';
+ side.style.zoom=L.scale;tl.style.zoom=L.scale;
+ try{localStorage.setItem('bs_layout',JSON.stringify(L));}catch(e){}
+ refit();syncPrefs();
+}
+function drag(el,fn){
+ el.addEventListener('pointerdown',e=>{e.preventDefault();el.setPointerCapture(e.pointerId);el.classList.add('drag');
+  const mv=ev=>{fn(ev);apply();};
+  const up=()=>{el.classList.remove('drag');el.removeEventListener('pointermove',mv);el.removeEventListener('pointerup',up);el.removeEventListener('pointercancel',up);};
+  el.addEventListener('pointermove',mv);el.addEventListener('pointerup',up);el.addEventListener('pointercancel',up);});
+}
+drag(sv,e=>{L.sw=Math.round((innerWidth-e.clientX-2)/L.scale);});
+drag(sh,e=>{const r=side.getBoundingClientRect();L.oh=Math.max(10,Math.min(80,Math.round((e.clientY-r.top)/r.height*100)));});
+drag(st,e=>{const r=stack.getBoundingClientRect();L.th=Math.max(50,Math.min(Math.round(r.height*.6),Math.round((r.bottom-e.clientY-2)/L.scale)));});
+sv.addEventListener('dblclick',()=>{L.sw=DEF.sw;apply();});
+sh.addEventListener('dblclick',()=>{L.oh=DEF.oh;apply();});
+st.addEventListener('dblclick',()=>{L.th=DEF.th;apply();});
+function toggleTimeline(){L.tl=!L.tl;apply();}
+function toggleToolbar(){L.tools=!L.tools;apply();}
+window.toggleTimelineArea=toggleTimeline;window.toggleToolbarArea=toggleToolbar;
+/* preferences window */
+const pm=document.createElement('div');pm.id='prefs-modal';
+pm.innerHTML='<div id="prefs-box"><h3><span>Preferences &rsaquo; Interface &amp; Layout</span><span style="cursor:pointer" id="pf-x">&#10005;</span></h3>'+
+'<div class="pr"><span>Resolution Scale (side panels)</span><input id="pf-scale" type="range" min="0.7" max="1.4" step="0.05"><span id="pf-scale-v"></span></div>'+
+'<div class="pr"><span>Side panel width</span><input id="pf-sw" type="range" min="200" max="600" step="5"><span id="pf-sw-v"></span></div>'+
+'<div class="pr"><span>Outliner height</span><input id="pf-oh" type="range" min="10" max="80" step="1"><span id="pf-oh-v"></span></div>'+
+'<div class="pr"><span>Timeline height</span><input id="pf-th" type="range" min="50" max="400" step="5"><span id="pf-th-v"></span></div>'+
+'<div class="pr"><span>Show Timeline</span><input id="pf-tl" type="checkbox"><span></span></div>'+
+'<div class="pr"><span>Show Toolbar</span><input id="pf-tools" type="checkbox"><span></span></div>'+
+'<div class="pb"><button class="blender-btn" id="pf-focus">Viewport Focus (big viewport)</button><button class="blender-btn" id="pf-reset">Reset Layout</button><button class="blender-btn" id="pf-max">Maximize Viewport</button></div>'+
+'<div style="padding:0 12px 10px;color:#999">Tip: drag the thin borders between areas to resize them. Double-click a border to reset it.</div></div>';
+document.body.appendChild(pm);
+function syncPrefs(){
+ if(!$('pf-scale'))return;
+ $('pf-scale').value=L.scale;$('pf-scale-v').textContent=Math.round(L.scale*100)+'%';
+ $('pf-sw').value=L.sw;$('pf-sw-v').textContent=L.sw;
+ $('pf-oh').value=L.oh;$('pf-oh-v').textContent=L.oh+'%';
+ $('pf-th').value=L.th;$('pf-th-v').textContent=L.th;
+ $('pf-tl').checked=L.tl;$('pf-tools').checked=L.tools;
+}
+[['pf-scale','scale',parseFloat],['pf-sw','sw',parseInt],['pf-oh','oh',parseInt],['pf-th','th',parseInt]].forEach(([id,k,f])=>$(id).addEventListener('input',e=>{L[k]=f(e.target.value);apply();}));
+$('pf-tl').addEventListener('change',e=>{L.tl=e.target.checked;apply();});
+$('pf-tools').addEventListener('change',e=>{L.tools=e.target.checked;apply();});
+$('pf-focus').onclick=()=>{L=Object.assign({},DEF,{sw:240,oh:34,th:60,scale:.9});apply();};
+$('pf-reset').onclick=()=>{L=Object.assign({},DEF);apply();};
+$('pf-max').onclick=()=>{pm.classList.remove('show');if(window.maximize)maximize();};
+$('pf-x').onclick=()=>pm.classList.remove('show');
+pm.addEventListener('mousedown',e=>{if(e.target===pm)pm.classList.remove('show');});
+window.openPreferences=function(){if(window.closeAllMenus)closeAllMenus();syncPrefs();pm.classList.add('show');};
+/* menu entries */
+const me=$('menu-edit');if(me){const s=document.createElement('div');s.className='dropdown-sep';me.appendChild(s);const d=document.createElement('div');d.className='dropdown-item';d.textContent='Preferences...';d.onclick=openPreferences;me.appendChild(d);}
+const mv=$('menu-vp-view');if(mv){
+ const add=(t,h,f)=>{const d=document.createElement('div');d.className='dropdown-item';d.innerHTML=t+(h?' <span class="shortcut-hint">'+h+'</span>':'');d.onclick=f;mv.appendChild(d);};
+ const s=document.createElement('div');s.className='dropdown-sep';mv.appendChild(s);
+ add('Toggle Maximize Area','Ctrl+Space',()=>window.maximize&&maximize());
+ add('Toggle Fullscreen Area','Ctrl+Alt+Space',()=>toggleFullScreen());
+ add('Timeline',' ',toggleTimeline);
+ add('Toolbar',' ',toggleToolbar);
+ add('Area Sizes (Preferences)...',' ',openPreferences);
+}
+window.addEventListener('resize',apply);
+apply();
 })();
 </script>
 </body>
