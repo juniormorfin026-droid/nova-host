@@ -10708,11 +10708,9 @@ requestAnimationFrame(mainLoop);
       return out;};
     const fromY=(x,y,z)=>[x,-z,y];
     const buckets=new Map();const diag={noUV:0,mats:(json.materials||[]).length,imgs:(json.images||[]).length,ext:(json.extensionsUsed||[]).join(',')};
-    const addMesh=(mi,M0,skinIdx)=>{const M=(skinIdx!=null&&skinIdx>=0)?null:M0;json.meshes[mi].primitives.forEach(pr=>{if(pr.mode!==undefined&&pr.mode!==4)return;
-      const pa=readAcc(pr.attributes.POSITION);const idx=pr.indices!=null?readAcc(pr.indices):Array.from({length:pa.length/3},(_,i)=>i);
-      const na=pr.attributes.NORMAL!=null?readAcc(pr.attributes.NORMAL):null;const mm=pr.material!=null&&json.materials?json.materials[pr.material]:null;const tcN=(mm&&mm.pbrMetallicRoughness&&mm.pbrMetallicRoughness.baseColorTexture&&mm.pbrMetallicRoughness.baseColorTexture.texCoord)||0;const uk=pr.attributes['TEXCOORD_'+tcN]!=null?'TEXCOORD_'+tcN:'TEXCOORD_0';const ua=pr.attributes[uk]!=null?readAcc(pr.attributes[uk]):null;if(!ua)diag.noUV++;
-      const matI=pr.material!=null?pr.material:-1,sk=(skinIdx!=null&&skinIdx>=0)?skinIdx:-1,key=matI+'|'+sk;let B=buckets.get(key);if(!B){B={P:[],N:[],U:[],hasN:true,mat:matI,skin:sk,J:[],W:[]};buckets.set(key,B);}
-      const ja=(sk>=0&&pr.attributes.JOINTS_0!=null)?readAcc(pr.attributes.JOINTS_0):null,wa=(sk>=0&&pr.attributes.WEIGHTS_0!=null)?readAcc(pr.attributes.WEIGHTS_0):null;
+    const pendingSk=[];
+    const emit=(pr,pa,na,ua,idx,ja,wa,M,sk,matI)=>{
+      const key=matI+'|'+sk;let B=buckets.get(key);if(!B){B={P:[],N:[],U:[],hasN:true,mat:matI,skin:sk,J:[],W:[]};buckets.set(key,B);}
       if(!na)B.hasN=false;
       const tp=(i)=>{const x=pa[i*3],y=pa[i*3+1],z=pa[i*3+2];return M?[M[0]*x+M[4]*y+M[8]*z+M[12],M[1]*x+M[5]*y+M[9]*z+M[13],M[2]*x+M[6]*y+M[10]*z+M[14]]:[x,y,z];};
       const rot=(x,y,z)=>M?[M[0]*x+M[4]*y+M[8]*z,M[1]*x+M[5]*y+M[9]*z,M[2]*x+M[6]*y+M[10]*z]:[x,y,z];
@@ -10720,6 +10718,14 @@ requestAnimationFrame(mainLoop);
         if(na){const r=rot(na[i*3],na[i*3+1],na[i*3+2]);const l=Math.hypot(...r)||1;B.N.push(...fromY(r[0]/l,r[1]/l,r[2]/l));}
         if(ua)B.U.push(ua[i*2],1-ua[i*2+1]);else B.U.push(0,0);
         if(sk>=0){for(let q2=0;q2<4;q2++){B.J.push(ja?ja[i*4+q2]:0);B.W.push(wa?wa[i*4+q2]:(q2===0?1:0));}}}
+    };
+    const addMesh=(mi,M0,skinIdx)=>{json.meshes[mi].primitives.forEach(pr=>{if(pr.mode!==undefined&&pr.mode!==4)return;
+      const pa=readAcc(pr.attributes.POSITION);const idx=pr.indices!=null?readAcc(pr.indices):Array.from({length:pa.length/3},(_,i)=>i);
+      const na=pr.attributes.NORMAL!=null?readAcc(pr.attributes.NORMAL):null;const mm=pr.material!=null&&json.materials?json.materials[pr.material]:null;const tcN=(mm&&mm.pbrMetallicRoughness&&mm.pbrMetallicRoughness.baseColorTexture&&mm.pbrMetallicRoughness.baseColorTexture.texCoord)||0;const uk=pr.attributes['TEXCOORD_'+tcN]!=null?'TEXCOORD_'+tcN:'TEXCOORD_0';const ua=pr.attributes[uk]!=null?readAcc(pr.attributes[uk]):null;if(!ua)diag.noUV++;
+      const matI=pr.material!=null?pr.material:-1;
+      const hasSk=skinIdx!=null&&skinIdx>=0&&json.skins&&json.skins[skinIdx]&&pr.attributes.JOINTS_0!=null&&pr.attributes.WEIGHTS_0!=null;
+      if(hasSk)pendingSk.push({pr,pa,na,ua,idx,ja:readAcc(pr.attributes.JOINTS_0),wa:readAcc(pr.attributes.WEIGHTS_0),sk:skinIdx,matI});
+      else emit(pr,pa,na,ua,idx,null,null,M0,-1,matI);
     });};
     const nodeG={},nodeParent={};
     const walk=(ni,parent,pni)=>{const n=json.nodes[ni];let M;
@@ -10728,6 +10734,20 @@ requestAnimationFrame(mainLoop);
         M=new Float32Array([r[0]*S[0],r[1]*S[0],r[2]*S[0],0,r[4]*S[1],r[5]*S[1],r[6]*S[1],0,r[8]*S[2],r[9]*S[2],r[10]*S[2],0,T[0],T[1],T[2],1]);}
       const W=parent?Mat4.multiply(parent,M):M;nodeG[ni]=W;nodeParent[ni]=pni;if(n.mesh!=null)addMesh(n.mesh,W,n.skin);(n.children||[]).forEach(c=>walk(c,W,ni));};
     const sc=json.scenes[json.scene||0];(sc.nodes||[]).forEach(n=>walk(n,null,-1));
+    pendingSk.forEach(ps=>{
+      const skin=json.skins[ps.sk];const ibAcc=skin.inverseBindMatrices!=null?readAcc(skin.inverseBindMatrices):null;
+      const JM=skin.joints.map((j,k)=>{const G=nodeG[j]||Mat4.identity();
+        const ib=ibAcc?ibAcc.slice(k*16,k*16+16):Array.from(BoneSys.minv(new Float64Array(G)));return Mat4.multiply(G,new Float32Array(ib));});
+      const n=ps.pa.length/3,pa2=new Float32Array(n*3),na2=ps.na?new Float32Array(n*3):null;
+      for(let v=0;v<n;v++){const x=ps.pa[v*3],y=ps.pa[v*3+1],z=ps.pa[v*3+2];let ox=0,oy=0,oz=0,nx=0,ny=0,nz=0,ws=0;
+        for(let q=0;q<4;q++){const w=ps.wa[v*4+q];if(!(w>0))continue;const m=JM[ps.ja[v*4+q]];if(!m)continue;ws+=w;
+          ox+=w*(m[0]*x+m[4]*y+m[8]*z+m[12]);oy+=w*(m[1]*x+m[5]*y+m[9]*z+m[13]);oz+=w*(m[2]*x+m[6]*y+m[10]*z+m[14]);
+          if(na2){const a=ps.na[v*3],b=ps.na[v*3+1],c=ps.na[v*3+2];nx+=w*(m[0]*a+m[4]*b+m[8]*c);ny+=w*(m[1]*a+m[5]*b+m[9]*c);nz+=w*(m[2]*a+m[6]*b+m[10]*c);}}
+        if(ws<1e-6){pa2[v*3]=x;pa2[v*3+1]=y;pa2[v*3+2]=z;if(na2){na2[v*3]=ps.na[v*3];na2[v*3+1]=ps.na[v*3+1];na2[v*3+2]=ps.na[v*3+2];}continue;}
+        pa2[v*3]=ox/ws;pa2[v*3+1]=oy/ws;pa2[v*3+2]=oz/ws;
+        if(na2){const l=Math.hypot(nx,ny,nz)||1;na2[v*3]=nx/l;na2[v*3+1]=ny/l;na2[v*3+2]=nz/l;}}
+      emit(ps.pr,pa2,na2,ps.ua,ps.idx,ps.ja,ps.wa,null,ps.sk,ps.matI);
+    });
     if(!buckets.size)throw new Error('no triangles');
     let mn=[1e30,1e30,1e30],mx=[-1e30,-1e30,-1e30];
     buckets.forEach(B=>{for(let i=0;i<B.P.length;i+=3)for(let j=0;j<3;j++){mn[j]=Math.min(mn[j],B.P[i+j]);mx[j]=Math.max(mx[j],B.P[i+j]);}});
@@ -10881,6 +10901,7 @@ requestAnimationFrame(mainLoop);
 /* ===== Bone / armature system ===== */
 (function(){
 const BS = {bones:[], bound:[], sel:-1, show:true};
+
 const M_id=()=>new Float64Array([1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]);
 function mmul(a,b){const o=new Float64Array(16);for(let c=0;c<4;c++)for(let r=0;r<4;r++){let s=0;for(let k=0;k<4;k++)s+=a[k*4+r]*b[c*4+k];o[c*4+r]=s;}return o;}
 function minv(m){const v=new Float64Array(16);
@@ -10907,6 +10928,7 @@ const vcross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]
 function eulerM(rx,ry,rz){const d=Math.PI/180,cx=Math.cos(rx*d),sx=Math.sin(rx*d),cy=Math.cos(ry*d),sy=Math.sin(ry*d),cz=Math.cos(rz*d),sz=Math.sin(rz*d);
   const X=new Float64Array([1,0,0,0,0,cx,sx,0,0,-sx,cx,0,0,0,0,1]),Y=new Float64Array([cy,0,-sy,0,0,1,0,0,sy,0,cy,0,0,0,0,1]),Z=new Float64Array([cz,sz,0,0,-sz,cz,0,0,0,0,1,0,0,0,0,1]);
   return mmul(Z,mmul(Y,X));}
+BS.minv=minv;
 BS.makeA=(sf,cx,cy,mz)=>new Float64Array([sf,0,0,0, 0,0,sf,0, 0,-sf,0,0, -sf*cx,-sf*cy,-sf*mz,1]);
 BS.finishTails=(from)=>{
   for(let i=from;i<BS.bones.length;i++){const b=BS.bones[i];if(b.tailLocal)continue;
@@ -10918,7 +10940,7 @@ BS.finishTails=(from)=>{
 };
 BS.addFromGLB=(info,A)=>{const base=BS.bones.length;const Ai=minv(A);
   info.forEach((e,i)=>{const G=mmul(A,mmul(new Float64Array(e.G),Ai));
-    BS.bones.push({name:e.name,parent:e.parent>=0?base+e.parent:-1,restG:G,restLocal:null,bindInv:e.ibm?mmul(A,mmul(new Float64Array(e.ibm),Ai)):minv(G),tailLocal:null,rot:[0,0,0],removed:false,G:M_id()});});
+    BS.bones.push({name:e.name,parent:e.parent>=0?base+e.parent:-1,restG:G,restLocal:null,bindInv:minv(G),tailLocal:null,rot:[0,0,0],removed:false,G:M_id()});});
   for(let i=base;i<BS.bones.length;i++){const b=BS.bones[i];b.restLocal=b.parent>=0?mmul(minv(BS.bones[b.parent].restG),b.restG):b.restG;}
   BS.finishTails(base);return base;};
 BS.addBone=(head,tail,parent)=>{
