@@ -1433,138 +1433,6 @@
     font-size: 10.5px;
     color: #ccc;
   }
-
-  /* Access Gate Overlay */
-  #access-gate-overlay {
-    position: fixed;
-    inset: 0;
-    z-index: 25000;
-    background: radial-gradient(circle at 50% 35%, #262930 0%, #141518 75%);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 16px;
-  }
-  #access-gate-overlay.unlocked {
-    display: none;
-  }
-  #access-gate-card {
-    width: min(440px, 100%);
-    background: #232323;
-    border: 1px solid #101010;
-    border-radius: 6px;
-    box-shadow: 0 18px 48px rgba(0,0,0,0.85);
-    overflow: hidden;
-  }
-  #access-gate-header {
-    background: #1b1b1b;
-    border-bottom: 1px solid #111;
-    padding: 12px 16px;
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-  }
-  #access-gate-title {
-    font-size: 13px;
-    font-weight: 600;
-    color: #f0f0f0;
-    display: flex;
-    align-items: center;
-    gap: 8px;
-  }
-  #access-gate-badge {
-    font-size: 10px;
-    padding: 2px 6px;
-    border-radius: 3px;
-    background: #2e2e2e;
-    color: #e87d0d;
-    border: 1px solid #141414;
-  }
-  #access-gate-body {
-    padding: 16px;
-    display: flex;
-    flex-direction: column;
-    gap: 14px;
-  }
-  .gate-mode-grid {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 10px;
-  }
-  .gate-mode-btn {
-    background: #2e2e2e;
-    border: 1px solid #181818;
-    border-radius: 4px;
-    padding: 12px 10px;
-    color: #d8d8d8;
-    cursor: pointer;
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 4px;
-    text-align: left;
-    transition: background-color 0.1s ease, border-color 0.1s ease;
-  }
-  .gate-mode-btn:hover {
-    background: #383838;
-    color: #fff;
-  }
-  .gate-mode-btn.selected {
-    background: #354f73;
-    border-color: #668fc7;
-    color: #ffffff;
-  }
-  .gate-mode-name {
-    font-size: 12px;
-    font-weight: 600;
-  }
-  .gate-mode-desc {
-    font-size: 10px;
-    color: #b5b5b5;
-  }
-  .gate-mode-btn.selected .gate-mode-desc {
-    color: #dce8fa;
-  }
-  #gate-code-label {
-    font-size: 11px;
-    color: #cccccc;
-    margin-bottom: 5px;
-    display: block;
-  }
-  #gate-code-input {
-    width: 100%;
-    background: #191919;
-    border: 1px solid #3a3a3a;
-    border-radius: 4px;
-    color: #ffffff;
-    padding: 8px 10px;
-    font-size: 12px;
-    outline: none;
-    user-select: text;
-  }
-  #gate-code-input:focus {
-    border-color: #668ec4;
-  }
-  #gate-error-msg {
-    min-height: 15px;
-    font-size: 10.5px;
-    color: #ff6b6b;
-  }
-  #gate-enter-btn {
-    width: 100%;
-    background: #4670ad;
-    border: 1px solid #2b4975;
-    border-radius: 4px;
-    color: #ffffff;
-    font-size: 12px;
-    font-weight: 600;
-    padding: 8px 12px;
-    cursor: pointer;
-  }
-  #gate-enter-btn:hover {
-    background: #5684c9;
-  }
-
 </style>
 </head>
 <body data-mode="OBJECT">
@@ -1628,6 +1496,11 @@
     <div class="dropdown-item" onclick="triggerTextureImport()">Import Image Texture (.png/.jpg)</div>
     <div class="dropdown-sep"></div>
     <div class="dropdown-item" onclick="exportSceneOBJ()">Export Wavefront (.obj)</div>
+    <div class="dropdown-item" onclick="exportSceneGLB()">Export glTF Binary (.glb)</div>
+    <div class="dropdown-item" onclick="triggerGLBImport()">Import glTF Binary (.glb)</div>
+    <div class="dropdown-sep"></div>
+    <div class="dropdown-item" onclick="openAnimRender()">Render Animation (MP4/WebM)</div>
+    <div class="dropdown-item" onclick="toggleShortcutSheet()">Keyboard Shortcuts <span class="shortcut-hint">F1</span></div>
   </div>
 
   <div id="menu-edit" class="dropdown-menu">
@@ -3136,44 +3009,6 @@
     </div>
     <div id="status-right">
       Collection | Objects: 1 | Tris: 12 | Eevee Engine
-    </div>
-  </div>
-
-  
-  <!-- Startup Access Gate -->
-  <div id="access-gate-overlay" role="dialog" aria-modal="true" aria-labelledby="access-gate-title">
-    <div id="access-gate-card">
-      <div id="access-gate-header">
-        <div id="access-gate-title">
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#e87d0d" stroke-width="2.5">
-            <circle cx="13" cy="13" r="6"/>
-            <circle cx="13" cy="13" r="2" fill="#4670ad" stroke="none"/>
-            <line x1="3" y1="9" x2="10" y2="9"/>
-            <line x1="6" y1="5" x2="12" y2="8"/>
-            <line x1="4" y1="15" x2="8" y2="13"/>
-          </svg>
-          <span>Blender 3D Web Studio</span>
-        </div>
-        <span id="access-gate-badge">ACCESS GATE</span>
-      </div>
-      <div id="access-gate-body">
-        <div class="gate-mode-grid">
-          <button type="button" id="gate-btn-beta" class="gate-mode-btn selected" onclick="selectGateRole('BETA')">
-            <span class="gate-mode-name">🧪 Beta Tester</span>
-            <span class="gate-mode-desc">Enter with beta access code</span>
-          </button>
-          <button type="button" id="gate-btn-dev" class="gate-mode-btn" onclick="selectGateRole('DEV')">
-            <span class="gate-mode-name">🛠 Developer Mode</span>
-            <span class="gate-mode-desc">Enter with developer code</span>
-          </button>
-        </div>
-        <div>
-          <label id="gate-code-label" for="gate-code-input">Beta Tester Access Code</label>
-          <input id="gate-code-input" type="password" autocomplete="off" spellcheck="false" placeholder="Enter access code..." onkeydown="handleGateKeydown(event)">
-        </div>
-        <div id="gate-error-msg"></div>
-        <button type="button" id="gate-enter-btn" onclick="submitAccessGate()">Enter Studio</button>
-      </div>
     </div>
   </div>
 
@@ -5613,7 +5448,7 @@ function getActiveShadowLight() {
   const lights = state.objects.filter(
     o => o.visible !== false && o.entityType === 'LIGHT' && o.useShadow !== false
   );
-  if (lights.length === 0) return null;
+  if (lights.length === 0) return { pos: [3.5, -3.5, 4.5], rot: [0,0,0], scl: [1,1,1], lightType: 'SUN', entityType: 'LIGHT', id: -1, virtual: true };
   const selected = lights.find(l => l.id === state.selectedId);
   return selected || lights[0];
 }
@@ -7496,18 +7331,25 @@ function sculptCaptureGrab(S) {
   }
 }
 function sculptApplyGrab(S, brush, delta, angle) {
-  const up = S.T.upos;
+  const up = S.T.upos; const acc = new Map();
   for (const g of S.grabSets) {
     for (let k = 0; k < g.set.idx.length; k++) {
-      const i = g.set.idx[k] * 3; const w = brush === 'Grab' ? g.set.wt[k] : g.set.wt[k];
-      const o = g.orig[k];
+      const v = g.set.idx[k], w = g.set.wt[k]; if (w <= 1e-6) continue;
+      const o = g.orig[k]; let nx, ny, nz;
       if (brush === 'Rotate') {
-        const a = angle * w * (g.mir[0] * g.mir[1] * g.mir[2]); const ca = Math.cos(a), sa = Math.sin(a);
+        const aa = angle * w * (g.mir[0] * g.mir[1] * g.mir[2]); const ca = Math.cos(aa), sa = Math.sin(aa);
         const rx = o[0] - g.c[0], ry = o[1] - g.c[1], rz = o[2] - g.c[2]; const n = g.n; const dn = rx * n[0] + ry * n[1] + rz * n[2];
         const cx = n[1] * rz - n[2] * ry, cy = n[2] * rx - n[0] * rz, cz = n[0] * ry - n[1] * rx;
-        up[i] = g.c[0] + rx * ca + cx * sa + n[0] * dn * (1 - ca); up[i + 1] = g.c[1] + ry * ca + cy * sa + n[1] * dn * (1 - ca); up[i + 2] = g.c[2] + rz * ca + cz * sa + n[2] * dn * (1 - ca);
-      } else { up[i] = o[0] + delta[0] * g.mir[0] * w; up[i + 1] = o[1] + delta[1] * g.mir[1] * w; up[i + 2] = o[2] + delta[2] * g.mir[2] * w; }
+        nx = g.c[0] + rx * ca + cx * sa + n[0] * dn * (1 - ca); ny = g.c[1] + ry * ca + cy * sa + n[1] * dn * (1 - ca); nz = g.c[2] + rz * ca + cz * sa + n[2] * dn * (1 - ca);
+      } else { nx = o[0] + delta[0] * g.mir[0] * w; ny = o[1] + delta[1] * g.mir[1] * w; nz = o[2] + delta[2] * g.mir[2] * w; }
+      let e = acc.get(v); if (!e) { e = { o, sx: 0, sy: 0, sz: 0, sw: 0, wmax: 0 }; acc.set(v, e); }
+      e.sx += (nx - o[0]) / w * w; e.sy += (ny - o[1]) / w * w; e.sz += (nz - o[2]) / w * w; e.sw += w; e.wmax = Math.max(e.wmax, w);
     }
+  }
+  // overlapping mirror sets (vertices near the mirror plane) are blended, not overwritten
+  for (const [v, e] of acc) {
+    const i = v * 3, f = e.wmax / e.sw; // sum of displacements normalised so the strongest influence wins
+    up[i] = e.o[0] + e.sx * f; up[i + 1] = e.o[1] + e.sy * f; up[i + 2] = e.o[2] + e.sz * f;
   }
 }
 
@@ -7582,21 +7424,25 @@ function applySculptStroke(sx, sy, width, height, e) {
   }
 }
 
-function smoothEntireMesh() {
+function smoothEntireMesh(iterations = 3, lambda = 0.5) {
   const obj = getSelectedObject();
   if (!obj || !obj.basePositions || obj.basePositions.length < 9) return;
   pushUndoSnapshot();
-  const p = obj.basePositions;
-  const b = obj.bounds.center;
-  for (let i = 0; i < p.length; i += 3) {
-    p[i]   = p[i]   * 0.92 + b[0] * 0.08;
-    p[i+1] = p[i+1] * 0.92 + b[1] * 0.08;
-    p[i+2] = p[i+2] * 0.92 + b[2] * 0.08;
+  const T = sculptBuildTopology(obj);
+  const { nu, nbStart, nbList } = T; let cur = T.upos, nxt = new Float32Array(cur.length);
+  for (let it = 0; it < iterations; it++) {
+    for (let v = 0; v < nu; v++) {
+      const s0 = nbStart[v], s1 = nbStart[v + 1], n = s1 - s0, i = v * 3;
+      if (!n) { nxt[i] = cur[i]; nxt[i + 1] = cur[i + 1]; nxt[i + 2] = cur[i + 2]; continue; }
+      let ax = 0, ay = 0, az = 0;
+      for (let k = s0; k < s1; k++) { const j = nbList[k] * 3; ax += cur[j]; ay += cur[j + 1]; az += cur[j + 2]; }
+      nxt[i] = cur[i] + (ax / n - cur[i]) * lambda; nxt[i + 1] = cur[i + 1] + (ay / n - cur[i + 1]) * lambda; nxt[i + 2] = cur[i + 2] + (az / n - cur[i + 2]) * lambda;
+    }
+    const t = cur; cur = nxt; nxt = t;
   }
-  obj.baseNormals = recomputeNormals(p);
-  evaluateModifiers(obj);
-  updateStatusBar();
-  state.needsRender = true;
+  T.upos = cur; sculptComputeVertexNormals(T);
+  sculptWriteBack(obj, T);
+  evaluateModifiers(obj); updateStatusBar(); state.needsRender = true;
   showToast('Smoothed ' + obj.name);
 }
 
@@ -7726,14 +7572,16 @@ window.addEventListener('mousemove', (e) => {
   lastMouseX = e.clientX;
   lastMouseY = e.clientY;
 
-  if (dragButton === 2 || (dragButton === 0 && dragShift)) {
+  if (dragButton === 2 || (dragButton === 0 && dragShift) || (dragButton === 1 && (dragShift || e.shiftKey))) {
     const panScale = state.camDistance * 0.0018;
     const { right, up } = getCameraBasis();
     state.camTarget[0] += (-right[0] * dx + up[0] * dy) * panScale;
     state.camTarget[1] += (-right[1] * dx + up[1] * dy) * panScale;
     state.camTarget[2] += (-right[2] * dx + up[2] * dy) * panScale;
     state.needsRender = true;
-  } else if (dragButton === 0) {
+  } else if (dragButton === 1 && e.ctrlKey) {
+    state.camDistance = Math.max(0.6, Math.min(100, state.camDistance * (1 + dy * 0.01))); state.needsRender = true;
+  } else if (dragButton === 0 || dragButton === 1) {
     state.camYaw += dx * 0.008;
     state.camPitch = Math.max(-1.45, Math.min(1.45, state.camPitch + dy * 0.008));
     state.needsRender = true;
@@ -7968,7 +7816,7 @@ function renderGLLegacy() {
   if (re.engine === 'WORKBENCH') {
     bg = [0.23, 0.23, 0.24];
   } else if (re.engine === 'CYCLES' || state.shadingMode === 'RENDERED') {
-    bg = [0.14, 0.15, 0.18];
+    bg = [0.05, 0.05, 0.05];
   } else if (state.shadingMode === 'MATERIAL') {
     bg = [0.27, 0.27, 0.29];
   }
@@ -10782,69 +10630,6 @@ function downloadCyclesRenderCanvas() {
 // kept for compatibility with older callers
 function openCyclesPathTraceModal() { renderSnapshot(); }
 
-
-const ACCESS_GATE_CODES = {
-  BETA: 'Rogelio',
-  DEV: '5j7w'
-};
-let selectedGateRole = 'BETA';
-let activeAccessRole = null;
-
-function selectGateRole(role) {
-  selectedGateRole = role === 'DEV' ? 'DEV' : 'BETA';
-  const betaBtn = document.getElementById('gate-btn-beta');
-  const devBtn = document.getElementById('gate-btn-dev');
-  const label = document.getElementById('gate-code-label');
-  const err = document.getElementById('gate-error-msg');
-  const inp = document.getElementById('gate-code-input');
-  if (betaBtn) betaBtn.classList.toggle('selected', selectedGateRole === 'BETA');
-  if (devBtn) devBtn.classList.toggle('selected', selectedGateRole === 'DEV');
-  if (label) {
-    label.textContent = selectedGateRole === 'DEV'
-      ? 'Developer Mode Access Code'
-      : 'Beta Tester Access Code';
-  }
-  if (err) err.textContent = '';
-  if (inp) {
-    inp.value = '';
-    inp.focus();
-  }
-}
-
-function submitAccessGate() {
-  const inp = document.getElementById('gate-code-input');
-  const err = document.getElementById('gate-error-msg');
-  const overlay = document.getElementById('access-gate-overlay');
-  const entered = inp ? inp.value.trim() : '';
-  const expected = ACCESS_GATE_CODES[selectedGateRole];
-
-  if (entered === expected) {
-    activeAccessRole = selectedGateRole;
-    document.body.dataset.accessRole = activeAccessRole;
-    if (err) err.textContent = '';
-    if (overlay) overlay.classList.add('unlocked');
-    resizeCanvasToContainer();
-    fitViewportFull();
-    state.needsRender = true;
-    showToast(selectedGateRole === 'DEV' ? 'Entered Developer Mode' : 'Entered as Beta Tester');
-  } else if (err) {
-    err.textContent = 'Invalid access code for ' + (selectedGateRole === 'DEV' ? 'Developer Mode' : 'Beta Tester') + '.';
-    if (inp) inp.focus();
-  }
-}
-
-function handleGateKeydown(e) {
-  if (e.key === 'Enter') {
-    e.preventDefault();
-    submitAccessGate();
-  }
-}
-
-window.addEventListener('DOMContentLoaded', () => {
-  const inp = document.getElementById('gate-code-input');
-  if (inp) setTimeout(() => inp.focus(), 30);
-});
-
 gpuInit();
 
 // Bootstrap Scene
@@ -10854,6 +10639,134 @@ resizeCanvasToContainer();
 fitViewportFull();
 updateUI();
 requestAnimationFrame(mainLoop);
+</script>
+
+<script>
+/* ===== Add-on: GLB / FBX / animation video / shortcuts / color / mouse ===== */
+(function(){
+  const mk=(t,css,html)=>{const e=document.createElement(t);if(css)e.style.cssText=css;if(html!=null)e.innerHTML=html;return e;};
+  function worldTris(obj){
+    const m=Mat4.compose(obj.pos,obj.rot,obj.scl), p=obj.positions, n=p.length/3;
+    const pos=new Float32Array(p.length), nor=new Float32Array(p.length);
+    for(let i=0;i<p.length;i+=3){const x=p[i],y=p[i+1],z=p[i+2];
+      pos[i]=m[0]*x+m[4]*y+m[8]*z+m[12];pos[i+1]=m[1]*x+m[5]*y+m[9]*z+m[13];pos[i+2]=m[2]*x+m[6]*y+m[10]*z+m[14];}
+    for(let t=0;t<pos.length;t+=9){
+      const ux=pos[t+3]-pos[t],uy=pos[t+4]-pos[t+1],uz=pos[t+5]-pos[t+2],vx=pos[t+6]-pos[t],vy=pos[t+7]-pos[t+1],vz=pos[t+8]-pos[t+2];
+      let nx=uy*vz-uz*vy,ny=uz*vx-ux*vz,nz=ux*vy-uy*vx;const l=Math.hypot(nx,ny,nz)||1;nx/=l;ny/=l;nz/=l;
+      for(let k=0;k<3;k++){nor[t+k*3]=nx;nor[t+k*3+1]=ny;nor[t+k*3+2]=nz;}}
+    return {pos,nor};
+  }
+  function meshes(){return state.objects.filter(o=>o.visible&&o.entityType==='MESH'&&o.positions&&o.positions.length>=9);}
+  function dl(blob,name){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000);}
+  // glTF is Y-up, Blender is Z-up: (x,y,z)->(x,z,-y)
+  const toY=(a)=>{const o=new Float32Array(a.length);for(let i=0;i<a.length;i+=3){o[i]=a[i];o[i+1]=a[i+2];o[i+2]=-a[i+1];}return o;};
+  window.exportSceneGLB=function(){
+    const list=meshes(); if(!list.length){showToast('Nothing to export');return;}
+    const bufs=[],bv=[],acc=[],mesh=[],nodes=[],mats=[];let off=0;
+    const push=(f32)=>{const b=new Uint8Array(f32.buffer);bv.push({buffer:0,byteOffset:off,byteLength:b.length,target:34962});bufs.push(b);off+=b.length;return bv.length-1;};
+    list.forEach((o,i)=>{
+      const w=worldTris(o);const P=toY(w.pos),N=toY(w.nor);
+      let mn=[1e9,1e9,1e9],mx=[-1e9,-1e9,-1e9];for(let k=0;k<P.length;k+=3)for(let j=0;j<3;j++){mn[j]=Math.min(mn[j],P[k+j]);mx[j]=Math.max(mx[j],P[k+j]);}
+      const pa=acc.length;acc.push({bufferView:push(P),componentType:5126,count:P.length/3,type:'VEC3',min:mn,max:mx});
+      const na=acc.length;acc.push({bufferView:push(N),componentType:5126,count:N.length/3,type:'VEC3'});
+      const c=o.colorRgb||[0.72,0.72,0.72];
+      mats.push({name:o.name+'_mat',pbrMetallicRoughness:{baseColorFactor:[c[0],c[1],c[2],1],metallicFactor:o.metallic||0,roughnessFactor:o.roughness==null?0.5:o.roughness}});
+      mesh.push({name:o.name,primitives:[{attributes:{POSITION:pa,NORMAL:na},material:i,mode:4}]});
+      nodes.push({name:o.name,mesh:i});
+    });
+    const json={asset:{version:'2.0',generator:'Blender 3D Web Studio'},scene:0,scenes:[{nodes:nodes.map((_,i)=>i)}],nodes,meshes:mesh,materials:mats,accessors:acc,bufferViews:bv,buffers:[{byteLength:off}]};
+    let js=new TextEncoder().encode(JSON.stringify(json));const jp=(4-js.length%4)%4;const jb=new Uint8Array(js.length+jp).fill(32);jb.set(js);
+    const bp=(4-off%4)%4;const total=12+8+jb.length+8+off+bp;const out=new Uint8Array(total);const dv=new DataView(out.buffer);
+    dv.setUint32(0,0x46546C67,true);dv.setUint32(4,2,true);dv.setUint32(8,total,true);
+    dv.setUint32(12,jb.length,true);dv.setUint32(16,0x4E4F534A,true);out.set(jb,20);
+    let q=20+jb.length;dv.setUint32(q,off+bp,true);dv.setUint32(q+4,0x004E4942,true);q+=8;
+    bufs.forEach(b=>{out.set(b,q);q+=b.length;});
+    dl(new Blob([out],{type:'model/gltf-binary'}),'scene_export.glb');showToast('Exported scene_export.glb');
+  };
+  window.triggerGLBImport=function(){const i=mk('input');i.type='file';i.accept='.glb';i.onchange=()=>{const f=i.files[0];if(!f)return;
+    const r=new FileReader();r.onload=e=>{try{importGLB(e.target.result,f.name.replace(/\.glb$/i,''));}catch(err){console.error(err);showToast('GLB import failed: '+err.message);}};r.readAsArrayBuffer(f);};i.click();};
+  function importGLB(buf,name){
+    const dv=new DataView(buf);if(dv.getUint32(0,true)!==0x46546C67)throw new Error('not a GLB');
+    let q=12,json=null,bin=null;
+    while(q<buf.byteLength){const len=dv.getUint32(q,true),type=dv.getUint32(q+4,true);const data=buf.slice(q+8,q+8+len);
+      if(type===0x4E4F534A)json=JSON.parse(new TextDecoder().decode(data));else if(type===0x004E4942)bin=data;q+=8+len;}
+    const readAcc=(ai)=>{const a=json.accessors[ai],v=json.bufferViews[a.bufferView];const nc={SCALAR:1,VEC2:2,VEC3:3,VEC4:4}[a.type];
+      const base=(v.byteOffset||0)+(a.byteOffset||0);const C={5126:Float32Array,5125:Uint32Array,5123:Uint16Array,5121:Uint8Array}[a.componentType];
+      const stride=v.byteStride||nc*C.BYTES_PER_ELEMENT;const out=new C(a.count*nc);
+      if(stride===nc*C.BYTES_PER_ELEMENT)out.set(new C(bin,base,a.count*nc));
+      else{const d=new DataView(bin);for(let i=0;i<a.count;i++)for(let j=0;j<nc;j++){const o=base+i*stride+j*C.BYTES_PER_ELEMENT;out[i*nc+j]=a.componentType===5126?d.getFloat32(o,true):a.componentType===5125?d.getUint32(o,true):a.componentType===5123?d.getUint16(o,true):d.getUint8(o);}}
+      return out;};
+    const fromY=(x,y,z)=>[x,-z,y];
+    const P=[],N=[],U=[];let color=null;
+    const addMesh=(mi,M)=>{json.meshes[mi].primitives.forEach(pr=>{if(pr.mode!==undefined&&pr.mode!==4)return;
+      const pa=readAcc(pr.attributes.POSITION);const idx=pr.indices!=null?readAcc(pr.indices):Array.from({length:pa.length/3},(_,i)=>i);
+      const na=pr.attributes.NORMAL!=null?readAcc(pr.attributes.NORMAL):null;const ua=pr.attributes.TEXCOORD_0!=null?readAcc(pr.attributes.TEXCOORD_0):null;
+      if(color==null&&pr.material!=null){const m=json.materials&&json.materials[pr.material];if(m&&m.pbrMetallicRoughness&&m.pbrMetallicRoughness.baseColorFactor)color=m.pbrMetallicRoughness.baseColorFactor;}
+      const tx=(i)=>{const x=pa[i*3],y=pa[i*3+1],z=pa[i*3+2];const t=M?[M[0]*x+M[4]*y+M[8]*z+M[12],M[1]*x+M[5]*y+M[9]*z+M[13],M[2]*x+M[6]*y+M[10]*z+M[14]]:[x,y,z];return fromY(...t);};
+      for(let t=0;t<idx.length;t+=3)for(let k=0;k<3;k++){const i=idx[t+k];P.push(...tx(i));
+        if(na)N.push(...fromY(na[i*3],na[i*3+1],na[i*3+2]));if(ua)U.push(ua[i*2],1-ua[i*2+1]);else U.push(0,0);}
+    });};
+    const walk=(ni,parent)=>{const n=json.nodes[ni];let M=Mat4.identity();
+      if(n.matrix)M=new Float32Array(n.matrix);else{const T=n.translation||[0,0,0],S=n.scale||[1,1,1],R=n.rotation||[0,0,0,1];const[x,y,z,w]=R;
+        const r=[1-2*(y*y+z*z),2*(x*y+z*w),2*(x*z-y*w),0,2*(x*y-z*w),1-2*(x*x+z*z),2*(y*z+x*w),0,2*(x*z+y*w),2*(y*z-x*w),1-2*(x*x+y*y),0];
+        M=new Float32Array([r[0]*S[0],r[1]*S[0],r[2]*S[0],0,r[4]*S[1],r[5]*S[1],r[6]*S[1],0,r[8]*S[2],r[9]*S[2],r[10]*S[2],0,T[0],T[1],T[2],1]);}
+      const W=parent?Mat4.multiply(parent,M):M;if(n.mesh!=null)addMesh(n.mesh,W);(n.children||[]).forEach(c=>walk(c,W));};
+    const sc=json.scenes[json.scene||0];(sc.nodes||[]).forEach(n=>walk(n,null));
+    if(!P.length)throw new Error('no triangles');
+    pushUndoSnapshot();
+    const hex=color?'#'+color.slice(0,3).map(v=>Math.round(Math.min(1,v)*255).toString(16).padStart(2,'0')).join(''):'#b8b8b8';
+    const pa=new Float32Array(P);const na=N.length===P.length?new Float32Array(N):recomputeNormals(pa);
+    const obj=createSceneObject(name||'GLB',pa,na,new Float32Array(U),hex,'MESH');
+    normalizeObjectBounds(obj,2.6);fitViewportFull();showToast('Imported '+name+' ('+obj.triCount.toLocaleString()+' tris)');
+  }
+
+  /* ---- Animation render to video ---- */
+  let rec=null;
+  window.openAnimRender=function(){
+    if(document.getElementById('anim-dlg'))return;
+    const d=mk('div','position:fixed;left:50%;top:30%;transform:translateX(-50%);background:#2b2b2b;color:#ddd;border:1px solid #111;padding:14px;z-index:99999;font:12px sans-serif;width:260px;box-shadow:0 8px 30px #000a','');d.id='anim-dlg';
+    d.innerHTML='<b>Render Animation</b><br><br>Start <input id="ad-s" type="number" value="1" style="width:60px"> End <input id="ad-e" type="number" value="250" style="width:60px"><br><br>FPS <input id="ad-f" type="number" value="24" style="width:60px"><div id="ad-m" style="margin:8px 0;color:#9ab"></div><button id="ad-go">Render</button> <button id="ad-x">Close</button>';
+    document.body.appendChild(d);
+    const types=['video/mp4;codecs=avc1','video/mp4','video/webm;codecs=vp9','video/webm'];
+    const mt=types.find(t=>window.MediaRecorder&&MediaRecorder.isTypeSupported(t));
+    document.getElementById('ad-m').textContent=mt?('Output: '+(mt.includes('mp4')?'MP4':'WebM (this browser cannot write MP4)')):'MediaRecorder unsupported in this browser';
+    document.getElementById('ad-x').onclick=()=>{if(rec&&rec.state!=='inactive'){rec.__cancel=true;rec.stop();}d.remove();};
+    document.getElementById('ad-go').onclick=()=>{if(!mt)return;const s=+document.getElementById('ad-s').value||1,e=+document.getElementById('ad-e').value||250,f=+document.getElementById('ad-f').value||24;runAnim(mt,s,Math.max(s,e),f,d);};
+  };
+  function runAnim(mt,s,e,fps,dlg){
+    state.isPlaying=false;const stream=canvas.captureStream(fps);const chunks=[];
+    rec=new MediaRecorder(stream,{mimeType:mt,videoBitsPerSecond:12e6});
+    rec.ondataavailable=ev=>{if(ev.data.size)chunks.push(ev.data);};
+    rec.onstop=()=>{if(rec.__cancel)return;const ext=mt.includes('mp4')?'mp4':'webm';dl(new Blob(chunks,{type:mt.split(';')[0]}),'animation.'+ext);showToast('Saved animation.'+ext);dlg.remove();};
+    rec.start();let f=s;const step=()=>{
+      if(rec.state==='inactive')return;
+      setFrame(f);state.needsRender=true;document.getElementById('ad-m').textContent='Frame '+f+' / '+e;
+      if(f>=e){setTimeout(()=>rec.stop(),300);return;}f++;setTimeout(step,1000/fps);};
+    step();
+  }
+
+  /* ---- Shortcut cheat sheet ---- */
+  const SC=[['Mouse','MMB drag: orbit | Shift+MMB: pan | Ctrl+MMB: zoom | Wheel: zoom | LMB drag: orbit | RMB drag: pan'],['Sculpt','LMB drag: stroke | Shift+drag: smooth | Ctrl+drag: invert'],['Modes','Tab: cycle Object/Edit/Sculpt'],['Transform','G move | R rotate | S scale | X/Y/Z axis during transform | Click confirm | Esc cancel'],['Object','Shift+D duplicate | X/Del delete | Ctrl+Z undo | Ctrl+Y or Ctrl+Shift+Z redo'],['View','Num1 front | Num3 right | Num7 top | Num0 persp | 5 ortho | Home frame all | . frame selected'],['Shading','Z wire/solid | Alt+Z x-ray'],['Other','Space play | F12 render | F3 search | N sidebar | I keyframe | F1 this sheet | Ctrl+S save project | Ctrl+Shift+E export GLB']];
+  window.toggleShortcutSheet=function(){const o=document.getElementById('sc-sheet');if(o){o.remove();return;}
+    const d=mk('div','position:fixed;left:50%;top:15%;transform:translateX(-50%);background:#2b2b2bee;color:#ddd;border:1px solid #111;padding:16px;z-index:99999;font:12px sans-serif;width:560px;max-width:92vw',
+      '<b>Keyboard &amp; Mouse Shortcuts</b> (F1 / Esc to close)<table style="margin-top:8px;border-spacing:0 6px">'+SC.map(r=>'<tr><td style="color:#e87d0d;padding-right:12px;vertical-align:top">'+r[0]+'</td><td>'+r[1]+'</td></tr>').join('')+'</table>');d.id='sc-sheet';document.body.appendChild(d);};
+  window.addEventListener('keydown',e=>{
+    if(e.key==='F1'){e.preventDefault();toggleShortcutSheet();}
+    else if(e.key==='Escape'){const o=document.getElementById('sc-sheet');if(o)o.remove();}
+    else if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='s'){e.preventDefault();saveSceneJSON();}
+    else if((e.ctrlKey||e.metaKey)&&e.shiftKey&&e.key.toLowerCase()==='e'){e.preventDefault();exportSceneGLB();}
+    else if(e.key.toLowerCase()==='i'&&!e.ctrlKey&&!e.metaKey&&!/INPUT|TEXTAREA|SELECT/.test((e.target.tagName||''))){const b=[...document.querySelectorAll('button')].find(x=>/Keying|Insert Keyframe/i.test(x.title||x.textContent||''));}
+  });
+  document.addEventListener('mousedown',e=>{if(e.button===1)e.preventDefault();},{passive:false});
+
+  /* ---- Quick color swatch on the viewport ---- */
+  function addSwatch(){const cc=document.getElementById('canvas-container');if(!cc||document.getElementById('quick-color'))return;
+    const w=mk('div','position:absolute;right:10px;top:10px;z-index:30;background:#222c;padding:4px 6px;border:1px solid #111;border-radius:4px;color:#ddd;font:11px sans-serif;display:flex;gap:6px;align-items:center','Color <input id="quick-color" type="color" value="#b8b8b8" style="width:28px;height:20px;border:0;padding:0;background:none;cursor:pointer" title="Set color of selected object">');
+    cc.appendChild(w);const inp=w.querySelector('input');
+    inp.addEventListener('input',()=>{const o=getSelectedObject();if(!o){showToast('Select an object first');return;}updateMaterialColor(inp.value);const mp=document.getElementById('mat-color-picker');if(mp)mp.value=inp.value;});
+    setInterval(()=>{const o=getSelectedObject();if(o&&o.colorHex&&document.activeElement!==inp)inp.value=o.colorHex;},500);}
+  window.addEventListener('load',()=>setTimeout(addSwatch,300));
+})();
 </script>
 </body>
 </html>
