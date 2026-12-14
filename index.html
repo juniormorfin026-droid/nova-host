@@ -1433,6 +1433,138 @@
     font-size: 10.5px;
     color: #ccc;
   }
+
+  /* Access Gate Overlay */
+  #access-gate-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 25000;
+    background: radial-gradient(circle at 50% 35%, #262930 0%, #141518 75%);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+  }
+  #access-gate-overlay.unlocked {
+    display: none;
+  }
+  #access-gate-card {
+    width: min(440px, 100%);
+    background: #232323;
+    border: 1px solid #101010;
+    border-radius: 6px;
+    box-shadow: 0 18px 48px rgba(0,0,0,0.85);
+    overflow: hidden;
+  }
+  #access-gate-header {
+    background: #1b1b1b;
+    border-bottom: 1px solid #111;
+    padding: 12px 16px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  #access-gate-title {
+    font-size: 13px;
+    font-weight: 600;
+    color: #f0f0f0;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  #access-gate-badge {
+    font-size: 10px;
+    padding: 2px 6px;
+    border-radius: 3px;
+    background: #2e2e2e;
+    color: #e87d0d;
+    border: 1px solid #141414;
+  }
+  #access-gate-body {
+    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .gate-mode-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+  }
+  .gate-mode-btn {
+    background: #2e2e2e;
+    border: 1px solid #181818;
+    border-radius: 4px;
+    padding: 12px 10px;
+    color: #d8d8d8;
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+    text-align: left;
+    transition: background-color 0.1s ease, border-color 0.1s ease;
+  }
+  .gate-mode-btn:hover {
+    background: #383838;
+    color: #fff;
+  }
+  .gate-mode-btn.selected {
+    background: #354f73;
+    border-color: #668fc7;
+    color: #ffffff;
+  }
+  .gate-mode-name {
+    font-size: 12px;
+    font-weight: 600;
+  }
+  .gate-mode-desc {
+    font-size: 10px;
+    color: #b5b5b5;
+  }
+  .gate-mode-btn.selected .gate-mode-desc {
+    color: #dce8fa;
+  }
+  #gate-code-label {
+    font-size: 11px;
+    color: #cccccc;
+    margin-bottom: 5px;
+    display: block;
+  }
+  #gate-code-input {
+    width: 100%;
+    background: #191919;
+    border: 1px solid #3a3a3a;
+    border-radius: 4px;
+    color: #ffffff;
+    padding: 8px 10px;
+    font-size: 12px;
+    outline: none;
+    user-select: text;
+  }
+  #gate-code-input:focus {
+    border-color: #668ec4;
+  }
+  #gate-error-msg {
+    min-height: 15px;
+    font-size: 10.5px;
+    color: #ff6b6b;
+  }
+  #gate-enter-btn {
+    width: 100%;
+    background: #4670ad;
+    border: 1px solid #2b4975;
+    border-radius: 4px;
+    color: #ffffff;
+    font-size: 12px;
+    font-weight: 600;
+    padding: 8px 12px;
+    cursor: pointer;
+  }
+  #gate-enter-btn:hover {
+    background: #5684c9;
+  }
+
 </style>
 </head>
 <body data-mode="OBJECT">
@@ -3004,6 +3136,44 @@
     </div>
     <div id="status-right">
       Collection | Objects: 1 | Tris: 12 | Eevee Engine
+    </div>
+  </div>
+
+  
+  <!-- Startup Access Gate -->
+  <div id="access-gate-overlay" role="dialog" aria-modal="true" aria-labelledby="access-gate-title">
+    <div id="access-gate-card">
+      <div id="access-gate-header">
+        <div id="access-gate-title">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#e87d0d" stroke-width="2.5">
+            <circle cx="13" cy="13" r="6"/>
+            <circle cx="13" cy="13" r="2" fill="#4670ad" stroke="none"/>
+            <line x1="3" y1="9" x2="10" y2="9"/>
+            <line x1="6" y1="5" x2="12" y2="8"/>
+            <line x1="4" y1="15" x2="8" y2="13"/>
+          </svg>
+          <span>Blender 3D Web Studio</span>
+        </div>
+        <span id="access-gate-badge">ACCESS GATE</span>
+      </div>
+      <div id="access-gate-body">
+        <div class="gate-mode-grid">
+          <button type="button" id="gate-btn-beta" class="gate-mode-btn selected" onclick="selectGateRole('BETA')">
+            <span class="gate-mode-name">🧪 Beta Tester</span>
+            <span class="gate-mode-desc">Enter with beta access code</span>
+          </button>
+          <button type="button" id="gate-btn-dev" class="gate-mode-btn" onclick="selectGateRole('DEV')">
+            <span class="gate-mode-name">🛠 Developer Mode</span>
+            <span class="gate-mode-desc">Enter with developer code</span>
+          </button>
+        </div>
+        <div>
+          <label id="gate-code-label" for="gate-code-input">Beta Tester Access Code</label>
+          <input id="gate-code-input" type="password" autocomplete="off" spellcheck="false" placeholder="Enter access code..." onkeydown="handleGateKeydown(event)">
+        </div>
+        <div id="gate-error-msg"></div>
+        <button type="button" id="gate-enter-btn" onclick="submitAccessGate()">Enter Studio</button>
+      </div>
     </div>
   </div>
 
@@ -10611,6 +10781,69 @@ function downloadCyclesRenderCanvas() {
 }
 // kept for compatibility with older callers
 function openCyclesPathTraceModal() { renderSnapshot(); }
+
+
+const ACCESS_GATE_CODES = {
+  BETA: 'Rogelio',
+  DEV: '5j7w'
+};
+let selectedGateRole = 'BETA';
+let activeAccessRole = null;
+
+function selectGateRole(role) {
+  selectedGateRole = role === 'DEV' ? 'DEV' : 'BETA';
+  const betaBtn = document.getElementById('gate-btn-beta');
+  const devBtn = document.getElementById('gate-btn-dev');
+  const label = document.getElementById('gate-code-label');
+  const err = document.getElementById('gate-error-msg');
+  const inp = document.getElementById('gate-code-input');
+  if (betaBtn) betaBtn.classList.toggle('selected', selectedGateRole === 'BETA');
+  if (devBtn) devBtn.classList.toggle('selected', selectedGateRole === 'DEV');
+  if (label) {
+    label.textContent = selectedGateRole === 'DEV'
+      ? 'Developer Mode Access Code'
+      : 'Beta Tester Access Code';
+  }
+  if (err) err.textContent = '';
+  if (inp) {
+    inp.value = '';
+    inp.focus();
+  }
+}
+
+function submitAccessGate() {
+  const inp = document.getElementById('gate-code-input');
+  const err = document.getElementById('gate-error-msg');
+  const overlay = document.getElementById('access-gate-overlay');
+  const entered = inp ? inp.value.trim() : '';
+  const expected = ACCESS_GATE_CODES[selectedGateRole];
+
+  if (entered === expected) {
+    activeAccessRole = selectedGateRole;
+    document.body.dataset.accessRole = activeAccessRole;
+    if (err) err.textContent = '';
+    if (overlay) overlay.classList.add('unlocked');
+    resizeCanvasToContainer();
+    fitViewportFull();
+    state.needsRender = true;
+    showToast(selectedGateRole === 'DEV' ? 'Entered Developer Mode' : 'Entered as Beta Tester');
+  } else if (err) {
+    err.textContent = 'Invalid access code for ' + (selectedGateRole === 'DEV' ? 'Developer Mode' : 'Beta Tester') + '.';
+    if (inp) inp.focus();
+  }
+}
+
+function handleGateKeydown(e) {
+  if (e.key === 'Enter') {
+    e.preventDefault();
+    submitAccessGate();
+  }
+}
+
+window.addEventListener('DOMContentLoaded', () => {
+  const inp = document.getElementById('gate-code-input');
+  if (inp) setTimeout(() => inp.focus(), 30);
+});
 
 gpuInit();
 
