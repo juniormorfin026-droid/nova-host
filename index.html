@@ -7555,7 +7555,7 @@ function applySculptStroke(sx, sy, width, height, e) {
     changed = true;
   } else {
     // spaced dabs along the stroke (10% of the brush diameter)
-    const spacingPx = Math.max(2, sculptState.radius * 0.2);
+    const spacingPx = Math.max(1, sculptState.radius * 2 * (sculptState.spacing || 10) / 100);
     const moved = Math.hypot(sx - S.lastX, sy - S.lastY);
     if (!S.first && moved < spacingPx) return;
     const hit = sculptRaycast(obj, inv, ro, rd);
@@ -13859,6 +13859,7 @@ const FALL={
 };
 sst.falloff=sst.falloff||'Smooth';
 window.sculptFalloff=function(t){const x=clamp(1-t,0,1);return (FALL[sst.falloff]||FALL.Smooth)(x);};
+window.sculptFalloffPreset=function(n){return FALL[n]||FALL.Smooth;};window.FALLOFF_NAMES=Object.keys(FALL);
 function buildFalloffPopover(){
   const p=$('popover-sculpt-falloff');if(!p)return;
   p.innerHTML='<div style="padding:3px 12px;font-size:10px;font-weight:600;color:#bbb;">Falloff Curve Preset</div><div class="dropdown-sep"></div>'+
@@ -14009,6 +14010,244 @@ const hdrR=$('sculpt-header-radius'),hdrS=$('sculpt-header-strength');
 if(hdrR){hdrR.min=1;hdrR.max=500;}if(hdrS){hdrS.max=10;hdrS.step=0.05;}
 buildFalloffPopover();buildOptions();
 window.__sculptPlus=true;
+})();
+</script>
+
+<style>
+body[data-mode="SCULPT"] #sculpt-header-controls{display:none !important}
+body[data-mode="SCULPT"] #sculpt-brush-shelf{display:none !important}
+#sculpt-tool-bar{display:none;flex:0 0 30px;align-items:center;gap:6px;padding:0 8px;background:#2b2b2b;border-bottom:1px solid #1a1a1a;z-index:31;overflow-x:auto;white-space:nowrap}
+body[data-mode="SCULPT"] #sculpt-tool-bar{display:flex}
+#sculpt-asset-shelf{display:none;position:absolute;left:0;right:0;bottom:0;height:92px;background:rgba(36,36,36,.96);border-top:1px solid #111;z-index:24;flex-direction:column}
+body[data-mode="SCULPT"] #sculpt-asset-shelf{display:flex}
+body[data-mode="SCULPT"] .last-operation-panel{bottom:100px !important}
+#sculpt-asset-shelf .ah{height:18px;flex:0 0 18px;display:flex;align-items:center;justify-content:space-between;padding:0 8px;color:#bbb;font-size:10px;background:#2c2c2c;border-bottom:1px solid #1a1a1a}
+#sculpt-asset-shelf .as{flex:1;display:flex;gap:6px;padding:6px 8px;overflow-x:auto;overflow-y:hidden;align-items:flex-start}
+#sculpt-asset-shelf.collapsed{height:18px}#sculpt-asset-shelf.collapsed .as{display:none}
+.sp-thumb{flex:0 0 60px;width:60px;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:2px}
+.sp-thumb canvas,.sp-thumb img{width:56px;height:56px;border-radius:4px;border:2px solid #1c1c1c;display:block;background:#222}
+.sp-thumb:hover canvas,.sp-thumb:hover img{border-color:#777}
+.sp-thumb.on canvas,.sp-thumb.on img{border-color:#4a8be0;box-shadow:0 0 0 1px #4a8be0}
+.sp-thumb span{font-size:9px;color:#bbb;max-width:60px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sp-thumb.on span{color:#fff}
+#sculpt-left-tools{display:none;position:absolute;left:8px;top:8px;background:rgba(34,34,34,.95);border:1px solid #161616;border-radius:4px;padding:3px;flex-direction:column;gap:3px;z-index:22}
+body[data-mode="SCULPT"] #sculpt-left-tools{display:flex}
+#sculpt-left-tools button{width:30px;height:30px;background:transparent;border:0;border-radius:3px;color:#ccc;cursor:pointer;display:flex;align-items:center;justify-content:center}
+#sculpt-left-tools button:hover{background:#3d3d3d;color:#fff}#sculpt-left-tools button.on{background:#4772b3;color:#fff}
+.sp-slider{position:relative;height:20px;min-width:150px;background:#3d3d3d;border:1px solid #1d1d1d;border-radius:4px;overflow:hidden;cursor:ew-resize;flex:0 0 auto;user-select:none}
+.sp-slider .f{position:absolute;left:0;top:0;bottom:0;background:#4772b3}
+.sp-slider .t{position:absolute;inset:0;display:flex;justify-content:space-between;align-items:center;padding:0 8px;font-size:11px;color:#eee;pointer-events:none}
+.sp-slider input{position:absolute;inset:0;width:100%;background:#1c1c1c;color:#fff;border:1px solid #4a8be0;text-align:center;font-size:11px;outline:none;user-select:text}
+.sp-seg{display:inline-flex;border:1px solid #1d1d1d;border-radius:4px;overflow:hidden;flex:0 0 auto}
+.sp-seg button{width:26px;height:20px;background:#3d3d3d;border:0;border-right:1px solid #1d1d1d;color:#ddd;cursor:pointer;font-size:14px;line-height:1;padding:0}
+.sp-seg button:last-child{border-right:0}.sp-seg button:hover{background:#4b4b4b}.sp-seg button.on{background:#4772b3;color:#fff}
+.sp-btn{height:20px;padding:0 9px;background:#3d3d3d;border:1px solid #1d1d1d;border-radius:4px;color:#e2e2e2;cursor:pointer;font-size:11px;display:inline-flex;align-items:center;gap:5px;flex:0 0 auto}
+.sp-btn:hover{background:#4b4b4b}.sp-btn.on{background:#4772b3;color:#fff}
+.sp-brushbtn{height:24px;padding:0 6px 0 3px;background:#3d3d3d;border:1px solid #1d1d1d;border-radius:4px;color:#eee;cursor:pointer;display:inline-flex;align-items:center;gap:6px;flex:0 0 auto;min-width:150px}
+.sp-brushbtn img,.sp-brushbtn canvas{width:20px;height:20px;border-radius:3px}
+.sp-pop{position:fixed;z-index:20000;background:#242424;border:1px solid #0f0f0f;border-radius:5px;box-shadow:0 8px 24px #000c;padding:6px 8px;color:#ddd;font-size:11px;min-width:230px;display:flex;flex-direction:column;gap:6px}
+.sp-pop h4{margin:0;font-size:11px;color:#eee;padding:2px 0;border-bottom:1px solid #353535}
+.sp-pop .grid{display:grid;grid-template-columns:repeat(6,64px);gap:6px;max-height:340px;overflow-y:auto}
+.sp-pop .row{display:flex;align-items:center;gap:6px}.sp-pop .row>label{flex:0 0 70px;text-align:right;color:#bbb}
+.sp-pop .fo{display:grid;grid-template-columns:repeat(9,1fr);gap:3px}
+.sp-pop .fo canvas{width:100%;height:26px;background:#2f2f2f;border:1px solid #1d1d1d;border-radius:3px;cursor:pointer}.sp-pop .fo canvas.on{border-color:#4a8be0;background:#34445d}
+.sp-pop .curve{width:100%;height:96px;background:#1b1b1b;border:1px solid #111;border-radius:3px}
+.sp-pop .chk{display:flex;gap:6px;align-items:center;cursor:pointer}
+#sculpt-cursor-ring{background:radial-gradient(circle,rgba(255,255,255,.16) 0%,rgba(255,255,255,.08) 55%,rgba(255,255,255,0) 100%) !important;border:1px solid rgba(255,255,255,.95) !important;box-shadow:0 0 0 1px rgba(0,0,0,.45),inset 0 0 0 1px rgba(0,0,0,.2)}
+#sculpt-cursor-ring:after{content:'';position:absolute;left:50%;top:50%;width:3px;height:3px;margin:-1.5px;border-radius:50%;background:rgba(255,255,255,.9)}
+</style>
+<script>
+/* ===== Sculpt UI (Blender 4.x style): tool-settings bar, brush asset shelf, brush/falloff/stroke/symmetry popovers ===== */
+(function(){
+'use strict';
+const $=id=>document.getElementById(id);const sst=sculptState;
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+function h(tag,props,...kids){const e=document.createElement(tag);if(props)for(const k in props){const v=props[k];
+  if(k==='class')e.className=v;else if(k==='style')e.style.cssText=v;else if(k.startsWith('on'))e.addEventListener(k.slice(2),v);else if(k==='text')e.textContent=v;else if(k==='html')e.innerHTML=v;else e.setAttribute(k,v);}
+  kids.flat(9).forEach(c=>{if(c==null||c===false)return;e.append(c.nodeType?c:document.createTextNode(String(c)));});return e;}
+sst.spacing=sst.spacing||10;if(sst.frontOnly===undefined)sst.frontOnly=false;
+/* ---------- brush thumbnails (procedural clay renders) ---------- */
+const sm=a=>{a=clamp(a,0,1);return a*a*(3-2*a)};
+const KIND={
+ 'Draw':[1,(d,t)=>sm(1-d)*1.0],'Draw Sharp':[1,(d,t)=>Math.pow(clamp(1-d,0,1),2.6)*1.25],
+ 'Clay':[1.5,(d,t)=>sm((1-d)*2.4)*0.75],'Clay Strips':[1.3,(d,t)=>sm((1-Math.pow(Math.pow(d,4)+0.0,0.25))*3)*0.8],
+ 'Clay Thumb':[1.3,(d,t)=>sm((1-d)*2)*(0.25+0.75*t)],'Layer':[1.2,(d,t)=>Math.min(sm(1-d)*1.6,0.6)],
+ 'Inflate':[1.9,(d,t)=>sm(1-d)*0.9],'Blob':[1.5,(d,t)=>Math.sqrt(sm(1-d))*0.95],
+ 'Crease':[1,(d,t)=>-sm(1-d/0.55)*0.9+0.4*sm(1-Math.abs(d-1.0)/0.5)],'Smooth':[1.4,(d,t)=>0],
+ 'Flatten':[1.4,(d,t)=>0],'Fill':[1.2,(d,t)=>-sm(1-d)*0.7*(1-t)],'Scrape':[1.4,(d,t)=>0],
+ 'Multi-plane Scrape':[1.4,(d,t)=>-sm(1-d)*0.3],'Pinch':[1.2,(d,t)=>sm(1-Math.abs(d-0.55*(1-t)-0.1)/0.45)*0.7],
+ 'Grab':[2.4,(d,t)=>sm(1-d)*1.1*(0.4+0.6*Math.sin(t*3.14))],'Elastic Deform':[2.6,(d,t)=>sm(1-d)*0.8*Math.cos(d*5)],
+ 'Snake Hook':[0.9,(d,t)=>Math.pow(clamp(1-d,0,1),1.5)*1.6*(0.4+0.6*t)],'Thumb':[1.3,(d,t)=>-sm(1-d)*0.5*(0.5+t)],
+ 'Pose':[1.1,(d,t)=>sm(1-d)*0.9*(t<0.5?1:0.4)],'Nudge':[1.3,(d,t)=>sm(1-d)*0.6*(0.5+0.5*t)],
+ 'Rotate':[1.6,(d,t)=>sm(1-d)*0.6*Math.sin(d*7+t*6)],'Slide Relax':[1.3,(d,t)=>0],
+ 'Boundary':[1,(d,t)=>sm(1-Math.abs(d-0.7)/0.35)*0.7],'Cloth':[1.8,(d,t)=>0.5*Math.sin(d*8+t*5)*sm(1-d)],
+ 'Simplify':[1.3,(d,t)=>0],'Mask':[1,(d,t)=>0],'Box Mask':[1,(d,t)=>0],'Lasso Mask':[1,(d,t)=>0],
+ 'Draw Face Sets':[1,(d,t)=>0],'Paint':[1,(d,t)=>0],'Smear':[1.2,(d,t)=>0]
+};
+const THUMBS={};
+function renderThumb(name,S){
+  S=S||72;const cv=document.createElement('canvas');cv.width=cv.height=S;const x=cv.getContext('2d');
+  const img=x.createImageData(S,S),Hf=new Float32Array(S*S),Col=new Float32Array(S*S*3);
+  const spec=KIND[name]||KIND.Draw,W=0.13*spec[0];
+  const P=[];for(let i=0;i<=50;i++){const t=i/50;P.push([(1-t)*(1-t)*0.1+2*(1-t)*t*0.5+t*t*0.9,(1-t)*(1-t)*0.7+2*(1-t)*t*0.12+t*t*0.64,t]);}
+  const bump=(u,v)=>0.5*(Math.sin(u*23+1.3)*Math.cos(v*19)+0.6*Math.sin(u*41+v*37));
+  for(let j=0;j<S;j++)for(let i=0;i<S;i++){
+    const u=i/S,v=j/S;let bd=9,bt=0;
+    for(const p of P){const dd=Math.hypot(u-p[0],v-p[1]);if(dd<bd){bd=dd;bt=p[2];}}
+    const d=bd/W;let hh=0;const r=0.055;
+    const rough=bump(u,v)*r;
+    if(name==='Smooth'||name==='Slide Relax'){const k=1-sm((bt-0.1)*1.4);hh=rough*(0.2+1.8*k)*(d<1.6?1:0.7);}
+    else if(name==='Flatten'||name==='Scrape'||name==='Multi-plane Scrape'||name==='Simplify'){const lim=name==='Scrape'?0.012:0.0;const inside=sm(1-d/1.2);hh=rough*(1-inside)+Math.min(rough,lim)*inside+(name==='Multi-plane Scrape'?-0.03*Math.abs(Math.sin(bt*6.28))*inside:0)+(name==='Simplify'?Math.round(rough*30)/30*0.5*inside:0);}
+    else hh=rough*0.6+spec[1](d,bt)*0.1;
+    Hf[j*S+i]=hh*S;
+    let cr=0.62,cg=0.64,cb=0.68;
+    if(name==='Mask'||name==='Box Mask'||name==='Lasso Mask'){const m=sm(1-d/0.9);cr=cg=cb=0.62*(1-0.8*m);}
+    if(name==='Box Mask'||name==='Lasso Mask'){const bx=Math.abs(u-0.5)<0.28&&Math.abs(v-0.5)<0.24;const ed=Math.abs(Math.abs(u-0.5)-0.28)<0.02&&Math.abs(v-0.5)<0.26||Math.abs(Math.abs(v-0.5)-0.24)<0.02&&Math.abs(u-0.5)<0.3;if(ed&&((i+j)%6<3)){cr=cg=cb=0.95;}else if(bx){cr=cg=cb=0.2;}}
+    if(name==='Draw Face Sets'){const m=sm(1-d/1.0);cr=cr*(1-m)+0.2*m;cg=cg*(1-m)+0.75*m;cb=cb*(1-m)+0.35*m;}
+    if(name==='Paint'||name==='Smear'){const m=sm(1-d/1.0)*(name==='Smear'?0.8*(1-bt*0.6):1);cr=cr*(1-m)+0.9*m;cg=cg*(1-m)+0.25*m;cb=cb*(1-m)+0.2*m;}
+    const o=(j*S+i)*3;Col[o]=cr;Col[o+1]=cg;Col[o+2]=cb;
+  }
+  const L=[-0.5,-0.6,0.62],ll=Math.hypot(...L);L[0]/=ll;L[1]/=ll;L[2]/=ll;
+  for(let j=0;j<S;j++)for(let i=0;i<S;i++){
+    const g=(a,b)=>Hf[clamp(b,0,S-1)*S+clamp(a,0,S-1)];
+    const gx=(g(i+1,j)-g(i-1,j))*0.5,gy=(g(i,j+1)-g(i,j-1))*0.5;let nx=-gx*1.1,ny=-gy*1.1,nz=1;const nl=Math.hypot(nx,ny,nz);nx/=nl;ny/=nl;nz/=nl;
+    const df=Math.max(0,nx*L[0]+ny*L[1]+nz*L[2]);const hx=L[0],hy=L[1],hz=L[2]+1,hl=Math.hypot(hx,hy,hz);const sp=Math.pow(Math.max(0,(nx*hx+ny*hy+nz*hz)/hl),24)*0.35;
+    const o=(j*S+i)*3,k=(j*S+i)*4;const lit=0.32+0.78*df;
+    const ex=Math.min(i,S-1-i,j,S-1-j)/ (S*0.5),vig=0.55+0.45*sm(ex*4);
+    img.data[k]=clamp((Col[o]*lit+sp)*255*vig,0,255);img.data[k+1]=clamp((Col[o+1]*lit+sp)*255*vig,0,255);img.data[k+2]=clamp((Col[o+2]*lit*1.03+sp)*255*vig,0,255);img.data[k+3]=255;
+  }
+  x.putImageData(img,0,0);return cv.toDataURL('image/png');
+}
+const thumb=n=>THUMBS[n]||(THUMBS[n]=renderThumb(n));
+/* ---------- widgets ---------- */
+function sfield(label,get,set,o){
+  const el=h('div',{class:'sp-slider',title:o.tip||label});const f=h('div',{class:'f'});const lab=h('span',{text:label}),val=h('span');
+  el.append(f,h('div',{class:'t'},lab,val));
+  const fmt=o.fmt||(v=>String(Math.round(v*1000)/1000));
+  function upd(){const v=get();f.style.width=clamp((v-o.min)/(o.soft-o.min),0,1)*100+'%';val.textContent=fmt(v)+(o.unit||'');}
+  let drag=null;
+  el.addEventListener('mousedown',e=>{if(e.target.tagName==='INPUT')return;const r=el.getBoundingClientRect();drag={x:e.clientX,moved:false,r};e.preventDefault();
+    const mv=ev=>{if(Math.abs(ev.clientX-drag.x)>3)drag.moved=true;if(drag.moved){let v=o.min+clamp((ev.clientX-r.left)/r.width,0,1)*(o.soft-o.min);if(o.int)v=Math.round(v);else v=Math.round(v*1000)/1000;set(v);upd();}};
+    const up=()=>{window.removeEventListener('mousemove',mv);window.removeEventListener('mouseup',up);if(drag&&!drag.moved)edit();drag=null;};
+    window.addEventListener('mousemove',mv);window.addEventListener('mouseup',up);});
+  function edit(){const i=h('input',{type:'text',value:String(get())});el.append(i);i.focus();i.select();
+    let fin=false;const done=ok=>{if(fin)return;fin=true;if(ok){const v=parseFloat(i.value);if(isFinite(v))set(clamp(o.int?Math.round(v):v,o.min,o.max));}i.remove();upd();};
+    i.addEventListener('keydown',e=>{e.stopPropagation();if(e.key==='Enter')done(true);if(e.key==='Escape')done(false);});i.addEventListener('blur',()=>{if(i.parentNode)done(true);});}
+  el._upd=upd;upd();return el;}
+function foCurve(name,cv,detail){
+  const x=cv.getContext('2d'),W=cv.width,Hh=cv.height;x.clearRect(0,0,W,Hh);
+  const f=sculptFalloffPreset(name);x.strokeStyle=detail?'#8fb4ff':'#cfd8e8';x.lineWidth=detail?2:1.2;x.beginPath();
+  for(let i=0;i<=40;i++){const t=i/40,y=Hh-4-(f(t)*(Hh-8));const px=4+t*(W-8);i?x.lineTo(px,y):x.moveTo(px,y);}x.stroke();
+  if(detail){x.strokeStyle='#333';x.beginPath();x.moveTo(4,Hh-4);x.lineTo(W-4,Hh-4);x.moveTo(4,4);x.lineTo(4,Hh-4);x.stroke();}
+}
+/* ---------- popovers ---------- */
+let popEl=null,popOff=null;
+function closePop(){if(popEl){popEl.remove();popEl=null;}if(popOff){document.removeEventListener('mousedown',popOff,true);popOff=null;}}
+function openPop(anchor,build,key){
+  const same=popEl&&popEl.dataset.key===key;closePop();if(same)return;
+  popEl=h('div',{class:'sp-pop','data-key':key});build(popEl);document.body.append(popEl);
+  const r=anchor.getBoundingClientRect();popEl.style.top=(r.bottom+3)+'px';popEl.style.left=Math.max(4,Math.min(innerWidth-popEl.offsetWidth-6,r.left))+'px';
+  popOff=ev=>{if(popEl&&!popEl.contains(ev.target)&&!anchor.contains(ev.target))closePop();};document.addEventListener('mousedown',popOff,true);
+  popEl.addEventListener('keydown',e=>e.stopPropagation());}
+const refreshers=[];
+function refreshAll(){refreshers.forEach(f=>{try{f();}catch(e){}});}
+function brushPanel(){
+  const w=h('div',{style:'display:flex;flex-direction:column;gap:6px'});
+  const r1=sfield('Radius',()=>sst.radius,v=>{updateBrushRadius(v);},{min:1,soft:500,max:500,unit:' px',int:true});
+  const r2=sfield('Strength',()=>sst.strength,v=>{updateBrushStrength(v);},{min:0,soft:1,max:10,fmt:v=>v.toFixed(3)});
+  const dir=h('div',{class:'sp-seg'},h('button',{text:'+',title:'Add',onclick:()=>{setSculptDirection('ADD');}}),h('button',{text:'\u2212',title:'Subtract',onclick:()=>{setSculptDirection('SUB');}}));
+  const sp=sfield('Spacing',()=>sst.spacing,v=>{sst.spacing=v;},{min:1,soft:100,max:1000,unit:'%',int:true});
+  const ff=h('label',{class:'chk'},h('input',{type:'checkbox',onchange:e=>{sst.frontOnly=e.target.checked;}}),'Front Faces Only');ff.firstChild.checked=!!sst.frontOnly;
+  w.append(h('div',{class:'row'},h('label',{text:'Radius'}),r1),h('div',{class:'row'},h('label',{text:'Strength'}),r2),h('div',{class:'row'},h('label',{text:'Direction'}),dir),h('div',{class:'row'},h('label',{text:'Spacing'}),sp),h('div',{class:'row'},h('label'),ff),
+    h('div',{class:'row'},h('label'),h('button',{class:'sp-btn',text:'Reset Brush Settings',onclick:()=>{sst.radius=50;sst.strength=0.5;sst.spacing=10;sst.direction='ADD';sst.frontOnly=false;sst.falloff='Smooth';syncSculptHeaderUI();}})));
+  const upd=()=>{r1._upd();r2._upd();sp._upd();dir.children[0].classList.toggle('on',sst.direction==='ADD');dir.children[1].classList.toggle('on',sst.direction==='SUB');ff.firstChild.checked=!!sst.frontOnly;};
+  upd();w._upd=upd;return w;}
+function falloffPanel(){
+  const w=h('div',{style:'display:flex;flex-direction:column;gap:6px'});const big=h('canvas',{class:'curve',width:240,height:96});const fo=h('div',{class:'fo'});
+  const cvs={};FALLOFF_NAMES.forEach(n=>{const c=h('canvas',{width:30,height:26,title:n,onclick:()=>{SculptPlus.setFalloff(n);}});cvs[n]=c;foCurve(n,c,false);fo.append(c);});
+  const upd=()=>{foCurve(sst.falloff,big,true);FALLOFF_NAMES.forEach(n=>cvs[n].classList.toggle('on',n===sst.falloff));};
+  w.append(big,fo,h('div',{style:'color:#aaa;font-size:10px',id:'sp-fo-name'}));w._upd=()=>{upd();w.lastChild.textContent='Preset: '+sst.falloff;};w._upd();return w;}
+function strokePanel(){
+  const w=h('div',{style:'display:flex;flex-direction:column;gap:6px'});
+  w.append(h('div',{class:'row'},h('label',{text:'Method'}),h('span',{class:'sp-btn on',text:'Space'})),
+    h('div',{class:'row'},h('label',{text:'Spacing'}),sfield('Spacing',()=>sst.spacing,v=>{sst.spacing=v;},{min:1,soft:100,max:1000,unit:'%',int:true})));
+  w._upd=()=>{};return w;}
+function symPanel(){
+  const w=h('div',{style:'display:flex;flex-direction:column;gap:6px'});
+  const mir=h('div',{class:'sp-seg'},['X','Y','Z'].map(a=>h('button',{text:a,onclick:()=>{toggleSculptSymmetry(a.toLowerCase());}})));
+  const rad=['X','Y','Z'].map(a=>{const i=h('input',{type:'number',min:1,max:32,value:sst['radial'+a]||1,style:'width:46px;background:#3d3d3d;color:#fff;border:1px solid #1d1d1d;border-radius:3px',onchange:()=>SculptPlus.setRadial(a,i.value)});return h('div',{class:'row'},h('label',{text:'Radial '+a}),i);});
+  w.append(h('div',{class:'row'},h('label',{text:'Mirror'}),mir),rad);
+  w._upd=()=>{mir.children[0].classList.toggle('on',!!sst.symX);mir.children[1].classList.toggle('on',!!sst.symY);mir.children[2].classList.toggle('on',!!sst.symZ);};w._upd();return w;}
+function panelPop(title,mk,key){return (anchor)=>openPop(anchor,p=>{p.append(h('h4',{text:title}));const w=mk();p.append(w);refreshers.push(()=>{if(popEl&&popEl.dataset.key===key&&w._upd)w._upd();});},key);}
+const popBrush=panelPop('Brush Settings',brushPanel,'brush'),popFall=panelPop('Falloff',falloffPanel,'fall'),popStroke=panelPop('Stroke',strokePanel,'stroke'),popSym=panelPop('Symmetry',symPanel,'sym');
+function popBrushList(anchor){
+  openPop(anchor,p=>{p.append(h('h4',{text:'Brushes'}));const g=h('div',{class:'grid'});
+    SCULPT_BRUSHES.forEach(n=>g.append(h('div',{class:'sp-thumb'+(sst.brush===n?' on':''),title:n,onclick:()=>{selectBrush(null,n);closePop();}},h('img',{src:thumb(n)}),h('span',{text:n}))));p.append(g);},'brushes');}
+/* ---------- tool-settings bar ---------- */
+const bar=h('div',{id:'sculpt-tool-bar'});
+const bImg=h('img',{src:thumb(sst.brush)}),bName=h('span',{text:sst.brush,style:'flex:1;text-align:left'});
+const brushBtn=h('button',{class:'sp-brushbtn',title:'Brush Asset (click for all brushes)',onclick:e=>popBrushList(brushBtn)},bImg,bName,h('span',{text:'\u25BE',style:'color:#aaa'}));
+const rad=sfield('Radius',()=>sst.radius,v=>updateBrushRadius(v),{min:1,soft:500,max:500,unit:' px',int:true,tip:'Brush Radius (F)'});
+const stg=sfield('Strength',()=>sst.strength,v=>updateBrushStrength(v),{min:0,soft:1,max:10,fmt:v=>v.toFixed(3),tip:'Brush Strength (Shift+F)'});
+const dirSeg=h('div',{class:'sp-seg',title:'Brush Direction (Ctrl inverts)'},h('button',{text:'+',title:'Add',onclick:()=>setSculptDirection('ADD')}),h('button',{text:'\u2212',title:'Subtract',onclick:()=>setSculptDirection('SUB')}));
+const bBrush=h('button',{class:'sp-btn',text:'Brush \u25BE',onclick:()=>popBrush(bBrush)}),bFall=h('button',{class:'sp-btn',text:'Falloff \u25BE',onclick:()=>popFall(bFall)}),bStroke=h('button',{class:'sp-btn',text:'Stroke \u25BE',onclick:()=>popStroke(bStroke)});
+const symSeg=h('div',{class:'sp-seg',title:'Mirror Symmetry'},['X','Y','Z'].map(a=>h('button',{text:a,onclick:()=>toggleSculptSymmetry(a.toLowerCase())})));
+const bSym=h('button',{class:'sp-btn',text:'Symmetry \u25BE',onclick:()=>popSym(bSym)});
+const dyn=h('label',{class:'sp-btn',title:'Dynamic Topology'},h('input',{type:'checkbox',onchange:e=>setDyntopoEnabled(e.target.checked)}),'Dyntopo');
+const bOpt=h('button',{class:'sp-btn',text:'Options \u25BE',onclick:e=>openExtraPopover('popover-sculpt-options',bOpt,e)});
+const bRemesh=h('button',{class:'sp-btn',text:'Remesh \u25BE',onclick:e=>openExtraPopover('popover-sculpt-remesh',bRemesh,e)});
+bar.append(brushBtn,rad,stg,dirSeg,bBrush,bFall,bStroke,h('span',{style:'flex:1'}),symSeg,bSym,dyn,bRemesh,bOpt);
+const vh=$('viewport-header');if(vh&&vh.parentNode)vh.parentNode.insertBefore(bar,vh.nextSibling);
+/* ---------- asset shelf + left tools ---------- */
+const shelf=h('div',{id:'sculpt-asset-shelf'},h('div',{class:'ah'},h('span',{text:'Brushes'}),h('span',{text:'\u25BE',style:'cursor:pointer',title:'Collapse',onclick:()=>shelf.classList.toggle('collapsed')})));
+const strip=h('div',{class:'as'});shelf.append(strip);
+strip.addEventListener('wheel',e=>{if(Math.abs(e.deltaY)>Math.abs(e.deltaX)){strip.scrollLeft+=e.deltaY;e.preventDefault();e.stopPropagation();}},{passive:false});
+SCULPT_BRUSHES.forEach(n=>strip.append(h('div',{class:'sp-thumb',title:n,'data-b':n,onclick:()=>selectBrush(null,n)},h('img',{src:thumb(n)}),h('span',{text:n}))));
+const left=h('div',{id:'sculpt-left-tools'},
+  h('button',{id:'slt-brush',title:'Brush',html:'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20c4 0 6-2 6-5l8-8-3-3-8 8c-3 0-3 5-3 8z"/><path d="M14 6l4 4"/></svg>',onclick:()=>{if(sst.brush==='Mask')selectBrush(null,sst.lastNonMask||'Draw');}}),
+  h('button',{id:'slt-mask',title:'Mask (M)',html:'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 0 16z" fill="currentColor"/></svg>',onclick:()=>{selectBrush(null,'Mask');}}));
+const host=$('canvas-container');if(host){host.append(shelf);host.append(left);}
+/* ---------- sync ---------- */
+const origSync=window.syncSculptHeaderUI;
+window.syncSculptHeaderUI=function(){
+  try{origSync&&origSync();}catch(e){}
+  if(sst.brush!=='Mask')sst.lastNonMask=sst.brush;
+  bImg.src=thumb(sst.brush);bName.textContent=sst.brush;rad._upd();stg._upd();
+  dirSeg.children[0].classList.toggle('on',sst.direction==='ADD');dirSeg.children[1].classList.toggle('on',sst.direction==='SUB');
+  [sst.symX,sst.symY,sst.symZ].forEach((v,i)=>symSeg.children[i].classList.toggle('on',!!v));
+  const dc=dyn.querySelector('input');if(dc)dc.checked=!!sst.dyntopo;
+  strip.querySelectorAll('.sp-thumb').forEach(t=>t.classList.toggle('on',t.dataset.b===sst.brush));
+  const on=strip.querySelector('.sp-thumb.on');if(on&&on.scrollIntoView&&!shelf.classList.contains('collapsed')){const r=on.getBoundingClientRect(),sr=strip.getBoundingClientRect();if(r.left<sr.left||r.right>sr.right)strip.scrollLeft+=r.left-sr.left-40;}
+  $('slt-brush').classList.toggle('on',sst.brush!=='Mask');$('slt-mask').classList.toggle('on',sst.brush==='Mask');
+  refreshAll();renderToolTab();
+};
+const spFall=window.SculptPlus.setFalloff;
+window.SculptPlus.setFalloff=function(k){spFall(k);syncSculptHeaderUI();const fp=document.querySelector('.sp-pop .curve');};
+/* ---------- engine hooks: spacing + front faces ---------- */
+const prevGather=window.sculptGather;
+window.sculptGather=function(T,c,R){
+  const g=prevGather(T,c,R);
+  if(sst.frontOnly&&sst.stroke&&sst.stroke.fwd&&T.vN){const f=sst.stroke.fwd,vN=T.vN;for(let k=0;k<g.idx.length;k++){const i=g.idx[k]*3;if(vN[i]*f[0]+vN[i+1]*f[1]+vN[i+2]*f[2]>0.05)g.wt[k]=0;}}
+  return g;};
+/* ---------- Properties > Tool tab shows brush settings in sculpt mode ---------- */
+const toolPane=$('tab-TOOL');const toolOrig=toolPane?toolPane.innerHTML:'';let lastMode='';
+function sec(title,el){const s=h('div',{class:'prop-section'},h('div',{class:'prop-section-header',text:'\u25BC '+title,onclick:function(){togglePropSectionBody(this);}}),h('div',{class:'prop-section-body'},el));return s;}
+let toolPanels=[];
+function renderToolTab(){
+  if(!toolPane)return;const m=state.interactionMode;
+  if(m!=='SCULPT'){if(lastMode==='SCULPT'){toolPane.innerHTML=toolOrig;toolPanels=[];}lastMode=m;return;}
+  if(lastMode!=='SCULPT'||!toolPanels.length){toolPane.innerHTML='';const a=brushPanel(),b=falloffPanel(),c=symPanel();toolPanels=[a,b,c];
+    toolPane.append(h('div',{class:'prop-section'},h('div',{class:'prop-section-body',style:'flex-direction:row;align-items:center;gap:8px'},h('img',{src:thumb(sst.brush),style:'width:36px;height:36px;border-radius:4px',id:'sp-tool-img'}),h('b',{text:sst.brush,id:'sp-tool-name'}))),sec('Brush Settings',a),sec('Falloff',b),sec('Symmetry',c));}
+  lastMode=m;toolPanels.forEach(p=>p._upd&&p._upd());const i=$('sp-tool-img');if(i)i.src=thumb(sst.brush);const n=$('sp-tool-name');if(n)n.textContent=sst.brush;}
+/* ---------- Sculpting workspace = Blender layout (no docked drawer) ---------- */
+const prevOpen=window.openWorkspaceDrawer;
+window.openWorkspaceDrawer=function(ws){if(ws==='Sculpting'){if(window.closeWorkspaceDrawer)closeWorkspaceDrawer();return;}return prevOpen.apply(this,arguments);};
+const prevMode=window.setInteractionMode;
+window.setInteractionMode=function(m){const r=prevMode.apply(this,arguments);try{syncSculptHeaderUI();}catch(e){}return r;};
+window.sculptThumb=thumb;
+if(sst.radius===35)sst.radius=50;
+syncSculptHeaderUI();
+window.__sculptUI=true;
 })();
 </script>
 </body>
