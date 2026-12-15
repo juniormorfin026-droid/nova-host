@@ -1516,18 +1516,11 @@ body.km-max .area-split{display:none}
   function hs(t){var h=5381;for(var i=0;i<t.length;i++)h=((h*33)^t.charCodeAt(i))>>>0;return h>>>0;}
   var gate=document.getElementById('access-gate'),role='beta';
   var saved=null;try{saved=localStorage.getItem('studio-role');}catch(e){}
-  function finish(r){
-    window.studioRole=r;window.__dev=(r==='dev');
-    try{localStorage.setItem('studio-role',r);}catch(e){}
-    gate.style.display='none';
-    document.addEventListener('DOMContentLoaded',badge);if(document.readyState!=='loading')badge();
-    window.dispatchEvent(new Event('studio-role'));
-  }
+  function finish(r){window.studioRole=r;window.__dev=(r==='dev');try{localStorage.setItem('studio-role',r);}catch(e){}gate.style.display='none';badge();}
   function badge(){
     if(document.getElementById('role-badge'))return;
-    var host=document.querySelector('.scene-info-right');if(!host)return;
-    var b=document.createElement('span');b.id='role-badge';b.title='Click to sign out';
-    b.textContent=window.studioRole==='dev'?'DEV':'BETA';
+    var host=document.querySelector('.scene-info-right');if(!host){document.addEventListener('DOMContentLoaded',badge);return;}
+    var b=document.createElement('span');b.id='role-badge';b.title='Click to sign out';b.textContent=window.studioRole==='dev'?'DEV':'BETA';
     b.style.cssText='cursor:pointer;padding:1px 7px;border-radius:9px;font-size:10px;font-weight:700;color:#fff;background:'+(window.studioRole==='dev'?'#b5532b':'#4772b3');
     b.onclick=function(){try{localStorage.removeItem('studio-role');}catch(e){}location.reload();};
     host.insertBefore(b,host.firstChild);
@@ -2154,12 +2147,12 @@ window.__rwLock=false;
               </select>
               <div class="sculpt-hdr-num" title="Brush Radius (F)">
                 <span>Radius</span>
-                <input id="sculpt-header-radius" type="number" min="5" max="250" value="35" onchange="updateBrushRadius(this.value)">
+                <input id="sculpt-header-radius" type="number" min="1" max="500" value="35" onchange="updateBrushRadius(this.value)">
                 <span>px</span>
               </div>
               <div class="sculpt-hdr-num" title="Brush Strength (Shift+F)">
                 <span>Strength</span>
-                <input id="sculpt-header-strength" type="number" min="0" max="2" step="0.05" value="0.500" onchange="updateSculptStrengthFloat(this.value)">
+                <input id="sculpt-header-strength" type="number" min="0" max="10" step="0.05" value="0.500" onchange="updateSculptStrengthFloat(this.value)">
               </div>
               <div class="sculpt-hdr-sym">
                 <button id="sculpt-dir-add" class="active" onclick="setSculptDirection('ADD')" title="Add (+)">+</button>
@@ -7568,7 +7561,7 @@ function applySculptStroke(sx, sy, width, height, e) {
     const hit = sculptRaycast(obj, inv, ro, rd);
     if (!hit) return;
     S.first = false; S.lastX = sx; S.lastY = sy;
-    for (const mir of S.mirrors) { const c = [hit.local[0] * mir[0], hit.local[1] * mir[1], hit.local[2] * mir[2]]; sculptDab(S, c, mir, eff, A, dirSign, [0, 0, 0], e); }
+    for (const sm of sculptSymCenters(S, hit.local)) { sculptDab(S, sm.c, sm.mir, eff, A, dirSign, [0, 0, 0], e); }
     sculptComputeVertexNormals(T);
     changed = true;
   }
@@ -12122,10 +12115,10 @@ function delKey(){const o=objs().find(x=>x.id===state.selectedId);if(!o)return;c
 /* ---------- sculpt: F / Shift+F brush adjust ---------- */
 let adj=null;
 function startAdjust(kind){if(state.interactionMode!=='SCULPT')return;adj={kind,x:lastM.x,r0:sculptState.radius,s0:sculptState.strength};T((kind==='r'?'Brush radius':'Brush strength')+': move the mouse, click to confirm, Esc to cancel');}
-window.addEventListener('mousemove',e=>{if(!adj)return;const dx=e.clientX-adj.x;if(adj.kind==='r')sculptState.radius=Math.max(4,Math.min(400,Math.round(adj.r0+dx*0.6)));else sculptState.strength=Math.max(0.02,Math.min(1,adj.s0+dx/400));
+window.addEventListener('mousemove',e=>{if(!adj)return;const dx=e.clientX-adj.x;if(adj.kind==='r')sculptState.radius=Math.max(1,Math.min(500,Math.round(adj.r0+dx*0.6)));else sculptState.strength=Math.max(0,Math.min(10,adj.s0+dx/400));
   if(typeof syncSculptHeaderUI==='function')syncSculptHeaderUI();e.stopImmediatePropagation();},true);
 window.addEventListener('mousedown',e=>{if(!adj)return;adj=null;e.stopImmediatePropagation();e.preventDefault();T('Brush setting confirmed');},true);
-function brushRadius(f){sculptState.radius=Math.max(4,Math.min(400,Math.round(sculptState.radius*f)));if(typeof syncSculptHeaderUI==='function')syncSculptHeaderUI();T('Brush radius '+sculptState.radius+' px');}
+function brushRadius(f){sculptState.radius=Math.max(1,Math.min(500,Math.round(sculptState.radius*f)));if(typeof syncSculptHeaderUI==='function')syncSculptHeaderUI();T('Brush radius '+sculptState.radius+' px');}
 /* ---------- key dispatcher ---------- */
 const NAME=c=>{if(/^Key[A-Z]$/.test(c))return c[3];if(/^Digit\d$/.test(c))return c[5];if(/^Numpad\d$/.test(c))return 'Num'+c[6];
   return {NumpadAdd:'Num+',NumpadSubtract:'Num-',NumpadDecimal:'Num.',NumpadDivide:'Num/',NumpadMultiply:'Num*',Period:'.',Comma:',',Backquote:'`',BracketLeft:'[',BracketRight:']',ArrowLeft:'Left',ArrowRight:'Right',ArrowUp:'Up',ArrowDown:'Down',Space:'Space',Tab:'Tab',Escape:'Esc',Delete:'Delete',Backspace:'Backspace',Home:'Home',End:'End',PageUp:'PageUp',PageDown:'PageDown',Enter:'Enter',Minus:'-',Equal:'='}[c]||c;};
@@ -12173,7 +12166,7 @@ K('ALL','Num0',()=>toggleCameraView());K('ALL','Ctrl+Num0',()=>setActiveCameraFr
 /* edit-mode extras handled in the Edit Mode script; leftovers fall through */
 /* sculpt */
 K('SCULPT','F',()=>startAdjust('r'));K('SCULPT','Shift+F',()=>startAdjust('s'));K('SCULPT','[',()=>brushRadius(0.9));K('SCULPT',']',()=>brushRadius(1.1));
-K('SCULPT','Ctrl+R',()=>{subdivideSelectedMesh();});K('SCULPT','Alt+S',()=>{smoothEntireMesh();});K('SCULPT','S',()=>{selectBrush(null,'Smooth');T('Smooth brush');});K('SCULPT','M|B|Ctrl+M|Alt+M|Ctrl+I',na('Masking','mask brushes are not implemented'));K('SCULPT','H|Shift+H|Alt+H',na('Sculpt hide / face sets','face sets are not implemented'));K('SCULPT','Ctrl+F|Alt+W',na('This sculpt shortcut'));
+K('SCULPT','Ctrl+R',()=>{subdivideSelectedMesh();});K('SCULPT','Alt+S',()=>{smoothEntireMesh();});K('SCULPT','S',()=>{selectBrush(null,'Smooth');T('Smooth brush');});K('SCULPT','M',()=>{selectBrush(null,'Mask');});K('SCULPT','Ctrl+I',()=>SculptPlus.maskInvert());K('SCULPT','Alt+M',()=>SculptPlus.maskClear());K('SCULPT','B|Ctrl+M',na('Box / lasso mask','box masking is not implemented'));K('SCULPT','H|Shift+H|Alt+H',na('Sculpt hide / face sets','face sets are not implemented'));K('SCULPT','Ctrl+F|Alt+W',na('This sculpt shortcut'));
 window.addEventListener('keydown',e=>{
   const tag=(e.target&&e.target.tagName)||'';if(/INPUT|TEXTAREA|SELECT/.test(tag)||e.isComposing)return;
   if(state.modalAction||(window.BoneSys&&BoneSys.modal)||(window.EditMesh&&EditMesh.modal)||adj||box)return;
@@ -13843,6 +13836,180 @@ window.setFrame=function(){const r=origSetFrame.apply(this,arguments);if(cur&&cu
 window.__workspaces2=true;
 })();
 
+</script>
+
+<script>
+/* ===== Sculpt+ ===== */
+(function(){
+'use strict';
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const $=id=>document.getElementById(id);
+const sst=sculptState;
+const smooth=t=>t*t*(3-2*t);
+const FALL={
+  'Smooth':x=>smooth(1-x),
+  'Smoother':x=>{const t=1-x;return t*t*t*(t*(t*6-15)+10);},
+  'Sphere':x=>Math.sqrt(Math.max(0,1-x*x)),
+  'Root':x=>Math.sqrt(Math.max(0,1-x)),
+  'Sharp':x=>{const t=1-x;return t*t;},
+  'Linear':x=>1-x,
+  'Sharper':x=>{const t=1-x;return t*t*t;},
+  'Inverse Square':x=>0.5*(smooth(1-x)+Math.sqrt(Math.max(0,1-x*x))),
+  'Constant':x=>1
+};
+sst.falloff=sst.falloff||'Smooth';
+window.sculptFalloff=function(t){const x=clamp(1-t,0,1);return (FALL[sst.falloff]||FALL.Smooth)(x);};
+function buildFalloffPopover(){
+  const p=$('popover-sculpt-falloff');if(!p)return;
+  p.innerHTML='<div style="padding:3px 12px;font-size:10px;font-weight:600;color:#bbb;">Falloff Curve Preset</div><div class="dropdown-sep"></div>'+
+    Object.keys(FALL).map(k=>'<div class="dropdown-item" onclick="SculptPlus.setFalloff(\''+k+'\')">'+(sst.falloff===k?'\u25CF ':'\u25CB ')+k+'</div>').join('');
+}
+window.updateBrushRadius=function(v){sst.radius=clamp(parseFloat(v)||50,1,500);syncSculptHeaderUI();const r=$('sculpt-cursor-ring');if(r){r.style.width=sst.radius*2+'px';r.style.height=sst.radius*2+'px';}};
+window.updateSculptStrengthFloat=function(v){const n=parseFloat(v);sst.strength=clamp(isFinite(n)?n:0.5,0,10);syncSculptHeaderUI();showToast('Sculpt Strength: '+sst.strength.toFixed(2));};
+window.updateBrushStrength=function(v){const n=parseFloat(v);sst.strength=clamp(isFinite(n)?n:0.5,0,10);syncSculptHeaderUI();};
+const origBuild=window.sculptBuildTopology, origGather=window.sculptGather;
+window.sculptBuildTopology=function(obj){
+  const T=origBuild(obj);T._obj=obj;T._mu=null;
+  if(obj._mask&&obj._mask.length===T.nc){const mu=new Float32Array(T.nu);for(let c=0;c<T.nc;c++){const v=obj._mask[c],u=T.map[c];if(v>mu[u])mu[u]=v;}T._mu=mu;}
+  return T;};
+window.sculptGather=function(T,c,R){
+  const g=origGather(T,c,R);const mu=T._mu;
+  if(mu&&!window.__maskPainting){for(let k=0;k<g.idx.length;k++)g.wt[k]*=(1-mu[g.idx[k]]);}
+  return g;};
+let maskVer=0;
+function maskWriteBack(T){
+  const o=T._obj;if(!o)return;if(!o._mask||o._mask.length!==T.nc)o._mask=new Float32Array(T.nc);
+  for(let c=0;c<T.nc;c++)o._mask[c]=T._mu[T.map[c]];maskVer++;}
+function maskOp(fn,msg){
+  const o=getSelectedObject();if(!o||!o.basePositions||!o.basePositions.length){showToast('Select a mesh first');return;}
+  pushUndoSnapshot();const n=o.basePositions.length/3;
+  if(!o._mask||o._mask.length!==n)o._mask=new Float32Array(n);
+  fn(o._mask,n);if(!o._mask.some(v=>v>0.001))o._mask=null;maskVer++;state.needsRender=true;showToast(msg);}
+const origDab=window.sculptDab;
+const nrm=v=>{const l=Math.hypot(v[0],v[1],v[2])||1;return [v[0]/l,v[1]/l,v[2]/l];};
+const crs=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+function strokeDir(S,c,mir,aN){
+  S._pv=S._pv||{};const key=mir.join(',');const pv=S._pv[key];S._pv[key]=c.slice();
+  let d=pv?[c[0]-pv[0],c[1]-pv[1],c[2]-pv[2]]:null;let moved=0;
+  if(d){const dn=d[0]*aN[0]+d[1]*aN[1]+d[2]*aN[2];d=[d[0]-aN[0]*dn,d[1]-aN[1]*dn,d[2]-aN[2]*dn];moved=Math.hypot(d[0],d[1],d[2]);}
+  if(!d||moved<1e-7){d=crs(aN,Math.abs(aN[2])<0.9?[0,0,1]:[1,0,0]);moved=0;}
+  return {dir:nrm(d),moved};}
+function rot(v,axis,a){const c=Math.cos(a),s=Math.sin(a),k=nrm(axis),d=v[0]*k[0]+v[1]*k[1]+v[2]*k[2],x=crs(k,v);
+  return [v[0]*c+x[0]*s+k[0]*d*(1-c),v[1]*c+x[1]*s+k[1]*d*(1-c),v[2]*c+x[2]*s+k[2]*d*(1-c)];}
+window.sculptDab=function(S,c,mir,brush,A,dirSign,delta,e){
+  const T=S.T,up=T.upos,vN=T.vN,R=S.R,str=Math.abs(sst.strength);
+  if(brush==='Mask'){
+    window.__maskPainting=true;const set=origGather(T,c,R);window.__maskPainting=false;
+    if(!T._mu)T._mu=new Float32Array(T.nu);const mu=T._mu,idx=set.idx,wt=set.wt;
+    const sgn=(dirSign>=0?1:-1);
+    for(let k=0;k<idx.length;k++){const v=idx[k];mu[v]=clamp(mu[v]+wt[k]*Math.min(1,str)*0.5*sgn,0,1);}
+    maskWriteBack(T);return;}
+  if(brush==='Clay Strips'||brush==='Clay Thumb'){
+    const set0=origGather(T,c,R*1.3);if(!set0.idx.length)return;
+    const fr0=sculptAreaFrame(T,set0);const aN=fr0.n;const sd=strokeDir(S,c,mir,aN);const dir=sd.dir,perp=nrm(crs(aN,dir));
+    const mu=T._mu;const idx=[],wt=[];
+    for(let k=0;k<set0.idx.length;k++){const v=set0.idx[k],i=v*3;const dx=up[i]-c[0],dy=up[i+1]-c[1],dz=up[i+2]-c[2];
+      const a=Math.abs(dx*dir[0]+dy*dir[1]+dz*dir[2])/R,b=Math.abs(dx*perp[0]+dy*perp[1]+dz*perp[2])/R;
+      const m=brush==='Clay Strips'?Math.pow(Math.pow(a,4)+Math.pow(b,4),0.25):Math.hypot(a,b);
+      if(m>=1)continue;let w=sculptFalloff(1-m);if(mu)w*=(1-mu[v]);if(w<=1e-5)continue;idx.push(v);wt.push(w);}
+    if(!idx.length)return;
+    const set={idx,wt},fr=sculptAreaFrame(T,set);const n=fr.n;const off=brush==='Clay Strips'?0.9:0.6;
+    const q=[fr.c[0]+n[0]*A*off,fr.c[1]+n[1]*A*off,fr.c[2]+n[2]*A*off];
+    const gain=brush==='Clay Strips'?0.55:0.4;
+    for(let k=0;k<idx.length;k++){const i=idx[k]*3,w=wt[k];const d=(up[i]-q[0])*n[0]+(up[i+1]-q[1])*n[1]+(up[i+2]-q[2])*n[2];
+      const bb=Math.min(1,w*(gain+str*0.45));up[i]-=n[0]*d*bb;up[i+1]-=n[1]*d*bb;up[i+2]-=n[2]*d*bb;
+      if(brush==='Clay Thumb'&&sd.moved>0){const f=w*0.5*Math.min(1,str);up[i]+=dir[0]*sd.moved*f;up[i+1]+=dir[1]*sd.moved*f;up[i+2]+=dir[2]*sd.moved*f;}}
+    return;}
+  if(brush==='Multi-plane Scrape'){
+    const set=sculptGather(T,c,R);if(!set.idx.length)return;const fr=sculptAreaFrame(T,set);const aN=fr.n;
+    const sd=strokeDir(S,c,mir,aN);const th=Math.PI/3;
+    const n1=nrm(rot(aN,sd.dir,th)),n2=nrm(rot(aN,sd.dir,-th));const sg=dirSign>=0?1:-1;
+    for(let k=0;k<set.idx.length;k++){const i=set.idx[k]*3,w=set.wt[k];const rx=up[i]-fr.c[0],ry=up[i+1]-fr.c[1],rz=up[i+2]-fr.c[2];
+      const d1=(rx*n1[0]+ry*n1[1]+rz*n1[2])*sg,d2=(rx*n2[0]+ry*n2[1]+rz*n2[2])*sg;const dm=Math.max(d1,d2);if(dm<=0)continue;
+      const n=d1>=d2?n1:n2;const bb=Math.min(1,w*(0.3+str*0.7));up[i]-=n[0]*dm*sg*bb;up[i+1]-=n[1]*dm*sg*bb;up[i+2]-=n[2]*dm*sg*bb;}
+    return;}
+  if(brush==='Slide Relax'){
+    const set=sculptGather(T,c,R);const idx=set.idx,wt=set.wt;const s=Math.min(1,0.25+str*0.75),nbS=T.nbStart,nbL=T.nbList,out=new Float32Array(idx.length*3);
+    for(let k=0;k<idx.length;k++){const v=idx[k],i=v*3,a=nbS[v],b=nbS[v+1];if(b===a){out[k*3]=up[i];out[k*3+1]=up[i+1];out[k*3+2]=up[i+2];continue;}
+      let sx=0,sy=0,sz=0;for(let j=a;j<b;j++){const o=nbL[j]*3;sx+=up[o];sy+=up[o+1];sz+=up[o+2];}const n=b-a;
+      let dx=sx/n-up[i],dy=sy/n-up[i+1],dz=sz/n-up[i+2];const dn=dx*vN[i]+dy*vN[i+1]+dz*vN[i+2];dx-=vN[i]*dn;dy-=vN[i+1]*dn;dz-=vN[i+2]*dn;
+      const w=Math.min(1,wt[k]*s);out[k*3]=up[i]+dx*w;out[k*3+1]=up[i+1]+dy*w;out[k*3+2]=up[i+2]+dz*w;}
+    for(let k=0;k<idx.length;k++){const i=idx[k]*3;up[i]=out[k*3];up[i+1]=out[k*3+1];up[i+2]=out[k*3+2];}
+    return;}
+  return origDab(S,c,mir,brush,A,dirSign,delta,e);
+};
+['Clay Strips','Clay Thumb','Multi-plane Scrape','Slide Relax'].forEach(k=>{delete SCULPT_ALIAS[k];});
+const ui=SCULPT_UNSUPPORTED.indexOf('Mask');if(ui>=0)SCULPT_UNSUPPORTED.splice(ui,1);
+sst.radialX=sst.radialX||1;sst.radialY=sst.radialY||1;sst.radialZ=sst.radialZ||1;
+window.sculptSymCenters=function(S,local){
+  const out=[];
+  for(const mir of S.mirrors){
+    let lists=[[local[0]*mir[0],local[1]*mir[1],local[2]*mir[2]]];
+    [['radialX',[1,0,0]],['radialY',[0,1,0]],['radialZ',[0,0,1]]].forEach(([k,ax])=>{
+      const n=Math.max(1,Math.min(32,parseInt(sst[k],10)||1));if(n<2)return;
+      const nx=[];lists.forEach(c=>{for(let j=0;j<n;j++)nx.push(rot(c,ax,2*Math.PI*j/n));});lists=nx;});
+    lists.forEach(c=>out.push({c,mir}));
+  }
+  return out;};
+let mcv=null,lastKey='';
+function ensureOverlay(){
+  if(mcv)return mcv;const host=$('canvas-container');if(!host)return null;
+  mcv=document.createElement('canvas');mcv.id='mask-overlay';mcv.style.cssText='position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:4';
+  host.insertBefore(mcv,$('vp-overlay-info')||null);return mcv;}
+function loop(){
+  requestAnimationFrame(loop);
+  const o=state.interactionMode==='SCULPT'?getSelectedObject():null;
+  const has=!!(o&&o._mask);
+  if(!has){if(mcv&&lastKey!==''){mcv.getContext('2d').clearRect(0,0,mcv.width,mcv.height);lastKey='';}return;}
+  const cv=ensureOverlay();if(!cv)return;const r=cv.getBoundingClientRect();const W=Math.round(r.width),H=Math.round(r.height);if(W<4||H<4)return;
+  const key=[maskVer,W,H,state.camYaw,state.camPitch,state.camDistance,state.camTarget.join(),state.isOrtho,state.focalLength,state.viewCam,o.pos.join(),o.rot.join(),o.scl.join(),o.basePositions.length,state.frame].join('|');
+  if(key===lastKey)return;lastKey=key;
+  if(cv.width!==W||cv.height!==H){cv.width=W;cv.height=H;}
+  const x=cv.getContext('2d');x.clearRect(0,0,W,H);
+  const aspect=Math.max(0.1,canvas.width/Math.max(1,canvas.height));const vp=getViewProjMatrix(aspect).viewProj;const m=Mat4.compose(o.pos,o.rot,o.scl);
+  const p=o.basePositions,mk=o._mask,n=mk.length;let cnt=0;for(let c=0;c<n;c++)if(mk[c]>0.02)cnt++;
+  const step=Math.max(1,Math.floor(cnt/40000)),sz=clamp(1.3*Math.sqrt(W*H*0.09/Math.max(1,cnt/step)),3,22);
+  let seen=0;
+  for(let c=0;c<n;c++){const a=mk[c];if(a<=0.02)continue;if((seen++)%step)continue;
+    const lx=p[c*3],ly=p[c*3+1],lz=p[c*3+2];
+    const wx=m[0]*lx+m[4]*ly+m[8]*lz+m[12],wy=m[1]*lx+m[5]*ly+m[9]*lz+m[13],wz=m[2]*lx+m[6]*ly+m[10]*lz+m[14];
+    const cx=vp[0]*wx+vp[4]*wy+vp[8]*wz+vp[12],cy=vp[1]*wx+vp[5]*wy+vp[9]*wz+vp[13],cw=vp[3]*wx+vp[7]*wy+vp[11]*wz+vp[15];
+    if(cw<=0.0001)continue;const sx=(cx/cw*0.5+0.5)*W,sy=(1-(cy/cw*0.5+0.5))*H;
+    x.fillStyle='rgba(18,18,18,'+(a*0.72).toFixed(3)+')';x.beginPath();x.arc(sx,sy,sz*0.5,0,6.2832);x.fill();}
+}
+requestAnimationFrame(loop);
+function buildOptions(){
+  const p=$('popover-sculpt-options');if(!p||p.dataset.sp)return;p.dataset.sp='1';
+  const mk=(ax)=>'<label class="popover-chk-row" onclick="event.stopPropagation()"><span>Radial '+ax+'</span><input type="number" min="1" max="32" value="1" style="width:46px" onchange="SculptPlus.setRadial(\''+ax+'\',this.value)"></label>';
+  p.insertAdjacentHTML('beforeend','<div class="dropdown-sep"></div><div style="padding:3px 12px;font-size:10px;font-weight:600;color:#bbb;">Radial Symmetry (count)</div>'+mk('X')+mk('Y')+mk('Z')+
+    '<div class="dropdown-sep"></div><div style="padding:3px 12px;font-size:10px;font-weight:600;color:#bbb;">Mask</div><div class="dropdown-item" onclick="SculptPlus.maskInvert()">Invert Mask <span class="shortcut-hint">Ctrl+I</span></div><div class="dropdown-item" onclick="SculptPlus.maskClear()">Clear Mask <span class="shortcut-hint">Alt+M</span></div><div class="dropdown-item" onclick="SculptPlus.maskSmooth(1)">Smooth Mask</div><div class="dropdown-item" onclick="SculptPlus.maskSmooth(-1)">Sharpen Mask</div>');
+}
+window.SculptPlus={
+  setFalloff(k){sst.falloff=k;buildFalloffPopover();showToast('Falloff: '+k);},
+  setRadial(ax,n){sst['radial'+ax]=clamp(parseInt(n,10)||1,1,32);showToast('Radial '+ax+': '+sst['radial'+ax]);},
+  maskInvert(){maskOp((mk,n)=>{for(let i=0;i<n;i++)mk[i]=1-mk[i];},'Mask inverted');},
+  maskClear(){const o=getSelectedObject();if(o){o._mask=null;maskVer++;state.needsRender=true;showToast('Mask cleared');}},
+  maskSmooth(dir){const o=getSelectedObject();if(!o||!o._mask){showToast('No mask');return;}
+    const T=sculptBuildTopology(o);if(!T._mu)return;const mu=T._mu,out=new Float32Array(T.nu);
+    for(let v=0;v<T.nu;v++){const a=T.nbStart[v],b=T.nbStart[v+1];let s=mu[v],n=1;for(let j=a;j<b;j++){s+=mu[T.nbList[j]];n++;}out[v]=s/n;}
+    for(let v=0;v<T.nu;v++)mu[v]=dir>0?out[v]:clamp((mu[v]-0.5)*1.6+0.5,0,1);
+    pushUndoSnapshot();maskWriteBack(T);state.needsRender=true;showToast(dir>0?'Mask smoothed':'Mask sharpened');}
+};
+function setTab(name,on,title){
+  const b=document.querySelector('.prop-tab-btn[data-tab="'+name+'"]');if(!b)return;
+  if(title)b.title=title;const show=on?'':'none';
+  if(b.style.display!==show){b.style.display=show;if(!on&&b.classList.contains('active')&&window.openPropTab)openPropTab('OBJECT');}}
+setInterval(()=>{
+  const o=getSelectedObject();
+  setTab('CAMERA',!!(o&&o.entityType==='CAMERA'),'Object Data Properties (Camera)');
+  const armature=!!(window.BS&&BS.bones&&BS.bones.some(b=>!b.removed));
+  setTab('BONES',armature,'Object Data Properties (Armature / Bones)');
+},250);
+const hdrR=$('sculpt-header-radius'),hdrS=$('sculpt-header-strength');
+if(hdrR){hdrR.min=1;hdrR.max=500;}if(hdrS){hdrS.max=10;hdrS.step=0.05;}
+buildFalloffPopover();buildOptions();
+window.__sculptPlus=true;
+})();
 </script>
 </body>
 </html>
