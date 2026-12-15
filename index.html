@@ -10062,6 +10062,18 @@ function cyclesWorkerBody() {
     B = { nb: new Float32Array(nb), ni: new Int32Array(ni), tv, order: idx, nodes: ni.length / 3 };
   }
 
+  // alpha cut-out (grass cards, leaves): mirrors the viewport's `texture.a < alphaCut -> discard`
+  function alphaPass(i, u, v) {
+    const tri = B.order[i]; const M = S.mats[S.M[tri]];
+    if (!(M.alphaCut > 0) || M.tex < 0) return true;
+    const T = S.texs[M.tex]; if (!T) return true;
+    const o6 = tri * 6, w0 = 1 - u - v;
+    const uu = w0 * S.UV[o6] + u * S.UV[o6 + 2] + v * S.UV[o6 + 4];
+    const vv = w0 * S.UV[o6 + 1] + u * S.UV[o6 + 3] + v * S.UV[o6 + 5];
+    const fu = uu - Math.floor(uu), fv = vv - Math.floor(vv);
+    const x = Math.min(T.w - 1, (fu * T.w) | 0), y = Math.min(T.h - 1, ((1 - fv) * T.h) | 0);
+    return T.data[(y * T.w + x) * 4 + 3] / 255 >= M.alphaCut;
+  }
   // hit record
   let hT = 0, hTri = -1, hU = 0, hV = 0;
   const stack = new Int32Array(96);
@@ -10095,7 +10107,7 @@ function cyclesWorkerBody() {
           const qx = ty * e1z - tz * e1y, qy = tz * e1x - tx * e1z, qz = tx * e1y - ty * e1x;
           const v = (dx * qx + dy * qy + dz * qz) * id; if (v < 0 || u + v > 1) continue;
           const t = (e2x * qx + e2y * qy + e2z * qz) * id;
-          if (t > 1e-5 && t < tBest) { tBest = t; hT = t; hTri = i; hU = u; hV = v; found = true; if (anyHit) return true; }
+          if (t > 1e-5 && t < tBest) { if (S.hasCut && !alphaPass(i, u, v)) continue; tBest = t; hT = t; hTri = i; hU = u; hV = v; found = true; if (anyHit) return true; }
         }
       } else {
         const axis = ni[n3 + 2]; const right = ni[n3], left = node + 1;
@@ -10421,7 +10433,7 @@ function cycSceneSignature() {
       const p = o.positions; const n = p.length;
       s += o.id + ':' + o.pos.map(v => v.toFixed(4)) + ',' + o.rot.map(v => v.toFixed(3)) + ',' + o.scl.map(v => v.toFixed(4)) + '|' + o.colorHex + (o.metallic || 0) + (o.roughness ?? .5) + (o.specular ?? .5) + (o.emission || 0) + '|' + n + ':';
       for (let k = 0; k < 12; k++) s += p[Math.floor(k * (n - 1) / 11)].toFixed(3) + ',';
-      s += (o.textureDataUrl ? o.textureDataUrl.length : 0) + ';';
+      s += (o.textureDataUrl ? o.textureDataUrl.length : 0) + 'a' + (o.alphaCut || 0) + ';';
     } else if (o.entityType === 'LIGHT') {
       s += 'L' + o.id + o.lightType + o.pos.map(v => v.toFixed(3)) + o.rot.map(v => v.toFixed(2)) + o.lightColor + o.lightEnergy + o.lightRadius + o.useShadow + ';';
     }
@@ -10446,7 +10458,7 @@ function cycBuildPacket() {
     const t = cycGetTexture(o);
     if (t) { if (!texIndex.has(o.textureDataUrl)) { texIndex.set(o.textureDataUrl, texs.length); texs.push(t); } texI = texIndex.get(o.textureDataUrl); }
     const mi = mats.length;
-    mats.push({ base: rgbLin(o.colorRgb), metallic: o.metallic || 0, rough: o.roughness ?? 0.5, spec: o.specular ?? 0.5, emission: o.emission || 0, tex: texI });
+    mats.push({ base: rgbLin(o.colorRgb), metallic: o.metallic || 0, rough: o.roughness ?? 0.5, spec: o.specular ?? 0.5, emission: o.emission || 0, tex: texI, alphaCut: (texI >= 0 ? (o.alphaCut || 0) : 0) });
     for (let t3 = 0; t3 < cnt; t3++) {
       M[ti] = mi;
       for (let v = 0; v < 3; v++) {
@@ -10471,7 +10483,7 @@ function cycBuildPacket() {
     return { type: L.typeInt, pos: L.pos, dir: L.dir, color: L.color, power: L.power, radius: L.radius, spot: [Math.cos(half), Math.max(0.001, (L.spotBlend ?? 0.15) * (1 - Math.cos(half)))] };
   });
   if (!mats.length) mats.push({ base: [0.8, 0.8, 0.8], metallic: 0, rough: 0.5, spec: 0.5, emission: 0, tex: -1 });
-  return { type: 'scene', sceneId: ++Cyc.sceneId, P, N, UV, M, mats, texs, lights: lp, world: worldRadiance(), tris: nt };
+  return { type: 'scene', sceneId: ++Cyc.sceneId, P, N, UV, M, mats, texs, lights: lp, world: worldRadiance(), tris: nt, hasCut: mats.some(m => m.alphaCut > 0) };
 }
 
 function cycSettings() {
@@ -10713,6 +10725,8 @@ function renderSnapshot() {
   if (!camObj) showToast('No scene camera — rendering from the viewport (add a Camera to frame the shot)');
   if (re.engine === 'CYCLES') {
     if (!cycEnsureWorkers() || !Cyc.floatOK) { showToast('Cycles needs Web Workers and float textures; falling back to Eevee'); re.engine = 'EEVEE'; syncRenderEngineUI(); return renderSnapshot(); }
+    if (gpuMeshes().some(o => o.textureDataUrl && !cycGetTexture(o)) && (renderSnapshot._w = (renderSnapshot._w || 0) + 1) < 40) { showToast('Loading textures for Cycles...'); setTimeout(renderSnapshot, 250); return; }
+    renderSnapshot._w = 0;
     Cyc.sceneSig = ''; // force rebuild on return to viewport
     Cyc.mode = 'final'; Cyc.sceneId++;
     const packet = cycBuildPacket(); packet.sceneId = Cyc.sceneId;
@@ -11015,6 +11029,7 @@ requestAnimationFrame(mainLoop);
     document.getElementById('ad-go').onclick=()=>{if(!mt)return;const s=+document.getElementById('ad-s').value||1,e=+document.getElementById('ad-e').value||250,f=+document.getElementById('ad-f').value||24;runAnim(mt,s,Math.max(s,e),f,d);};
   };
   function runAnim(mt,s,e,fps,dlg){
+    if(state.renderEngine&&state.renderEngine.engine==='CYCLES'&&typeof cycEnsureWorkers==='function'&&cycEnsureWorkers()&&Cyc.floatOK)return runAnimCycles(mt,s,e,fps,dlg);
     state.isPlaying=false;const stream=canvas.captureStream(fps);const chunks=[];
     rec=new MediaRecorder(stream,{mimeType:mt,videoBitsPerSecond:12e6});
     rec.ondataavailable=ev=>{if(ev.data.size)chunks.push(ev.data);};
@@ -11024,6 +11039,33 @@ requestAnimationFrame(mainLoop);
       setFrame(f);state.needsRender=true;document.getElementById('ad-m').textContent='Frame '+f+' / '+e;
       if(f>=e){setTimeout(()=>rec.stop(),300);return;}f++;setTimeout(step,1000/fps);};
     step();
+  }
+
+  /* ---- Cycles animation: every frame is path-traced to the full sample count, then written to the video ---- */
+  async function runAnimCycles(mt,s,e,fps,dlg){
+    state.isPlaying=false;const re=state.renderEngine;const {w,h}=getFinalSize();const samples=Math.max(1,re.renderSamples);const den=re.cyclesRenderDenoise!==false;
+    const msg=document.getElementById('ad-m');const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+    const out=document.createElement('canvas');out.width=w;out.height=h;const octx=out.getContext('2d');octx.fillStyle='#000';octx.fillRect(0,0,w,h);
+    const stream=out.captureStream(0);const track=stream.getVideoTracks()[0];const chunks=[];
+    rec=new MediaRecorder(stream,{mimeType:mt,videoBitsPerSecond:12e6});
+    rec.ondataavailable=ev=>{if(ev.data.size)chunks.push(ev.data);};
+    rec.onstop=()=>{if(rec.__cancel)return;const ext=mt.includes('mp4')?'mp4':'webm';dl(new Blob(chunks,{type:mt.split(';')[0]}),'animation.'+ext);showToast('Saved animation.'+ext);dlg.remove();};
+    for(let k=0;k<50&&gpuMeshes().some(o=>o.textureDataUrl&&!cycGetTexture(o));k++){msg.textContent='Loading textures...';await sleep(200);}
+    rec.start();rec.pause();const t0=performance.now();
+    for(let f=s;f<=e;f++){
+      if(!rec||rec.state==='inactive'||rec.__cancel)break;
+      setFrame(f);const cam=getRenderCameraData(w/h);
+      Cyc.mode='final';Cyc.sceneId++;const packet=cycBuildPacket();packet.sceneId=Cyc.sceneId;
+      Cyc.w=w;Cyc.h=h;Cyc.target=samples;Cyc.cam=cam;Cyc.camPacket=cycCamPacket(cam);Cyc.settingsPacket=cycSettings();
+      Cyc.sum=new Float32Array(w*h*3);Cyc.samples=0;Cyc.aovA=null;Cyc.active=true;Cyc.doneFlag=false;
+      await new Promise(res=>{Cyc.onDone=res;Cyc.onProgress=()=>{msg.textContent='Cycles frame '+f+' / '+e+' - sample '+Cyc.samples+' / '+samples;};cycSendScene(packet);});
+      if(rec.__cancel)break;
+      cycUpload(cycResolve(den),w,h);tonemapTexToCanvas(Cyc.tex,w,h,out);
+      rec.resume();track.requestFrame();await sleep(1000/fps);track.requestFrame();await sleep(20);rec.pause();
+      const el=(performance.now()-t0)/(f-s+1);msg.textContent='Frame '+f+' / '+e+' done - about '+fmtTime(el*(e-f))+' left';
+    }
+    Cyc.onProgress=null;Cyc.onDone=null;Cyc.active=false;Cyc.mode='viewport';Cyc.sceneSig='';state.needsRender=true;
+    if(rec&&rec.state!=='inactive'&&!rec.__cancel){rec.resume();setTimeout(()=>rec.stop(),100);}
   }
 
   /* ---- Shortcut cheat sheet ---- */
@@ -11140,7 +11182,7 @@ BS.removeBone=(i)=>{const b=BS.bones[i];if(!b||b.removed)return;b.removed=true;
   BS.sel=-1;BS.update();};
 BS.computePose=()=>{const done=new Array(BS.bones.length).fill(false);
   const go=(i,depth)=>{const b=BS.bones[i];if(done[i])return b.G;if(depth>512){b.G=M_id();return b.G;}
-    const R=b.rotM||eulerM(b.rot[0],b.rot[1],b.rot[2]);const lc=b.loc||[0,0,0];const Tm=M_id();Tm[12]=lc[0];Tm[13]=lc[1];Tm[14]=lc[2];const L=mmul(b.restLocal,mmul(Tm,R));
+    const R=b.rotM||eulerM(b.rot[0],b.rot[1],b.rot[2]);const lc=b.loc||[0,0,0];const Tm=M_id();Tm[12]=lc[0];Tm[13]=lc[1];Tm[14]=lc[2];const sc=b.scl;const RS=sc?mmul(R,new Float64Array([sc[0],0,0,0,0,sc[1],0,0,0,0,sc[2],0,0,0,0,1])):R;const L=mmul(b.restLocal,mmul(Tm,RS));
     b.G=b.parent>=0&&!BS.bones[b.parent].removed?mmul(go(b.parent,depth+1),L):L;done[i]=true;return b.G;};
   for(let i=0;i<BS.bones.length;i++)go(i,0);};
 BS.worldM=()=>{const o=BS.parentObj;if(o&&typeof state!=='undefined'&&state.objects.includes(o))return new Float64Array(Mat4.compose(o.pos,o.rot,o.scl));return M_id();};
@@ -14286,7 +14328,7 @@ function eulerM(rx,ry,rz){const cx=Math.cos(rx*D2R),sx=Math.sin(rx*D2R),cy=Math.
   const X=new Float64Array([1,0,0,0,0,cx,sx,0,0,-sx,cx,0,0,0,0,1]),Y=new Float64Array([cy,0,-sy,0,0,1,0,0,sy,0,cy,0,0,0,0,1]),Z=new Float64Array([cz,sz,0,0,-sz,cz,0,0,0,0,1,0,0,0,0,1]);return mmul(Z,mmul(Y,X));}
 const lin=m=>{const o=new Float64Array(m);o[12]=o[13]=o[14]=0;o[3]=o[7]=o[11]=0;o[15]=1;return o;};
 const RIG={mode:'OBJECT',sel:new Set(),active:false,display:'OCTA',names:false,axes:false,restPos:false,expanded:true,
-  wp:{radius:60,strength:0.5,mode:'ADD'},keys:{},modal:null,hist:[],ui:[],info:''};
+  wp:{radius:60,strength:0.5,mode:'ADD'},colls:[],collId:1,collVer:0,activeColl:-1,clip:null,autoKey:false,interp:'BEZIER',keys:{},modal:null,hist:[],ui:[],info:''};
 window.RIG=RIG;
 BS.sel=BS.sel==null?-1:BS.sel;
 Object.defineProperty(BS,'show',{get:()=>false,set:()=>{},configurable:true});
@@ -14294,8 +14336,8 @@ const live=()=>BS.bones.map((b,i)=>i).filter(i=>!BS.bones[i].removed);
 const B=i=>BS.bones[i];
 const Mw=()=>BS.worldM();
 /* ---------- undo history shared with the app's undo ---------- */
-function cloneBones(){return {sel:BS.sel,list:BS.bones.map(b=>{const o=Object.assign({},b);['restG','restLocal','bindInv','G','rotM'].forEach(k=>{if(b[k])o[k]=new Float64Array(b[k]);});['rot','tailLocal','loc'].forEach(k=>{if(b[k])o[k]=b[k].slice();});o.cons=b.cons?JSON.parse(JSON.stringify(b.cons)):undefined;return o;}),keys:JSON.parse(JSON.stringify(RIG.keys))};}
-function restoreBones(s){BS.bones.length=0;s.list.forEach(b=>BS.bones.push(b));BS.sel=s.sel;RIG.keys=JSON.parse(JSON.stringify(s.keys));RIG.sel=new Set([BS.sel].filter(i=>i>=0));BS.update();RIG.refresh();}
+function cloneBones(){return {sel:BS.sel,list:BS.bones.map(b=>{const o=Object.assign({},b);['restG','restLocal','bindInv','G','rotM'].forEach(k=>{if(b[k])o[k]=new Float64Array(b[k]);});['rot','tailLocal','loc','scl','colls'].forEach(k=>{if(b[k])o[k]=b[k].slice();});o.cons=b.cons?JSON.parse(JSON.stringify(b.cons)):undefined;return o;}),keys:JSON.parse(JSON.stringify(RIG.keys)),colls:JSON.parse(JSON.stringify(RIG.colls))};}
+function restoreBones(s){BS.bones.length=0;s.list.forEach(b=>BS.bones.push(b));BS.sel=s.sel;RIG.keys=JSON.parse(JSON.stringify(s.keys));if(s.colls)RIG.colls=JSON.parse(JSON.stringify(s.colls));RIG.collVer++;RIG.sel=new Set([BS.sel].filter(i=>i>=0));BS.update();RIG.refresh();}
 RIG.push=function(){RIG.hist.push({k:'rig',snap:cloneBones()});if(RIG.hist.length>60)RIG.hist.shift();};
 const _pus=window.pushUndoSnapshot;
 window.pushUndoSnapshot=function(){RIG.hist.push({k:'mesh'});if(RIG.hist.length>60)RIG.hist.shift();return _pus.apply(this,arguments);};
@@ -14371,7 +14413,7 @@ RIG.unbind=function(){const o=getSelectedObject();const e=BS.bound.find(x=>x.obj
 
 /* ---------- constraints + rest position ---------- */
 const baseCompute=BS.computePose;
-function solveCons(){
+function solveCons0(){
   BS.bones.forEach((b,i)=>{if(b.removed||!b.cons)return;b.cons.forEach(c=>{if(c.mute)return;
     if(c.type==='LIMIT'){const r=b.rot.slice();let ch=false;['X','Y','Z'].forEach((a,k)=>{if(c['use'+a]){const v=clamp(r[k],c['min'+a],c['max'+a]);if(v!==r[k]){r[k]=v;ch=true;}}});if(ch){b.rot=r;b.rotM=eulerM(r[0],r[1],r[2]);}}
     else if(c.type==='COPYROT'&&c.target!=null&&B(c.target)&&!B(c.target).removed&&c.target!==i){const t=B(c.target),inf=c.influence==null?1:c.influence,r=b.rot.slice();
@@ -14401,7 +14443,7 @@ RIG.clearKeys=function(){RIG.push();const L=RIG.sel.size?[...RIG.sel]:live();L.f
 function evalKeys(){let any=false;const f=state.frame;
   Object.keys(RIG.keys).forEach(k=>{const i=+k,arr=RIG.keys[k],b=B(i);if(!b||b.removed||!arr||!arr.length)return;any=true;let a=arr[0],c=arr[arr.length-1],lo,hi,t=0;
     if(f<=a.f){lo=hi=a;}else if(f>=c.f){lo=hi=c;}else{for(let q=0;q<arr.length-1;q++){if(f>=arr[q].f&&f<=arr[q+1].f){lo=arr[q];hi=arr[q+1];t=(f-lo.f)/Math.max(1,hi.f-lo.f);break;}}}
-    b.loc=[0,1,2].map(n=>lo.loc[n]+(hi.loc[n]-lo.loc[n])*t);b.rot=[0,1,2].map(n=>lo.rot[n]+(hi.rot[n]-lo.rot[n])*t);b.rotM=null;});
+    const tt=RIG.ease(t);b.loc=[0,1,2].map(n=>lo.loc[n]+(hi.loc[n]-lo.loc[n])*tt);b.rot=[0,1,2].map(n=>lo.rot[n]+(hi.rot[n]-lo.rot[n])*tt);if(lo.scl&&hi.scl)b.scl=[0,1,2].map(n=>lo.scl[n]+(hi.scl[n]-lo.scl[n])*tt);b.rotM=null;});
   if(any){BS.update();RIG.refreshValues();}}
 const _sf=window.setFrame;window.setFrame=function(){const r=_sf.apply(this,arguments);try{evalKeys();}catch(e){}return r;};
 const _rk=window.renderKeyframesUI;
@@ -14415,13 +14457,13 @@ function ensureCanvas(){if(cv)return true;const host=$('canvas-container');if(!h
 const P=(p,vp,w,h)=>projectWorldToScreen(p,vp,w,h);
 function shade(rgb,k){return 'rgb('+Math.round(rgb[0]*k)+','+Math.round(rgb[1]*k)+','+Math.round(rgb[2]*k)+')';}
 function boneColor(i){const sel=RIG.sel.has(i),act=BS.sel===i;
-  if(RIG.mode==='EDIT')return act?[255,205,120]:sel?[255,150,40]:[185,185,185];
-  if(RIG.mode==='POSE')return act?[160,225,255]:sel?[90,170,235]:[150,152,158];
+  if(RIG.mode==='EDIT')return act?[255,170,64]:sel?[255,133,0]:[200,200,200];
+  if(RIG.mode==='POSE')return act?[140,255,255]:sel?[80,200,255]:[200,200,200];
   if(RIG.mode==='WEIGHT')return act?[160,225,255]:[120,122,128];
   return RIG.active?[225,150,60]:[150,152,158];}
 RIG.worldHT=function(i){const b=B(i),M=Mw();return {h:mpt(M,[b.G[12],b.G[13],b.G[14]]),t:mpt(M,mpt(b.G,b.tailLocal)),x:(()=>{const m=mmul(M,b.G);return vnorm([m[0],m[1],m[2]]);})()};};
 function drawBone(i,vp,w,h,cam){
-  const b=B(i);if(b.hide)return null;const W=RIG.worldHT(i);const d=vsub(W.t,W.h),L=vlen(d);if(L<1e-6)return null;const y=vnorm(d);
+  const b=B(i);if(b.hide||RIG.collHidden(i))return null;const W=RIG.worldHT(i);const d=vsub(W.t,W.h),L=vlen(d);if(L<1e-6)return null;const y=vnorm(d);
   let x=vsub(W.x,vmul(y,vdot(W.x,y)));if(vlen(x)<1e-4)x=defaultX(y);x=vnorm(x);const z=vcross(x,y);
   const col=boneColor(i),sel=RIG.sel.has(i);const hp=P(W.h,vp,w,h),tp=P(W.t,vp,w,h);if(!hp||!tp||hp.ndcZ<=0||tp.ndcZ<=0)return null;
   const kind=RIG.display;const outline=sel||BS.sel===i?'rgba(255,255,255,.95)':'rgba(15,15,15,.9)';
@@ -14466,12 +14508,12 @@ function frame(){
   if(!ensureCanvas())return;const gc=$('gizmo-overlay-canvas');const r=gc.getBoundingClientRect();const w=Math.round(r.width),h=Math.round(r.height);if(w<4||h<4)return;
   if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h;lastKey='';}
   const aspect=Math.max(0.1,canvas.width/Math.max(1,canvas.height));const gv=getViewProjMatrix(aspect);const vp=gv.viewProj;
-  const key=[Array.prototype.join.call(vp,','),Mw().join(','),BS.ver,BS.sel,[...RIG.sel].join(),RIG.mode,RIG.display,RIG.names,RIG.axes,RIG.active,w,h,RIG.restPos,BS.bones.map(b=>b.hide?1:0).join('')].join('|');
+  const key=[Array.prototype.join.call(vp,','),Mw().join(','),BS.ver,BS.sel,[...RIG.sel].join(),RIG.mode,RIG.display,RIG.names,RIG.axes,RIG.active,w,h,RIG.restPos,RIG.collVer,BS.bones.map(b=>b.hide?1:0).join('')].join('|');
   if(key===lastKey)return;lastKey=key;cx.clearRect(0,0,w,h);
   const cam={eye:gv.eye||getCameraBasis().eye,forward:gv.forward||getCameraBasis().forward};
   if(RIG.mode==='WEIGHT')drawWeights(vp,w,h);
   const list=live().map(i=>drawBone(i,vp,w,h,cam));segs=list.filter(Boolean);
-  if(RIG.mode==='EDIT'||RIG.mode==='POSE'){BS.bones.forEach((b,i)=>{if(b.removed||b.hide||b.parent<0||b.conn)return;const A=P(RIG.worldHT(i).h,vp,w,h),Bq=P(RIG.worldHT(b.parent).t,vp,w,h);if(A&&Bq){cx.setLineDash([4,4]);cx.strokeStyle='rgba(220,220,220,.6)';cx.beginPath();cx.moveTo(A.sx,A.sy);cx.lineTo(Bq.sx,Bq.sy);cx.stroke();cx.setLineDash([]);}});}
+  if(RIG.mode==='EDIT'||RIG.mode==='POSE'){BS.bones.forEach((b,i)=>{if(b.removed||b.hide||RIG.collHidden(i)||b.parent<0||b.conn)return;const A=P(RIG.worldHT(i).h,vp,w,h),Bq=P(RIG.worldHT(b.parent).t,vp,w,h);if(A&&Bq){cx.setLineDash([4,4]);cx.strokeStyle='rgba(220,220,220,.6)';cx.beginPath();cx.moveTo(A.sx,A.sy);cx.lineTo(Bq.sx,Bq.sy);cx.stroke();cx.setLineDash([]);}});}
 }
 requestAnimationFrame(frame);
 
@@ -14500,10 +14542,10 @@ function toArmLen(f){const Mi=minv(lin(Mw()));return [Mi[0]*f[0]+Mi[4]*f[1]+Mi[8
 function axisAngle(a,ang){const c=Math.cos(ang),s=Math.sin(ang),t=1-c,x=a[0],y=a[1],z=a[2];return [t*x*x+c,t*x*y+s*z,t*x*z-s*y,t*x*y-s*z,t*y*y+c,t*y*z+s*x,t*x*z+s*y,t*y*z-s*x,t*z*z+c];}
 function rotV(v,a,ang){const R=axisAngle(a,ang);return [R[0]*v[0]+R[3]*v[1]+R[6]*v[2],R[1]*v[0]+R[4]*v[1]+R[7]*v[2],R[2]*v[0]+R[5]*v[1]+R[8]*v[2]];}
 function startModal(type){
-  const L=[...RIG.sel].filter(i=>B(i)&&!B(i).removed&&!B(i).hide);if(!L.length){showToast('Select a bone first');return;}
+  const L=[...RIG.sel].filter(i=>B(i)&&!B(i).removed&&!B(i).hide&&!RIG.collHidden(i));if(!L.length){showToast('Select a bone first');return;}
   RIG.push();const piv=pivotClient(L);
   RIG.modal={type,L,sx:last.x,sy:last.y,axis:null,local:false,piv,prevA:Math.atan2(last.y-piv.y,last.x-piv.x),total:0,d0:Math.max(8,Math.hypot(last.x-piv.x,last.y-piv.y)),
-    snap:L.map(i=>{const b=B(i);return {i,loc:(b.loc||[0,0,0]).slice(),rot:b.rot.slice(),rotM:b.rotM?new Float64Array(b.rotM):null,R0:b.rotM?new Float64Array(b.rotM):eulerM(b.rot[0],b.rot[1],b.rot[2]),ht:headTail(i),roll:rollOf(i)};})};
+    snap:L.map(i=>{const b=B(i);return {i,loc:(b.loc||[0,0,0]).slice(),scl:(b.scl||[1,1,1]).slice(),rot:b.rot.slice(),rotM:b.rotM?new Float64Array(b.rotM):null,R0:b.rotM?new Float64Array(b.rotM):eulerM(b.rot[0],b.rot[1],b.rot[2]),ht:headTail(i),roll:rollOf(i)};})};
   showToast((type==='G'?'Move':type==='R'?'Rotate':'Scale')+': move mouse, X/Y/Z constrain axis (again = local), click/Enter confirm, Esc cancel');}
 function moveVec(m,dx,dy){const cam=getCameraBasis();const k=state.camDistance*0.0018;
   if(m.axis){const S=gcv().getBoundingClientRect();const aspect=Math.max(0.1,canvas.width/Math.max(1,canvas.height));const vp=getViewProjMatrix(aspect).viewProj;
@@ -14518,7 +14560,7 @@ function modalApply(cxm,cym){
     else if(m.type==='R'){const a=Math.atan2(cym-m.piv.y,cxm-m.piv.x);let d=a-m.prevA;while(d>Math.PI)d-=2*Math.PI;while(d<-Math.PI)d+=2*Math.PI;m.total+=d;m.prevA=a;let ang=m.total;
       let axW=m.axis?AXV[m.axis]:cam.forward;const th=vdot(axW,cam.forward)>=0?ang:-ang;
       m.snap.forEach(s=>{if(m.local&&m.axis)BS.applyRotateLocal(s.i,s.R0,AXV[m.axis],th);else BS.applyRotate(s.i,s.R0,toArm(axW),th);});info='Rotate '+(ang*R2D).toFixed(1)+'\u00B0'+(m.axis?' '+m.axis:'');}
-    else{const f=Math.max(0.01,Math.hypot(cxm-m.piv.x,cym-m.piv.y)/m.d0);info='Scale '+f.toFixed(2)+' (not supported on pose bones)';}
+    else{const f=Math.max(0.01,Math.hypot(cxm-m.piv.x,cym-m.piv.y)/m.d0);m.snap.forEach(s=>{const sc=s.scl.slice();[0,1,2].forEach(k=>{if(!m.axis||'XYZ'[k]===m.axis)sc[k]=s.scl[k]*f;});B(s.i).scl=sc;});info='Scale '+f.toFixed(3)+(m.axis?' '+m.axis:'');}
   }else if(RIG.mode==='EDIT'){
     if(m.type==='G'){const d=toArmLen(moveVec(m,dx,dy));m.snap.forEach(s=>RIG.setRest(s.i,vadd(s.ht.head,d),vadd(s.ht.tail,d),s.roll));info='Move '+d.map(v=>v.toFixed(3)).join(' ');}
     else if(m.type==='S'){const f=Math.max(0.02,Math.hypot(cxm-m.piv.x,cym-m.piv.y)/m.d0);m.snap.forEach(s=>RIG.setRest(s.i,s.ht.head,vadd(s.ht.head,vmul(vsub(s.ht.tail,s.ht.head),f)),s.roll));info='Scale '+f.toFixed(3);}
@@ -14528,8 +14570,8 @@ function modalApply(cxm,cym){
   }
   BS.update();RIG.redraw();RIG.refreshValues();const el=$('rig-info');if(el)el.textContent=info;}
 function endModal(ok){const m=RIG.modal;if(!m)return;
-  if(!ok){m.snap.forEach(s=>{const b=B(s.i);if(RIG.mode==='POSE'){b.loc=s.loc.slice();b.rot=s.rot.slice();b.rotM=s.rotM;}else RIG.setRest(s.i,s.ht.head,s.ht.tail,s.roll);});RIG.hist.pop();BS.update();}
-  RIG.modal=null;const el=$('rig-info');if(el)el.textContent='';RIG.redraw();RIG.refresh();}
+  if(!ok){m.snap.forEach(s=>{const b=B(s.i);if(RIG.mode==='POSE'){b.loc=s.loc.slice();b.rot=s.rot.slice();b.rotM=s.rotM;if(s.scl)b.scl=s.scl.slice();}else RIG.setRest(s.i,s.ht.head,s.ht.tail,s.roll);});RIG.hist.pop();BS.update();}
+  RIG.modal=null;const el=$('rig-info');if(el)el.textContent='';RIG.redraw();RIG.refresh();if(ok&&RIG.autoKey&&RIG.mode==='POSE')RIG.insertKey(true);}
 /* ---------- weight paint ---------- */
 let wpDrag=null;
 function applyWeight(ent,c,bone,delta){const J=ent.J,Wt=ent.W,b4=c*4;const m={};for(let k=0;k<4;k++){const j=J[b4+k];if(j>=0&&Wt[b4+k]>0)m[j]=(m[j]||0)+Wt[b4+k];}
@@ -14553,7 +14595,7 @@ window.__rigKey=function(e){
   if(isField(e)||!live().length)return false;const k=e.key.toLowerCase();
   if(RIG.modal){const m=RIG.modal;
     if(k==='x'||k==='y'||k==='z'){const K=k.toUpperCase();if(m.axis!==K){m.axis=K;m.local=false;}else if(!m.local)m.local=true;else{m.axis=null;m.local=false;}
-      m.sx=last.x;m.sy=last.y;m.total=0;m.prevA=Math.atan2(last.y-m.piv.y,last.x-m.piv.x);m.snap.forEach(s=>{const b=B(s.i);if(RIG.mode==='POSE'){b.loc=s.loc.slice();b.rot=s.rot.slice();b.rotM=s.rotM;}else RIG.setRest(s.i,s.ht.head,s.ht.tail,s.roll);});modalApply(last.x,last.y);return true;}
+      m.sx=last.x;m.sy=last.y;m.total=0;m.prevA=Math.atan2(last.y-m.piv.y,last.x-m.piv.x);m.snap.forEach(s=>{const b=B(s.i);if(RIG.mode==='POSE'){b.loc=s.loc.slice();b.rot=s.rot.slice();b.rotM=s.rotM;if(s.scl)b.scl=s.scl.slice();}else RIG.setRest(s.i,s.ht.head,s.ht.tail,s.roll);});modalApply(last.x,last.y);return true;}
     if(e.key==='Escape'){endModal(false);return true;}if(e.key==='Enter'){endModal(true);return true;}return true;}
   if(state.interactionMode!=='OBJECT'||state.modalAction)return false;
   const mods=(e.ctrlKey?'C':'')+(e.shiftKey?'S':'')+(e.altKey?'A':'');
@@ -14561,7 +14603,7 @@ window.__rigKey=function(e){
   if(e.key==='Tab'&&mods===''&&(RIG.mode!=='OBJECT'||RIG.active)){RIG.setMode(RIG.mode==='OBJECT'?'EDIT':'OBJECT');return true;}
   if(RIG.mode==='OBJECT')return false;
   const sel=[...RIG.sel];
-  if(k==='a'&&mods===''){RIG.sel=new Set(live().filter(i=>!B(i).hide));if(BS.sel<0)BS.sel=live()[0];RIG.refresh();return true;}
+  if(k==='a'&&mods===''){RIG.sel=new Set(live().filter(i=>!B(i).hide&&!RIG.collHidden(i)));if(BS.sel<0)BS.sel=live()[0];RIG.refresh();return true;}
   if(k==='a'&&mods==='A'){RIG.sel=new Set();RIG.refresh();return true;}
   if(k==='h'&&mods===''){sel.forEach(i=>B(i).hide=true);RIG.sel=new Set();RIG.refresh();return true;}
   if(k==='h'&&mods==='A'){live().forEach(i=>{B(i).hide=false;});RIG.refresh();return true;}
@@ -14614,9 +14656,9 @@ let pArm,pBone,pCon;
 function depthOf(i){let d=0,p=B(i).parent;while(p>=0&&d<64){d++;p=B(p).parent;}return d;}
 function boneList(){const w=h('div',{style:'max-height:200px;overflow:auto;background:#1e1e1e;border:1px solid #111;border-radius:3px'});
   const order=[];const add=(i)=>{order.push(i);BS.bones.forEach((c,ci)=>{if(c.parent===i&&!c.removed)add(ci);});};live().filter(i=>B(i).parent<0||B(B(i).parent).removed).forEach(add);
-  order.forEach(i=>{w.append(h('div',{class:'rig-row'+(RIG.sel.has(i)?' sel':'')+(BS.sel===i?' act':''),style:'padding-left:'+(8+depthOf(i)*12)+'px',onclick:e=>selectBone(i,e.shiftKey)},h('span',{text:'\uD83E\uDDB4',style:'font-size:10px'}),h('span',{text:B(i).name,style:'flex:1'}),h('span',{text:B(i).hide?'\u25CC':'\u25C9',style:'color:#888',title:'Hide in viewport',onclick:e=>{e.stopPropagation();B(i).hide=!B(i).hide;RIG.refresh();}})));});
+  order.forEach(i=>{w.append(h('div',{class:'rig-row'+(RIG.sel.has(i)?' sel':'')+(BS.sel===i?' act':''),style:'padding-left:'+(8+depthOf(i)*12)+'px',onclick:e=>selectBone(i,e.shiftKey)},h('span',{text:'\uD83E\uDDB4',style:'font-size:10px'}),h('span',{text:B(i).name,style:'flex:1'}),h('span',{text:B(i).hide?'\u25CC':'\u25C9',style:'color:#888',title:'Hide in viewport',onclick:e=>{e.stopPropagation();B(i).hide=!B(i).hide&&!RIG.collHidden(i);RIG.refresh();}})));});
   if(!order.length)w.append(h('div',{class:'rig-sec-note',style:'padding:8px',text:'No bones'}));return w;}
-function buildArm(){
+function buildArm0(){
   pArm.innerHTML='';bind.length=0;
   pArm.append(psec('Armature',h('div',{class:'rig-sec-note',text:live().length+' bones'}),boneList(),
       h('div',{style:'display:flex;gap:4px'},pbtn('+ Bone',()=>{RIG.push();const p=BS.sel>=0&&!B(BS.sel).removed?BS.sel:-1;const ht=p>=0?headTail(p):null;RIG.addBone(ht?ht.tail:[0,0,0],ht?vadd(ht.tail,[0,0,0.5]):[0,0,0.5],p,'Bone',p>=0);BS.update();RIG.refresh();}),pbtn('Delete',()=>{RIG.removeSelected();}))),
@@ -14625,7 +14667,7 @@ function buildArm(){
     psec('Skinning',pbtn('Parent Mesh: With Automatic Weights',()=>RIG.autoWeights(),'primary'),pbtn('Clear Binding',()=>RIG.unbind()),h('div',{class:'rig-sec-note',text:'Select the mesh, then press the button. Bones with Deform off are ignored. Refine weights in Weight Paint mode.'})),
     psec('Pose Animation',h('div',{style:'display:flex;gap:4px'},pbtn('Insert Keyframe (I)',()=>RIG.insertKey()),pbtn('Clear Keys',()=>{RIG.clearKeys();})),h('div',{class:'rig-sec-note',text:'Keys are shown as blue diamonds in the timeline.'})));
 }
-function buildBone(){
+function buildBone0(){
   pBone.innerHTML='';const i=BS.sel;if(i<0||!B(i)||B(i).removed){pBone.append(psec('Bone',h('div',{class:'rig-sec-note',text:'No active bone. Select a bone in the viewport or the Armature list.'})));return;}
   const b=B(i);const nm=h('input',{type:'text',class:'blender-num-input',style:'flex:1;text-align:left',value:b.name});nm.addEventListener('change',()=>{RIG.push();b.name=RIG.newName(nm.value.trim()||'Bone');nm.value=b.name;RIG.refresh();});
   pBone.append(psec('Bone',prow('Name',nm)));
@@ -14646,7 +14688,7 @@ function buildBone(){
 const CON_NAMES={IK:'Inverse Kinematics',COPYROT:'Copy Rotation',LIMIT:'Limit Rotation'};
 function targetSel(c,allowObj){const opts=[['','(None)']];live().forEach(k=>{if(k!==BS.sel)opts.push(['B'+k,'Bone: '+B(k).name]);});if(allowObj)state.objects.forEach(o=>{if(o.entityType!=='MESH'||true)opts.push(['O'+o.id,'Object: '+o.name]);});
   const cur=c.target==null?'':(c.targetKind==='OBJ'?'O':'B')+c.target;return sel(opts,()=>cur,v=>{RIG.push();if(!v){c.target=null;}else{c.targetKind=v[0]==='O'?'OBJ':'BONE';c.target=parseInt(v.slice(1),10);}BS.update();RIG.refresh();});}
-function buildCon(){
+function buildCon0(){
   pCon.innerHTML='';const i=BS.sel;if(i<0||!B(i)||B(i).removed){pCon.append(psec('Bone Constraints',h('div',{class:'rig-sec-note',text:'Select a bone to add constraints.'})));return;}
   const b=B(i);b.cons=b.cons||[];
   const add=sel([['','Add Bone Constraint'],['IK','Inverse Kinematics'],['COPYROT','Copy Rotation'],['LIMIT','Limit Rotation']],()=>'',v=>{if(!v)return;RIG.push();
@@ -14664,8 +14706,8 @@ function buildBar(){
   const bar=$('rig-tool-bar');if(!bar)return;bar.innerHTML='';
   const ms=sel([['OBJECT','Object Mode'],['EDIT','Edit Mode'],['POSE','Pose Mode'],['WEIGHT','Weight Paint']],()=>RIG.mode,v=>RIG.setMode(v));ms.style.flex='0 0 auto';ms.style.minWidth='110px';
   const btn=(t,fn,on)=>h('button',{class:'rb'+(on?' on':''),text:t,onclick:fn});
-  bar.append(h('span',{text:'Armature',style:'color:#9bb;font-size:11px'}),ms);
-  if(RIG.mode==='POSE')bar.append(btn('Clear Loc',()=>RIG.clearPose('LOC')),btn('Clear Rot',()=>RIG.clearPose('ROT')),btn('Clear All',()=>RIG.clearPose('ALL')),btn('Insert Key',()=>RIG.insertKey()),btn('Rest Position',()=>{RIG.restPos=!RIG.restPos;BS.update();RIG.refresh();},RIG.restPos));
+  bar.append(h('span',{text:'Armature',style:'color:#9bb;font-size:11px'}),ms);if(RIG.headerMenus)RIG.headerMenus(bar);
+  if(RIG.mode==='POSE')bar.append(btn('Clear Loc',()=>RIG.clearPose('LOC')),btn('Clear Rot',()=>RIG.clearPose('ROT')),btn('Clear Scl',()=>RIG.clearPose('SCL')),btn('Clear All',()=>RIG.clearPose('ALL')),btn('\u25CF Auto Key',()=>{RIG.autoKey=!RIG.autoKey;RIG.refresh();},RIG.autoKey),btn('Insert Key',()=>RIG.insertKey()),btn('Rest Position',()=>{RIG.restPos=!RIG.restPos;BS.update();RIG.refresh();},RIG.restPos));
   if(RIG.mode==='EDIT')bar.append(btn('Extrude (E)',()=>{RIG.extrude();}),btn('Subdivide',()=>RIG.subdivide(2)),btn('Duplicate',()=>RIG.duplicate()),btn('Symmetrize',()=>RIG.symmetrize()),btn('Delete (X)',()=>RIG.removeSelected()));
   if(RIG.mode==='WEIGHT'){const rg=(l,get,set,mn,mx,st)=>{const i=h('input',{type:'range',min:mn,max:mx,step:st,value:get()});i.addEventListener('input',()=>set(parseFloat(i.value)));return h('span',{class:'rs'},l,i);};
     bar.append(rg('Radius',()=>RIG.wp.radius,v=>RIG.wp.radius=v,5,300,1),rg('Strength',()=>RIG.wp.strength,v=>RIG.wp.strength=v,0.05,1,0.05),btn('Add',()=>{RIG.wp.mode='ADD';buildBar();},RIG.wp.mode==='ADD'),btn('Subtract',()=>{RIG.wp.mode='SUB';buildBar();},RIG.wp.mode==='SUB'),btn('Auto Weights',()=>RIG.autoWeights()),btn('Clear',()=>RIG.unbind()));}
@@ -14686,7 +14728,7 @@ const _ro=window.renderOutliner;
 window.renderOutliner=function(){const r=_ro&&_ro.apply(this,arguments);const tree=$('outliner-tree');if(!tree||!live().length)return r;
   const hd=h('div',{class:'outliner-row',style:'color:#e8a04c;font-weight:600',onclick:()=>{RIG.expanded=!RIG.expanded;renderOutliner();}},h('span',{class:'outliner-left'},h('span',{text:RIG.expanded?'\u25BE':'\u25B8',style:'width:12px;display:inline-block'}),h('span',{text:'\uD83E\uDDB4 Armature'}),h('span',{class:'ol-meta',text:live().length+' bones'})));tree.append(hd);
   if(RIG.expanded){const order=[];const add=i=>{order.push(i);BS.bones.forEach((c,ci)=>{if(c.parent===i&&!c.removed)add(ci);});};live().filter(i=>B(i).parent<0||B(B(i).parent).removed).forEach(add);
-    order.forEach(i=>tree.append(h('div',{class:'outliner-row ol-child'+(RIG.sel.has(i)?' selected':''),style:'padding-left:'+(22+depthOf(i)*12)+'px',onclick:e=>selectBone(i,e.shiftKey)},h('span',{class:'outliner-left'},h('span',{text:'\u2022 '+B(i).name})),h('span',{class:'outliner-actions'},h('span',{class:'outliner-icon-act',text:B(i).hide?'\u25CC':'\u25C9',onclick:e=>{e.stopPropagation();B(i).hide=!B(i).hide;RIG.refresh();}})))));}
+    order.forEach(i=>tree.append(h('div',{class:'outliner-row ol-child'+(RIG.sel.has(i)?' selected':''),style:'padding-left:'+(22+depthOf(i)*12)+'px',onclick:e=>selectBone(i,e.shiftKey)},h('span',{class:'outliner-left'},h('span',{text:'\u2022 '+B(i).name})),h('span',{class:'outliner-actions'},h('span',{class:'outliner-icon-act',text:B(i).hide?'\u25CC':'\u25C9',onclick:e=>{e.stopPropagation();B(i).hide=!B(i).hide&&!RIG.collHidden(i);RIG.refresh();}})))));}
   return r;};
 /* menus */
 function patchMenus(){
@@ -14699,6 +14741,242 @@ window.addEventListener('load',()=>{patchMenus();RIG.refresh();});
 /* leave armature mode when the active object changes in the outliner */
 const _uu=window.updateUI;let lastSelId=state.selectedId;
 window.updateUI=function(){const r=_uu.apply(this,arguments);if(state.selectedId!==lastSelId){lastSelId=state.selectedId;if(RIG.mode==='OBJECT'&&state.selectedId!=null)RIG.active=false;if(RIG.mode==='WEIGHT')RIG.redraw();}return r;};
+RIG.collVer++;
+/* ===== Rig 3.0: Blender-style header menus, popup menus, bone collections, pose scale, constraints, box select, copy/paste pose ===== */
+
+const st=document.createElement('style');st.textContent=`
+.rig-popup{position:fixed;z-index:99999;min-width:190px;background:#1d1d1d;border:1px solid #000;border-radius:6px;padding:4px;box-shadow:0 6px 18px rgba(0,0,0,.6);font:12px 'Segoe UI',Tahoma,sans-serif;color:#d8d8d8;user-select:none}
+.rig-popup .rp-item{display:flex;justify-content:space-between;gap:24px;padding:3px 10px;border-radius:4px;cursor:pointer}
+.rig-popup .rp-item:hover{background:#4772b3;color:#fff}.rig-popup .rp-item.dis{color:#808080;cursor:default;font-size:11px}.rig-popup .rp-item.dis:hover{background:none;color:#808080}
+.rig-popup .rp-k{color:#9a9a9a}.rig-popup .rp-item:hover .rp-k{color:#dfe8f7}
+.rig-popup .rp-sep{height:1px;background:#383838;margin:4px 2px}.rig-popup .rp-title{padding:2px 10px 4px;color:#9a9a9a;font-size:11px}
+#rig-tool-bar .rig-menu-btn{padding:2px 8px}
+#rig-box{position:fixed;z-index:9999;border:1px dashed #e6e6e6;background:rgba(255,255,255,.05);pointer-events:none;display:none}
+.rig-vec{flex:1;display:flex;flex-direction:column;gap:1px}.rig-f{display:flex;align-items:center;gap:4px}.rig-ax{width:12px;color:#888;font-size:10px;text-align:center}
+.rig-con{border:1px solid #111;border-radius:4px;margin:6px;background:#2a2a2a}.rig-con-head{display:flex;align-items:center;gap:6px;padding:4px 6px;background:#333;border-radius:4px 4px 0 0}
+.rig-con-body{padding:6px;display:flex;flex-direction:column;gap:5px}.rig-fold{cursor:pointer;color:#aaa;font-size:10px;width:12px}.rig-con-name{font-weight:600;color:#e0e0e0}
+.rig-ico{cursor:pointer;color:#cfcfcf;padding:0 3px}.rig-ico.off{color:#777}.rig-ico.on{color:#ffcc55}.rig-ico.x:hover{color:#ff6b6b}
+.rig-axes{display:flex;gap:2px}.rig-axes button{flex:1}.rig-wide{width:100%}.rig-cnt{color:#888;font-size:10px;min-width:16px;text-align:right}
+`;document.head.appendChild(st);
+
+/* ---------- popup menus ---------- */
+function closeMenu(){const m=$('rig-popup');if(m)m.remove();document.removeEventListener('mousedown',outsideMenu,true);}
+function outsideMenu(e){const m=$('rig-popup');if(m&&!m.contains(e.target))closeMenu();}
+RIG.menu=function(items,x,y,title){closeMenu();
+  const m=h('div',{id:'rig-popup',class:'rig-popup',style:'left:'+x+'px;top:'+y+'px'});
+  if(title)m.append(h('div',{class:'rp-title',text:title}));
+  items.forEach(it=>{if(it==='-'){m.append(h('div',{class:'rp-sep'}));return;}
+    m.append(h('div',{class:'rp-item'+(it.dis?' dis':''),onclick:()=>{if(it.dis)return;closeMenu();if(it.fn)it.fn();}},h('span',{text:(it.chk===true?'\u2611 ':it.chk===false?'\u2610 ':'')+it.t}),h('span',{class:'rp-k',text:it.k||''})));});
+  document.body.append(m);const r=m.getBoundingClientRect();
+  if(r.right>innerWidth)m.style.left=Math.max(0,innerWidth-r.width-4)+'px';if(r.bottom>innerHeight)m.style.top=Math.max(0,innerHeight-r.height-4)+'px';
+  setTimeout(()=>document.addEventListener('mousedown',outsideMenu,true),0);};
+window.addEventListener('keydown',e=>{if(e.key==='Escape')closeMenu();},true);
+
+/* ---------- selection operators ---------- */
+const vis=i=>B(i)&&!B(i).removed&&!B(i).hide&&!RIG.collHidden(i);
+RIG.collHidden=function(i){const b=B(i);if(!b||!RIG.colls.length)return false;const cs=b.colls||[];
+  if(RIG.colls.some(c=>c.solo))return !cs.some(id=>{const c=RIG.colls.find(q=>q.id===id);return c&&c.solo;});
+  if(!cs.length)return false;return !cs.some(id=>{const c=RIG.colls.find(q=>q.id===id);return c&&c.vis;});};
+RIG.selAll=()=>{RIG.sel=new Set(live().filter(vis));if(BS.sel<0&&RIG.sel.size)BS.sel=[...RIG.sel][0];RIG.refresh();};
+RIG.selNone=()=>{RIG.sel=new Set();RIG.refresh();};
+RIG.selInvert=()=>{RIG.sel=new Set(live().filter(i=>vis(i)&&!RIG.sel.has(i)));RIG.refresh();};
+RIG.selParent=ext=>{const a=BS.sel;if(a<0||!B(a))return;const p=B(a).parent;if(p<0||B(p).removed)return;if(ext)RIG.sel.add(p);else RIG.sel=new Set([p]);BS.sel=p;RIG.refresh();};
+RIG.selChild=ext=>{const a=BS.sel;const kids=live().filter(c=>B(c).parent===a&&vis(c));if(!kids.length)return;const c=kids[0];if(ext)RIG.sel.add(c);else RIG.sel=new Set([c]);BS.sel=c;RIG.refresh();};
+function flipN(n){for(const [re,rp] of FLIP)if(re.test(n))return n.replace(re,rp);return n;}
+RIG.selMirror=()=>{const ns=new Set();[...RIG.sel].forEach(i=>{const f=live().find(k=>B(k).name===flipN(B(i).name));if(f!=null)ns.add(f);});
+  const af=BS.sel>=0&&B(BS.sel)?live().find(k=>B(k).name===flipN(B(BS.sel).name)):null;RIG.sel=ns;if(af!=null)BS.sel=af;RIG.refresh();};
+RIG.selLinked=()=>{let r=BS.sel;if(r<0)return;while(B(r).parent>=0&&!B(B(r).parent).removed)r=B(r).parent;const ns=new Set();const add=i=>{ns.add(i);live().forEach(c=>{if(B(c).parent===i)add(c);});};add(r);RIG.sel=ns;RIG.refresh();};
+RIG.hideUnselected=()=>{live().forEach(i=>{if(!RIG.sel.has(i))B(i).hide=true;});RIG.refresh();};
+
+/* ---------- bone collections ---------- */
+RIG.newColl=function(name){RIG.push();const c={id:RIG.collId++,name:name||('Bones'+(RIG.colls.length?'.'+String(RIG.colls.length).padStart(3,'0'):'')),vis:true,solo:false};RIG.colls.push(c);RIG.activeColl=c.id;RIG.collVer++;RIG.refresh();return c;};
+RIG.delColl=function(id){RIG.push();RIG.colls=RIG.colls.filter(c=>c.id!==id);BS.bones.forEach(b=>{if(b.colls)b.colls=b.colls.filter(x=>x!==id);});RIG.activeColl=RIG.colls.length?RIG.colls[RIG.colls.length-1].id:-1;RIG.collVer++;RIG.refresh();};
+RIG.assign=function(id,move){const L=[...RIG.sel].filter(i=>B(i)&&!B(i).removed);if(!L.length){showToast('Select bones first');return;}RIG.push();
+  L.forEach(i=>{const b=B(i);b.colls=move?[id]:Array.from(new Set((b.colls||[]).concat(id)));});RIG.collVer++;RIG.refresh();};
+RIG.unassign=function(id){RIG.push();[...RIG.sel].forEach(i=>{const b=B(i);if(b&&b.colls)b.colls=b.colls.filter(x=>x!==id);});RIG.collVer++;RIG.refresh();};
+RIG.selColl=function(id,on){const ns=new Set(RIG.sel);live().forEach(i=>{if((B(i).colls||[]).includes(id)&&vis(i)){if(on)ns.add(i);else ns.delete(i);}});RIG.sel=ns;if(on&&!ns.has(BS.sel)&&ns.size)BS.sel=[...ns][0];RIG.refresh();};
+RIG.collMenu=function(move,x,y){const items=[{t:'New Collection',fn:()=>{const c=RIG.newColl();RIG.assign(c.id,move);}}];if(RIG.colls.length)items.push('-');
+  RIG.colls.forEach(c=>items.push({t:c.name,fn:()=>RIG.assign(c.id,move)}));RIG.menu(items,x,y,move?'Move to Collection':'Assign to Collection');};
+
+/* ---------- pose tools ---------- */
+RIG.ease=function(t){if(RIG.interp==='CONSTANT')return t<1?0:1;if(RIG.interp==='LINEAR')return t;return t*t*(3-2*t);};
+RIG.clearPose=function(what){RIG.push();const L=RIG.mode==='POSE'&&RIG.sel.size?[...RIG.sel]:live();
+  L.forEach(i=>{const b=B(i);if(what==='LOC'||what==='ALL')b.loc=[0,0,0];if(what==='ROT'||what==='ALL'){b.rot=[0,0,0];b.rotM=null;}if(what==='SCL'||what==='ALL')b.scl=[1,1,1];});
+  BS.update();RIG.refreshValues();if(RIG.autoKey&&RIG.mode==='POSE')RIG.insertKey(true);};
+RIG.insertKey=function(quiet){if(RIG.mode!=='POSE'){showToast('Enter Pose Mode to key bones');return;}const f=state.frame;const L=RIG.sel.size?[...RIG.sel]:live();if(!quiet)RIG.push();
+  L.forEach(i=>{const b=B(i);const arr=RIG.keys[i]=(RIG.keys[i]||[]).filter(k=>k.f!==f);arr.push({f,loc:(b.loc||[0,0,0]).slice(),rot:b.rot.slice(),scl:(b.scl||[1,1,1]).slice()});arr.sort((x,y)=>x.f-y.f);});
+  if(!quiet)showToast('Keyed Location, Rotation, Scale on '+L.length+' bone(s) at frame '+f);if(window.renderKeyframesUI)renderKeyframesUI();};
+RIG.deleteKey=function(){const f=state.frame;const L=RIG.sel.size?[...RIG.sel]:live();RIG.push();L.forEach(i=>{if(RIG.keys[i])RIG.keys[i]=RIG.keys[i].filter(k=>k.f!==f);});showToast('Deleted keyframes at frame '+f);if(window.renderKeyframesUI)renderKeyframesUI();};
+RIG.copyPose=function(){const L=[...RIG.sel].filter(i=>B(i)&&!B(i).removed);if(!L.length){showToast('Select bones to copy');return;}
+  RIG.clip=L.map(i=>{const b=B(i);return {name:b.name,loc:(b.loc||[0,0,0]).slice(),rot:b.rot.slice(),scl:(b.scl||[1,1,1]).slice()};});showToast('Copied pose of '+L.length+' bone(s)');};
+RIG.pastePose=function(flip){if(!RIG.clip){showToast('Pose buffer is empty');return;}RIG.push();let n=0;
+  RIG.clip.forEach(c=>{const nm=flip?flipN(c.name):c.name;const i=live().find(k=>B(k).name===nm);if(i==null)return;const b=B(i);
+    b.loc=flip?[-c.loc[0],c.loc[1],c.loc[2]]:c.loc.slice();b.rot=flip?[c.rot[0],-c.rot[1],-c.rot[2]]:c.rot.slice();b.rotM=null;b.scl=c.scl.slice();n++;});
+  BS.update();RIG.refresh();showToast('Pasted pose on '+n+' bone(s)');if(RIG.autoKey)RIG.insertKey(true);};
+RIG.addIK=function(mode){const act=BS.sel;const L=[...RIG.sel].filter(i=>i!==act&&B(i)&&!B(i).removed);if(!L.length&&act>=0)L.push(act);if(!L.length){showToast('Select a bone first');return;}RIG.push();
+  L.forEach(i=>{const b=B(i);b.cons=b.cons||[];if(b.cons.find(c=>c.type==='IK'))return;const c=conDefaults('IK');if(mode==='ACTIVE'&&act>=0&&act!==i){c.target=act;c.targetKind='BONE';}b.cons.push(c);});
+  BS.update();RIG.refresh();showToast('Added IK');};
+RIG.clearIK=function(){RIG.push();[...RIG.sel].forEach(i=>{const b=B(i);if(b&&b.cons)b.cons=b.cons.filter(c=>c.type!=='IK');});BS.update();RIG.refresh();showToast('Removed IK');};
+RIG.clearCons=function(){RIG.push();[...RIG.sel].forEach(i=>{const b=B(i);if(b)b.cons=[];});BS.update();RIG.refresh();showToast('Cleared constraints');};
+RIG.switchDir=function(){if(RIG.mode!=='EDIT')return;RIG.push();[...RIG.sel].forEach(i=>{const ht=headTail(i);RIG.setRest(i,ht.tail,ht.head,-rollOf(i),true);});BS.update();RIG.refresh();showToast('Switched bone direction');};
+RIG.makeParent=function(conn){const p=BS.sel;const L=[...RIG.sel].filter(i=>i!==p&&B(i)&&!B(i).removed);if(p<0||!L.length){showToast('Select child bones, then the parent bone last (active)');return;}RIG.push();L.forEach(i=>RIG.reparent(i,p,conn));BS.update();RIG.refresh();};
+
+/* ---------- constraints: new types ---------- */
+const CON_MENU=[['Transform',[['COPYLOC','Copy Location'],['COPYROT','Copy Rotation'],['COPYSCL','Copy Scale'],['LIMIT','Limit Rotation']]],['Tracking',[['DAMPTRACK','Damped Track'],['IK','Inverse Kinematics']]]];
+CON_NAMES.COPYLOC='Copy Location';CON_NAMES.COPYSCL='Copy Scale';CON_NAMES.DAMPTRACK='Damped Track';
+function conDefaults(v){const c={type:v,influence:1,mute:false,open:true};
+  if(v==='IK'){c.chain=2;c.iter=16;c.target=null;c.targetKind='BONE';}
+  else if(v==='COPYROT'||v==='COPYLOC'||v==='COPYSCL'||v==='DAMPTRACK'){c.target=null;c.targetKind='BONE';c.useX=c.useY=c.useZ=true;}
+  else if(v==='LIMIT'){['X','Y','Z'].forEach(a=>{c['use'+a]=false;c['min'+a]=-45;c['max'+a]=45;});}
+  return c;}
+function solveCons(){solveCons0();
+  BS.bones.forEach((b,i)=>{if(b.removed||!b.cons)return;b.cons.forEach(c=>{if(c.mute||c.target==null||c.target===i)return;if(c.type!=='COPYLOC'&&c.type!=='COPYSCL'&&c.type!=='DAMPTRACK')return;
+    const inf=c.influence==null?1:c.influence;
+    if(c.type==='COPYSCL'){const t=B(c.target);if(!t||t.removed)return;const ts=t.scl||[1,1,1],s0=(b.scl||[1,1,1]).slice();['X','Y','Z'].forEach((a,k)=>{if(c['use'+a])s0[k]=s0[k]+(ts[k]-s0[k])*inf;});b.scl=s0;baseCompute();return;}
+    const T=targetPos(c);if(!T)return;const H=[b.G[12],b.G[13],b.G[14]];
+    if(c.type==='COPYLOC'){const d=vsub(T,H);const dm=[c.useX?d[0]:0,c.useY?d[1]:0,c.useZ?d[2]:0].map(v=>v*inf);
+      const Pm=b.parent>=0&&!B(b.parent).removed?mmul(B(b.parent).G,b.restLocal):b.restLocal;const Mi=minv(lin(Pm));
+      const dl=[Mi[0]*dm[0]+Mi[4]*dm[1]+Mi[8]*dm[2],Mi[1]*dm[0]+Mi[5]*dm[1]+Mi[9]*dm[2],Mi[2]*dm[0]+Mi[6]*dm[1]+Mi[10]*dm[2]];
+      const lc=b.loc||[0,0,0];b.loc=[lc[0]+dl[0],lc[1]+dl[1],lc[2]+dl[2]];baseCompute();return;}
+    if(c.type==='DAMPTRACK'){const dir=vsub(T,H),dl=vlen(dir);if(dl<1e-6)return;const y=vnorm([b.G[4],b.G[5],b.G[6]]);const ax=vcross(y,vnorm(dir)),al=vlen(ax);if(al<1e-7)return;
+      const ang=Math.acos(clamp(vdot(y,vnorm(dir)),-1,1))*inf;const R0=b.rotM?new Float64Array(b.rotM):eulerM(b.rot[0],b.rot[1],b.rot[2]);BS.applyRotate(i,R0,vmul(ax,1/al),ang);baseCompute();}
+  });});}
+const cp1=BS.computePose;
+BS.computePose=function(){const any=!RIG.restPos&&BS.bones.some(b=>!b.removed&&b.cons&&b.cons.length);if(!any)return cp1();
+  const sv=BS.bones.map(b=>({loc:b.loc?b.loc.slice():null,rot:b.rot.slice(),rotM:b.rotM?new Float64Array(b.rotM):null,scl:b.scl?b.scl.slice():null}));
+  cp1();BS.bones.forEach((b,i)=>{const s=sv[i];b.loc=s.loc;b.rot=s.rot;b.rotM=s.rotM;b.scl=s.scl;});};
+
+/* ---------- Properties editor tabs ---------- */
+const vec=(label,get,set,step)=>h('div',{class:'prop-row',style:'align-items:flex-start'},h('div',{class:'prop-label',text:label}),h('div',{class:'rig-vec'},[0,1,2].map(k=>h('div',{class:'rig-f'},h('span',{class:'rig-ax',text:'XYZ'[k]}),numIn(()=>get(k),v=>set(k,v),step||0.05,60)))));
+function collPanel(){
+  const rows=RIG.colls.map(c=>h('div',{class:'rig-row'+(RIG.activeColl===c.id?' sel act':''),onclick:()=>{RIG.activeColl=c.id;buildArm();}},
+    h('span',{class:'rig-ico'+(c.vis?'':' off'),text:c.vis?'\u25C9':'\u25CC',title:'Show/hide collection',onclick:e=>{e.stopPropagation();RIG.push();c.vis=!c.vis;RIG.collVer++;RIG.refresh();}}),
+    h('span',{style:'flex:1',text:c.name,title:'Double-click to rename',ondblclick:e=>{e.stopPropagation();const n=prompt('Rename bone collection',c.name);if(n){RIG.push();c.name=n;RIG.refresh();}}}),
+    h('span',{class:'rig-ico'+(c.solo?' on':''),text:c.solo?'\u2605':'\u2606',title:'Solo: show only this collection',onclick:e=>{e.stopPropagation();RIG.push();c.solo=!c.solo;RIG.collVer++;RIG.refresh();}}),
+    h('span',{class:'rig-cnt',text:String(live().filter(i=>(B(i).colls||[]).includes(c.id)).length)})));
+  const list=h('div',{style:'min-height:48px;max-height:140px;overflow:auto;background:#1e1e1e;border:1px solid #111;border-radius:3px'},rows.length?rows:h('div',{class:'rig-sec-note',style:'padding:8px',text:'No bone collections. Bones outside any collection are always visible.'}));
+  const ac=RIG.activeColl,has=RIG.colls.some(c=>c.id===ac);
+  const btns=h('div',{style:'display:flex;gap:4px'},pbtn('+',()=>RIG.newColl()),pbtn('\u2212',()=>{if(has)RIG.delColl(ac);}));
+  const sb=h('div',{style:'display:flex;gap:4px;flex-wrap:wrap'},pbtn('Assign',()=>{if(has)RIG.assign(ac,false);}),pbtn('Remove',()=>{if(has)RIG.unassign(ac);}),pbtn('Select',()=>{if(has)RIG.selColl(ac,true);}),pbtn('Deselect',()=>{if(has)RIG.selColl(ac,false);}));
+  return psec('Bone Collections',list,btns,RIG.mode==='EDIT'||RIG.mode==='POSE'?sb:null);}
+function buildArm(){
+  pArm.innerHTML='';bind.length=0;
+  pArm.append(psec('Armature',h('div',{class:'rig-sec-note',text:live().length+' bones'}),boneList(),
+      h('div',{style:'display:flex;gap:4px'},pbtn('+ Bone',()=>{RIG.push();const p=BS.sel>=0&&!B(BS.sel).removed?BS.sel:-1;const ht=p>=0?headTail(p):null;RIG.addBone(ht?ht.tail:[0,0,0],ht?vadd(ht.tail,[0,0,0.5]):[0,0,0.5],p,'Bone',p>=0);BS.update();RIG.refresh();}),pbtn('Delete',()=>{RIG.removeSelected();}))),
+    psec('Skeleton',h('div',{style:'display:flex;gap:0'},pbtn('Pose Position',()=>{RIG.restPos=false;BS.update();RIG.refresh();},RIG.restPos?'':'primary'),pbtn('Rest Position',()=>{RIG.restPos=true;BS.update();RIG.refresh();},RIG.restPos?'primary':''))),
+    collPanel(),
+    psec('Viewport Display',prow('Display As',sel([['OCTA','Octahedral'],['STICK','Stick'],['BBONE','B-Bone'],['ENV','Envelope'],['WIRE','Wire']],()=>RIG.display,v=>{RIG.display=v;RIG.refresh();})),chk('Names',()=>RIG.names,v=>{RIG.names=v;RIG.redraw();}),chk('Axes',()=>RIG.axes,v=>{RIG.axes=v;RIG.redraw();})),
+    psec('Skinning',pbtn('Parent Mesh: With Automatic Weights',()=>RIG.autoWeights(),'primary'),pbtn('Clear Binding',()=>RIG.unbind()),h('div',{class:'rig-sec-note',text:'Select the mesh, then press the button. Bones with Deform off are ignored. Refine weights in Weight Paint mode.'})),
+    psec('Animation',h('div',{style:'display:flex;gap:4px'},pbtn('Insert Keyframe (I)',()=>RIG.insertKey()),pbtn('Delete Keyframe',()=>RIG.deleteKey()),pbtn('Clear Keys',()=>{RIG.clearKeys();})),
+      prow('Interpolation',sel([['BEZIER','Bezier'],['LINEAR','Linear'],['CONSTANT','Constant']],()=>RIG.interp,v=>{RIG.interp=v;})),chk('Auto Keying',()=>RIG.autoKey,v=>{RIG.autoKey=v;RIG.refresh();}),
+      h('div',{class:'rig-sec-note',text:'Keys store Location, Rotation and Scale and appear as blue diamonds in the timeline.'})));}
+function buildBone(){
+  pBone.innerHTML='';const i=BS.sel;if(i<0||!B(i)||B(i).removed){pBone.append(psec('Bone',h('div',{class:'rig-sec-note',text:'No active bone. Select a bone in the viewport or the Armature list.'})));return;}
+  const b=B(i);const nm=h('input',{type:'text',class:'blender-num-input',style:'flex:1;text-align:left',value:b.name});nm.addEventListener('change',()=>{RIG.push();b.name=RIG.newName(nm.value.trim()||'Bone');nm.value=b.name;RIG.refresh();});
+  pBone.append(psec('Bone',prow('Name',nm)));
+  if(RIG.mode==='EDIT'){
+    const H=(k,v)=>{const ht=headTail(i),hh=ht.head.slice();hh[k]=v;RIG.setRest(i,hh,ht.tail,rollOf(i));};
+    const T=(k,v)=>{const ht=headTail(i),tt=ht.tail.slice();tt[k]=v;RIG.setRest(i,ht.head,tt,rollOf(i));};
+    pBone.append(psec('Transform',vec('Head',k=>headTail(i).head[k],H),vec('Tail',k=>headTail(i).tail[k],T),
+      prow('Roll',numIn(()=>rollOf(i),v=>{const ht=headTail(i);RIG.setRest(i,ht.head,ht.tail,v);},1)),
+      prow('Length',numIn(()=>vlen(vsub(headTail(i).tail,headTail(i).head)),v=>{const ht=headTail(i);if(v>1e-4)RIG.setRest(i,ht.head,vadd(ht.head,vmul(vnorm(vsub(ht.tail,ht.head)),v)),rollOf(i));},0.05))));
+  }else{
+    pBone.append(psec('Transform',
+      vec('Location',k=>(b.loc||[0,0,0])[k],(k,v)=>{b.loc=(b.loc||[0,0,0]).slice();b.loc[k]=v;}),
+      vec('Rotation',k=>b.rot[k],(k,v)=>{const r=b.rot.slice();r[k]=v;b.rot=r;b.rotM=null;},1),
+      vec('Scale',k=>(b.scl||[1,1,1])[k],(k,v)=>{b.scl=(b.scl||[1,1,1]).slice();b.scl[k]=v;}),
+      h('div',{class:'rig-sec-note',text:'Rotation mode: XYZ Euler (degrees)'}),
+      h('div',{style:'display:flex;gap:4px'},pbtn('Clear Loc',()=>RIG.clearPose('LOC')),pbtn('Clear Rot',()=>RIG.clearPose('ROT')),pbtn('Clear Scl',()=>RIG.clearPose('SCL')))));
+  }
+  const parents=[['-1','(None)']].concat(live().filter(k=>{let q=k;while(q>=0){if(q===i)return false;q=B(q).parent;}return true;}).map(k=>[String(k),B(k).name]));
+  const myc=(b.colls||[]).map(id=>RIG.colls.find(c=>c.id===id)).filter(Boolean).map(c=>c.name);
+  pBone.append(psec('Relations',h('div',{class:'rig-sec-note',text:'Bone Collections: '+(myc.length?myc.join(', '):'(none)')}),
+    prow('Parent',sel(parents,()=>String(b.parent),v=>{RIG.push();RIG.reparent(i,parseInt(v,10),b.conn);BS.update();RIG.refresh();})),
+    chk('Connected',()=>!!b.conn,v=>{RIG.push();RIG.reparent(i,b.parent,v);BS.update();RIG.refresh();})),
+    psec('Deform',chk('Deform',()=>b.deform!==false,v=>{b.deform=v;})),
+    psec('Viewport Display',chk('Hide',()=>!!b.hide,v=>{b.hide=v;RIG.refresh();})));}
+function buildCon(){
+  pCon.innerHTML='';const i=BS.sel;if(i<0||!B(i)||B(i).removed){pCon.append(psec('Bone Constraints',h('div',{class:'rig-sec-note',text:'Select a bone to add constraints.'})));return;}
+  const b=B(i);b.cons=b.cons||[];
+  pCon.append(h('div',{style:'padding:6px'},h('button',{class:'blender-btn rig-wide',text:'Add Bone Constraint  \u25BE',onclick:ev=>{const r=ev.currentTarget.getBoundingClientRect();RIG.constraintMenu(r.left,r.bottom);}})));
+  b.cons.forEach((c,ci)=>{const open=c.open!==false;
+    const head=h('div',{class:'rig-con-head'},h('span',{class:'rig-fold',text:open?'\u25BC':'\u25B6',onclick:()=>{c.open=!open;buildCon();}}),h('span',{class:'rig-con-name',text:CON_NAMES[c.type]}),h('span',{style:'flex:1'}),
+      h('span',{class:'rig-ico'+(c.mute?' off':''),text:c.mute?'\u25CC':'\u25C9',title:'Enable/disable constraint',onclick:()=>{c.mute=!c.mute;BS.update();buildCon();}}),
+      h('span',{class:'rig-ico x',text:'\u2715',title:'Delete constraint',onclick:()=>{RIG.push();b.cons.splice(ci,1);BS.update();RIG.refresh();}}));
+    const body=[];const axes=()=>h('div',{class:'rig-axes'},['X','Y','Z'].map(a=>h('button',{class:'blender-btn'+(c['use'+a]?' primary':''),text:a,onclick:()=>{c['use'+a]=!c['use'+a];BS.update();buildCon();}})));
+    const infl=()=>{const r=h('input',{type:'range',min:0,max:1,step:0.01,style:'flex:1'});r.value=c.influence==null?1:c.influence;const n=h('span',{class:'rig-cnt',style:'min-width:30px',text:(+r.value).toFixed(2)});r.addEventListener('input',()=>{c.influence=parseFloat(r.value);n.textContent=c.influence.toFixed(2);BS.update();});return prow('Influence',r,n);};
+    if(c.type==='IK')body.push(prow('Target',targetSel(c,true)),prow('Chain Length',numIn(()=>c.chain,v=>{c.chain=Math.max(0,Math.round(v));},1)),prow('Iterations',numIn(()=>c.iter,v=>{c.iter=Math.max(1,Math.round(v));},1)),h('div',{class:'rig-sec-note',text:'The tail of this bone reaches for the target. Chain Length 0 = whole chain.'}));
+    if(c.type==='COPYROT'||c.type==='COPYLOC'||c.type==='COPYSCL')body.push(prow('Target',targetSel(c,c.type==='COPYLOC')),prow('Axis',axes()),infl());
+    if(c.type==='DAMPTRACK')body.push(prow('Target',targetSel(c,true)),h('div',{class:'rig-sec-note',text:'Points the bone Y axis (head to tail) at the target.'}),infl());
+    if(c.type==='LIMIT')['X','Y','Z'].forEach(a=>{body.push(h('div',{style:'display:flex;gap:6px;align-items:center'},chk('Limit '+a,()=>c['use'+a],v=>{c['use'+a]=v;BS.update();}),numIn(()=>c['min'+a],v=>{c['min'+a]=v;},1,46),numIn(()=>c['max'+a],v=>{c['max'+a]=v;},1,46)));});
+    pCon.append(h('div',{class:'rig-con'},head,open?h('div',{class:'rig-con-body'},body):null));});}
+RIG.constraintMenu=function(x,y){const i=BS.sel;if(i<0||!B(i)||B(i).removed)return;const b=B(i);b.cons=b.cons||[];const items=[];
+  CON_MENU.forEach(([cat,arr],k)=>{if(k)items.push('-');items.push({t:cat,dis:true});arr.forEach(([id,nm])=>items.push({t:nm,fn:()=>{RIG.push();b.cons.push(conDefaults(id));BS.update();RIG.refresh();}}));});RIG.menu(items,x,y);};
+
+/* ---------- header menus ---------- */
+RIG.headerMenus=function(bar){if(RIG.mode!=='EDIT'&&RIG.mode!=='POSE')return;
+  const mb=(label,fn)=>h('button',{class:'rb rig-menu-btn',text:label,onclick:ev=>{const r=ev.currentTarget.getBoundingClientRect();RIG.menu(fn(),r.left,r.bottom);}});
+  const hid=[{t:'Hide Selected',k:'H',fn:()=>{[...RIG.sel].forEach(i=>B(i).hide=true);RIG.sel=new Set();RIG.refresh();}},{t:'Hide Unselected',k:'Shift H',fn:()=>RIG.hideUnselected()},{t:'Reveal Hidden',k:'Alt H',fn:()=>{live().forEach(i=>{B(i).hide=false;});RIG.refresh();}}];
+  const col=[{t:'Move to Collection',k:'M',fn:()=>RIG.collMenu(true,last.x,last.y)},{t:'Assign to Collection',k:'Shift M',fn:()=>RIG.collMenu(false,last.x,last.y)}];
+  const tr=[{t:'Move',k:'G',fn:()=>startModal('G')},{t:'Rotate',k:'R',fn:()=>startModal('R')},{t:'Scale',k:'S',fn:()=>startModal('S')}];
+  const selM=()=>[{t:'All',k:'A',fn:RIG.selAll},{t:'None',k:'Alt A',fn:RIG.selNone},{t:'Invert',k:'Ctrl I',fn:RIG.selInvert},'-',{t:'Parent',k:'[',fn:()=>RIG.selParent(false)},{t:'Child',k:']',fn:()=>RIG.selChild(false)},{t:'Extend Parent',k:'Shift [',fn:()=>RIG.selParent(true)},{t:'Extend Child',k:'Shift ]',fn:()=>RIG.selChild(true)},'-',{t:'Mirror',k:'Shift Ctrl M',fn:RIG.selMirror},{t:'Linked',k:'Ctrl L',fn:RIG.selLinked}];
+  bar.append(mb('Select',selM));
+  if(RIG.mode==='EDIT'){
+    bar.append(mb('Add',()=>[{t:'Single Bone',k:'Shift A',fn:()=>{RIG.push();RIG.addBone([0,0,0],[0,0,0.5],-1,'Bone');BS.update();RIG.refresh();}}]));
+    bar.append(mb('Armature',()=>[...tr,'-',{t:'Extrude',k:'E',fn:()=>{RIG.extrude();startModal('G');}},{t:'Duplicate',k:'Shift D',fn:()=>{RIG.duplicate();startModal('G');}},{t:'Symmetrize',fn:()=>RIG.symmetrize()},{t:'Subdivide',fn:()=>RIG.subdivide(2)},{t:'Delete',k:'X',fn:()=>RIG.removeSelected()},'-',
+      {t:'Switch Direction',k:'Alt F',fn:RIG.switchDir},{t:'Make Parent (Connected)',k:'Ctrl P',fn:()=>RIG.makeParent(true)},{t:'Make Parent (Keep Offset)',fn:()=>RIG.makeParent(false)},{t:'Clear Parent',k:'Alt P',fn:()=>{RIG.push();[...RIG.sel].forEach(i=>RIG.reparent(i,-1,false));BS.update();RIG.refresh();}},'-',...col,'-',...hid]));
+  }else{
+    bar.append(mb('Pose',()=>[...tr,'-',{t:'Clear Location',k:'Alt G',fn:()=>RIG.clearPose('LOC')},{t:'Clear Rotation',k:'Alt R',fn:()=>RIG.clearPose('ROT')},{t:'Clear Scale',k:'Alt S',fn:()=>RIG.clearPose('SCL')},{t:'Clear All',fn:()=>RIG.clearPose('ALL')},'-',
+      {t:'Add IK to Bone',k:'Shift I',fn:()=>RIG.addIK(RIG.sel.size>1?'ACTIVE':'NONE')},{t:'Clear IK',k:'Ctrl Alt I',fn:RIG.clearIK},{t:'Add Constraint\u2026',k:'Shift Ctrl C',fn:()=>RIG.constraintMenu(last.x,last.y)},{t:'Clear Constraints',fn:RIG.clearCons},'-',
+      {t:'Copy Pose',k:'Ctrl C',fn:RIG.copyPose},{t:'Paste Pose',k:'Ctrl V',fn:()=>RIG.pastePose(false)},{t:'Paste Pose Flipped',k:'Shift Ctrl V',fn:()=>RIG.pastePose(true)},'-',
+      {t:'Insert Keyframe',k:'I',fn:()=>RIG.insertKey()},{t:'Delete Keyframe',k:'Alt I',fn:RIG.deleteKey},'-',...col,'-',...hid]));
+  }};
+
+/* ---------- keyboard / box select hooks ---------- */
+const key0=window.__rigKey;
+window.__rigKey=function(e){
+  if(isField(e)||!live().length||RIG.modal||state.interactionMode!=='OBJECT'||state.modalAction||(RIG.mode!=='EDIT'&&RIG.mode!=='POSE'))return key0(e);
+  const k=e.key.toLowerCase(),mods=(e.ctrlKey?'C':'')+(e.shiftKey?'S':'')+(e.altKey?'A':'');
+  if(e.code==='BracketLeft'&&(mods===''||mods==='S')){RIG.selParent(mods==='S');return true;}
+  if(e.code==='BracketRight'&&(mods===''||mods==='S')){RIG.selChild(mods==='S');return true;}
+  if(k==='i'&&mods==='C'){RIG.selInvert();return true;}
+  if(k==='m'&&mods==='CS'){RIG.selMirror();return true;}
+  if(k==='l'&&mods==='C'){RIG.selLinked();return true;}
+  if(k==='m'&&mods===''){RIG.collMenu(true,last.x,last.y);return true;}
+  if(k==='m'&&mods==='S'){RIG.collMenu(false,last.x,last.y);return true;}
+  if(k==='h'&&mods==='S'){RIG.hideUnselected();return true;}
+  if(RIG.mode==='POSE'){
+    if(k==='s'&&mods===''){startModal('S');return true;}
+    if(k==='s'&&mods==='A'){RIG.clearPose('SCL');return true;}
+    if(k==='c'&&mods==='C'){RIG.copyPose();return true;}
+    if(k==='v'&&mods==='C'){RIG.pastePose(false);return true;}
+    if(k==='v'&&mods==='CS'){RIG.pastePose(true);return true;}
+    if(k==='i'&&mods==='S'){RIG.menu([{t:'To Active Bone',fn:()=>RIG.addIK('ACTIVE')},{t:'Without Targets',fn:()=>RIG.addIK('NONE')}],last.x,last.y,'Add IK');return true;}
+    if(k==='i'&&mods==='CA'){RIG.clearIK();return true;}
+    if(k==='i'&&mods==='A'){RIG.deleteKey();return true;}
+    if(k==='c'&&mods==='CS'){RIG.constraintMenu(last.x,last.y);return true;}
+  }
+  if(RIG.mode==='EDIT'){
+    if(k==='f'&&mods==='A'){RIG.switchDir();return true;}
+    if(k==='p'&&mods==='C'){RIG.menu([{t:'Connected',fn:()=>RIG.makeParent(true)},{t:'Keep Offset',fn:()=>RIG.makeParent(false)}],last.x,last.y,'Make Parent');return true;}
+  }
+  return key0(e);};
+let rb=null;
+function showBox(){let d=$('rig-box');if(!d){d=h('div',{id:'rig-box'});document.body.append(d);}if(!rb){d.style.display='none';return;}
+  d.style.display='block';d.style.left=Math.min(rb.x0,rb.x1)+'px';d.style.top=Math.min(rb.y0,rb.y1)+'px';d.style.width=Math.abs(rb.x1-rb.x0)+'px';d.style.height=Math.abs(rb.y1-rb.y0)+'px';}
+const mouse0=window.__rigMouse;
+window.__rigMouse=function(e){
+  if(e.button===0&&live().length&&e.target===gcv()&&!e.altKey&&!RIG.modal&&state.interactionMode==='OBJECT'&&!state.modalAction&&(RIG.mode==='EDIT'||RIG.mode==='POSE')){
+    const r=gcv().getBoundingClientRect();if(pickBone(e.clientX-r.left,e.clientY-r.top)<0){rb={x0:e.clientX,y0:e.clientY,x1:e.clientX,y1:e.clientY,shift:e.shiftKey,ctrl:e.ctrlKey};showBox();return true;}}
+  return mouse0(e);};
+const move0=window.__rigMove;
+window.__rigMove=function(e){const r0=move0(e);if(rb){rb.x1=e.clientX;rb.y1=e.clientY;showBox();return true;}return r0;};
+window.addEventListener('mouseup',e=>{if(!rb)return;const b0=rb;rb=null;showBox();
+  if(Math.hypot(b0.x1-b0.x0,b0.y1-b0.y0)<4){if(!b0.shift&&!b0.ctrl){RIG.sel=new Set();RIG.refresh();}return;}
+  const R=gcv().getBoundingClientRect(),x0=Math.min(b0.x0,b0.x1)-R.left,x1=Math.max(b0.x0,b0.x1)-R.left,y0=Math.min(b0.y0,b0.y1)-R.top,y1=Math.max(b0.y0,b0.y1)-R.top;
+  const inb=(p)=>p.sx>=x0&&p.sx<=x1&&p.sy>=y0&&p.sy<=y1;const hit=segs.filter(s=>inb(s.a)||inb(s.c)||inb({sx:(s.a.sx+s.c.sx)/2,sy:(s.a.sy+s.c.sy)/2})).map(s=>s.i);
+  const ns=(b0.shift||b0.ctrl)?new Set(RIG.sel):new Set();hit.forEach(i=>{if(b0.ctrl)ns.delete(i);else ns.add(i);});RIG.sel=ns;if(hit.length&&!b0.ctrl)BS.sel=hit[hit.length-1];RIG.refresh();});
+
 RIG.refresh();
 })();
 </script>
@@ -15113,7 +15391,7 @@ function resetAll(){
   if(window.VSE){VSE.reset();}
   if(window.closeWorkspaceDrawer)closeWorkspaceDrawer();
   if(window.BS){BS.bones.length=0;BS.bound=[];BS.sel=-1;BS.parentObj=null;}
-  if(window.RIG){RIG.sel=new Set();RIG.keys={};RIG.mode='OBJECT';RIG.active=false;RIG.hist=[];}
+  if(window.RIG){RIG.sel=new Set();RIG.colls=[];RIG.activeColl=-1;RIG.keys={};RIG.mode='OBJECT';RIG.active=false;RIG.hist=[];}
   state.viewCam=false;state.activeCamId=null;state.isOrtho=false;state.frame=1;
   document.body.classList.remove('gp-on');}
 function cubeObj(){return state.objects.find(o=>o.name==='Cube');}
@@ -15489,16 +15767,6 @@ window.__start=true;
 
 <!-- ===== BLENDER 5.3.0 PRO WORKSPACE SUITE (General, 2D Animation, Sculpting, Storyboarding, VFX, Video Editing) ===== -->
 <style>
-#ws-pro-bar{position:fixed;left:50%;bottom:36px;transform:translateX(-50%);z-index:2147480500;display:none;align-items:center;gap:6px;padding:5px 10px;background:rgba(30,30,34,.94);border:1px solid #121214;border-radius:6px;box-shadow:0 8px 24px #000a;font:12px 'Segoe UI',Tahoma,sans-serif;color:#e4e4e8;backdrop-filter:blur(6px)}
-#ws-pro-bar.show{display:flex}
-#ws-pro-bar .bp-btn{background:#34343a;border:1px solid #222226;color:#e4e4e8;padding:4px 9px;border-radius:4px;cursor:pointer;font-size:11.5px;display:inline-flex;align-items:center;gap:5px;transition:background .12s}
-#ws-pro-bar .bp-btn:hover{background:#45454e}
-#ws-pro-bar .bp-btn.act{background:#4772b3;border-color:#5a89cf;color:#fff}
-#ws-pro-bar .bp-sep{width:1px;height:18px;background:#44444c;margin:0 2px}
-#ws-pro-bar label{display:inline-flex;align-items:center;gap:4px;font-size:11px;color:#b8b8c0}
-#ws-pro-bar input[type=range]{width:66px;accent-color:#4772b3}
-#ws-pro-bar input[type=color]{width:22px;height:20px;border:none;background:none;padding:0;cursor:pointer}
-#ws-pro-bar select{background:#2a2a30;color:#e4e4e8;border:1px solid #44444c;border-radius:3px;padding:2px 5px;font-size:11px}
 
 #ws-pro-modal{position:fixed;inset:54px 0 24px 0;z-index:2147480400;display:none;flex-direction:column;background:#1d1d21;color:#e4e4e8;font:12px 'Segoe UI',Tahoma,sans-serif}
 #ws-pro-modal.show{display:flex}
@@ -15540,7 +15808,6 @@ window.__start=true;
 .vse-strip.sel{outline:2px solid #fff;z-index:3}
 </style>
 
-<div id="ws-pro-bar"></div>
 <div id="ws-pro-modal"></div>
 
 <script>
@@ -15548,90 +15815,16 @@ window.__start=true;
 'use strict';
 const $=id=>document.getElementById(id);
 const toast=msg=>{if(window.showToast)window.showToast(msg);};
-const bar=$('ws-pro-bar');
 const modal=$('ws-pro-modal');
 
 const WS_PRO={
   active:null,
   closeModal(){modal.classList.remove('show');modal.innerHTML='';},
-  hideBar(){bar.classList.remove('show');bar.innerHTML='';},
+  hideBar(){},
 
-  /* ==================== 1. GENERAL WORKSPACE QUICK BAR ==================== */
-  openGeneral(){
-    this.closeModal();
-    this.active='General';
-    bar.innerHTML=`
-      <span style="font-weight:600;color:#9fbef0;margin-right:2px">General</span>
-      <button class="bp-btn act" data-tool="SELECT" title="Select Box (W)">Select</button>
-      <button class="bp-btn" data-tool="MOVE" title="Move (G)">Move (G)</button>
-      <button class="bp-btn" data-tool="ROTATE" title="Rotate (R)">Rotate (R)</button>
-      <button class="bp-btn" data-tool="SCALE" title="Scale (S)">Scale (S)</button>
-      <div class="bp-sep"></div>
-      <button class="bp-btn" data-add="CUBE">+ Cube</button>
-      <button class="bp-btn" data-add="SPHERE">+ Sphere</button>
-      <button class="bp-btn" data-add="CYLINDER">+ Cylinder</button>
-      <button class="bp-btn" data-add="CONE">+ Cone</button>
-      <div class="bp-sep"></div>
-      <button class="bp-btn" data-shade="WIREFRAME">Wire</button>
-      <button class="bp-btn act" data-shade="SOLID">Solid</button>
-      <button class="bp-btn" data-shade="MATERIAL">Material</button>
-      <button class="bp-btn" data-shade="RENDERED">Rendered</button>
-      <div class="bp-sep"></div>
-      <button class="bp-btn" id="gp-fit">Frame All</button>
-    `;
-    bar.classList.add('show');
-    bar.querySelectorAll('[data-tool]').forEach(b=>b.onclick=()=>{
-      bar.querySelectorAll('[data-tool]').forEach(x=>x.classList.remove('act'));
-      b.classList.add('act');
-      const t=b.dataset.tool;
-      if(window.setTool)setTool(t);
-      else if(window.state){state.tool=t;}
-      toast('Tool: '+t);
-    });
-    bar.querySelectorAll('[data-add]').forEach(b=>b.onclick=()=>{
-      if(window.addPrimitive){addPrimitive(b.dataset.add,{baseName:b.dataset.add});toast('Added '+b.dataset.add);}
-    });
-    bar.querySelectorAll('[data-shade]').forEach(b=>b.onclick=()=>{
-      bar.querySelectorAll('[data-shade]').forEach(x=>x.classList.remove('act'));
-      b.classList.add('act');
-      if(window.setViewportShading)setViewportShading(b.dataset.shade);
-      else if(window.state){state.shading=b.dataset.shade;}
-      toast('Shading: '+b.dataset.shade);
-    });
-    const fit=$('gp-fit');if(fit)fit.onclick=()=>{if(window.fitViewportFull)fitViewportFull();};
-  },
-
-  /* ==================== 2. SCULPTING WORKSPACE PRO BAR ==================== */
-  openSculpting(){
-    this.closeModal();
-    this.active='Sculpting';
-    const brushes=['Draw','Draw Sharp','Clay Strips','Crease','Inflate','Smooth','Flatten','Grab','Pinch','Snake Hook'];
-    bar.innerHTML=`
-      <span style="font-weight:600;color:#f0a875;margin-right:2px">Sculpt</span>
-      <select id="sc-brush">${brushes.map(b=>`<option>${b}</option>`).join('')}</select>
-      <label>Radius <input id="sc-rad" type="range" min="4" max="120" value="36"></label>
-      <label>Strength <input id="sc-str" type="range" min="1" max="100" value="50"></label>
-      <button class="bp-btn act" id="sc-dir">+ Add</button>
-      <div class="bp-sep"></div>
-      <button class="bp-btn act" id="sc-symx">Sym X</button>
-      <button class="bp-btn" id="sc-symy">Sym Y</button>
-      <button class="bp-btn" id="sc-symz">Sym Z</button>
-      <div class="bp-sep"></div>
-      <button class="bp-btn" id="sc-remesh">Remesh</button>
-      <select id="sc-matcap"><option>Clay Red</option><option>Studio Grey</option><option>Pearl</option><option>Ceramic</option></select>
-    `;
-    bar.classList.add('show');
-    let addDir=true;
-    $('sc-brush').onchange=e=>{if(window.state)state.sculptBrush=e.target.value;toast('Sculpt Brush: '+e.target.value);};
-    $('sc-rad').oninput=e=>{if(window.state)state.sculptRadius=+e.target.value;};
-    $('sc-str').oninput=e=>{if(window.state)state.sculptStrength=(+e.target.value)/100;};
-    $('sc-dir').onclick=e=>{addDir=!addDir;e.target.textContent=addDir?'+ Add':'- Subtract';e.target.classList.toggle('act',addDir);if(window.state)state.sculptInvert=!addDir;};
-    ['x','y','z'].forEach(ax=>{
-      $('sc-sym'+ax).onclick=e=>{e.target.classList.toggle('act');if(window.state){state['sculptSym'+ax.toUpperCase()]=e.target.classList.contains('act');}toast('Symmetry '+ax.toUpperCase()+': '+(e.target.classList.contains('act')?'ON':'OFF'));};
-    });
-    $('sc-remesh').onclick=()=>{toast('Voxel Remesh applied (0.04m)');};
-    $('sc-matcap').onchange=e=>{toast('MatCap: '+e.target.value);};
-  },
+  /* ==================== 1 & 2. GENERAL & SCULPTING (NATIVE BLENDER UI) ==================== */
+  openGeneral(){this.closeModal();this.active='General';},
+  openSculpting(){this.closeModal();this.active='Sculpting';},
 
   /* ==================== 3. 2D ANIMATION (GREASE PENCIL) STUDIO ==================== */
   open2D(){
