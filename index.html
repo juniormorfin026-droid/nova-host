@@ -3170,8 +3170,9 @@ const canvas = document.getElementById('gl-canvas');
 const gl = canvas.getContext('webgl', {
   antialias: true,
   alpha: false,
-  preserveDrawingBuffer: true,
-  powerPreference: 'high-performance'
+  preserveDrawingBuffer: false,
+  powerPreference: 'high-performance',
+  desynchronized: true
 }) || canvas.getContext('experimental-webgl');
 
 const hasDerivativesExt = !!(gl && gl.getExtension('OES_standard_derivatives'));
@@ -11029,7 +11030,6 @@ requestAnimationFrame(mainLoop);
     document.getElementById('ad-go').onclick=()=>{if(!mt)return;const s=+document.getElementById('ad-s').value||1,e=+document.getElementById('ad-e').value||250,f=+document.getElementById('ad-f').value||24;runAnim(mt,s,Math.max(s,e),f,d);};
   };
   function runAnim(mt,s,e,fps,dlg){
-    if(state.renderEngine&&state.renderEngine.engine==='CYCLES'&&typeof cycEnsureWorkers==='function'&&cycEnsureWorkers()&&Cyc.floatOK)return runAnimCycles(mt,s,e,fps,dlg);
     state.isPlaying=false;const stream=canvas.captureStream(fps);const chunks=[];
     rec=new MediaRecorder(stream,{mimeType:mt,videoBitsPerSecond:12e6});
     rec.ondataavailable=ev=>{if(ev.data.size)chunks.push(ev.data);};
@@ -11039,33 +11039,6 @@ requestAnimationFrame(mainLoop);
       setFrame(f);state.needsRender=true;document.getElementById('ad-m').textContent='Frame '+f+' / '+e;
       if(f>=e){setTimeout(()=>rec.stop(),300);return;}f++;setTimeout(step,1000/fps);};
     step();
-  }
-
-  /* ---- Cycles animation: every frame is path-traced to the full sample count, then written to the video ---- */
-  async function runAnimCycles(mt,s,e,fps,dlg){
-    state.isPlaying=false;const re=state.renderEngine;const {w,h}=getFinalSize();const samples=Math.max(1,re.renderSamples);const den=re.cyclesRenderDenoise!==false;
-    const msg=document.getElementById('ad-m');const sleep=ms=>new Promise(r=>setTimeout(r,ms));
-    const out=document.createElement('canvas');out.width=w;out.height=h;const octx=out.getContext('2d');octx.fillStyle='#000';octx.fillRect(0,0,w,h);
-    const stream=out.captureStream(0);const track=stream.getVideoTracks()[0];const chunks=[];
-    rec=new MediaRecorder(stream,{mimeType:mt,videoBitsPerSecond:12e6});
-    rec.ondataavailable=ev=>{if(ev.data.size)chunks.push(ev.data);};
-    rec.onstop=()=>{if(rec.__cancel)return;const ext=mt.includes('mp4')?'mp4':'webm';dl(new Blob(chunks,{type:mt.split(';')[0]}),'animation.'+ext);showToast('Saved animation.'+ext);dlg.remove();};
-    for(let k=0;k<50&&gpuMeshes().some(o=>o.textureDataUrl&&!cycGetTexture(o));k++){msg.textContent='Loading textures...';await sleep(200);}
-    rec.start();rec.pause();const t0=performance.now();
-    for(let f=s;f<=e;f++){
-      if(!rec||rec.state==='inactive'||rec.__cancel)break;
-      setFrame(f);const cam=getRenderCameraData(w/h);
-      Cyc.mode='final';Cyc.sceneId++;const packet=cycBuildPacket();packet.sceneId=Cyc.sceneId;
-      Cyc.w=w;Cyc.h=h;Cyc.target=samples;Cyc.cam=cam;Cyc.camPacket=cycCamPacket(cam);Cyc.settingsPacket=cycSettings();
-      Cyc.sum=new Float32Array(w*h*3);Cyc.samples=0;Cyc.aovA=null;Cyc.active=true;Cyc.doneFlag=false;
-      await new Promise(res=>{Cyc.onDone=res;Cyc.onProgress=()=>{msg.textContent='Cycles frame '+f+' / '+e+' - sample '+Cyc.samples+' / '+samples;};cycSendScene(packet);});
-      if(rec.__cancel)break;
-      cycUpload(cycResolve(den),w,h);tonemapTexToCanvas(Cyc.tex,w,h,out);
-      rec.resume();track.requestFrame();await sleep(1000/fps);track.requestFrame();await sleep(20);rec.pause();
-      const el=(performance.now()-t0)/(f-s+1);msg.textContent='Frame '+f+' / '+e+' done - about '+fmtTime(el*(e-f))+' left';
-    }
-    Cyc.onProgress=null;Cyc.onDone=null;Cyc.active=false;Cyc.mode='viewport';Cyc.sceneSig='';state.needsRender=true;
-    if(rec&&rec.state!=='inactive'&&!rec.__cancel){rec.resume();setTimeout(()=>rec.stop(),100);}
   }
 
   /* ---- Shortcut cheat sheet ---- */
@@ -11189,16 +11162,22 @@ BS.worldM=()=>{const o=BS.parentObj;if(o&&typeof state!=='undefined'&&state.obje
 BS.bind=(obj,P,N,J,W)=>{if(!BS.parentObj||(typeof state!=='undefined'&&!state.objects.includes(BS.parentObj)))BS.parentObj=obj;BS.bound=BS.bound.filter(e=>e.obj!==obj);BS.bound.push({obj,rest:new Float32Array(P),restN:new Float32Array(N),J,W});};
 BS.update=()=>{BS.ver=(BS.ver||0)+1;BS.computePose();
   const SM=BS.bones.map(b=>b.removed?M_id():mmul(b.G,b.bindInv));
+  const prevSM=BS._prevSM,fullAll=BS._full||!prevSM||prevSM.length!==SM.length,chg=new Uint8Array(SM.length);
+  for(let k=0;k<SM.length;k++){if(fullAll){chg[k]=1;continue;}const a=SM[k],b2=prevSM[k];for(let q=0;q<16;q++)if(a[q]!==b2[q]){chg[k]=1;break;}}
+  BS._prevSM=SM;BS._full=false;
   BS.bound=BS.bound.filter(e=>state.objects.includes(e.obj));
   BS.bound.forEach(e=>{const nc=e.rest.length/3,o=e.obj,P=o.basePositions,N=o.baseNormals;if(P.length!==e.rest.length)return;
-    for(let c=0;c<nc;c++){const x=e.rest[c*3],y=e.rest[c*3+1],z=e.rest[c*3+2],nx=e.restN[c*3],ny=e.restN[c*3+1],nz=e.restN[c*3+2];
+    const full=fullAll||!e._ok||e._lastP!==P;let touched=full;
+    for(let c=0;c<nc;c++){if(!full){let ch=0;for(let k=0;k<4;k++){const bj=e.J[c*4+k];if(bj>=0&&e.W[c*4+k]>0&&chg[bj]){ch=1;break;}}if(!ch)continue;touched=true;}
+      const x=e.rest[c*3],y=e.rest[c*3+1],z=e.rest[c*3+2],nx=e.restN[c*3],ny=e.restN[c*3+1],nz=e.restN[c*3+2];
       let ox=0,oy=0,oz=0,px=0,py=0,pz=0,ws=0;
       for(let k=0;k<4;k++){const w=e.W[c*4+k];if(!(w>0))continue;const bi=e.J[c*4+k];if(bi<0||!SM[bi])continue;const m=SM[bi];ws+=w;
         ox+=w*(m[0]*x+m[4]*y+m[8]*z+m[12]);oy+=w*(m[1]*x+m[5]*y+m[9]*z+m[13]);oz+=w*(m[2]*x+m[6]*y+m[10]*z+m[14]);
         px+=w*(m[0]*nx+m[4]*ny+m[8]*nz);py+=w*(m[1]*nx+m[5]*ny+m[9]*nz);pz+=w*(m[2]*nx+m[6]*ny+m[10]*nz);}
       if(ws<1e-6){P[c*3]=x;P[c*3+1]=y;P[c*3+2]=z;N[c*3]=nx;N[c*3+1]=ny;N[c*3+2]=nz;continue;}
       P[c*3]=ox/ws;P[c*3+1]=oy/ws;P[c*3+2]=oz/ws;const l=Math.hypot(px,py,pz)||1;N[c*3]=px/l;N[c*3+1]=py/l;N[c*3+2]=pz/l;}
-    if(typeof evaluateModifiers==='function')evaluateModifiers(o);});
+    e._ok=true;e._lastP=P;
+    if(touched&&typeof evaluateModifiers==='function')evaluateModifiers(o);});
   if(typeof state!=='undefined')state.needsRender=true;};
 BS.autoBind=(obj)=>{
   if(!obj||!obj.basePositions||obj.basePositions.length<9)return 'Select a mesh first';
@@ -12400,190 +12379,7 @@ renderOutliner();
 })();
 </script>
 
-<script>
-(function(){
-const $=id=>document.getElementById(id);
-const modal=$('cycles-render-modal'),win=$('cycles-render-window'),cv=$('cycles-render-canvas');
-if(!modal||!win||!cv||typeof RW==='undefined')return;
-modal.removeAttribute('onclick');
-const stage=$('cycles-render-stage'),title=$('cycles-render-title'),prog=$('cycles-render-progress');
-/* rebuild window chrome */
-win.innerHTML='';
-const t=document.createElement('div');t.id='rw-title';t.innerHTML='<span id="cycles-render-title">Render Result</span><span style="color:#888">Blender Render</span>';
-const mb=document.createElement('div');mb.id='rw-menubar';
-mb.innerHTML='<div class="rw-menu" data-m="img">Image</div><div class="rw-menu" data-m="view">View</div><div class="rw-menu" data-m="rnd">Render</div><span id="rw-slot">Slot 1 &#9662;</span>'+
- '<div class="rw-drop" id="rw-d-img" style="left:6px"><div id="rw-i-save">Save As...<span>Shift+Alt+S</span></div><div id="rw-i-anim" class="dis">Save Animation<span></span></div><div id="rw-i-close">Close<span>Esc</span></div></div>'+
- '<div class="rw-drop" id="rw-d-view" style="left:62px"><div id="rw-v-fit">Fit Zoom<span>Home</span></div><div id="rw-v-1">Zoom 1:1<span>Numpad 1</span></div><div id="rw-v-in">Zoom In<span>Ctrl+MMB / Wheel</span></div><div id="rw-v-out">Zoom Out<span></span></div></div>'+
- '<div class="rw-drop" id="rw-d-rnd" style="left:116px"><div id="rw-r-cancel">Cancel Render<span>Esc</span></div></div>';
-const foot=document.createElement('div');foot.id='cycles-render-foot';
-foot.innerHTML='<div id="rw-barwrap"><div id="rw-bar"></div></div><span id="cycles-render-progress">Ready</span><div id="rw-foot-btns"><button id="rw-cancel" class="blender-btn">Cancel (Esc)</button><button id="cycles-save-png-btn" class="blender-btn primary" onclick="downloadCyclesRenderCanvas()">Save As...</button><button id="rw-save-anim" class="blender-btn primary" style="display:none">Save Animation</button><button id="rw-close" class="blender-btn">Close</button></div>';
-win.appendChild(t);win.appendChild(mb);win.appendChild(stage);win.appendChild(foot);
-stage.innerHTML='';stage.appendChild(cv);stage.style.position='relative';
-const bar=$('rw-bar'),pg=$('cycles-render-progress'),btnC=$('rw-cancel'),btnS=$('cycles-save-png-btn'),btnA=$('rw-save-anim'),btnX=$('rw-close');
-let Z=1,PX=0,PY=0,lastW=0,lastH=0,animBlob=null,animName='',animBusy=false,cancelled=false,status='';
-function applyView(){cv.style.transform='translate('+PX+'px,'+PY+'px) scale('+Z+')';}
-function fit(){const sw=stage.clientWidth,sh=stage.clientHeight;if(!cv.width||!sw)return;Z=Math.min(sw/cv.width,sh/cv.height)*0.96;PX=(sw-cv.width*Z)/2;PY=(sh-cv.height*Z)/2;applyView();}
-function zoomAt(f,cx,cy){const nz=Math.max(0.05,Math.min(32,Z*f));PX=cx-(cx-PX)*(nz/Z);PY=cy-(cy-PY)*(nz/Z);Z=nz;applyView();}
-stage.addEventListener('wheel',e=>{e.preventDefault();const r=stage.getBoundingClientRect();zoomAt(e.deltaY<0?1.15:1/1.15,e.clientX-r.left,e.clientY-r.top);},{passive:false});
-let pan=null;stage.addEventListener('mousedown',e=>{if(e.button===1||(e.button===0&&e.altKey)){e.preventDefault();pan={x:e.clientX,y:e.clientY,px:PX,py:PY};}});
-window.addEventListener('mousemove',e=>{if(!pan)return;PX=pan.px+e.clientX-pan.x;PY=pan.py+e.clientY-pan.y;applyView();});
-window.addEventListener('mouseup',()=>{pan=null;});
-function center(f){const sw=stage.clientWidth,sh=stage.clientHeight;Z=f;PX=(sw-cv.width*Z)/2;PY=(sh-cv.height*Z)/2;applyView();}
-$('rw-v-fit').onclick=()=>{fit();closeDrops();};$('rw-v-1').onclick=()=>{center(1);closeDrops();};
-$('rw-v-in').onclick=()=>{zoomAt(1.3,stage.clientWidth/2,stage.clientHeight/2);closeDrops();};$('rw-v-out').onclick=()=>{zoomAt(1/1.3,stage.clientWidth/2,stage.clientHeight/2);closeDrops();};
-/* menus */
-function closeDrops(){mb.querySelectorAll('.rw-drop').forEach(d=>d.classList.remove('show'));mb.querySelectorAll('.rw-menu').forEach(m=>m.classList.remove('open'));}
-mb.querySelectorAll('.rw-menu').forEach(m=>m.onclick=e=>{e.stopPropagation();const d=$('rw-d-'+m.dataset.m),was=d.classList.contains('show');closeDrops();if(!was){d.classList.add('show');m.classList.add('open');}});
-modal.addEventListener('mousedown',e=>{if(!e.target.closest('.rw-drop')&&!e.target.closest('.rw-menu'))closeDrops();});
-$('rw-i-save').onclick=()=>{closeDrops();saveImage();};
-$('rw-i-anim').onclick=()=>{closeDrops();saveAnim();};
-$('rw-i-close').onclick=()=>{closeDrops();tryClose();};
-$('rw-r-cancel').onclick=()=>{closeDrops();cancelAll();};
-function busy(){return !!(RW.active||animBusy);}
-function saveImage(){if(busy()){showToast('Wait for the render to finish (or cancel it with Esc)');return;}downloadCyclesRenderCanvas();}
-function saveAnim(){if(!animBlob)return;const a=document.createElement('a');a.href=URL.createObjectURL(animBlob);a.download=animName;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),4000);showToast('Saved '+animName);}
-function cancelAll(){
- if(!busy())return;
- cancelled=true;
- if(RW.active){RW.cancelled=true;RW.active=false;cancelAnimationFrame(RW.raf);if(RW.T){destroyTargetSet(RW.T);RW.T=null;}
-  if(RW.kind==='CYCLES'){cycStopAll();Cyc.active=false;Cyc.mode='viewport';Cyc.sceneSig='';Cyc.onProgress=null;Cyc.onDone=null;}}
- status='cancel';pg.textContent='Render cancelled'+(animBusy?'':' (partial result kept)');state.needsRender=true;
-}
-function tryClose(){if(busy()){showToast('Render in progress: press Esc to cancel it first');return;}hide();}
-function hide(){modal.classList.remove('show');state.needsRender=true;}
-btnC.onclick=cancelAll;btnX.onclick=tryClose;btnA.onclick=saveAnim;
-/* keys while the window is open */
-window.__rwKey=function(e){
- const k=e.key;
- if(k==='Escape'){if(busy())cancelAll();else if(modal.classList.contains('show'))hide();else if($('render-out-dlg').classList.contains('show'))closeOut();return;}
- if(!modal.classList.contains('show'))return;
- if(k==='Home')fit();
- else if(e.code==='Numpad1'||k==='1')center(1);
- else if(k==='F3'||(e.shiftKey&&e.altKey&&/s/i.test(k))||(e.ctrlKey&&/s/i.test(k)))saveImage();
-};
-/* state sync */
-const origClose=window.closeCyclesRenderModal;
-window.closeCyclesRenderModal=function(silent){
- if(animBusy){cancelAll();}
- origClose(silent);
-};
-modal.addEventListener('transitionend',()=>{});
-new MutationObserver(()=>{
- const on=modal.classList.contains('show');
- window.__rwLock=on||$('render-out-dlg').classList.contains('show');
- if(on){status='';animBlob=animBlob&&animBusy?null:animBlob;btnA.style.display=animBlob?'':'none';cancelled=false;lastW=0;setTimeout(fit,30);}
-}).observe(modal,{attributes:true,attributeFilter:['class']});
-setInterval(()=>{
- if(!modal.classList.contains('show'))return;
- if(cv.width!==lastW||cv.height!==lastH){lastW=cv.width;lastH=cv.height;fit();}
- const run=busy();
- btnC.style.display=run?'':'none';btnX.disabled=run;btnX.style.opacity=run?.4:1;
- btnS.disabled=run;btnS.style.opacity=run?.4:1;
- btnA.style.display=(animBlob&&!run)?'':'none';
- $('rw-i-anim').classList.toggle('dis',!animBlob||run);
- $('rw-r-cancel').classList.toggle('dis',!run);
- const m=/Sample\s+(\d+)\s*\/\s*(\d+)/.exec(pg.textContent);
- if(!animBusy){
-  if(run&&m)bar.style.width=(100*m[1]/m[2])+'%';
-  if(!run&&status==='cancel'){bar.className='cancel';}
-  else if(!run&&/^Finished/.test(pg.textContent)){bar.style.width='100%';bar.className='done';}
-  else bar.className='';
- }
- const ti=$('cycles-render-title');
-},120);
-/* ---------- Render Animation ---------- */
-const bd=document.createElement('div');bd.id='render-out-bd';
-const dlg=document.createElement('div');dlg.id='render-out-dlg';
-dlg.innerHTML='<h4>Render Animation &mdash; Output</h4>'+
- '<div class="r"><span>Frame Start</span><input id="ro-s" type="number" min="1" max="250" value="1"></div>'+
- '<div class="r"><span>End</span><input id="ro-e" type="number" min="1" max="250" value="250"></div>'+
- '<div class="r"><span>Frame Rate</span><input id="ro-f" type="number" min="1" max="60" value="24"></div>'+
- '<div class="r"><span>Resolution</span><span id="ro-res"></span></div>'+
- '<div class="r"><span>Engine</span><span id="ro-eng"></span></div>'+
- '<div class="r"><span>File Format</span><span id="ro-fmt"></span></div>'+
- '<div class="note" id="ro-note"></div>'+
- '<div class="b"><button class="blender-btn" id="ro-x" style="width:auto">Cancel</button><button class="blender-btn primary" id="ro-go" style="width:auto">Render Animation</button></div>';
-document.body.appendChild(bd);document.body.appendChild(dlg);
-const types=['video/mp4;codecs=avc1','video/mp4','video/webm;codecs=vp9','video/webm'];
-const mt=types.find(x=>window.MediaRecorder&&MediaRecorder.isTypeSupported(x));
-function closeOut(){dlg.classList.remove('show');bd.classList.remove('show');window.__rwLock=modal.classList.contains('show');}
-bd.onmousedown=()=>{};
-$('ro-x').onclick=closeOut;
-window.openAnimRender=function(){
- if(busy()||dlg.classList.contains('show'))return;
- const re=state.renderEngine,sz=getFinalSize(),names={EEVEE:'Eevee',WORKBENCH:'Workbench',CYCLES:'Cycles'};
- $('ro-res').textContent=sz.w+' x '+sz.h+' ('+(re.resPct||50)+'%)';
- $('ro-eng').textContent=names[re.engine]||re.engine;
- $('ro-fmt').textContent=mt?(mt.includes('mp4')?'FFmpeg Video: MPEG-4 (.mp4)':'WebM (.webm) - this browser cannot write MP4'):'Not supported by this browser';
- $('ro-note').textContent=re.engine==='CYCLES'?'Cycles is too slow for animation in the browser, so frames are rendered with Eevee.':'Each frame is fully rendered with '+(re.renderSamples||64)+' samples.';
- dlg.classList.add('show');bd.classList.add('show');window.__rwLock=true;
-};
-$('ro-go').onclick=()=>{
- if(!mt){showToast('This browser cannot record video');return;}
- const s=Math.max(1,Math.min(250,parseInt($('ro-s').value)||1)),e=Math.max(s,Math.min(250,parseInt($('ro-e').value)||250)),f=Math.max(1,Math.min(60,parseInt($('ro-f').value)||24));
- closeOut();runAnim(s,e,f);
-};
-const sleep=ms=>new Promise(r=>setTimeout(r,ms));
-const raf=()=>new Promise(r=>requestAnimationFrame(r));
-async function runAnim(s,e,fps){
- if(busy())return;
- const re=state.renderEngine,{w,h}=getFinalSize();
- const pipe=re.engine==='WORKBENCH'?'WB_RENDER':'EEVEE';
- const names={EEVEE:'Eevee',WORKBENCH:'Workbench',CYCLES:'Eevee (Cycles fallback)'};
- const total=e-s+1,samples=Math.max(1,re.renderSamples||64);
- state.isPlaying=false;const startFrame=state.frame;
- animBlob=null;animBusy=true;cancelled=false;status='';
- RW.active=true;RW.cancelled=false;RW.kind='ANIM';RW.t0=performance.now();
- $('cycles-render-title').textContent='Render Animation - '+names[re.engine]+' - '+w+'x'+h;
- cv.width=w;cv.height=h;const c2=cv.getContext('2d');c2.fillStyle='#1c1c1c';c2.fillRect(0,0,w,h);
- bar.className='';bar.style.width='0%';
- modal.classList.add('show');
- let T=null,rec=null;const chunks=[];let stopped=false;
- try{
-  T=createTargetSet(w,h);
-  const stream=cv.captureStream(0),track=stream.getVideoTracks()[0];
-  rec=new MediaRecorder(stream,{mimeType:mt,videoBitsPerSecond:16e6});
-  rec.ondataavailable=ev=>{if(ev.data&&ev.data.size)chunks.push(ev.data);};
-  const done=new Promise(r=>{rec.onstop=r;});
-  rec.start();rec.pause();
-  const holdMs=Math.max(20,1000/fps);
-  for(let f=s;f<=e&&!cancelled;f++){
-   const idx=f-s;
-   setFrame(f);
-   const cam=getRenderCameraData(w/h),cfg={pipe,cam};
-   let sm=0;
-   while(sm<samples&&!cancelled){
-    const tEnd=performance.now()+30;
-    do{renderSamplePass(T,cfg,sm);sm++;}while(sm<samples&&performance.now()<tEnd);
-    const el=performance.now()-RW.t0,fr=(idx+sm/samples)/total;
-    bar.style.width=(100*fr).toFixed(1)+'%';
-    pg.textContent='Fra:'+f+' ('+(idx+1)+'/'+total+') | Time:'+fmtTime(el)+' | Remaining:'+fmtTime(fr>0.001?el*(1-fr)/fr:0)+' | Sample '+sm+' / '+samples;
-    await raf();
-   }
-   if(cancelled)break;
-   tonemapTexToCanvas(T.accum.tex,w,h,cv);
-   rec.resume();track.requestFrame();await sleep(holdMs);track.requestFrame();rec.pause();
-  }
-  if(!cancelled){rec.resume();await sleep(120);}
-  rec.stop();await done;stopped=true;
-  if(!cancelled){
-   const ext=mt.includes('mp4')?'mp4':'webm';
-   animBlob=new Blob(chunks,{type:mt.split(';')[0]});animName='animation_'+s+'-'+e+'.'+ext;
-   bar.style.width='100%';bar.className='done';
-   pg.textContent='Finished: '+total+' frames | '+fmtTime(performance.now()-RW.t0)+' | '+animName;
-   saveAnim();
-  }
- }catch(err){
-  console.error(err);status='cancel';pg.textContent='Animation render failed: '+(err&&err.message||err);bar.className='cancel';
-  try{if(rec&&rec.state!=='inactive')rec.stop();}catch(_){}
- }finally{
-  if(T)destroyTargetSet(T);
-  RW.active=false;RW.kind='';animBusy=false;
-  setFrame(startFrame);state.needsRender=true;
- }
-}
-})();
-</script>
+
 
 <script>
 (function(){
@@ -12700,7 +12496,7 @@ window.openAnimRender=function(){
  $('ro-res').textContent=sz.w+' x '+sz.h+' ('+(re.resPct||50)+'%)';
  $('ro-eng').textContent=names[re.engine]||re.engine;
  $('ro-fmt').textContent=mt?(mt.includes('mp4')?'FFmpeg Video: MPEG-4 (.mp4)':'WebM (.webm) - this browser cannot write MP4'):'Not supported by this browser';
- $('ro-note').textContent=re.engine==='CYCLES'?'Cycles is too slow for animation in the browser, so frames are rendered with Eevee.':'Each frame is fully rendered with '+(re.renderSamples||64)+' samples.';
+ $('ro-note').textContent=re.engine==='CYCLES'?'Each frame is path traced with '+(re.renderSamples||64)+' samples'+(re.cyclesRenderDenoise!==false?' and denoised':'')+'. This is slow, so keep the frame range short for test renders.':'Each frame is fully rendered with '+(re.renderSamples||64)+' samples.';
  dlg.classList.add('show');bd.classList.add('show');window.__rwLock=true;
 };
 $('ro-go').onclick=()=>{
@@ -12710,11 +12506,21 @@ $('ro-go').onclick=()=>{
 };
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const raf=()=>new Promise(r=>requestAnimationFrame(r));
+function cycFrameTo(cam,f,idx,total,w,h,samples){return new Promise(res=>{
+ Cyc.mode='final';Cyc.sceneId++;const packet=cycBuildPacket();packet.sceneId=Cyc.sceneId;
+ Cyc.w=w;Cyc.h=h;Cyc.target=samples;Cyc.cam=cam;Cyc.camPacket=cycCamPacket(cam);Cyc.settingsPacket=cycSettings();
+ Cyc.sum=new Float32Array(w*h*3);Cyc.samples=0;Cyc.aovA=null;Cyc.active=true;Cyc.doneFlag=false;
+ const iv=setInterval(()=>{if(cancelled){clearInterval(iv);cycStopAll();Cyc.active=false;res();}},150);
+ Cyc.onDone=()=>{clearInterval(iv);res();};
+ Cyc.onProgress=()=>{const el=performance.now()-RW.t0,fr=(idx+Cyc.samples/samples)/total;bar.style.width=(100*fr).toFixed(1)+'%';
+  pg.textContent='Fra:'+f+' ('+(idx+1)+'/'+total+') | Time:'+fmtTime(el)+' | Remaining:'+fmtTime(fr>0.001?el*(1-fr)/fr:0)+' | Sample '+Cyc.samples+' / '+samples;};
+ cycSendScene(packet);});}
 async function runAnim(s,e,fps){
  if(busy())return;
  const re=state.renderEngine,{w,h}=getFinalSize();
  const pipe=re.engine==='WORKBENCH'?'WB_RENDER':'EEVEE';
- const names={EEVEE:'Eevee',WORKBENCH:'Workbench',CYCLES:'Eevee (Cycles fallback)'};
+ const useCyc=re.engine==='CYCLES'&&typeof cycEnsureWorkers==='function'&&cycEnsureWorkers()&&Cyc.floatOK;const den=re.cyclesRenderDenoise!==false;
+ const names={EEVEE:'Eevee',WORKBENCH:'Workbench',CYCLES:useCyc?'Cycles':'Eevee (Cycles fallback)'};
  const total=e-s+1,samples=Math.max(1,re.renderSamples||64);
  state.isPlaying=false;const startFrame=state.frame;
  animBlob=null;animBusy=true;cancelled=false;status='';
@@ -12725,7 +12531,7 @@ async function runAnim(s,e,fps){
  modal.classList.add('show');
  let T=null,rec=null;const chunks=[];let stopped=false;
  try{
-  T=createTargetSet(w,h);
+  T=useCyc?null:createTargetSet(w,h);
   const stream=cv.captureStream(0),track=stream.getVideoTracks()[0];
   rec=new MediaRecorder(stream,{mimeType:mt,videoBitsPerSecond:16e6});
   rec.ondataavailable=ev=>{if(ev.data&&ev.data.size)chunks.push(ev.data);};
@@ -12736,6 +12542,13 @@ async function runAnim(s,e,fps){
    const idx=f-s;
    setFrame(f);
    const cam=getRenderCameraData(w/h),cfg={pipe,cam};
+   if(useCyc){
+    await cycFrameTo(cam,f,idx,total,w,h,samples);
+    if(cancelled)break;
+    cycUpload(cycResolve(den),w,h);tonemapTexToCanvas(Cyc.tex,w,h,cv);
+    rec.resume();track.requestFrame();await sleep(holdMs);track.requestFrame();rec.pause();
+    continue;
+   }
    let sm=0;
    while(sm<samples&&!cancelled){
     const tEnd=performance.now()+30;
@@ -12763,6 +12576,7 @@ async function runAnim(s,e,fps){
   try{if(rec&&rec.state!=='inactive')rec.stop();}catch(_){}
  }finally{
   if(T)destroyTargetSet(T);
+  if(useCyc){Cyc.onProgress=null;Cyc.onDone=null;Cyc.active=false;Cyc.mode='viewport';Cyc.sceneSig='';}
   RW.active=false;RW.kind='';animBusy=false;
   setFrame(startFrame);state.needsRender=true;
  }
@@ -14508,7 +14322,7 @@ function frame(){
   if(!ensureCanvas())return;const gc=$('gizmo-overlay-canvas');const r=gc.getBoundingClientRect();const w=Math.round(r.width),h=Math.round(r.height);if(w<4||h<4)return;
   if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h;lastKey='';}
   const aspect=Math.max(0.1,canvas.width/Math.max(1,canvas.height));const gv=getViewProjMatrix(aspect);const vp=gv.viewProj;
-  const key=[Array.prototype.join.call(vp,','),Mw().join(','),BS.ver,BS.sel,[...RIG.sel].join(),RIG.mode,RIG.display,RIG.names,RIG.axes,RIG.active,w,h,RIG.restPos,RIG.collVer,BS.bones.map(b=>b.hide?1:0).join('')].join('|');
+  const key=[Array.prototype.join.call(vp,','),Mw().join(','),BS.ver,BS.sel,[...RIG.sel].join(),RIG.mode,RIG.display,RIG.names,RIG.axes,RIG.active,w,h,RIG.restPos,RIG.collVer].join('|');
   if(key===lastKey)return;lastKey=key;cx.clearRect(0,0,w,h);
   const cam={eye:gv.eye||getCameraBasis().eye,forward:gv.forward||getCameraBasis().forward};
   if(RIG.mode==='WEIGHT')drawWeights(vp,w,h);
@@ -14964,8 +14778,12 @@ window.__rigKey=function(e){
 let rb=null;
 function showBox(){let d=$('rig-box');if(!d){d=h('div',{id:'rig-box'});document.body.append(d);}if(!rb){d.style.display='none';return;}
   d.style.display='block';d.style.left=Math.min(rb.x0,rb.x1)+'px';d.style.top=Math.min(rb.y0,rb.y1)+'px';d.style.width=Math.abs(rb.x1-rb.x0)+'px';d.style.height=Math.abs(rb.y1-rb.y0)+'px';}
+RIG.startModal=startModal;
 const mouse0=window.__rigMouse;
 window.__rigMouse=function(e){
+  if(e.button===0&&RIG.mode==='OBJECT'&&live().length&&e.target===gcv()&&!e.altKey&&!RIG.modal&&state.interactionMode==='OBJECT'&&!state.modalAction){
+    const r0=gcv().getBoundingClientRect();const hit0=pickBone(e.clientX-r0.left,e.clientY-r0.top);
+    if(hit0>=0){RIG.active=true;RIG.setMode('POSE');selectBone(hit0,false);return true;}}
   if(e.button===0&&live().length&&e.target===gcv()&&!e.altKey&&!RIG.modal&&state.interactionMode==='OBJECT'&&!state.modalAction&&(RIG.mode==='EDIT'||RIG.mode==='POSE')){
     const r=gcv().getBoundingClientRect();if(pickBone(e.clientX-r.left,e.clientY-r.top)<0){rb={x0:e.clientX,y0:e.clientY,x1:e.clientX,y1:e.clientY,shift:e.shiftKey,ctrl:e.ctrlKey};showBox();return true;}}
   return mouse0(e);};
@@ -16335,6 +16153,27 @@ if(_origWS){
     return res;
   };
 }
+})();
+</script>
+<script>
+/* ===== Performance + rig routing (final) ===== */
+(function(){
+/* 1. one view-projection matrix per camera state instead of one per overlay loop per frame */
+const _gv=window.getViewProjMatrix;let _k='',_v=null;
+window.getViewProjMatrix=function(aspect){
+  if(state.viewCam)return _gv.apply(this,arguments);
+  const t=state.camTarget,k=aspect+'|'+state.camYaw+'|'+state.camPitch+'|'+state.camDistance+'|'+t[0]+'|'+t[1]+'|'+t[2]+'|'+state.isOrtho+'|'+state.focalLength;
+  if(k===_k&&_v)return _v;_k=k;_v=_gv.apply(this,arguments);return _v;};
+/* 2. undo/redo replace mesh data, so force a full re-skin afterwards */
+['undoAction','redoAction'].forEach(n=>{const f=window[n];if(typeof f==='function')window[n]=function(){if(window.BS)BS._full=true;return f.apply(this,arguments);};});
+/* 3. G / R / S, the Move/Rotate/Scale buttons and the context menu act on the selected bone when a rig is being posed */
+const _stm=window.startModalTransform;
+window.startModalTransform=function(action){
+  if(window.RIG&&RIG.startModal&&window.BS&&BS.bones.some(b=>!b.removed)){
+    if(RIG.mode==='OBJECT'&&RIG.active&&RIG.sel.size)RIG.setMode('POSE');
+    if(RIG.mode==='POSE'||RIG.mode==='EDIT'){RIG.startModal(action==='MOVE'?'G':action==='ROTATE'?'R':'S');return;}
+  }
+  return _stm.apply(this,arguments);};
 })();
 </script>
 </body>
