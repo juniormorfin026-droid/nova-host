@@ -9601,7 +9601,7 @@ function renderSamplePass(T, cfg, sIdx) {
   const seed = (sIdx * 0.61803398875) % 1.0;
   const xray = state.xrayEnabled;
   const cull = !!state.backfaceCulling;
-  const meshes = gpuMeshes();
+  const meshes = (typeof cullToFrustum === 'function') ? cullToFrustum(gpuMeshes(), vp) : gpuMeshes();
 
   // ----- lights & shadows -----
   let lights = [];
@@ -16203,6 +16203,11 @@ window.startModalTransform=function(action){
   const wrap=(name,o,k)=>{const f=o&&o[k];if(typeof f!=='function'||f.__perf)return;const g=function(){const t=performance.now();try{return f.apply(this,arguments);}finally{acc[name]=(acc[name]||0)+performance.now()-t;cnt[name]=(cnt[name]||0)+1;}};g.__perf=1;o[k]=g;};
   ['renderGL','updateUI','renderOutliner','evaluateModifiers','pushUndoSnapshot','cycBuildPacket','cycUpload','cycResolve','cycDenoise','cycSceneSignature','syncPropsFromSelected'].forEach(n=>wrap(n,window,n));
   if(window.BS)wrap('BS.update',BS,'update');if(window.RIG)wrap('RIG.refresh',RIG,'refresh');
+  const rg=window.renderGL;if(typeof rg==='function')window.renderGL=function(){const r=rg.apply(this,arguments);if(on){const t=performance.now();try{gl.finish();}catch(_){}acc['GPU wait (gl.finish)']=(acc['GPU wait (gl.finish)']||0)+performance.now()-t;cnt['GPU wait (gl.finish)']=(cnt['GPU wait (gl.finish)']||0)+1;}return r;};
+  const raf0=window.requestAnimationFrame.bind(window);
+  window.requestAnimationFrame=function(cb){return raf0(function(t){if(!on)return cb(t);const s=performance.now();try{return cb(t);}finally{const k='rAF '+(cb.name||String(cb).slice(0,36).replace(/\s+/g,' '));acc[k]=(acc[k]||0)+performance.now()-s;cnt[k]=(cnt[k]||0)+1;}});};
+  let gpuName='?';try{const dbg=gl.getExtension('WEBGL_debug_renderer_info');gpuName=dbg?gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL):gl.getParameter(gl.RENDERER);}catch(_){}
+  const soft=/swiftshader|llvmpipe|software|basic render|microsoft/i.test(gpuName);
   function tick(now){requestAnimationFrame(tick);const d=now-last;last=now;if(d>worst)worst=d;frames++;
     if(now-t0>=1000){fps=frames*1000/(now-t0);frames=0;t0=now;if(on)show();for(const k in acc){acc[k]=0;cnt[k]=0;}worst=0;}}
   requestAnimationFrame(tick);
@@ -16210,10 +16215,41 @@ window.startModalTransform=function(action){
     const rows=Object.keys(acc).filter(k=>acc[k]>0.05).sort((a,b)=>acc[b]-acc[a]).map(k=>k.padEnd(20)+acc[k].toFixed(1).padStart(7)+' ms/s  x'+cnt[k]);
     el.textContent=['FPS '+fps.toFixed(0)+'   worst frame '+worst.toFixed(0)+' ms','shading '+state.shadingMode+' / '+(state.renderEngine||{}).engine+'   pipeline '+((window.GPUstat||{}).pipeline||'?'),
       'canvas '+canvas.width+'x'+canvas.height+'   dpr '+(window.devicePixelRatio||1),'objects '+state.objects.length+' (meshes '+meshes+')   tris '+tris,
-      window.Cyc?('cycles workers '+Cyc.nW+'  samples '+Cyc.samples+'/'+Cyc.target+'  mode '+Cyc.mode):'','','CPU time per second:'].concat(rows).join('\n');}
+      'GPU: '+gpuName+(soft?'   <-- SOFTWARE RENDERING (no hardware acceleration)':''),window.Cyc?('cycles workers '+Cyc.nW+'  samples '+Cyc.samples+'/'+Cyc.target+'  mode '+Cyc.mode):'','','CPU time per second:'].concat(rows).join('\n');}
   window.addEventListener('keydown',e=>{if(e.ctrlKey&&e.altKey&&e.key.toLowerCase()==='p'){on=!on;if(!el){el=document.createElement('pre');el.style.cssText='position:fixed;left:8px;bottom:8px;z-index:2147483000;margin:0;padding:8px 10px;background:rgba(0,0,0,.78);color:#9fe29f;font:11px Consolas,monospace;pointer-events:none;border-radius:4px;white-space:pre';document.body.appendChild(el);}
     el.style.display=on?'block':'none';e.preventDefault();}},true);
 })();
+/* 5. Blender-style event-driven redraw: the overlay "poll and diff" loops only run when the user acts, the scene changes, or something is animating */
+(function(){
+  let dirtyUntil=performance.now()+1500;const bump=()=>{dirtyUntil=performance.now()+350;};
+  ['mousemove','mousedown','mouseup','wheel','keydown','keyup','pointerdown','pointermove','touchstart','touchmove','click','input','change','contextmenu','drop','resize'].forEach(t=>window.addEventListener(t,bump,{capture:true,passive:true}));
+  let nr=state.needsRender;
+  Object.defineProperty(state,'needsRender',{get(){return nr;},set(v){nr=v;if(v)bump();},configurable:true,enumerable:true});
+  const POLL=/requestAnimationFrame\((?:drawBones|drawCams|drawOv|frameDraw|draw|frame)\)|if\(!mask\)return|const act=objs\(\)\.find|o\._mask\)/;
+  const isPoll=new WeakMap(),lastRun=new WeakMap();
+  const raf1=window.requestAnimationFrame.bind(window);
+  window.requestAnimationFrame=function(cb){
+    if(typeof cb!=='function')return raf1(cb);
+    let p=isPoll.get(cb);if(p===undefined){try{p=POLL.test(Function.prototype.toString.call(cb));}catch(_){p=false;}isPoll.set(cb,p);}
+    if(!p)return raf1(cb);
+    const w=function(t){const now=performance.now();
+      if(now<dirtyUntil||state.isPlaying||(window.RW&&RW.active)||(window.Cyc&&Cyc.active)||now-(lastRun.get(cb)||0)>400){lastRun.set(cb,now);return cb(t);}
+      return raf1(w);};
+    try{Object.defineProperty(w,'name',{value:cb.name||'overlay loop'});}catch(_){}
+    return raf1(w);};
+})();
+/* 6. Draw-manager style culling: objects fully outside the camera frustum are skipped in the main raster passes (shadow casters are kept) */
+window.cullToFrustum=function(list,vp){
+  const row=i=>[vp[i],vp[4+i],vp[8+i],vp[12+i]];
+  const r0=row(0),r1=row(1),r2=row(2),r3=row(3);
+  const pl=[0,1,2,3,4,5].map(k=>{const r=[r0,r0,r1,r1,r2,r2][k],s=(k&1)?-1:1;const p=[r3[0]+s*r[0],r3[1]+s*r[1],r3[2]+s*r[2],r3[3]+s*r[3]];const l=Math.hypot(p[0],p[1],p[2])||1;return [p[0]/l,p[1]/l,p[2]/l,p[3]/l];});
+  return list.filter(o=>{const b=o.bounds;if(!b||!b.center||!b.size)return true;
+    const m=Mat4.compose(o.pos,o.rot,o.scl),c=b.center;
+    const x=m[0]*c[0]+m[4]*c[1]+m[8]*c[2]+m[12],y=m[1]*c[0]+m[5]*c[1]+m[9]*c[2]+m[13],z=m[2]*c[0]+m[6]*c[1]+m[10]*c[2]+m[14];
+    const sc=Math.max(Math.hypot(m[0],m[1],m[2]),Math.hypot(m[4],m[5],m[6]),Math.hypot(m[8],m[9],m[10]));
+    const rad=0.5*Math.hypot(b.size[0],b.size[1],b.size[2])*sc*1.1+0.01;
+    for(let i=0;i<6;i++){const p=pl[i];if(p[0]*x+p[1]*y+p[2]*z+p[3]<-rad)return false;}return true;});};
+(function(){const st=document.createElement('style');st.textContent='#canvas-container{contain:layout paint}';document.head.appendChild(st);})();
 })();
 </script>
 </body>
