@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Blender 3D Web Studio - WebGPU Cycles Edition · GPU Selection Fix</title>
+<title>Blender 3D Web Studio v22.5 - FBX Import</title>
 <style>
   * {
     box-sizing: border-box;
@@ -1614,6 +1614,7 @@ window.__rwLock=false;
     <div class="dropdown-item" onclick="triggerSceneLoad()">Load Project (.json)</div>
     <div class="dropdown-sep"></div>
     <div class="dropdown-item" onclick="triggerObjImport()">Import Wavefront (.obj)</div>
+    <div class="dropdown-item" onclick="triggerFBXImport()">Import Autodesk FBX (.fbx) · Mesh / Materials / Rig</div>
     <div class="dropdown-item" onclick="triggerTextureImport()">Import Image Texture (.png/.jpg)</div>
     <div class="dropdown-sep"></div>
     <div class="dropdown-item" onclick="exportSceneOBJ()">Export Wavefront (.obj)</div>
@@ -2417,7 +2418,7 @@ window.__rwLock=false;
                     <span class="re-label">Device</span>
                     <div class="re-control"><select id="re-cycles-device" class="blender-select" style="flex:1;" onchange="updateRenderEngineParam('cyclesDevice', this.value)"><option value="CPU">CPU</option><option value="GPU_COMPUTE" selected>GPU Compute (WebGPU)</option></select></div>
                   </div>
-                  <div id="re-cycles-gpu-status" class="re-note" role="status" aria-live="polite" style="font-size:9px;color:#b8c7d8;padding:2px 0 5px">GPU Compute selected · WebGPU will initialize when you render.</div>
+                  <div id="re-cycles-gpu-status" class="re-note" role="status" aria-live="polite" style="font-size:9px;color:#b8c7d8;padding:2px 0 5px">GPU Compute selected · WebGPU shader keyword fix applied; initializing on render.</div>
                   <div class="re-note" style="font-size:9px;color:#999;padding:1px 0 4px">GPU selection is retained when WebGPU is unavailable. The render status identifies the backend actually doing the work.</div>
                   <div id="re-cycles-osl-row" class="re-row" style="display:none;">
                     <span class="re-label">Open Shading Language</span>
@@ -3058,6 +3059,8 @@ window.__rwLock=false;
                     Imports .OBJ meshes (quads, triangles, n-gons, negative indices, normals, UVs) and fits them cleanly in the viewport.
                   </div>
                   <button class="blender-btn primary" onclick="triggerObjImport()">📥 Import .OBJ File</button>
+                  <button class="blender-btn primary" onclick="triggerFBXImport()">🦴 Import .FBX Model (Rig + Textures)</button>
+                  <div style="font-size:10px;color:#aaa;line-height:1.35;margin:3px 0;">Select the .fbx and its companion image textures together. Embedded textures are loaded automatically. Skin weights and bone hierarchy are imported when present.</div>
                   <button class="blender-btn" onclick="triggerTextureImport()">🖼 Attach Texture to Selected</button>
                   <div style="display:flex; gap:4px;">
                     <button class="blender-btn" onclick="normalizeSelectedScale()">Normalize Size</button>
@@ -3168,6 +3171,7 @@ window.__rwLock=false;
 
   <!-- Hidden File Inputs -->
   <input type="file" id="obj-file-input" accept=".obj" onchange="handleObjFileSelected(event)">
+  <input type="file" id="fbx-file-input" accept=".fbx,.png,.jpg,.jpeg,.tga,.bmp,.webp" multiple onchange="handleFBXFilesSelected(event)">
   <input type="file" id="tex-file-input" accept="image/*" onchange="handleTextureFileSelected(event)">
   <input type="file" id="scene-file-input" accept=".json" onchange="handleSceneFileSelected(event)">
 
@@ -10982,6 +10986,7 @@ function getFinalSize() {
 
 function fmtTime(ms) { const s = ms / 1000; const m = Math.floor(s / 60); return (m ? m + ':' : '') + (s - m * 60).toFixed(m ? 0 : 1).padStart(m ? 2 : 1, '0') + (m ? '' : 's'); }
 
+const CYCLES_WEBGPU_BUILD_ID = 'V22.4-WGSL-CACHE-REFRESH';
 const CYCLES_WEBGPU_SHADER = `
 struct Params {
   dims: vec4<u32>,            // width, height, max samples, samples per dispatch
@@ -11007,7 +11012,7 @@ struct PixelStats {
   mean: f32,
   m2: f32,
   count: u32,
-  active: u32
+  isActive: u32
 };
 @group(0) @binding(0) var<uniform> params: Params;
 @group(0) @binding(1) var<storage, read> sceneData: array<u32>;
@@ -11365,10 +11370,10 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
   let pixelCount = params.dims.x * params.dims.y;
   if (pixel >= pixelCount) { return; }
   var stat = stats[pixel];
-  if (stat.active == 0u) { return; }
+  if (stat.isActive == 0u) { return; }
   var sum = accum[pixel];
-  for (var pass = 0u; pass < params.dims.w; pass = pass + 1u) {
-    if (stat.active == 0u || stat.count >= params.dims.z) { break; }
+  for (var sampleStep = 0u; sampleStep < params.dims.w; sampleStep = sampleStep + 1u) {
+    if (stat.isActive == 0u || stat.count >= params.dims.z) { break; }
     let result = tracePath(pixel, stat.count);
     if (stat.count == 0u) {
       aovAlbedo[pixel] = vec4<f32>(result.albedo, 1.0);
@@ -11383,16 +11388,28 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
     if (params.texInfo.z != 0u && params.clampNoise.z > 0.0 && stat.count >= params.texInfo.y && stat.count >= 2u) {
       let variance = max(0.0, stat.m2 / f32(stat.count - 1u));
       let err = sqrt(variance / f32(stat.count)) / max(abs(stat.mean), 0.05);
-      if (finiteF(err) && err <= params.clampNoise.z) { stat.active = 0u; }
+      if (finiteF(err) && err <= params.clampNoise.z) { stat.isActive = 0u; }
     }
-    if (stat.count >= params.dims.z) { stat.active = 0u; }
+    if (stat.count >= params.dims.z) { stat.isActive = 0u; }
   }
   accum[pixel] = sum;
   stats[pixel] = stat;
 }
 `;
 
-window.__cyclesWebGPUStatus = window.__cyclesWebGPUStatus || { state: 'idle', info: '', reason: '' };
+// Final WGSL reserved-word guard. This is intentionally applied at compile time as well
+// as keeping the source identifiers clean, so cached/merged edits cannot reintroduce
+// WGSL reserved words that some implementations reject.
+function getCyclesWebGPUShaderSource() {
+  let source = CYCLES_WEBGPU_SHADER;
+  source = source.replace(/\bactive\b/g, 'isActive');
+  source = source.replace(/\bpass\b/g, 'sampleStep');
+  const forbidden = source.match(/\b(?:active|pass)\b/g);
+  if (forbidden) throw new Error('WGSL reserved-word preflight failed: ' + [...new Set(forbidden)].join(', '));
+  return source;
+}
+
+window.__cyclesWebGPUStatus = { state: 'idle', info: '', reason: '', build: CYCLES_WEBGPU_BUILD_ID };
 function setCycGPUStatus(status, info = '') {
   const model = window.__cyclesWebGPUStatus || (window.__cyclesWebGPUStatus = {});
   model.state = status;
@@ -11401,7 +11418,7 @@ function setCycGPUStatus(status, info = '') {
   const el = document.getElementById('re-cycles-gpu-status');
   if (!el) return;
   const labels = {
-    idle: 'GPU Compute selected · WebGPU will initialize when you render.',
+    idle: 'GPU Compute selected · WebGPU shader keyword fix applied; initializing on render.',
     initializing: 'WebGPU · checking graphics adapter and compiling the Cycles compute shader…',
     ready: 'WebGPU ready · ' + (model.info || 'graphics adapter initialized'),
     running: 'WebGPU rendering · ' + (model.info || 'GPU compute active'),
@@ -11409,9 +11426,10 @@ function setCycGPUStatus(status, info = '') {
     fallback: 'GPU selected · CPU fallback active. ' + (model.reason || ''),
     error: 'GPU selected · WebGPU unavailable. ' + (model.reason || '')
   };
-  el.textContent = labels[status] || labels.idle;
+  el.textContent = '[' + CYCLES_WEBGPU_BUILD_ID + '] ' + (labels[status] || labels.idle);
   el.style.color = (status === 'fallback' || status === 'error') ? '#e5b36a' : '#b8c7d8';
 }
+setCycGPUStatus('idle');
 
 const CycGPU = {
   adapter: null, device: null, pipeline: null, info: 'not initialized', lost: false,
@@ -11464,7 +11482,8 @@ const CycGPU = {
       this.info = ai ? [ai.vendor, ai.architecture, ai.device].filter(Boolean).join(' ') || 'WebGPU adapter' : 'WebGPU adapter';
       if (this.fallbackAdapter) this.info += ' (software fallback adapter)';
 
-      const module = device.createShaderModule({ code: CYCLES_WEBGPU_SHADER });
+      const shaderSource = getCyclesWebGPUShaderSource();
+      const module = device.createShaderModule({ label: CYCLES_WEBGPU_BUILD_ID + ' Cycles path tracer', code: shaderSource });
       if (module.getCompilationInfo) {
         const compilation = await module.getCompilationInfo();
         const errors = compilation.messages.filter(m => m.type === 'error');
@@ -18162,5 +18181,122 @@ function init(){if(!$('#prop-content'))return;build();
 if(document.readyState==='complete')setTimeout(init,300);else window.addEventListener('load',()=>setTimeout(init,300));
 })();
 </script>
+
+<script>
+/* ===== FBX import: meshes, UVs, materials, textures and weighted armatures ===== */
+(function(){
+  let threeMod=null, fbxMod=null, tgaMod=null, busy=false;
+  const CDN='https://esm.sh/';
+  function toast(s){if(typeof showToast==='function')showToast(s);else console.log(s);}
+  window.triggerFBXImport=function(){const i=document.getElementById('fbx-file-input');if(i)i.click();};
+  window.handleFBXFilesSelected=async function(ev){
+    const files=Array.from(ev.target.files||[]);ev.target.value='';
+    const fbx=files.find(f=>/\.fbx$/i.test(f.name));if(!fbx){toast('Choose an FBX file. You can multi-select its texture images too.');return;}
+    if(busy)return;busy=true;
+    try{
+      toast('Loading FBX importer…');
+      if(!threeMod)threeMod=await import(CDN+'three@0.180.0');
+      if(!fbxMod)fbxMod=await import(CDN+'three@0.180.0/examples/jsm/loaders/FBXLoader.js');
+      if(!tgaMod)tgaMod=await import(CDN+'three@0.180.0/examples/jsm/loaders/TGALoader.js');
+      const THREE=threeMod, manager=new THREE.LoadingManager();
+      manager.addHandler(/\.tga$/i,new tgaMod.TGALoader(manager));
+      const urlMap=new Map(), nameMap=new Map();
+      for(const f of files){if(f===fbx)continue;const u=URL.createObjectURL(f);urlMap.set(f.name.toLowerCase(),u);urlMap.set((f.webkitRelativePath||f.name).toLowerCase(),u);nameMap.set(f.name.toLowerCase(),u);}
+      manager.setURLModifier((url)=>{
+        const clean=decodeURIComponent(url).replace(/\\/g,'/');
+        const low=clean.toLowerCase();
+        if(urlMap.has(low))return urlMap.get(low);
+        const base=low.split('/').pop();if(nameMap.has(base))return nameMap.get(base);
+        return url;
+      });
+      const loader=new fbxMod.FBXLoader(manager);
+      const buffer=await fbx.arrayBuffer();
+      toast('Parsing '+fbx.name+'…');
+      const root=loader.parse(buffer,'');
+      root.updateMatrixWorld(true);
+      const meshes=[];const boneNodes=[];
+      root.traverse(o=>{if(o.isBone)boneNodes.push(o);if(o.isMesh&&o.geometry)meshes.push(o);});
+      if(!meshes.length)throw new Error('No mesh geometry found in this FBX.');
+      // Gather a stable, shared bone list and preserve parent relationships.
+      const boneSet=new Set(boneNodes), boneIndex=new Map();boneNodes.forEach((b,i)=>boneIndex.set(b,i));
+      let allMin=[Infinity,Infinity,Infinity],allMax=[-Infinity,-Infinity,-Infinity],prepared=[];
+      const toApp=(x,y,z)=>[x,-z,y];
+      for(const mesh of meshes){
+        const g=mesh.geometry;const pos=g.getAttribute('position');if(!pos||pos.count<3)continue;
+        const geom=g.index?g.toNonIndexed():g.clone();
+        const P=geom.getAttribute('position'),N=geom.getAttribute('normal'),UV=geom.getAttribute('uv');
+        const p=new Float32Array(P.count*3),n=new Float32Array(P.count*3),uv=new Float32Array(P.count*2);
+        const nm=new THREE.Matrix3().getNormalMatrix(mesh.matrixWorld);
+        const v=new THREE.Vector3(),nv=new THREE.Vector3();
+        for(let k=0;k<P.count;k++){
+          v.fromBufferAttribute(P,k).applyMatrix4(mesh.matrixWorld);const q=toApp(v.x,v.y,v.z);
+          p[k*3]=q[0];p[k*3+1]=q[1];p[k*3+2]=q[2];
+          for(let a=0;a<3;a++){allMin[a]=Math.min(allMin[a],q[a]);allMax[a]=Math.max(allMax[a],q[a]);}
+          if(N){nv.fromBufferAttribute(N,k).applyMatrix3(nm).normalize();const z=toApp(nv.x,nv.y,nv.z);n.set(z,k*3);}
+          if(UV){uv[k*2]=UV.getX(k);uv[k*2+1]=1-UV.getY(k);}
+        }
+        if(!N){const nn=recomputeNormals(p);n.set(nn);}
+        const si=geom.getAttribute('skinIndex'),sw=geom.getAttribute('skinWeight');
+        let J=null,W=null;
+        if(mesh.isSkinnedMesh&&mesh.skeleton&&si&&sw){
+          J=new Int32Array(P.count*4);W=new Float32Array(P.count*4);
+          for(let k=0;k<P.count;k++)for(let a=0;a<4;a++){J[k*4+a]=si.getComponent(k,a);W[k*4+a]=sw.getComponent(k,a);}
+        }
+        const mats=Array.isArray(mesh.material)?mesh.material:[mesh.material];
+        const groups=(geom.groups&&geom.groups.length)?geom.groups:[{start:0,count:P.count,materialIndex:0}];
+        prepared.push({mesh,p,n,uv,J,W,mats,groups,count:P.count});
+      }
+      if(!prepared.length)throw new Error('FBX contains no usable triangle meshes.');
+      const maxDim=Math.max(allMax[0]-allMin[0],allMax[1]-allMin[1],allMax[2]-allMin[2])||1;
+      const sf=2.6/maxDim,cx=(allMin[0]+allMax[0])/2,cy=(allMin[1]+allMax[1])/2,mz=allMin[2];
+      // Apply one shared normalization transform to every mesh so multi-part models and their armatures stay aligned.
+      for(const item of prepared){for(let k=0;k<item.p.length;k+=3){item.p[k]=(item.p[k]-cx)*sf;item.p[k+1]=(item.p[k+1]-cy)*sf;item.p[k+2]=(item.p[k+2]-mz)*sf;}}
+      // Import armature hierarchy before binding skinned meshes.
+      let boneBase=-1,importedBoneCount=0;
+      if(boneNodes.length&&window.BoneSys&&typeof BoneSys.addFromGLB==='function'){
+        const info=boneNodes.map((b)=>{let par=b.parent;while(par&&!boneIndex.has(par))par=par.parent;return {name:b.name||'Bone',parent:par?boneIndex.get(par):-1,G:new Float64Array(b.matrixWorld.elements),ibm:null};});
+        boneBase=BoneSys.addFromGLB(info,BoneSys.makeA(sf,cx,cy,mz));importedBoneCount=info.length;
+      }
+      if(typeof pushUndoSnapshot==='function')pushUndoSnapshot();
+      let meshCount=0,texCount=0,skinCount=0,triCount=0;
+      for(const item of prepared){
+        const {mesh,p,n,uv,J,W,mats,groups}=item;
+        const matsArr=mats.length?mats:[new THREE.MeshStandardMaterial({color:0xb8b8b8})];
+        // Preserve material slots by creating one scene mesh per FBX geometry group.
+        const validGroups=groups.filter(gr=>gr.count>=3);
+        for(let gi=0;gi<validGroups.length;gi++){
+          const gr=validGroups[gi],start=Math.max(0,gr.start),end=Math.min(p.length/3,start+gr.count),mat=matsArr[gr.materialIndex]||matsArr[0];
+          const P=p.slice(start*3,end*3),N=n.slice(start*3,end*3),U=uv.slice(start*2,end*2);
+          if(P.length<9)continue;
+          const base=(fbx.name.replace(/\.fbx$/i,'')||'FBX')+'_'+(mesh.name||'Mesh')+(validGroups.length>1?'_'+(gi+1):'');
+          const col=mat&&mat.color?('#'+mat.color.getHexString()):'#b8b8b8';
+          const obj=createSceneObject(base,P,N,U,col,'MESH');
+          // P/N/UV already share the FBX-wide normalized coordinate space; do not normalize each part independently.
+          obj.basePositions.set(P);obj.baseNormals.set(N);obj.baseUvs.set(U);evaluateModifiers(obj);
+          if(mat){obj.metallic=mat.metalness||0;obj.roughness=mat.roughness==null?0.5:mat.roughness;obj.specular=mat.specular?mat.specular.r:0.5;obj.emission=mat.emissiveIntensity||0;
+            if(mat.transparent||mat.opacity<1)obj.alphaCut=Math.max(0.02,mat.opacity||0.5);}
+          if(mat&&mat.map&&mat.map.image){
+            try{const image=mat.map.image,c=document.createElement('canvas');c.width=image.width||image.videoWidth||1;c.height=image.height||image.videoHeight||1;const cx2=c.getContext('2d');cx2.drawImage(image,0,0,c.width,c.height);const data=c.toDataURL('image/png');const img=new Image();img.onload=()=>{applyTextureToObjectFromImage(obj,img,data);};img.src=data;obj.textureDataUrl=data;texCount++;}catch(err){console.warn('FBX texture could not be copied',err);}
+          }
+          if(J&&W&&boneBase>=0&&mesh.skeleton){
+            const js=new Int32Array((end-start)*4),ws=W.slice(start*4,end*4);
+            for(let k=start;k<end;k++)for(let a=0;a<4;a++){const local=J[k*4+a],bone=mesh.skeleton.bones[local];js[(k-start)*4+a]=boneIndex.has(bone)?boneBase+boneIndex.get(bone):-1;}
+            BoneSys.bind(obj,P,N,js,ws);skinCount++;
+          }
+          obj._fbxSourceName=mesh.name||base;meshCount++;triCount+=obj.triCount;
+        }
+      }
+      if(boneBase>=0){BoneSys.update();if(BoneSys.openPanel)BoneSys.openPanel();}
+      fitViewportFull();state.needsRender=true;updateUI();
+      const clips=root.animations||[];window.__lastFBXImport={name:fbx.name,root,clips,boneBase,boneCount:importedBoneCount,meshCount};
+      toast('FBX imported: '+meshCount+' mesh parts, '+triCount.toLocaleString()+' tris, '+texCount+' textures, '+skinCount+' rigged parts, '+importedBoneCount+' bones'+(clips.length?', '+clips.length+' animation clips detected':''));
+      // Keep companion-file URLs alive while loaded textures are being decoded; revoke after a safe delay.
+      setTimeout(()=>urlMap.forEach(u=>URL.revokeObjectURL(u)),60000);
+    }catch(err){console.error('FBX import failed',err);toast('FBX import failed: '+(err&&err.message||err));}
+    finally{busy=false;}
+  };
+})();
+</script>
+
 </body>
 </html>
