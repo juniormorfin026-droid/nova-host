@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Blender 3D Web Studio - WebGPU Cycles Edition · Viewport Hotfix</title>
+<title>Blender 3D Web Studio - WebGPU Cycles Edition · GPU Selection Fix</title>
 <style>
   * {
     box-sizing: border-box;
@@ -2417,7 +2417,8 @@ window.__rwLock=false;
                     <span class="re-label">Device</span>
                     <div class="re-control"><select id="re-cycles-device" class="blender-select" style="flex:1;" onchange="updateRenderEngineParam('cyclesDevice', this.value)"><option value="CPU">CPU</option><option value="GPU_COMPUTE" selected>GPU Compute (WebGPU)</option></select></div>
                   </div>
-                  <div class="re-note" style="font-size:9px;color:#999;padding:1px 0 4px">GPU Compute uses WebGPU when available (HTTPS / supported browser / graphics driver); otherwise Cycles safely falls back to CPU.</div>
+                  <div id="re-cycles-gpu-status" class="re-note" role="status" aria-live="polite" style="font-size:9px;color:#b8c7d8;padding:2px 0 5px">GPU Compute selected · WebGPU will initialize when you render.</div>
+                  <div class="re-note" style="font-size:9px;color:#999;padding:1px 0 4px">GPU selection is retained when WebGPU is unavailable. The render status identifies the backend actually doing the work.</div>
                   <div id="re-cycles-osl-row" class="re-row" style="display:none;">
                     <span class="re-label">Open Shading Language</span>
                     <div class="re-control"><label class="re-inline-chk"><input type="checkbox" data-re="cyclesOpenShadingLanguage" disabled> Disabled in browser build</label></div>
@@ -2442,7 +2443,7 @@ window.__rwLock=false;
                     <div class="re-row"><span class="re-label">Use GPU</span><div class="re-control"><label class="re-inline-chk" title="The browser build does not expose Blender's OptiX/OIDN denoising device"><input type="checkbox" data-re="cyclesDenoiseUseGPU" disabled> Unavailable in browser</label></div></div>
                   </div>
 
-                  <div id="re-cycles-target-note" class="re-note" style="display:none;">This browser build path-traces on CPU Web Workers. The Device and OptiX selectors save Blender-style target settings; they do not call Blender's native CUDA/OptiX runtime. Adaptive sampling now evaluates pixels independently and protects albedo, normal, silhouette and depth edges. It is a browser approximation, not Blender's native Cycles integrator.</div>
+                  <div id="re-cycles-target-note" class="re-note" style="display:none;">This browser build has a WebGPU compute path tracer with a CPU Web Worker fallback. It is a browser approximation, not Blender native Cycles / CUDA / OptiX. The status line reports the backend actually used for each render.</div>
                 </div>
               </div>
 
@@ -5544,7 +5545,7 @@ function updateRenderEngineParam(key, rawVal) {
   if (key === 'renderSamples') re.renderSamples = Math.max(1, Math.min(4096, parseInt(rawVal, 10) || 64));
   else if (key === 'viewportSamples') re.viewportSamples = Math.max(1, Math.min(1024, parseInt(rawVal, 10) || 16));
   else if (key === 'viewportDenoise') re.viewportDenoise = !!rawVal;
-  else if (key === 'cyclesDevice') re.cyclesDevice = String(rawVal || 'GPU_COMPUTE');
+  else if (key === 'cyclesDevice') { re.cyclesDevice = String(rawVal || 'GPU_COMPUTE'); if (re.cyclesDevice === 'GPU_COMPUTE') setCycGPUStatus('idle'); else setCycGPUStatus('idle', 'CPU selected manually'); }
   else if (key === 'cyclesBounces') re.cyclesBounces = Math.max(1, Math.min(16, parseInt(rawVal, 10) || 4));
   else if (key === 'cyclesDiffuse') re.cyclesDiffuse = Math.max(0, Math.min(12, parseInt(rawVal, 10) || 2));
   else if (key === 'cyclesGlossy') re.cyclesGlossy = Math.max(0, Math.min(12, parseInt(rawVal, 10) || 3));
@@ -5592,6 +5593,8 @@ function syncRenderEngineUI() {
   if (denoiseLbl) denoiseLbl.textContent = re.engine === 'CYCLES' ? 'Edge-aware à-trous (albedo + normal + depth)' : 'Temporal accumulation';
   if (devRow) devRow.style.display = re.engine === 'CYCLES' ? 'flex' : 'none';
   if (devSel) devSel.value = re.cyclesDevice;
+  if (re.cyclesDevice === 'GPU_COMPUTE' && window.__cyclesWebGPUStatus) { const ws = window.__cyclesWebGPUStatus; const detail = (ws.state === 'fallback' || ws.state === 'error') ? (ws.reason || '') : (ws.info || ''); setCycGPUStatus(ws.state || 'idle', detail); }
+  else if (re.cyclesDevice === 'CPU') { const gs = document.getElementById('re-cycles-gpu-status'); if (gs) { gs.textContent = 'CPU selected manually · WebGPU will not be used for this render.'; gs.style.color = '#b8c7d8'; } }
   const cyclesOnlyRows = ['re-cycles-feature-row','re-cycles-osl-row','re-vp-sampling-group','re-final-sampling-group','re-cycles-target-note'];
   cyclesOnlyRows.forEach(id => { const el = document.getElementById(id); if (el) el.style.display = re.engine === 'CYCLES' ? (id.includes('group') ? 'block' : (id.includes('note') ? 'block' : 'flex')) : 'none'; });
 
@@ -11389,29 +11392,109 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
 }
 `;
 
+window.__cyclesWebGPUStatus = window.__cyclesWebGPUStatus || { state: 'idle', info: '', reason: '' };
+function setCycGPUStatus(status, info = '') {
+  const model = window.__cyclesWebGPUStatus || (window.__cyclesWebGPUStatus = {});
+  model.state = status;
+  if (status === 'error' || status === 'fallback') model.reason = String(info || 'WebGPU unavailable');
+  else if (info) { model.info = String(info); model.reason = ''; }
+  const el = document.getElementById('re-cycles-gpu-status');
+  if (!el) return;
+  const labels = {
+    idle: 'GPU Compute selected · WebGPU will initialize when you render.',
+    initializing: 'WebGPU · checking graphics adapter and compiling the Cycles compute shader…',
+    ready: 'WebGPU ready · ' + (model.info || 'graphics adapter initialized'),
+    running: 'WebGPU rendering · ' + (model.info || 'GPU compute active'),
+    completed: 'WebGPU render completed · ' + (model.info || 'GPU compute'),
+    fallback: 'GPU selected · CPU fallback active. ' + (model.reason || ''),
+    error: 'GPU selected · WebGPU unavailable. ' + (model.reason || '')
+  };
+  el.textContent = labels[status] || labels.idle;
+  el.style.color = (status === 'fallback' || status === 'error') ? '#e5b36a' : '#b8c7d8';
+}
+
 const CycGPU = {
   adapter: null, device: null, pipeline: null, info: 'not initialized', lost: false,
+  initPromise: null, lastError: '', fallbackAdapter: false,
   async init() {
-    if (this.device && !this.lost) return this;
-    if (!globalThis.isSecureContext) throw new Error('WebGPU requires HTTPS or a secure local origin.');
-    if (!navigator.gpu) throw new Error('This browser does not expose WebGPU.');
-    this.adapter = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' });
-    if (!this.adapter) throw new Error('No WebGPU adapter was found.');
-    this.device = await this.adapter.requestDevice();
-    this.lost = false;
-    this.device.lost.then(info => { this.lost = true; this.device = null; this.pipeline = null; console.warn('WebGPU device lost:', info && info.message); });
-    const ai = this.adapter.info || (this.adapter.requestAdapterInfo ? await this.adapter.requestAdapterInfo() : null);
-    this.info = ai ? [ai.vendor, ai.architecture, ai.device].filter(Boolean).join(' ') || 'WebGPU adapter' : 'WebGPU adapter';
-    const module = this.device.createShaderModule({ code: CYCLES_WEBGPU_SHADER });
-    if (module.getCompilationInfo) {
-      const compilation = await module.getCompilationInfo();
-      const errors = compilation.messages.filter(m => m.type === 'error');
-      if (errors.length) throw new Error('WebGPU shader compile failed: ' + errors.slice(0, 3).map(e => e.message).join(' | '));
+    if (this.device && this.pipeline && !this.lost) return this;
+    if (this.initPromise) return this.initPromise;
+    this.initPromise = (async () => {
+      if (!globalThis.isSecureContext) throw new Error('WebGPU needs HTTPS (or localhost). Open this studio through its HTTPS hosted page.');
+      if (!navigator.gpu) throw new Error('This browser does not expose WebGPU. Try current Chrome or Edge on HTTPS.');
+
+      // Some browser/driver combinations reject the high-performance preference
+      // even though their default or low-power adapter is usable. Try all three.
+      const attempts = [
+        { label: 'high-performance', options: { powerPreference: 'high-performance' } },
+        { label: 'default', options: undefined },
+        { label: 'low-power', options: { powerPreference: 'low-power' } }
+      ];
+      let adapter = null, adapterErrors = [];
+      for (const attempt of attempts) {
+        try {
+          adapter = attempt.options ? await navigator.gpu.requestAdapter(attempt.options) : await navigator.gpu.requestAdapter();
+          if (adapter) break;
+          adapterErrors.push(attempt.label + ': no adapter');
+        } catch (err) {
+          adapterErrors.push(attempt.label + ': ' + (err && err.message || err));
+        }
+      }
+      if (!adapter) throw new Error('No WebGPU adapter was returned (' + adapterErrors.join('; ') + '). Check browser hardware acceleration and chrome://gpu.');
+
+      let device;
+      try { device = await adapter.requestDevice(); }
+      catch (err) { throw new Error('The graphics adapter was found but could not create a WebGPU device: ' + (err && err.message || err)); }
+      if (!device) throw new Error('The graphics adapter did not provide a WebGPU device.');
+
+      this.adapter = adapter;
+      this.device = device;
+      this.lost = false;
+      this.fallbackAdapter = !!adapter.isFallbackAdapter;
+      device.lost.then(info => {
+        if (this.device !== device) return;
+        this.lost = true; this.device = null; this.pipeline = null;
+        this.lastError = 'GPU device lost: ' + (info && info.message || 'unknown reason');
+        console.warn('WebGPU device lost:', info && info.message);
+        setCycGPUStatus('error', this.lastError);
+      });
+
+      let ai = null;
+      try { ai = adapter.info || (adapter.requestAdapterInfo ? await adapter.requestAdapterInfo() : null); } catch (_) {}
+      this.info = ai ? [ai.vendor, ai.architecture, ai.device].filter(Boolean).join(' ') || 'WebGPU adapter' : 'WebGPU adapter';
+      if (this.fallbackAdapter) this.info += ' (software fallback adapter)';
+
+      const module = device.createShaderModule({ code: CYCLES_WEBGPU_SHADER });
+      if (module.getCompilationInfo) {
+        const compilation = await module.getCompilationInfo();
+        const errors = compilation.messages.filter(m => m.type === 'error');
+        if (errors.length) throw new Error('WebGPU shader compile failed: ' + errors.slice(0, 4).map(e => e.message).join(' | '));
+      }
+      try {
+        device.pushErrorScope('validation');
+        this.pipeline = await device.createComputePipelineAsync({
+          layout: 'auto', compute: { module, entryPoint: 'main' }
+        });
+        const validationError = await device.popErrorScope();
+        if (validationError) throw new Error(validationError.message || String(validationError));
+      } catch (err) {
+        try { await device.popErrorScope(); } catch (_) {}
+        throw new Error('WebGPU pipeline validation failed: ' + (err && err.message || err));
+      }
+      await Promise.resolve();
+      if (this.lost || this.device !== device) throw new Error(this.lastError || 'WebGPU device was lost during initialization.');
+      this.lastError = '';
+      setCycGPUStatus('ready', this.info);
+      return this;
+    })();
+    try { return await this.initPromise; }
+    catch (err) {
+      this.lastError = String(err && err.message || err);
+      if (this.device) { try { this.device.destroy(); } catch (_) {} }
+      this.device = null; this.pipeline = null; this.adapter = null; this.lost = true;
+      throw err;
     }
-    this.pipeline = await this.device.createComputePipelineAsync({
-      layout: 'auto', compute: { module, entryPoint: 'main' }
-    });
-    return this;
+    finally { this.initPromise = null; }
   }
 };
 
@@ -11482,14 +11565,17 @@ function cycGPUPackScene(packet, bvh) {
 
 
 async function cycGPUFallback(reason) {
+  const detail = String(reason && reason.message || reason || 'Unknown GPU error');
   console.warn('WebGPU Cycles fallback:', reason);
   Cyc.gpuActive = false; Cyc.gpuWanted = false; Cyc.gpuStartPromise = null;
+  CycGPU.lastError = detail;
   if (CycGPU.device) {
     try { CycGPU.device.destroy(); } catch (_) {}
     CycGPU.device = null; CycGPU.pipeline = null; CycGPU.lost = true;
   }
+  setCycGPUStatus('fallback', detail);
   if (Cyc.active && RW.active) {
-    showToast('WebGPU render unavailable. Continuing with CPU Cycles.');
+    showToast('WebGPU failed. CPU Cycles fallback is rendering; GPU remains selected. ' + detail.slice(0, 100));
     Cyc.sum = new Float32Array(Cyc.w * Cyc.h * 3);
     Cyc.samples = 0; Cyc.aovA = Cyc.aovN = Cyc.aovD = null;
     cycResetNoiseStats(Cyc.w, Cyc.h);
@@ -11553,6 +11639,7 @@ async function cycGPUExecute(packet, bvh) {
   };
   const started = performance.now();
   Cyc.gpuActive = true; Cyc.gpuWanted = true;
+  setCycGPUStatus('running', CycGPU.info);
   const batchSamples = 4;
   const dispatchesPerYield = 4;
   let submittedSamples = 0, pendingDispatches = 0, timedOut = false;
@@ -11619,24 +11706,31 @@ async function cycGPUExecute(packet, bvh) {
     Cyc.dirty = true;
     if (Cyc.active && RW.active) cycFinishRender();
   } finally {
+    const completedOnGPU = Cyc.gpuActive && Cyc.doneFlag;
     Cyc.gpuActive = false; Cyc.gpuWanted = false; Cyc.gpuStartPromise = null;
+    if (completedOnGPU) setCycGPUStatus('completed', CycGPU.info);
     try { Object.values(buffers).forEach(b => b.destroy()); [accum, stats, albedo, normalDepth, readback, paramBuffer].forEach(b => b.destroy()); } catch (_) {}
   }
 }
 async function cycStartRenderBackend(packet) {
   const useGPU = state.renderEngine.cyclesDevice === 'GPU_COMPUTE';
   if (useGPU) {
+    setCycGPUStatus('initializing');
     try {
       await CycGPU.init();
       if (!RW.active) return;
       Cyc.gpuWanted = true; Cyc.gpuActive = false; Cyc.gpuPacket = packet; packet.requestBVH = true;
+      setCycGPUStatus('ready', CycGPU.info);
       showToast('WebGPU ready: ' + CycGPU.info);
     } catch (err) {
-      console.warn('WebGPU unavailable, using CPU:', err);
+      console.warn('WebGPU unavailable; preserving GPU selection and using CPU fallback:', err);
       if (CycGPU.device) { try { CycGPU.device.destroy(); } catch (_) {} CycGPU.device = null; CycGPU.pipeline = null; CycGPU.lost = true; }
       Cyc.gpuWanted = false;
-      state.renderEngine.cyclesDevice = 'CPU'; syncRenderEngineUI();
-      showToast('WebGPU unavailable. Using CPU Cycles.');
+      // Do not overwrite the user's requested device. This lets the next render
+      // retry WebGPU after browser/driver settings are corrected.
+      setCycGPUStatus('fallback', err && err.message || err);
+      syncRenderEngineUI();
+      showToast('WebGPU unavailable; CPU fallback active. GPU remains selected. ' + String(err && err.message || err).slice(0, 95));
     }
   }
   if (!RW.active) return;
@@ -11734,7 +11828,8 @@ function cycRWUpdate() {
   const re = state.renderEngine;
   if (Cyc.doneFlag) return;
   const activePct = Cyc.w * Cyc.h ? Math.round(100 * Cyc.activePixels / (Cyc.w * Cyc.h)) : 100;
-  prog.textContent = `Path Tracing${Cyc.gpuActive ? ' · WebGPU ' + CycGPU.info : ' · CPU'}: ${Cyc.samples} / ${Cyc.target} max spp • ${Cyc.avgPixelSamples.toFixed(1)} avg spp • ${activePct}% pixels refining • ${elapsed} • ${Cyc.gpuActive ? 'GPU compute' : Cyc.nW + ' workers'} • ${Cyc.tris.toLocaleString()} tris`;
+  const backendLabel = Cyc.gpuActive ? ('WebGPU ' + CycGPU.info) : (re.cyclesDevice === 'GPU_COMPUTE' ? 'CPU fallback (GPU unavailable)' : 'CPU');
+  prog.textContent = `Path Tracing · ${backendLabel}: ${Cyc.samples} / ${Cyc.target} max spp • ${Cyc.avgPixelSamples.toFixed(1)} avg spp • ${activePct}% pixels refining • ${elapsed} • ${Cyc.gpuActive ? 'GPU compute' : Cyc.nW + ' workers'} • ${Cyc.tris.toLocaleString()} tris`;
   if (now - cycRWLastDraw > 250 && Cyc.samples > 0) {
     cycRWLastDraw = now;
     cycUpload(cycResolve(false), Cyc.w, Cyc.h);
