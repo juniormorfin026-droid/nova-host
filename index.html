@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Blender 3D Web Studio - Blender 4.4 Edition</title>
+<title>Blender 3D Web Studio - Fast Cycles Edition</title>
 <style>
   * {
     box-sizing: border-box;
@@ -1296,6 +1296,12 @@
     flex-shrink: 0;
     font-size: 10.5px;
   }
+  .re-subhead{margin:6px 0 2px;padding:4px 6px;background:#303030;border:1px solid #202020;border-radius:3px;color:#e0e0e0;font-weight:600;font-size:10px;}
+  .re-note{margin:5px 1px 2px;padding:6px 7px;background:#222;border:1px solid #181818;border-left:2px solid #668fc7;border-radius:3px;color:#aeb7c2;font-size:9.5px;line-height:1.4;}
+  .re-action-row{display:flex;gap:5px;margin:5px 0 1px;}
+  .re-action-row .blender-btn{font-size:10px;padding:5px 6px;}
+  .re-inline-chk{display:flex;align-items:center;gap:6px;color:#c4c4c4;}
+  .re-inline-chk input{accent-color:#668fc7;}
   .re-control {
     flex: 1;
     min-width: 0;
@@ -2372,59 +2378,70 @@ window.__rwLock=false;
               <div class="prop-section">
                 <div class="prop-section-header">
                   <span>▼ Scene Render Engine</span>
-                  <span id="re-engine-badge" class="re-badge">Eevee</span>
+                  <span id="re-engine-badge" class="re-badge">Cycles</span>
                 </div>
                 <div class="prop-section-body">
                   <div class="re-row">
                     <span class="re-label">Render Engine</span>
                     <div class="re-control">
                       <select id="re-engine-select" class="blender-select" style="flex:1;" onchange="setRenderEngine(this.value)">
-                        <option value="EEVEE" selected>Eevee</option>
+                        <option value="EEVEE">Eevee</option>
                         <option value="WORKBENCH">Workbench</option>
                         <option value="CYCLES">Cycles</option>
                       </select>
                     </div>
                   </div>
+                  <div class="re-action-row"><button class="blender-btn primary" type="button" onclick="applyFastCyclesPreset()">Apply Video Fast-Render Setup</button></div>
                 </div>
               </div>
 
-              <div class="prop-section">
+              <div class="prop-section" id="re-sampling-section">
                 <div class="re-section-toggle" onclick="togglePropSectionBody(this)">
-                  <span>▼</span><span>Sampling</span>
+                  <span>▼</span><span>Sampling &amp; Performance</span>
                 </div>
                 <div class="prop-section-body" id="re-sampling-body">
                   <div class="re-row">
-                    <span class="re-label">Render</span>
-                    <div class="re-control">
-                      <div class="re-num-pill">
-                        <input id="re-render-samples" class="re-num-input" type="number" min="1" max="4096" step="1" value="64" onchange="updateRenderEngineParam('renderSamples', this.value)">
-                      </div>
-                    </div>
+                    <span class="re-label">Render Samples</span>
+                    <div class="re-control"><div class="re-num-pill"><input id="re-render-samples" class="re-num-input" type="number" min="1" max="4096" step="1" value="128" onchange="updateRenderEngineParam('renderSamples', this.value)"></div></div>
                   </div>
                   <div class="re-row">
-                    <span class="re-label">Viewport</span>
-                    <div class="re-control">
-                      <div class="re-num-pill">
-                        <input id="re-viewport-samples" class="re-num-input" type="number" min="1" max="1024" step="1" value="16" onchange="updateRenderEngineParam('viewportSamples', this.value)">
-                      </div>
-                    </div>
+                    <span class="re-label">Viewport Samples</span>
+                    <div class="re-control"><div class="re-num-pill"><input id="re-viewport-samples" class="re-num-input" type="number" min="1" max="1024" step="1" value="10" onchange="updateRenderEngineParam('viewportSamples', this.value)"></div></div>
+                  </div>
+
+                  <div id="re-cycles-feature-row" class="re-row" style="display:none;">
+                    <span class="re-label">Feature Set</span>
+                    <div class="re-control"><select class="blender-select" style="flex:1" data-re="cyclesFeatureSet" onchange="updateRenderEngineParam('cyclesFeatureSet', this.value)"><option value="SUPPORTED">Supported</option></select></div>
                   </div>
                   <div id="re-cycles-device-row" class="re-row" style="display:none;">
                     <span class="re-label">Device</span>
-                    <div class="re-control">
-                      <select id="re-cycles-device" class="blender-select" style="flex:1;" onchange="updateRenderEngineParam('cyclesDevice', this.value)">
-                        <option value="CPU">CPU</option>
-                        <option value="GPU_COMPUTE" selected>GPU Compute</option>
-                      </select>
-                    </div>
+                    <div class="re-control"><select id="re-cycles-device" class="blender-select" style="flex:1;" onchange="updateRenderEngineParam('cyclesDevice', this.value)"><option value="CPU">CPU</option><option value="GPU_COMPUTE" selected>GPU Compute</option></select></div>
                   </div>
-                  <div class="re-row">
-                    <span class="re-label">Viewport Denoising</span>
-                    <div class="re-control">
-                      <input id="re-viewport-denoise" type="checkbox" class="re-chk" checked onchange="updateRenderEngineParam('viewportDenoise', this.checked)">
-                      <span style="color:#a9a9a9; font-size:10px;" id="re-denoise-label">OpenImageDenoise</span>
-                    </div>
+                  <div id="re-cycles-osl-row" class="re-row" style="display:none;">
+                    <span class="re-label">Open Shading Language</span>
+                    <div class="re-control"><label class="re-inline-chk"><input type="checkbox" data-re="cyclesOpenShadingLanguage" disabled> Disabled in browser build</label></div>
                   </div>
+
+                  <div id="re-vp-sampling-group" style="display:none;">
+                    <div class="re-subhead">Viewport</div>
+                    <div class="re-row"><span class="re-label">Noise Threshold</span><div class="re-control"><label class="re-inline-chk"><input type="checkbox" data-re="viewportNoiseThresholdEnabled"> Enabled</label><div class="re-num-pill" style="flex:1"><input class="re-num-input" type="number" min="0" max="1" step="0.001" data-re="viewportNoiseThreshold" onchange="updateRenderEngineParam('viewportNoiseThreshold', this.value)"></div></div></div>
+                    <div class="re-row"><span class="re-label">Min Samples</span><div class="re-control"><div class="re-num-pill"><input class="re-num-input" type="number" min="0" max="1024" step="1" data-re="viewportMinSamples" onchange="updateRenderEngineParam('viewportMinSamples', this.value)"></div></div></div>
+                    <div class="re-row"><span class="re-label">Denoise</span><div class="re-control"><label class="re-inline-chk"><input id="re-viewport-denoise" type="checkbox" class="re-chk" onchange="updateRenderEngineParam('viewportDenoise', this.checked)"> Viewport denoising</label></div></div>
+                  </div>
+
+                  <div id="re-final-sampling-group" style="display:none;">
+                    <div class="re-subhead">Render</div>
+                    <div class="re-row"><span class="re-label">Noise Threshold</span><div class="re-control"><label class="re-inline-chk"><input type="checkbox" data-re="renderNoiseThresholdEnabled"> Enabled</label><div class="re-num-pill" style="flex:1"><input class="re-num-input" type="number" min="0" max="1" step="0.001" data-re="renderNoiseThreshold" onchange="updateRenderEngineParam('renderNoiseThreshold', this.value)"></div></div></div>
+                    <div class="re-row"><span class="re-label">Min Samples</span><div class="re-control"><div class="re-num-pill"><input class="re-num-input" type="number" min="0" max="4096" step="1" data-re="renderMinSamples" onchange="updateRenderEngineParam('renderMinSamples', this.value)"></div></div></div>
+                    <div class="re-row"><span class="re-label">Time Limit</span><div class="re-control"><div class="re-num-pill"><input class="re-num-input" type="number" min="0" max="3600" step="1" data-re="renderTimeLimit" onchange="updateRenderEngineParam('renderTimeLimit', this.value)"><span class="re-unit">s</span></div></div></div>
+                    <div class="re-row"><span class="re-label">Denoise</span><div class="re-control"><label class="re-inline-chk"><input type="checkbox" data-re="cyclesRenderDenoise" onchange="updateRenderEngineParam('cyclesRenderDenoise', this.checked)"> Render denoising</label></div></div>
+                    <div class="re-row"><span class="re-label">Denoiser</span><div class="re-control"><select class="blender-select" style="flex:1" data-re="cyclesRenderDenoiser" onchange="updateRenderEngineParam('cyclesRenderDenoiser', this.value)"><option value="OPTIX">OptiX</option><option value="OPENIMAGEDENOISE">OpenImageDenoise</option></select></div></div>
+                    <div class="re-row"><span class="re-label">Passes</span><div class="re-control"><select class="blender-select" style="flex:1" data-re="cyclesDenoisePasses" onchange="updateRenderEngineParam('cyclesDenoisePasses', this.value)"><option value="NONE">None</option><option value="ALBEDO">Albedo</option><option value="ALBEDO_NORMAL">Albedo and Normal</option></select></div></div>
+                    <div class="re-row"><span class="re-label">Quality</span><div class="re-control"><select class="blender-select" style="flex:1" data-re="cyclesDenoiseQuality" onchange="updateRenderEngineParam('cyclesDenoiseQuality', this.value)"><option value="LOW">Low</option><option value="MEDIUM">Medium</option><option value="HIGH" selected>High</option></select></div></div>
+                    <div class="re-row"><span class="re-label">Use GPU</span><div class="re-control"><label class="re-inline-chk" title="The browser build does not expose Blender's OptiX/OIDN denoising device"><input type="checkbox" data-re="cyclesDenoiseUseGPU" disabled> Unavailable in browser</label></div></div>
+                  </div>
+
+                  <div id="re-cycles-target-note" class="re-note" style="display:none;">The video settings are saved in this project. This browser renderer uses parallel Web Workers and its built-in edge-guided denoiser. GPU Compute and OptiX are saved as Blender-style target settings, but a browser page cannot call Blender's native CUDA/OptiX runtime. Adaptive stopping here uses a frame-wide noise estimate, not Blender's per-pixel sampler.</div>
                 </div>
               </div>
 
@@ -2525,10 +2542,10 @@ window.__rwLock=false;
                 </div>
                 <div class="prop-section-body">
                   <div class="re-row">
-                    <span class="re-label">Max Bounces</span>
+                    <span class="re-label">Total</span>
                     <div class="re-control">
                       <div class="re-num-pill">
-                        <input id="re-cycles-bounces" class="re-num-input" type="number" min="1" max="16" step="1" value="4" onchange="updateRenderEngineParam('cyclesBounces', this.value)">
+                        <input id="re-cycles-bounces" class="re-num-input" type="number" min="1" max="16" step="1" value="8" onchange="updateRenderEngineParam('cyclesBounces', this.value)">
                       </div>
                     </div>
                   </div>
@@ -2536,7 +2553,7 @@ window.__rwLock=false;
                     <span class="re-label">Diffuse</span>
                     <div class="re-control">
                       <div class="re-num-pill">
-                        <input id="re-cycles-diffuse" class="re-num-input" type="number" min="0" max="12" step="1" value="2" onchange="updateRenderEngineParam('cyclesDiffuse', this.value)">
+                        <input id="re-cycles-diffuse" class="re-num-input" type="number" min="0" max="12" step="1" value="4" onchange="updateRenderEngineParam('cyclesDiffuse', this.value)">
                       </div>
                     </div>
                   </div>
@@ -2544,10 +2561,16 @@ window.__rwLock=false;
                     <span class="re-label">Glossy</span>
                     <div class="re-control">
                       <div class="re-num-pill">
-                        <input id="re-cycles-glossy" class="re-num-input" type="number" min="0" max="12" step="1" value="3" onchange="updateRenderEngineParam('cyclesGlossy', this.value)">
+                        <input id="re-cycles-glossy" class="re-num-input" type="number" min="0" max="12" step="1" value="4" onchange="updateRenderEngineParam('cyclesGlossy', this.value)">
                       </div>
                     </div>
                   </div>
+                  <div class="re-row"><span class="re-label">Transmission</span><div class="re-control"><div class="re-num-pill"><input class="re-num-input" type="number" value="12" disabled title="Transmission paths are not implemented in this browser renderer"></div></div></div>
+                  <div class="re-row"><span class="re-label">Volume</span><div class="re-control"><div class="re-num-pill"><input class="re-num-input" type="number" value="0" disabled title="Volume paths are not implemented in this browser renderer"></div></div></div>
+                  <div class="re-row"><span class="re-label">Transparent</span><div class="re-control"><div class="re-num-pill"><input class="re-num-input" type="number" value="8" disabled title="Transparent bounce paths are not implemented in this browser renderer"></div></div></div>
+                  <div class="re-row"><span class="re-label">Filter Glossy</span><div class="re-control"><div class="re-num-pill"><input class="re-num-input" type="number" value="1.00" disabled title="Caustics filtering is not implemented in this browser renderer"></div></div></div>
+                  <div class="re-note">This web renderer applies Total, Diffuse and Glossy limits. Transmission, Volume, Transparent and Filter Glossy values mirror the video but are disabled because those path features are not implemented here.</div>
+                  <div class="re-note">Lighting tip from the reference: select a scene light and reduce its Power in the Light properties panel. The clip does not show a numeric power value.</div>
                 </div>
               </div>
 
@@ -2914,9 +2937,10 @@ window.__rwLock=false;
             <!-- EXTRA TABS -->
             <div id="tab-OUTPUT" class="prop-tab-pane" style="display:none;">
               <div class="prop-section"><div class="prop-section-header">▼ Format &amp; Frame Range</div><div class="prop-section-body">
-                <div class="prop-row"><div class="prop-label">Resolution X</div><div class="blender-num-row" style="flex:1;"><input id="re-res-x" type="number" value="1920" class="blender-num-input" onchange="updateRenderEngineParam('resX', this.value)"></div></div>
-                <div class="prop-row"><div class="prop-label">Resolution Y</div><div class="blender-num-row" style="flex:1;"><input id="re-res-y" type="number" value="1080" class="blender-num-input" onchange="updateRenderEngineParam('resY', this.value)"></div></div>
-                <div class="prop-row"><div class="prop-label">Resolution %</div><div class="blender-num-row" style="flex:1;"><input type="number" min="1" max="200" value="50" class="blender-num-input" data-re="resPct" onchange="updateRenderEngineParam('resPct', this.value)"></div></div>
+                <div class="prop-row"><div class="prop-label">Resolution X</div><div class="blender-num-row" style="flex:1;"><input id="re-res-x" type="number" value="1024" class="blender-num-input" onchange="updateRenderEngineParam('resX', this.value)"></div></div>
+                <div class="prop-row"><div class="prop-label">Resolution Y</div><div class="blender-num-row" style="flex:1;"><input id="re-res-y" type="number" value="1024" class="blender-num-input" onchange="updateRenderEngineParam('resY', this.value)"></div></div>
+                <div class="prop-row"><div class="prop-label">Resolution %</div><div class="blender-num-row" style="flex:1;"><input type="number" min="1" max="200" value="20" class="blender-num-input" data-re="resPct" onchange="updateRenderEngineParam('resPct', this.value)"></div></div>
+                <div class="re-note">20% is the quick-preview setting shown by the reference. Raise Resolution % to 100 for full-size final output.</div>
                 <div class="prop-row"><div class="prop-label">Frame Start</div><div class="blender-num-row" style="flex:1;"><input type="number" value="1" class="blender-num-input"></div></div>
                 <div class="prop-row"><div class="prop-label">Frame End</div><div class="blender-num-row" style="flex:1;"><input type="number" value="250" class="blender-num-input"></div></div>
                 <button class="blender-btn primary" onclick="renderSnapshot()">Render PNG Image (F12)</button>
@@ -2931,7 +2955,7 @@ window.__rwLock=false;
             </div>
             <div id="tab-SCENE" class="prop-tab-pane" style="display:none;">
               <div class="prop-section"><div class="prop-section-header">▼ Scene Engine &amp; Units</div><div class="prop-section-body">
-                <div class="prop-row"><div class="prop-label">Render Engine</div><select class="blender-select" style="flex:1;" onchange="setRenderEngine(this.value)"><option value="EEVEE" selected>Eevee</option><option value="WORKBENCH">Workbench</option><option value="CYCLES">Cycles</option></select></div>
+                <div class="prop-row"><div class="prop-label">Render Engine</div><select id="scene-render-engine-select" class="blender-select" style="flex:1;" onchange="setRenderEngine(this.value)"><option value="EEVEE">Eevee</option><option value="WORKBENCH">Workbench</option><option value="CYCLES" selected>Cycles</option></select></div>
                 <div class="prop-row"><div class="prop-label">Unit System</div><select class="blender-select" style="flex:1;"><option>Metric</option><option>Imperial</option></select></div>
                 <div class="prop-row"><div class="prop-label">Gravity Z</div><div class="blender-num-row" style="flex:1;"><input type="number" value="-9.81" step="0.1" class="blender-num-input"></div></div>
               </div></div>
@@ -3205,14 +3229,27 @@ const state = {
   sunPower: 1.1,
   ambientPower: 0.25,
   renderEngine: {
-    engine: 'EEVEE',
-    renderSamples: 64,
-    viewportSamples: 16,
-    viewportDenoise: true,
+    engine: 'CYCLES',
+    renderSamples: 128,
+    viewportSamples: 10,
+    viewportDenoise: false,
     cyclesDevice: 'GPU_COMPUTE',
-    cyclesBounces: 4,
-    cyclesDiffuse: 2,
-    cyclesGlossy: 3,
+    cyclesFeatureSet: 'SUPPORTED',
+    cyclesOpenShadingLanguage: false,
+    viewportNoiseThresholdEnabled: true,
+    viewportNoiseThreshold: 0.1,
+    viewportMinSamples: 0,
+    renderNoiseThresholdEnabled: true,
+    renderNoiseThreshold: 0.01,
+    renderMinSamples: 0,
+    renderTimeLimit: 0,
+    cyclesRenderDenoiser: 'OPTIX',
+    cyclesDenoisePasses: 'ALBEDO_NORMAL',
+    cyclesDenoiseQuality: 'HIGH',
+    cyclesDenoiseUseGPU: false,
+    cyclesBounces: 8,
+    cyclesDiffuse: 4,
+    cyclesGlossy: 4,
     aoEnabled: false,
     aoDistance: 0.2,
     aoFactor: 1.0,
@@ -3225,9 +3262,9 @@ const state = {
     viewTransform: 'AgX',
     colorLook: 'None',
     exposure: 0.0,
-    resX: 1920,
-    resY: 1080,
-    resPct: 50,
+    resX: 1024,
+    resY: 1024,
+    resPct: 20,
     filterSize: 1.5,
     ssrEnabled: false, ssrMaxRoughness: 0.5, ssrThickness: 0.2, ssrQuality: 0.25,
     bloomRadius: 1.0,
@@ -5406,13 +5443,30 @@ function togglePropSectionBody(headerEl) {
 function setRenderEngine(engineName) {
   const upper = String(engineName || 'EEVEE').toUpperCase();
   if (!['EEVEE', 'WORKBENCH', 'CYCLES'].includes(upper)) return;
+  const previous = state.renderEngine.engine;
   state.renderEngine.engine = upper;
-  if (upper === 'CYCLES') {
-    state.renderEngine.renderSamples = Math.max(state.renderEngine.renderSamples, 128);
-    state.renderEngine.viewportSamples = Math.max(state.renderEngine.viewportSamples, 32);
+  if (upper === 'CYCLES' && previous !== 'CYCLES') {
+    state.renderEngine.renderSamples = 128;
+    state.renderEngine.viewportSamples = 10;
+    state.renderEngine.viewportDenoise = false;
+    state.renderEngine.cyclesDevice = 'GPU_COMPUTE';
+    state.renderEngine.cyclesFeatureSet = 'SUPPORTED';
+    state.renderEngine.cyclesBounces = 8;
+    state.renderEngine.cyclesDiffuse = 4;
+    state.renderEngine.cyclesGlossy = 4;
+    state.renderEngine.viewportNoiseThresholdEnabled = true;
+    state.renderEngine.viewportNoiseThreshold = 0.1;
+    state.renderEngine.viewportMinSamples = 0;
+    state.renderEngine.renderNoiseThresholdEnabled = true;
+    state.renderEngine.renderNoiseThreshold = 0.01;
+    state.renderEngine.renderMinSamples = 0;
+    state.renderEngine.renderTimeLimit = 0;
+    state.renderEngine.cyclesRenderDenoise = true;
+    state.renderEngine.cyclesRenderDenoiser = 'OPTIX';
+    state.renderEngine.cyclesDenoisePasses = 'ALBEDO_NORMAL';
   } else if (upper === 'WORKBENCH') {
     state.renderEngine.viewportSamples = 16;
-  } else {
+  } else if (upper === 'EEVEE') {
     state.renderEngine.renderSamples = 64;
     state.renderEngine.viewportSamples = 16;
   }
@@ -5422,6 +5476,40 @@ function setRenderEngine(engineName) {
   showToast('Render Engine: ' + labels[upper]);
 }
 
+function applyFastCyclesPreset() {
+  const re = state.renderEngine;
+  re.engine = 'CYCLES';
+  re.renderSamples = 128;
+  re.viewportSamples = 10;
+  re.viewportDenoise = false;
+  re.cyclesDevice = 'GPU_COMPUTE';
+  re.cyclesFeatureSet = 'SUPPORTED';
+  re.cyclesBounces = 8;
+  re.cyclesDiffuse = 4;
+  re.cyclesGlossy = 4;
+  re.cyclesOpenShadingLanguage = false;
+  re.viewportNoiseThresholdEnabled = true;
+  re.viewportNoiseThreshold = 0.1;
+  re.viewportMinSamples = 0;
+  re.renderNoiseThresholdEnabled = true;
+  re.renderNoiseThreshold = 0.01;
+  re.renderMinSamples = 0;
+  re.renderTimeLimit = 0;
+  re.cyclesRenderDenoise = true;
+  re.cyclesRenderDenoiser = 'OPTIX';
+  re.cyclesDenoisePasses = 'ALBEDO_NORMAL';
+  re.cyclesDenoiseQuality = 'HIGH';
+  re.cyclesDenoiseUseGPU = false;
+  re.resX = 1024;
+  re.resY = 1024;
+  re.resPct = 20;
+  syncRenderEngineUI();
+  state.needsRender = true;
+  if (window.closeCyclesRenderModal) closeCyclesRenderModal(true);
+  showToast('Applied video Cycles fast-render settings');
+}
+window.applyFastCyclesPreset = applyFastCyclesPreset;
+
 const RE_EXTRA = {
   filterSize: { t: 'n', min: 0.5, max: 5 }, ssrEnabled: { t: 'b' }, ssrMaxRoughness: { t: 'n', min: 0, max: 1 },
   ssrThickness: { t: 'n', min: 0.01, max: 5 }, ssrQuality: { t: 'n', min: 0, max: 1 }, bloomRadius: { t: 'n', min: 0.1, max: 4 },
@@ -5429,7 +5517,11 @@ const RE_EXTRA = {
   wbOutlineColor: { t: 's' }, wbShadowIntensity: { t: 'n', min: 0, max: 1 }, wbCavityRidge: { t: 'n', min: 0, max: 2 },
   wbCavityValley: { t: 'n', min: 0, max: 2 }, wbCavityRadius: { t: 'n', min: 0.5, max: 6 },
   cyclesClampDirect: { t: 'n', min: 0, max: 100 }, cyclesClampIndirect: { t: 'n', min: 0, max: 100 },
-  cyclesPixelSize: { t: 's' }, cyclesRenderDenoise: { t: 'b' }, resPct: { t: 'n', min: 1, max: 200 }
+  cyclesPixelSize: { t: 's' }, cyclesRenderDenoise: { t: 'b' }, resPct: { t: 'n', min: 1, max: 200 },
+  cyclesFeatureSet: { t: 's' }, cyclesOpenShadingLanguage: { t: 'b' },
+  viewportNoiseThresholdEnabled: { t: 'b' }, viewportNoiseThreshold: { t: 'n', min: 0, max: 1 }, viewportMinSamples: { t: 'n', min: 0, max: 1024 },
+  renderNoiseThresholdEnabled: { t: 'b' }, renderNoiseThreshold: { t: 'n', min: 0, max: 1 }, renderMinSamples: { t: 'n', min: 0, max: 4096 },
+  renderTimeLimit: { t: 'n', min: 0, max: 3600 }, cyclesRenderDenoiser: { t: 's' }, cyclesDenoisePasses: { t: 's' }, cyclesDenoiseQuality: { t: 's' }, cyclesDenoiseUseGPU: { t: 'b' }
 };
 function setBackfaceCulling(on) {
   state.backfaceCulling = !!on;
@@ -5483,6 +5575,8 @@ function syncRenderEngineUI() {
   const sel = document.getElementById('re-engine-select');
   const badge = document.getElementById('re-engine-badge');
   if (sel) sel.value = re.engine;
+  const sceneSel = document.getElementById('scene-render-engine-select');
+  if (sceneSel) sceneSel.value = re.engine;
   if (badge) badge.textContent = labels[re.engine] || 'Eevee';
 
   const rSamples = document.getElementById('re-render-samples');
@@ -5497,6 +5591,8 @@ function syncRenderEngineUI() {
   if (denoiseLbl) denoiseLbl.textContent = re.engine === 'CYCLES' ? 'Edge-aware à-trous (albedo + normal + depth)' : 'Temporal accumulation';
   if (devRow) devRow.style.display = re.engine === 'CYCLES' ? 'flex' : 'none';
   if (devSel) devSel.value = re.cyclesDevice;
+  const cyclesOnlyRows = ['re-cycles-feature-row','re-cycles-osl-row','re-vp-sampling-group','re-final-sampling-group','re-cycles-target-note'];
+  cyclesOnlyRows.forEach(id => { const el = document.getElementById(id); if (el) el.style.display = re.engine === 'CYCLES' ? (id.includes('group') ? 'block' : (id.includes('note') ? 'block' : 'flex')) : 'none'; });
 
   const eeveePanel = document.getElementById('re-eevee-panel');
   const bloomPanel = document.getElementById('re-eevee-bloom-panel');
@@ -10394,7 +10490,7 @@ const Cyc = {
   w: 0, h: 0, sum: null, samples: 0, target: 32, aovA: null, aovN: null, aovD: null,
   tex: null, texW: 0, texH: 0, dirty: false, lastUpload: 0, active: false, doneFlag: false,
   mode: 'viewport', cam: null, onProgress: null, onDone: null, t0: 0, failed: false, texCache: new Map(),
-  pendingPacket: null, tris: 0, floatOK: false
+  pendingPacket: null, tris: 0, floatOK: false, noiseMean: null, noiseM2: null
 };
 
 function cycEnsureWorkers() {
@@ -10504,10 +10600,41 @@ function cycBuildPacket() {
   return { type: 'scene', sceneId: ++Cyc.sceneId, P, N, UV, M, mats, texs, lights: lp, world: worldRadiance(), tris: nt, hasCut: mats.some(m => m.alphaCut > 0) };
 }
 
-function cycSettings() {
+function cycSettings(mode = 'final') {
   const re = state.renderEngine;
   const total = re.cyclesBounces;
-  return { maxBounces: total, maxDiffuse: Math.min(re.cyclesDiffuse, total), maxGlossy: Math.min(re.cyclesGlossy, total), clampDirect: re.cyclesClampDirect || 0, clampIndirect: re.cyclesClampIndirect ?? 10, filter: re.filterSize || 1.5 };
+  const viewport = mode === 'viewport';
+  return {
+    maxBounces: total, maxDiffuse: Math.min(re.cyclesDiffuse, total), maxGlossy: Math.min(re.cyclesGlossy, total),
+    clampDirect: re.cyclesClampDirect || 0, clampIndirect: re.cyclesClampIndirect ?? 10, filter: re.filterSize || 1.5,
+    adaptiveSampling: viewport ? re.viewportNoiseThresholdEnabled !== false : re.renderNoiseThresholdEnabled !== false,
+    noiseThreshold: viewport ? (Number(re.viewportNoiseThreshold) || 0) : (Number(re.renderNoiseThreshold) || 0),
+    minSamples: viewport ? (Number(re.viewportMinSamples) || 0) : (Number(re.renderMinSamples) || 0),
+    maxSamples: viewport ? (Number(re.viewportSamples) || 10) : (Number(re.renderSamples) || 128)
+  };
+}
+function cycResetNoiseStats(w, h) {
+  const n = Math.max(1, w * h);
+  Cyc.noiseMean = new Float32Array(n);
+  Cyc.noiseM2 = new Float32Array(n);
+}
+function cycNoiseConverged() {
+  const st = Cyc.settingsPacket || {};
+  const threshold = Number(st.noiseThreshold) || 0;
+  if (!st.adaptiveSampling || threshold <= 0 || Cyc.samples < 2) return false;
+  const minS = st.minSamples > 0 ? st.minSamples : Math.max(2, Math.ceil(Math.sqrt(st.maxSamples || Cyc.target || 1)));
+  if (Cyc.samples < minS || !Cyc.noiseMean || !Cyc.noiseM2) return false;
+  const n = Cyc.w * Cyc.h;
+  const stride = Math.max(1, Math.floor(n / 5000));
+  let error = 0, count = 0;
+  const inv = 1 / Math.max(1, Cyc.samples - 1);
+  for (let p = 0; p < n; p += stride) {
+    const variance = Math.max(0, Cyc.noiseM2[p] * inv);
+    const standardError = Math.sqrt(variance / Cyc.samples);
+    const relative = standardError / Math.max(Math.abs(Cyc.noiseMean[p]), 0.05);
+    error += Math.min(1, relative); count++;
+  }
+  return count > 0 && error / count <= threshold;
 }
 function cycCamPacket(cam) {
   return { eye: cam.eye, fwd: cam.forward, right: cam.right, up: cam.up, ortho: cam.ortho, orthoH: cam.orthoH, tanX: cam.tanX, tanY: cam.tanY, aspect: cam.aspect };
@@ -10527,8 +10654,8 @@ function cycLaunchWorker(i) {
 // (re)start rendering with the current scene packet
 function cycBegin(cam, w, h, target, mode) {
   Cyc.mode = mode; Cyc.w = w; Cyc.h = h; Cyc.target = target; Cyc.cam = cam;
-  Cyc.camPacket = cycCamPacket(cam); Cyc.settingsPacket = cycSettings();
-  Cyc.sum = new Float32Array(w * h * 3); Cyc.samples = 0; Cyc.aovA = Cyc.aovN = Cyc.aovD = null; Cyc.doneFlag = false;
+  Cyc.camPacket = cycCamPacket(cam); Cyc.settingsPacket = cycSettings(mode);
+  Cyc.sum = new Float32Array(w * h * 3); Cyc.samples = 0; cycResetNoiseStats(w, h); Cyc.aovA = Cyc.aovN = Cyc.aovD = null; Cyc.doneFlag = false;
   Cyc.t0 = performance.now(); Cyc.active = true; Cyc.dirty = false;
   cycStopAll();
   for (let i = 0; i < Cyc.nW; i++) cycLaunchWorker(i);
@@ -10547,11 +10674,19 @@ function cycOnMessage(i, m) {
   } else if (m.type === 'pass') {
     if (m.epoch !== Cyc.epoch || !Cyc.active) return;
     const s = Cyc.sum, b = m.buf;
-    for (let k = 0; k < s.length; k++) s[k] += b[k];
-    Cyc.samples++;
+    const nextSample = Cyc.samples + 1;
+    if (!Cyc.noiseMean || Cyc.noiseMean.length !== Cyc.w * Cyc.h) cycResetNoiseStats(Cyc.w, Cyc.h);
+    for (let k = 0, p = 0; k < s.length; k += 3, p++) {
+      s[k] += b[k]; s[k + 1] += b[k + 1]; s[k + 2] += b[k + 2];
+      const lum = 0.2126 * b[k] + 0.7152 * b[k + 1] + 0.0722 * b[k + 2];
+      const delta = lum - Cyc.noiseMean[p];
+      Cyc.noiseMean[p] += delta / nextSample;
+      Cyc.noiseM2[p] += delta * (lum - Cyc.noiseMean[p]);
+    }
+    Cyc.samples = nextSample;
     if (m.aovA) { Cyc.aovA = m.aovA; Cyc.aovN = m.aovN; Cyc.aovD = m.aovD; }
     Cyc.dirty = true;
-    if (Cyc.samples >= Cyc.target) {
+    if (Cyc.samples >= Cyc.target || cycNoiseConverged()) {
       Cyc.active = false; Cyc.doneFlag = true; cycStopAll();
       if (Cyc.onDone) Cyc.onDone();
     }
@@ -10561,15 +10696,17 @@ function cycOnMessage(i, m) {
 }
 
 // ---------------- Denoise: edge-avoiding a-trous wavelet filter guided by albedo / normal / depth AOVs
-function cycDenoise(avg, w, h, samples) {
+function cycDenoise(avg, w, h, samples, passMode = 'ALBEDO_NORMAL') {
   const A = Cyc.aovA, Nn = Cyc.aovN, D = Cyc.aovD;
+  if (passMode === 'NONE') return avg;
   if (!A || !Nn || !D || A.length !== avg.length) return avg;
   const n = w * h;
   let E = new Float32Array(n * 3); // demodulated irradiance
   for (let i = 0; i < n; i++) for (let c = 0; c < 3; c++) E[i * 3 + c] = avg[i * 3 + c] / Math.max(A[i * 3 + c], 0.04);
   const h5 = [1 / 16, 1 / 4, 3 / 8, 1 / 4, 1 / 16];
   let tmp = new Float32Array(n * 3);
-  const iters = 4;
+  const quality = state.renderEngine.cyclesDenoiseQuality || 'HIGH';
+  const iters = quality === 'LOW' ? 2 : (quality === 'MEDIUM' ? 3 : 4);
   const sigmaC0 = 0.55 + 6 / Math.sqrt(Math.max(1, samples));
   for (let it = 0; it < iters; it++) {
     const step = 1 << it;
@@ -10584,9 +10721,9 @@ function cycDenoise(avg, w, h, samples) {
         for (let k = -2; k <= 2; k++) {
           const xx = x + k * step; if (xx < 0 || xx >= w) continue;
           const q = yy * w + xx;
-          const dn = nx * Nn[q * 3] + ny * Nn[q * 3 + 1] + nz * Nn[q * 3 + 2];
-          const dq = dn > 0 ? dn : 0, d2 = dq * dq, d4 = d2 * d2, d8 = d4 * d4, wn = d8 * d8 * d8;
-          const dd = Math.abs(dp - D[q]) / (0.02 * Math.max(dp, 0.5) + 1e-4);
+          const dn = passMode === 'ALBEDO_NORMAL' ? nx * Nn[q * 3] + ny * Nn[q * 3 + 1] + nz * Nn[q * 3 + 2] : 1;
+          const dq = dn > 0 ? dn : 0, d2 = dq * dq, d4 = d2 * d2, d8 = d4 * d4, wn = passMode === 'ALBEDO_NORMAL' ? d8 * d8 * d8 : 1;
+          const dd = passMode === 'ALBEDO_NORMAL' ? Math.abs(dp - D[q]) / (0.02 * Math.max(dp, 0.5) + 1e-4) : 0;
           const wd = Math.exp(-dd * dd);
           const dr = E[q * 3] - cr, dg = E[q * 3 + 1] - cg, db = E[q * 3 + 2] - cb;
           const wc = Math.exp(-(dr * dr + dg * dg + db * db) / (phiC * phiC * (cr + cg + cb + 0.3)));
@@ -10608,7 +10745,7 @@ function cycResolve(denoise) {
   const n = Cyc.w * Cyc.h; const inv = 1 / Math.max(1, Cyc.samples);
   let avg = (Cyc._avg && Cyc._avg.length === n * 3) ? Cyc._avg : (Cyc._avg = new Float32Array(n * 3));
   for (let i = 0; i < avg.length; i++) avg[i] = Cyc.sum[i] * inv;
-  if (denoise && Cyc.samples >= 2) avg = cycDenoise(avg, Cyc.w, Cyc.h, Cyc.samples);
+  if (denoise && Cyc.samples >= 2) avg = cycDenoise(avg, Cyc.w, Cyc.h, Cyc.samples, state.renderEngine.cyclesDenoisePasses || 'ALBEDO_NORMAL');
   return avg;
 }
 // Pack linear RGB -> RGBA float (flipped vertically for GL) and upload to a texture
@@ -10657,8 +10794,8 @@ function cyclesViewportUpdate(cam, W, H) {
   if (sceneChanged) {
     Cyc.sceneSig = sSig; Cyc.camSig = cSig;
     Cyc.mode = 'viewport'; Cyc.w = cw; Cyc.h = ch; Cyc.target = Math.max(1, re.viewportSamples);
-    Cyc.cam = cam; Cyc.camPacket = cycCamPacket(cam); Cyc.settingsPacket = cycSettings();
-    Cyc.sum = new Float32Array(cw * ch * 3); Cyc.samples = 0; Cyc.aovA = null; Cyc.active = true; Cyc.doneFlag = false; Cyc.dirty = false;
+    Cyc.cam = cam; Cyc.camPacket = cycCamPacket(cam); Cyc.settingsPacket = cycSettings('viewport');
+    Cyc.sum = new Float32Array(cw * ch * 3); Cyc.samples = 0; cycResetNoiseStats(cw, ch); Cyc.aovA = null; Cyc.active = true; Cyc.doneFlag = false; Cyc.dirty = false;
     cycSendScene(cycBuildPacket());
   } else if (cSig !== Cyc.camSig) {
     Cyc.camSig = cSig;
@@ -10754,8 +10891,8 @@ function renderSnapshot() {
     Cyc.sceneSig = ''; // force rebuild on return to viewport
     Cyc.mode = 'final'; Cyc.sceneId++;
     const packet = cycBuildPacket(); packet.sceneId = Cyc.sceneId;
-    Cyc.w = w; Cyc.h = h; Cyc.target = RW.total; Cyc.cam = cam; Cyc.camPacket = cycCamPacket(cam); Cyc.settingsPacket = cycSettings();
-    Cyc.sum = new Float32Array(w * h * 3); Cyc.samples = 0; Cyc.aovA = null; Cyc.active = true; Cyc.doneFlag = false; Cyc.t0 = performance.now();
+    Cyc.w = w; Cyc.h = h; Cyc.target = RW.total; Cyc.cam = cam; Cyc.camPacket = cycCamPacket(cam); Cyc.settingsPacket = cycSettings('final');
+    Cyc.sum = new Float32Array(w * h * 3); Cyc.samples = 0; cycResetNoiseStats(w, h); Cyc.aovA = null; Cyc.active = true; Cyc.doneFlag = false; Cyc.t0 = performance.now();
     Cyc.onProgress = cycRWUpdate; Cyc.onDone = cycRWDone;
     cycSendScene(packet);
     RW.label = 'Path Tracing';
@@ -10795,6 +10932,12 @@ function cycRWUpdate() {
   if (!RW.active && !Cyc.doneFlag) return;
   const now = performance.now();
   const prog = document.getElementById('cycles-render-progress');
+  const timeLimit = Math.max(0, Number(state.renderEngine.renderTimeLimit) || 0);
+  if (RW.kind === 'CYCLES' && timeLimit > 0 && now - RW.t0 >= timeLimit * 1000 && Cyc.active) {
+    Cyc.active = false; Cyc.doneFlag = true; cycStopAll();
+    if (Cyc.onDone) Cyc.onDone();
+    return;
+  }
   const elapsed = fmtTime(now - RW.t0);
   const re = state.renderEngine;
   if (Cyc.doneFlag) return;
@@ -12531,8 +12674,8 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const raf=()=>new Promise(r=>requestAnimationFrame(r));
 function cycFrameTo(cam,f,idx,total,w,h,samples){return new Promise(res=>{
  Cyc.mode='final';Cyc.sceneId++;const packet=cycBuildPacket();packet.sceneId=Cyc.sceneId;
- Cyc.w=w;Cyc.h=h;Cyc.target=samples;Cyc.cam=cam;Cyc.camPacket=cycCamPacket(cam);Cyc.settingsPacket=cycSettings();
- Cyc.sum=new Float32Array(w*h*3);Cyc.samples=0;Cyc.aovA=null;Cyc.active=true;Cyc.doneFlag=false;
+ Cyc.w=w;Cyc.h=h;Cyc.target=samples;Cyc.cam=cam;Cyc.camPacket=cycCamPacket(cam);Cyc.settingsPacket=cycSettings('final');
+ Cyc.sum=new Float32Array(w*h*3);Cyc.samples=0;cycResetNoiseStats(w,h);Cyc.aovA=null;Cyc.active=true;Cyc.doneFlag=false;
  const iv=setInterval(()=>{if(cancelled){clearInterval(iv);cycStopAll();Cyc.active=false;res();}},150);
  Cyc.onDone=()=>{clearInterval(iv);res();};
  Cyc.onProgress=()=>{const el=performance.now()-RW.t0,fr=(idx+Cyc.samples/samples)/total;bar.style.width=(100*fr).toFixed(1)+'%';
@@ -13462,8 +13605,8 @@ function buildRendering(body){
   const engSel=select([['EEVEE','Eevee'],['WORKBENCH','Workbench'],['CYCLES','Cycles']],()=>re.engine,v=>{setRenderEngine(v);});
   const left=[
     sec('Render',engSel&&row('Engine',engSel),h('div',{class:'w2-grid'},btn('Render Image',()=>renderSnapshot(),'pri'),btn('Animation',()=>{if(window.openAnimRender)openAnimRender();else showToast('Render Animation is in the File menu');}))),
-    sec('Sampling',P({label:'Render',key:'renderSamples'},1,512,1),P({label:'Viewport',key:'viewportSamples'},1,128,1),check('Viewport denoise',()=>re.viewportDenoise,v=>updateRenderEngineParam('viewportDenoise',v))),
-    sec('Light Paths (Cycles)',P({label:'Bounces',key:'cyclesBounces'},1,16,1),P({label:'Diffuse',key:'cyclesDiffuse'},0,12,1),P({label:'Glossy',key:'cyclesGlossy'},0,12,1)),
+    sec('Sampling',P({label:'Render',key:'renderSamples'},1,512,1),P({label:'Viewport',key:'viewportSamples'},1,128,1),check('Viewport denoise',()=>re.viewportDenoise,v=>updateRenderEngineParam('viewportDenoise',v)),check('Adaptive viewport sampling',()=>re.viewportNoiseThresholdEnabled,v=>updateRenderEngineParam('viewportNoiseThresholdEnabled',v)),P({label:'Viewport noise threshold',key:'viewportNoiseThreshold'},0,1,0.001),check('Adaptive render sampling',()=>re.renderNoiseThresholdEnabled,v=>updateRenderEngineParam('renderNoiseThresholdEnabled',v)),P({label:'Render noise threshold',key:'renderNoiseThreshold'},0,1,0.001),check('Render denoise',()=>re.cyclesRenderDenoise,v=>updateRenderEngineParam('cyclesRenderDenoise',v))),
+    sec('Light Paths (Cycles)',P({label:'Bounces',key:'cyclesBounces'},1,16,1),P({label:'Diffuse',key:'cyclesDiffuse'},0,12,1),P({label:'Glossy',key:'cyclesGlossy'},0,12,1),note('Adjust scene light intensity in the Light properties panel.')),
     sec('Effects (Eevee)',check('Ambient Occlusion',()=>re.aoEnabled,v=>updateRenderEngineParam('aoEnabled',v)),P({label:'AO distance',key:'aoDistance'},0.05,5,0.05),check('Bloom',()=>re.bloomEnabled,v=>updateRenderEngineParam('bloomEnabled',v)),P({label:'Threshold',key:'bloomThreshold'},0,5,0.05),P({label:'Intensity',key:'bloomIntensity'},0,1,0.01)),
     sec('Output',row('Res X',num(()=>re.resX,v=>updateRenderEngineParam('resX',v),{min:64,max:7680,step:10})),row('Res Y',num(()=>re.resY,v=>updateRenderEngineParam('resY',v),{min:64,max:4320,step:10})),P({label:'Percent',key:'resPct'},1,200,1)),
     sec('Color Management',row('View',select(['AgX','Filmic','Standard','Raw'],()=>re.viewTransform,v=>updateRenderEngineParam('viewTransform',v))),row('Look',select(['None','AgX - Medium High Contrast','AgX - High Contrast','AgX - Punchy'],()=>re.colorLook,v=>updateRenderEngineParam('colorLook',v))),P({label:'Exposure',key:'exposure'},-5,5,0.05))
@@ -15209,7 +15352,7 @@ window.__vse=true;
 (function(){
 'use strict';
 const $=id=>document.getElementById(id);
-const VERSION='5.3.0';
+const VERSION='5.3.1';
 const LS=(k,v)=>{try{if(v===undefined){const s=localStorage.getItem(k);return s?JSON.parse(s):null;}localStorage.setItem(k,JSON.stringify(v));return true;}catch(e){return false;}};
 function h(tag,props,...kids){const e=document.createElement(tag);if(props)for(const k in props){const v=props[k];if(k==='class')e.className=v;else if(k==='style')e.style.cssText=v;else if(k.startsWith('on'))e.addEventListener(k.slice(2),v);else if(k==='text')e.textContent=v;else if(k==='html')e.innerHTML=v;else e.setAttribute(k,v);}kids.flat(9).forEach(c=>{if(c==null||c===false)return;e.append(c.nodeType?c:document.createTextNode(String(c)));});return e;}
 const TABS={
@@ -17069,7 +17212,7 @@ function build(){
  P('TOOL').innerHTML=sec('Active Tool',`<div class="bp-row" style="padding:2px 0"><div class="f"><div class="fx" id="bp-tool" style="background:#232323;border-radius:4px;height:24px;display:flex;align-items:center;padding:0 8px;gap:6px">Select Box</div></div></div><div class="blue-note" id="bp-toolhint">Tool settings appear here for the active tool.</div>`)+
   sec('Workspace',row('Mode',sel([['OBJECT','Object Mode'],['EDIT','Edit Mode'],['SCULPT','Sculpt Mode']],'OBJECT',"setInteractionMode(this.value)",'bp-mode'))+`<div class="blue-note">Switch to <b>Sculpting</b> workspace or Sculpt Mode to see Brush, Dyntopo, Falloff and Symmetry settings.</div>`+btn('Enter Sculpt Mode',"setInteractionMode('SCULPT')",'primary'));
  // OUTPUT
- P('OUTPUT').innerHTML=sec('Format',row('Resolution X',nm('re-res-x',1920,'','updateRenderEngineParam(\'resX\', this.value)')+'<span style="width:0"></span>')+row('Y',nm('re-res-y',1080,'','updateRenderEngineParam(\'resY\', this.value)'))+row('%',`<div class="blender-num-row" style="flex:1"><input type="number" min="1" max="200" value="50" class="blender-num-input" data-re="resPct" onchange="updateRenderEngineParam('resPct', this.value)"></div>`)+row('Aspect X',nm('',1,'step="0.1"'))+row('Y',nm('',1,'step="0.1"'))+chk('Render Region',false)+chk('Crop to Render Region',false)+row('Frame Rate',sel(['23.98','24','25','29.97','30','50','59.94','60'],'24','','bp-fps')))+
+ P('OUTPUT').innerHTML=sec('Format',row('Resolution X',nm('re-res-x',1024,'','updateRenderEngineParam(\'resX\', this.value)')+'<span style="width:0"></span>')+row('Y',nm('re-res-y',1024,'','updateRenderEngineParam(\'resY\', this.value)'))+row('%',`<div class="blender-num-row" style="flex:1"><input type="number" min="1" max="200" value="20" class="blender-num-input" data-re="resPct" onchange="updateRenderEngineParam('resPct', this.value)"></div>`)+row('Aspect X',nm('',1,'step="0.1"'))+row('Y',nm('',1,'step="0.1"'))+note('Render Region and Crop to Render Region are not implemented in this browser build because no viewport region-selection bounds are available.')+row('Frame Rate',sel(['23.98','24','25','29.97','30','50','59.94','60'],'24','','bp-fps')))+
   sec('Frame Range',row('Frame Start',nm('bp-fs',1))+row('End',nm('bp-fe',250))+row('Step',nm('',1)))+
   sec('Time Stretching',row('Old',nm('',100))+row('New',nm('',100)),false)+
   sec('Stereoscopy',chk('Stereoscopy',false),false)+
