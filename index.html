@@ -6229,19 +6229,6 @@ function zoomStep(delta) {
   state.needsRender = true;
 }
 
-function _undoShare(o, key) {
-  const prev = state.undoStack.length ? state.undoStack[state.undoStack.length - 1] : null;
-  if (prev) {
-    const map = prev._byId || (prev._byId = new Map(prev.objects.map(x => [x.id, x])));
-    const q = map.get(o.id);
-    if (q && q[key] && q[key].length === o[key].length) {
-      const a = q[key], b = o[key]; let same = true;
-      for (let i = 0, n = a.length; i < n; i++) if (a[i] !== b[i]) { same = false; break; }
-      if (same) return a;
-    }
-  }
-  return new Float32Array(o[key]);
-}
 function pushUndoSnapshot() {
   const snap = {
     selectedId: state.selectedId,
@@ -6284,9 +6271,9 @@ function pushUndoSnapshot() {
       specular: o.specular,
       emission: o.emission,
       textureDataUrl: o.textureDataUrl,
-      basePositions: _undoShare(o, 'basePositions'),
-      baseNormals: _undoShare(o, 'baseNormals'),
-      baseUvs: _undoShare(o, 'baseUvs'),
+      basePositions: new Float32Array(o.basePositions),
+      baseNormals: new Float32Array(o.baseNormals),
+      baseUvs: new Float32Array(o.baseUvs),
       modifiers: JSON.parse(JSON.stringify(o.modifiers || [])),
       keyframes: JSON.parse(JSON.stringify(o.keyframes || [])),
       spinAnim: !!o.spinAnim,
@@ -9601,7 +9588,7 @@ function renderSamplePass(T, cfg, sIdx) {
   const seed = (sIdx * 0.61803398875) % 1.0;
   const xray = state.xrayEnabled;
   const cull = !!state.backfaceCulling;
-  const meshes = (typeof cullToFrustum === 'function') ? cullToFrustum(gpuMeshes(), vp) : gpuMeshes();
+  const meshes = gpuMeshes();
 
   // ----- lights & shadows -----
   let lights = [];
@@ -10440,25 +10427,21 @@ function cycGetTexture(o) {
 
 function cycSceneSignature() {
   const re = state.renderEngine;
-  let h = 2166136261 >>> 0, cnt = 0;
-  const num = v => { h = Math.imul(h ^ (Math.round(v * 10000) | 0), 16777619) >>> 0; };
-  const str = s => { s = String(s); for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619) >>> 0; };
+  let s = '';
   for (const o of state.objects) {
     if (!o.visible) continue;
     if (o.entityType === 'MESH' && o.positions && o.positions.length >= 9) {
-      const p = o.positions, n = p.length; cnt++;
-      num(o.id); num(o.pos[0]); num(o.pos[1]); num(o.pos[2]); num(o.rot[0]); num(o.rot[1]); num(o.rot[2]); num(o.scl[0]); num(o.scl[1]); num(o.scl[2]);
-      str(o.colorHex); num(o.metallic || 0); num(o.roughness ?? .5); num(o.specular ?? .5); num(o.emission || 0); num(n);
-      for (let k = 0; k < 12; k++) num(p[Math.floor(k * (n - 1) / 11)]);
-      num(o.textureDataUrl ? o.textureDataUrl.length : 0); num(o.alphaCut || 0);
+      const p = o.positions; const n = p.length;
+      s += o.id + ':' + o.pos.map(v => v.toFixed(4)) + ',' + o.rot.map(v => v.toFixed(3)) + ',' + o.scl.map(v => v.toFixed(4)) + '|' + o.colorHex + (o.metallic || 0) + (o.roughness ?? .5) + (o.specular ?? .5) + (o.emission || 0) + '|' + n + ':';
+      for (let k = 0; k < 12; k++) s += p[Math.floor(k * (n - 1) / 11)].toFixed(3) + ',';
+      s += (o.textureDataUrl ? o.textureDataUrl.length : 0) + 'a' + (o.alphaCut || 0) + ';';
     } else if (o.entityType === 'LIGHT') {
-      cnt++; num(o.id); str(o.lightType); num(o.pos[0]); num(o.pos[1]); num(o.pos[2]); num(o.rot[0]); num(o.rot[1]); num(o.rot[2]);
-      str(o.lightColor); num(o.lightEnergy); num(o.lightRadius); num(o.useShadow ? 1 : 0);
+      s += 'L' + o.id + o.lightType + o.pos.map(v => v.toFixed(3)) + o.rot.map(v => v.toFixed(2)) + o.lightColor + o.lightEnergy + o.lightRadius + o.useShadow + ';';
     }
   }
-  str(state.bgColor); num(state.ambientPower); num(state.sunPower);
-  num(re.cyclesBounces); num(re.cyclesDiffuse); num(re.cyclesGlossy); num(re.cyclesClampDirect); num(re.cyclesClampIndirect); num(re.filterSize); num(state.backfaceCulling ? 1 : 0);
-  return h + ':' + cnt;
+  s += 'W' + state.bgColor + state.ambientPower + state.sunPower;
+  s += 'S' + re.cyclesBounces + re.cyclesDiffuse + re.cyclesGlossy + re.cyclesClampDirect + re.cyclesClampIndirect + re.filterSize + !!state.backfaceCulling;
+  return s;
 }
 
 function cycBuildPacket() {
@@ -10585,7 +10568,7 @@ function cycDenoise(avg, w, h, samples) {
           const xx = x + k * step; if (xx < 0 || xx >= w) continue;
           const q = yy * w + xx;
           const dn = nx * Nn[q * 3] + ny * Nn[q * 3 + 1] + nz * Nn[q * 3 + 2];
-          const dq = dn > 0 ? dn : 0, d2 = dq * dq, d4 = d2 * d2, d8 = d4 * d4, wn = d8 * d8 * d8;
+          const wn = Math.pow(Math.max(dn, 0), 24);
           const dd = Math.abs(dp - D[q]) / (0.02 * Math.max(dp, 0.5) + 1e-4);
           const wd = Math.exp(-dd * dd);
           const dr = E[q * 3] - cr, dg = E[q * 3 + 1] - cg, db = E[q * 3 + 2] - cb;
@@ -10606,7 +10589,7 @@ function cycDenoise(avg, w, h, samples) {
 
 function cycResolve(denoise) {
   const n = Cyc.w * Cyc.h; const inv = 1 / Math.max(1, Cyc.samples);
-  let avg = (Cyc._avg && Cyc._avg.length === n * 3) ? Cyc._avg : (Cyc._avg = new Float32Array(n * 3));
+  let avg = new Float32Array(n * 3);
   for (let i = 0; i < avg.length; i++) avg[i] = Cyc.sum[i] * inv;
   if (denoise && Cyc.samples >= 2) avg = cycDenoise(avg, Cyc.w, Cyc.h, Cyc.samples);
   return avg;
@@ -10614,26 +10597,23 @@ function cycResolve(denoise) {
 // Pack linear RGB -> RGBA float (flipped vertically for GL) and upload to a texture
 function cycUpload(avg, w, h) {
   if (!Cyc.tex) Cyc.tex = gl.createTexture();
-  const need = w * h * 4;
-  const rgba = (Cyc._rgba && Cyc._rgba.length === need) ? Cyc._rgba : (Cyc._rgba = new Float32Array(need));
+  const rgba = new Float32Array(w * h * 4);
   for (let y = 0; y < h; y++) {
     const sy = h - 1 - y;
-    let s = sy * w * 3, d = y * w * 4;
-    for (let x = 0; x < w; x++, s += 3, d += 4) { rgba[d] = avg[s]; rgba[d + 1] = avg[s + 1]; rgba[d + 2] = avg[s + 2]; rgba[d + 3] = 1; }
+    for (let x = 0; x < w; x++) {
+      const s = (sy * w + x) * 3, d = (y * w + x) * 4;
+      rgba[d] = avg[s]; rgba[d + 1] = avg[s + 1]; rgba[d + 2] = avg[s + 2]; rgba[d + 3] = 1;
+    }
   }
   gl.bindTexture(gl.TEXTURE_2D, Cyc.tex);
   gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
-  if (Cyc._alloc && Cyc.texW === w && Cyc.texH === h) {
-    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, w, h, gl.RGBA, gl.FLOAT, rgba);
-    return;
-  }
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.FLOAT, rgba);
   const lin = !!gl.getExtension('OES_texture_float_linear');
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, lin ? gl.LINEAR : gl.NEAREST);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, lin ? gl.LINEAR : gl.NEAREST);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-  Cyc.texW = w; Cyc.texH = h; Cyc._alloc = true;
+  Cyc.texW = w; Cyc.texH = h;
 }
 
 // ---------------- Viewport integration
@@ -10670,14 +10650,11 @@ function cyclesViewportUpdate(cam, W, H) {
 }
 function cyclesDisplayTexture(W, H) {
   const now = performance.now();
-  const dn = !!(state.renderEngine.viewportDenoise && (Cyc.samples >= 3));
-  const gap = dn ? 600 : 120;   // the edge-aware denoise runs on the main thread, so refresh it less often
-  if (Cyc.samples > 0 && (Cyc.dirty || !Cyc.tex) && (now - Cyc.lastUpload > gap || Cyc.doneFlag || !Cyc.tex)) {
+  if (Cyc.samples > 0 && (Cyc.dirty || !Cyc.tex) && (now - Cyc.lastUpload > 120 || Cyc.doneFlag || !Cyc.tex)) {
+    const dn = state.renderEngine.viewportDenoise && (Cyc.samples >= 3);
     cycUpload(cycResolve(dn), Cyc.w, Cyc.h);
     Cyc.dirty = false; Cyc.lastUpload = now;
-  } else if (Cyc.dirty && !Cyc._tm) {   // wake up when the next refresh is due instead of re-drawing every frame
-    Cyc._tm = setTimeout(() => { Cyc._tm = 0; state.needsRender = true; }, Math.max(16, gap - (now - Cyc.lastUpload)));
-  }
+  } else if (Cyc.dirty) { state.needsRender = true; }   // throttled: draw again soon
   return Cyc.tex;
 }
 function cyclesViewportHasImage() { return Cyc.samples > 0 && Cyc.mode === 'viewport' && !!Cyc.tex; }
@@ -16197,59 +16174,6 @@ window.startModalTransform=function(action){
     if(RIG.mode==='POSE'||RIG.mode==='EDIT'){RIG.startModal(action==='MOVE'?'G':action==='ROTATE'?'R':'S');return;}
   }
   return _stm.apply(this,arguments);};
-/* 4. Performance monitor: Ctrl+Alt+P shows where the time goes (ms per second spent in each stage) */
-(function(){
-  const acc={},cnt={};let el=null,on=false,frames=0,t0=performance.now(),last=t0,worst=0,fps=0;
-  const wrap=(name,o,k)=>{const f=o&&o[k];if(typeof f!=='function'||f.__perf)return;const g=function(){const t=performance.now();try{return f.apply(this,arguments);}finally{acc[name]=(acc[name]||0)+performance.now()-t;cnt[name]=(cnt[name]||0)+1;}};g.__perf=1;o[k]=g;};
-  ['renderGL','updateUI','renderOutliner','evaluateModifiers','pushUndoSnapshot','cycBuildPacket','cycUpload','cycResolve','cycDenoise','cycSceneSignature','syncPropsFromSelected'].forEach(n=>wrap(n,window,n));
-  if(window.BS)wrap('BS.update',BS,'update');if(window.RIG)wrap('RIG.refresh',RIG,'refresh');
-  const rg=window.renderGL;if(typeof rg==='function')window.renderGL=function(){const r=rg.apply(this,arguments);if(on){const t=performance.now();try{gl.finish();}catch(_){}acc['GPU wait (gl.finish)']=(acc['GPU wait (gl.finish)']||0)+performance.now()-t;cnt['GPU wait (gl.finish)']=(cnt['GPU wait (gl.finish)']||0)+1;}return r;};
-  const raf0=window.requestAnimationFrame.bind(window);
-  window.requestAnimationFrame=function(cb){return raf0(function(t){if(!on)return cb(t);const s=performance.now();try{return cb(t);}finally{const k='rAF '+(cb.name||String(cb).slice(0,36).replace(/\s+/g,' '));acc[k]=(acc[k]||0)+performance.now()-s;cnt[k]=(cnt[k]||0)+1;}});};
-  let gpuName='?';try{const dbg=gl.getExtension('WEBGL_debug_renderer_info');gpuName=dbg?gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL):gl.getParameter(gl.RENDERER);}catch(_){}
-  const soft=/swiftshader|llvmpipe|software|basic render|microsoft/i.test(gpuName);
-  function tick(now){requestAnimationFrame(tick);const d=now-last;last=now;if(d>worst)worst=d;frames++;
-    if(now-t0>=1000){fps=frames*1000/(now-t0);frames=0;t0=now;if(on)show();for(const k in acc){acc[k]=0;cnt[k]=0;}worst=0;}}
-  requestAnimationFrame(tick);
-  function show(){if(!el)return;const tris=state.objects.reduce((s,o)=>s+(o.triCount||0),0),meshes=state.objects.filter(o=>o.entityType==='MESH').length;
-    const rows=Object.keys(acc).filter(k=>acc[k]>0.05).sort((a,b)=>acc[b]-acc[a]).map(k=>k.padEnd(20)+acc[k].toFixed(1).padStart(7)+' ms/s  x'+cnt[k]);
-    el.textContent=['FPS '+fps.toFixed(0)+'   worst frame '+worst.toFixed(0)+' ms','shading '+state.shadingMode+' / '+(state.renderEngine||{}).engine+'   pipeline '+((window.GPUstat||{}).pipeline||'?'),
-      'canvas '+canvas.width+'x'+canvas.height+'   dpr '+(window.devicePixelRatio||1),'objects '+state.objects.length+' (meshes '+meshes+')   tris '+tris,
-      'GPU: '+gpuName+(soft?'   <-- SOFTWARE RENDERING (no hardware acceleration)':''),window.Cyc?('cycles workers '+Cyc.nW+'  samples '+Cyc.samples+'/'+Cyc.target+'  mode '+Cyc.mode):'','','CPU time per second:'].concat(rows).join('\n');}
-  window.addEventListener('keydown',e=>{if(e.ctrlKey&&e.altKey&&e.key.toLowerCase()==='p'){on=!on;if(!el){el=document.createElement('pre');el.style.cssText='position:fixed;left:8px;bottom:8px;z-index:2147483000;margin:0;padding:8px 10px;background:rgba(0,0,0,.78);color:#9fe29f;font:11px Consolas,monospace;pointer-events:none;border-radius:4px;white-space:pre';document.body.appendChild(el);}
-    el.style.display=on?'block':'none';e.preventDefault();}},true);
-})();
-/* 5. Blender-style event-driven redraw: the overlay "poll and diff" loops only run when the user acts, the scene changes, or something is animating */
-(function(){
-  let dirtyUntil=performance.now()+1500;const bump=()=>{dirtyUntil=performance.now()+350;};
-  ['mousemove','mousedown','mouseup','wheel','keydown','keyup','pointerdown','pointermove','touchstart','touchmove','click','input','change','contextmenu','drop','resize'].forEach(t=>window.addEventListener(t,bump,{capture:true,passive:true}));
-  let nr=state.needsRender;
-  Object.defineProperty(state,'needsRender',{get(){return nr;},set(v){nr=v;if(v)bump();},configurable:true,enumerable:true});
-  const POLL=/requestAnimationFrame\((?:drawBones|drawCams|drawOv|frameDraw|draw|frame)\)|if\(!mask\)return|const act=objs\(\)\.find|o\._mask\)/;
-  const isPoll=new WeakMap(),lastRun=new WeakMap();
-  const raf1=window.requestAnimationFrame.bind(window);
-  window.requestAnimationFrame=function(cb){
-    if(typeof cb!=='function')return raf1(cb);
-    let p=isPoll.get(cb);if(p===undefined){try{p=POLL.test(Function.prototype.toString.call(cb));}catch(_){p=false;}isPoll.set(cb,p);}
-    if(!p)return raf1(cb);
-    const w=function(t){const now=performance.now();
-      if(now<dirtyUntil||state.isPlaying||(window.RW&&RW.active)||(window.Cyc&&Cyc.active)||now-(lastRun.get(cb)||0)>400){lastRun.set(cb,now);return cb(t);}
-      return raf1(w);};
-    try{Object.defineProperty(w,'name',{value:cb.name||'overlay loop'});}catch(_){}
-    return raf1(w);};
-})();
-/* 6. Draw-manager style culling: objects fully outside the camera frustum are skipped in the main raster passes (shadow casters are kept) */
-window.cullToFrustum=function(list,vp){
-  const row=i=>[vp[i],vp[4+i],vp[8+i],vp[12+i]];
-  const r0=row(0),r1=row(1),r2=row(2),r3=row(3);
-  const pl=[0,1,2,3,4,5].map(k=>{const r=[r0,r0,r1,r1,r2,r2][k],s=(k&1)?-1:1;const p=[r3[0]+s*r[0],r3[1]+s*r[1],r3[2]+s*r[2],r3[3]+s*r[3]];const l=Math.hypot(p[0],p[1],p[2])||1;return [p[0]/l,p[1]/l,p[2]/l,p[3]/l];});
-  return list.filter(o=>{const b=o.bounds;if(!b||!b.center||!b.size)return true;
-    const m=Mat4.compose(o.pos,o.rot,o.scl),c=b.center;
-    const x=m[0]*c[0]+m[4]*c[1]+m[8]*c[2]+m[12],y=m[1]*c[0]+m[5]*c[1]+m[9]*c[2]+m[13],z=m[2]*c[0]+m[6]*c[1]+m[10]*c[2]+m[14];
-    const sc=Math.max(Math.hypot(m[0],m[1],m[2]),Math.hypot(m[4],m[5],m[6]),Math.hypot(m[8],m[9],m[10]));
-    const rad=0.5*Math.hypot(b.size[0],b.size[1],b.size[2])*sc*1.1+0.01;
-    for(let i=0;i<6;i++){const p=pl[i];if(p[0]*x+p[1]*y+p[2]*z+p[3]<-rad)return false;}return true;});};
-(function(){const st=document.createElement('style');st.textContent='#canvas-container{contain:layout paint}';document.head.appendChild(st);})();
 })();
 </script>
 </body>
