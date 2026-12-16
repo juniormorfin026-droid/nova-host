@@ -2441,7 +2441,7 @@ window.__rwLock=false;
                     <div class="re-row"><span class="re-label">Use GPU</span><div class="re-control"><label class="re-inline-chk" title="The browser build does not expose Blender's OptiX/OIDN denoising device"><input type="checkbox" data-re="cyclesDenoiseUseGPU" disabled> Unavailable in browser</label></div></div>
                   </div>
 
-                  <div id="re-cycles-target-note" class="re-note" style="display:none;">The video settings are saved in this project. This browser renderer uses parallel Web Workers and its built-in edge-guided denoiser. GPU Compute and OptiX are saved as Blender-style target settings, but a browser page cannot call Blender's native CUDA/OptiX runtime. Adaptive stopping here uses a frame-wide noise estimate, not Blender's per-pixel sampler.</div>
+                  <div id="re-cycles-target-note" class="re-note" style="display:none;">This browser build path-traces on CPU Web Workers. The Device and OptiX selectors save Blender-style target settings; they do not call Blender's native CUDA/OptiX runtime. Adaptive sampling now evaluates pixels independently and protects albedo, normal, silhouette and depth edges. It is a browser approximation, not Blender's native Cycles integrator.</div>
                 </div>
               </div>
 
@@ -10074,6 +10074,8 @@ function renderGL() {
 // ============================================================================
 function cyclesWorkerBody() {
   const PI = Math.PI;
+  const SRGB_TO_LINEAR = new Float32Array(256);
+  for (let i = 0; i < 256; i++) { const c = i / 255; SRGB_TO_LINEAR[i] = c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); }
   let S = null, B = null, cur = { epoch: -1 }, cam = null;
   let rngS = 1;
   function rnd() { // xorshift32
@@ -10083,7 +10085,7 @@ function cyclesWorkerBody() {
   function seedRng(a, b) {
     let h = (a * 374761393 + b * 668265263) | 0;
     h = (h ^ (h >>> 13)) * 1274126177 | 0; h ^= h >>> 16;
-    rngS = h || 1; for (let i = 0; i < 3; i++) rnd();
+    rngS = h || 1;
   }
 
   // ------------------------------------------------------------------ BVH
@@ -10163,19 +10165,28 @@ function cyclesWorkerBody() {
     }
     build(0, n);
     const tv = new Float32Array(n * 9); // v0, e1, e2
+    const gn = new Float32Array(n * 3); // precomputed normalized geometric normals
+    const matIndex = new Int32Array(n), cutMask = S.hasCut ? new Uint8Array(n) : null;
     for (let i = 0; i < n; i++) {
-      const t = idx[i], o = t * 9;
-      tv[i * 9] = P[o]; tv[i * 9 + 1] = P[o + 1]; tv[i * 9 + 2] = P[o + 2];
-      tv[i * 9 + 3] = P[o + 3] - P[o]; tv[i * 9 + 4] = P[o + 4] - P[o + 1]; tv[i * 9 + 5] = P[o + 5] - P[o + 2];
-      tv[i * 9 + 6] = P[o + 6] - P[o]; tv[i * 9 + 7] = P[o + 7] - P[o + 1]; tv[i * 9 + 8] = P[o + 8] - P[o + 2];
+      const t = idx[i], o = t * 9, q = i * 9;
+      tv[q] = P[o]; tv[q + 1] = P[o + 1]; tv[q + 2] = P[o + 2];
+      const e1x = P[o + 3] - P[o], e1y = P[o + 4] - P[o + 1], e1z = P[o + 5] - P[o + 2];
+      const e2x = P[o + 6] - P[o], e2y = P[o + 7] - P[o + 1], e2z = P[o + 8] - P[o + 2];
+      tv[q + 3] = e1x; tv[q + 4] = e1y; tv[q + 5] = e1z;
+      tv[q + 6] = e2x; tv[q + 7] = e2y; tv[q + 8] = e2z;
+      let gx = e1y * e2z - e1z * e2y, gy = e1z * e2x - e1x * e2z, gz = e1x * e2y - e1y * e2x;
+      const gl = Math.sqrt(gx * gx + gy * gy + gz * gz) || 1;
+      const g = i * 3; gn[g] = gx / gl; gn[g + 1] = gy / gl; gn[g + 2] = gz / gl;
+      const mi = S.M[t]; matIndex[i] = mi;
+      if (cutMask) { const mat = S.mats[mi]; cutMask[i] = mat && mat.alphaCut > 0 && mat.tex >= 0 ? 1 : 0; }
     }
-    B = { nb: new Float32Array(nb), ni: new Int32Array(ni), tv, order: idx, nodes: ni.length / 3 };
+    B = { nb: new Float32Array(nb), ni: new Int32Array(ni), tv, gn, order: idx, mat: matIndex, cut: cutMask, nodes: ni.length / 3 };
   }
 
   // alpha cut-out (grass cards, leaves): mirrors the viewport's `texture.a < alphaCut -> discard`
   function alphaPass(i, u, v) {
-    const tri = B.order[i]; const M = S.mats[S.M[tri]];
-    if (!(M.alphaCut > 0) || M.tex < 0) return true;
+    if (!B.cut || B.cut[i] === 0) return true;
+    const tri = B.order[i], M = S.mats[B.mat[i]];
     const T = S.texs[M.tex]; if (!T) return true;
     const o6 = tri * 6, w0 = 1 - u - v;
     const uu = w0 * S.UV[o6] + u * S.UV[o6 + 2] + v * S.UV[o6 + 4];
@@ -10241,12 +10252,13 @@ function cyclesWorkerBody() {
     u = u - Math.floor(u); v = v - Math.floor(v);
     const fx = u * (T.w - 1), fy = (1 - v) * (T.h - 1);
     const x0 = fx | 0, y0 = fy | 0, x1 = Math.min(x0 + 1, T.w - 1), y1 = Math.min(y0 + 1, T.h - 1);
-    const wx = fx - x0, wy = fy - y0; const d = T.data;
+    const wx = fx - x0, wy = fy - y0, d = T.data;
+    const o00 = (y0 * T.w + x0) * 4, o10 = (y0 * T.w + x1) * 4;
+    const o01 = (y1 * T.w + x0) * 4, o11 = (y1 * T.w + x1) * 4;
     for (let c = 0; c < 3; c++) {
-      const a = d[(y0 * T.w + x0) * 4 + c] * (1 - wx) + d[(y0 * T.w + x1) * 4 + c] * wx;
-      const b = d[(y1 * T.w + x0) * 4 + c] * (1 - wx) + d[(y1 * T.w + x1) * 4 + c] * wx;
-      const s = (a * (1 - wy) + b * wy) / 255;
-      out[c] = s <= 0.04045 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+      const a = SRGB_TO_LINEAR[d[o00 + c]] * (1 - wx) + SRGB_TO_LINEAR[d[o10 + c]] * wx;
+      const b = SRGB_TO_LINEAR[d[o01 + c]] * (1 - wx) + SRGB_TO_LINEAR[d[o11 + c]] * wx;
+      out[c] = a * (1 - wy) + b * wy;
     }
     return true;
   }
@@ -10282,14 +10294,12 @@ function cyclesWorkerBody() {
       let ny = w0 * Np[o9 + 1] + u * Np[o9 + 4] + v * Np[o9 + 7];
       let nz = w0 * Np[o9 + 2] + u * Np[o9 + 5] + v * Np[o9 + 8];
       let nl = Math.hypot(nx, ny, nz) || 1; nx /= nl; ny /= nl; nz /= nl;
-      const q = hTri * 9;
-      const e1x = B.tv[q + 3], e1y = B.tv[q + 4], e1z = B.tv[q + 5], e2x = B.tv[q + 6], e2y = B.tv[q + 7], e2z = B.tv[q + 8];
-      let gx = e1y * e2z - e1z * e2y, gy = e1z * e2x - e1x * e2z, gz = e1x * e2y - e1y * e2x;
-      let gl = Math.hypot(gx, gy, gz) || 1; gx /= gl; gy /= gl; gz /= gl;
+      const gq = hTri * 3;
+      let gx = B.gn[gq], gy = B.gn[gq + 1], gz = B.gn[gq + 2];
       if (gx * dx + gy * dy + gz * dz > 0) { gx = -gx; gy = -gy; gz = -gz; }   // geometric normal faces the ray
       if (nx * gx + ny * gy + nz * gz < 0) { nx = -nx; ny = -ny; nz = -nz; }
       const px = ox + dx * t, py = oy + dy * t, pz = oz + dz * t;
-      const M = S.mats[S.M[tri]];
+      const M = S.mats[B.mat[hTri]];
       let ar = M.base[0], ag = M.base[1], ab = M.base[2];
       if (M.tex >= 0) {
         const uu = w0 * S.UV[o6] + u * S.UV[o6 + 2] + v * S.UV[o6 + 4];
@@ -10362,7 +10372,7 @@ function cyclesWorkerBody() {
           let hx = wox + wx, hy = woy + wy, hz = woz + wz; const hl = Math.hypot(hx, hy, hz) || 1; hx /= hl; hy /= hl; hz /= hl;
           const NoH = Math.max(nx * hx + ny * hy + nz * hz, 0), VoH = Math.max(wox * hx + woy * hy + woz * hz, 0);
           const sp = Dggx(NoH, a) * Vsmith(NoV, NoL, a);
-          const fw = Math.pow(1 - VoH, 5);
+          const f = 1 - VoH, f2 = f * f, fw = f2 * f2 * f;
           const Fr = F0r + (1 - F0r) * fw, Fg = F0g + (1 - F0g) * fw, Fb = F0b + (1 - F0b) * fw;
           const sc = E * NoL * nL;
           let cr = Tr * Lg_.color[0] * sc * (dr / PI + Fr * sp), cg = Tg * Lg_.color[1] * sc * (dg / PI + Fg * sp), cb = Tb * Lg_.color[2] * sc * (db / PI + Fb * sp);
@@ -10404,7 +10414,7 @@ function cyclesWorkerBody() {
       const NoH = Math.max(nx * hx + ny * hy + nz * hz, 1e-5), VoH = Math.max(wox * hx + woy * hy + woz * hz, 1e-5);
       const D = Dggx(NoH, a);
       const spec = D * Vsmith(NoV, NoLi, a);
-      const fw = Math.pow(1 - VoH, 5);
+      const f = 1 - VoH, f2 = f * f, fw = f2 * f2 * f;
       const Fr = F0r + (1 - F0r) * fw, Fg = F0g + (1 - F0g) * fw, Fb = F0b + (1 - F0b) * fw;
       const pdf = pS * (D * NoH / (4 * VoH)) + (1 - pS) * (NoLi / PI);
       if (pdf < 1e-8) break;
@@ -10422,62 +10432,59 @@ function cyclesWorkerBody() {
     Lout[0] = Lr; Lout[1] = Lg; Lout[2] = Lb;
   }
 
-  // ------------------------------------------------------------------ render loop
-  async function renderLoop(msg) {
+  async function renderOnePass(msg) {
     const epoch = msg.epoch; cur = msg; cam = msg.cam;
     const w = msg.w, h = msg.h, st = msg.settings;
-    let pass = msg.firstPass;
-    while (cur.epoch === epoch && pass < msg.firstPass + msg.maxPasses) {
-      const buf = new Float32Array(w * h * 3);
-      const wantAov = (pass === msg.aovPass);
-      if (wantAov) { aovA = new Float32Array(w * h * 3); aovN = new Float32Array(w * h * 3); aovD = new Float32Array(w * h); aovOn = true; } else aovOn = false;
-      let lastYield = performance.now();
-      for (let y = 0; y < h; y++) {
-        for (let x = 0; x < w; x++) {
-          const pi = y * w + x;
-          seedRng(pi + 1, pass * 7919 + msg.workerId * 104729 + 13);
-          const jx = (rnd() + rnd() - 1) * st.filter * 0.5 + 0, jy = (rnd() + rnd() - 1) * st.filter * 0.5;
-          const ndx = ((x + 0.5 + jx) / w) * 2 - 1, ndy = 1 - ((y + 0.5 + jy) / h) * 2;
-          let ox, oy, oz, dx, dy, dz;
-          if (cam.ortho) {
-            ox = cam.eye[0] + cam.right[0] * ndx * cam.orthoH * cam.aspect + cam.up[0] * ndy * cam.orthoH;
-            oy = cam.eye[1] + cam.right[1] * ndx * cam.orthoH * cam.aspect + cam.up[1] * ndy * cam.orthoH;
-            oz = cam.eye[2] + cam.right[2] * ndx * cam.orthoH * cam.aspect + cam.up[2] * ndy * cam.orthoH;
-            dx = cam.fwd[0]; dy = cam.fwd[1]; dz = cam.fwd[2];
-          } else {
-            ox = cam.eye[0]; oy = cam.eye[1]; oz = cam.eye[2];
-            dx = cam.fwd[0] + cam.right[0] * ndx * cam.tanX + cam.up[0] * ndy * cam.tanY;
-            dy = cam.fwd[1] + cam.right[1] * ndx * cam.tanX + cam.up[1] * ndy * cam.tanY;
-            dz = cam.fwd[2] + cam.right[2] * ndx * cam.tanX + cam.up[2] * ndy * cam.tanY;
-            const dl = Math.hypot(dx, dy, dz); dx /= dl; dy /= dl; dz /= dl;
-          }
-          aovIdx = pi;
-          trace(ox, oy, oz, dx, dy, dz);
-          const r = Lout[0], g = Lout[1], b = Lout[2];
-          if (isFinite(r + g + b)) { buf[pi * 3] = r; buf[pi * 3 + 1] = g; buf[pi * 3 + 2] = b; }
+    const activeMask = msg.activeMask || null;
+    const buf = msg.reuseBuffer ? new Float32Array(msg.reuseBuffer) : new Float32Array(w * h * 3);
+    const wantAov = !!msg.aov;
+    if (wantAov) { aovA = new Float32Array(w * h * 3); aovN = new Float32Array(w * h * 3); aovD = new Float32Array(w * h); aovOn = true; }
+    else aovOn = false;
+    let lastYield = performance.now();
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const pi = y * w + x;
+        if (activeMask && activeMask[pi] === 0) continue;
+        seedRng(pi + 1, msg.passIndex * 7919 + msg.workerId * 104729 + 13);
+        const jx = (rnd() + rnd() - 1) * st.filter * 0.5;
+        const jy = (rnd() + rnd() - 1) * st.filter * 0.5;
+        const ndx = ((x + 0.5 + jx) / w) * 2 - 1, ndy = 1 - ((y + 0.5 + jy) / h) * 2;
+        let ox, oy, oz, dx, dy, dz;
+        if (cam.ortho) {
+          ox = cam.eye[0] + cam.right[0] * ndx * cam.orthoH * cam.aspect + cam.up[0] * ndy * cam.orthoH;
+          oy = cam.eye[1] + cam.right[1] * ndx * cam.orthoH * cam.aspect + cam.up[1] * ndy * cam.orthoH;
+          oz = cam.eye[2] + cam.right[2] * ndx * cam.orthoH * cam.aspect + cam.up[2] * ndy * cam.orthoH;
+          dx = cam.fwd[0]; dy = cam.fwd[1]; dz = cam.fwd[2];
+        } else {
+          ox = cam.eye[0]; oy = cam.eye[1]; oz = cam.eye[2];
+          dx = cam.fwd[0] + cam.right[0] * ndx * cam.tanX + cam.up[0] * ndy * cam.tanY;
+          dy = cam.fwd[1] + cam.right[1] * ndx * cam.tanX + cam.up[1] * ndy * cam.tanY;
+          dz = cam.fwd[2] + cam.right[2] * ndx * cam.tanX + cam.up[2] * ndy * cam.tanY;
+          const dl = Math.hypot(dx, dy, dz); dx /= dl; dy /= dl; dz /= dl;
         }
-        if ((y & 7) === 7 && performance.now() - lastYield > 40) {
-          await new Promise(res => setTimeout(res, 0));
-          lastYield = performance.now();
-          if (cur.epoch !== epoch) return;
-        }
+        aovIdx = pi;
+        trace(ox, oy, oz, dx, dy, dz);
+        const r = Lout[0], g = Lout[1], b = Lout[2];
+        if (isFinite(r + g + b)) { buf[pi * 3] = r; buf[pi * 3 + 1] = g; buf[pi * 3 + 2] = b; }
       }
-      if (cur.epoch !== epoch) return;
-      const out = { type: 'pass', epoch, workerId: msg.workerId, pass, buf };
-      const tr = [buf.buffer];
-      if (wantAov) { out.aovA = aovA; out.aovN = aovN; out.aovD = aovD; tr.push(aovA.buffer, aovN.buffer, aovD.buffer); }
-      self.postMessage(out, tr);
-      pass++;
-      await new Promise(res => setTimeout(res, 0));
+      if ((y & 7) === 7 && performance.now() - lastYield > 40) {
+        await new Promise(res => setTimeout(res, 0));
+        lastYield = performance.now();
+        if (cur.epoch !== epoch) return;
+      }
     }
-    if (cur.epoch === epoch) self.postMessage({ type: 'done', epoch, workerId: msg.workerId });
+    if (cur.epoch !== epoch) return;
+    const out = { type: 'pass', epoch, batchId: msg.batchId, workerId: msg.workerId, passIndex: msg.passIndex, buf };
+    const tr = [buf.buffer];
+    if (wantAov) { out.aovA = aovA; out.aovN = aovN; out.aovD = aovD; tr.push(aovA.buffer, aovN.buffer, aovD.buffer); aovA = aovN = aovD = null; }
+    self.postMessage(out, tr);
   }
 
   self.onmessage = (e) => {
     const m = e.data;
     if (m.type === 'scene') { S = m; cur = { epoch: -1 }; buildBVH(); self.postMessage({ type: 'ready', sceneId: m.sceneId, tris: S.M.length }); }
     else if (m.type === 'stop') { cur = { epoch: -1 }; }
-    else if (m.type === 'render') { renderLoop(m); }
+    else if (m.type === 'render') { renderOnePass(m); }
   };
 }
 
@@ -10490,7 +10497,9 @@ const Cyc = {
   w: 0, h: 0, sum: null, samples: 0, target: 32, aovA: null, aovN: null, aovD: null,
   tex: null, texW: 0, texH: 0, dirty: false, lastUpload: 0, active: false, doneFlag: false,
   mode: 'viewport', cam: null, onProgress: null, onDone: null, t0: 0, failed: false, texCache: new Map(),
-  pendingPacket: null, tris: 0, floatOK: false, noiseMean: null, noiseM2: null
+  pendingPacket: null, tris: 0, floatOK: false, noiseMean: null, noiseM2: null,
+  pixelCount: null, activeMask: null, batchMask: null, batchId: 0, batchDone: 0, expectedBatch: 0,
+  recycledBuffers: [], avgPixelSamples: 0, activePixels: 0, adaptiveActive: false, detailMap: null
 };
 
 function cycEnsureWorkers() {
@@ -10498,7 +10507,10 @@ function cycEnsureWorkers() {
   try {
     const src = '(' + cyclesWorkerBody.toString() + ')();';
     const url = URL.createObjectURL(new Blob([src], { type: 'text/javascript' }));
-    const n = Math.max(1, Math.min(6, (navigator.hardwareConcurrency || 4) - 1));
+    // The renderer runs in dedicated workers; use all reported logical CPUs (capped at 6).
+    // Workers cooperatively yield while tracing so the studio UI can continue updating.
+    const cores = Math.max(1, navigator.hardwareConcurrency || 4);
+    const n = Math.max(1, Math.min(6, cores));
     for (let i = 0; i < n; i++) {
       const wk = new Worker(url);
       wk.onmessage = (e) => cycOnMessage(i, e.data);
@@ -10617,25 +10629,70 @@ function cycResetNoiseStats(w, h) {
   const n = Math.max(1, w * h);
   Cyc.noiseMean = new Float32Array(n);
   Cyc.noiseM2 = new Float32Array(n);
-}
-function cycNoiseConverged() {
+  Cyc.pixelCount = new Uint16Array(n);
+  Cyc.activeMask = new Uint8Array(n);
+  Cyc.activeMask.fill(1);
+  Cyc.batchMask = Cyc.activeMask;
+  Cyc.detailMap = null;
   const st = Cyc.settingsPacket || {};
-  const threshold = Number(st.noiseThreshold) || 0;
-  if (!st.adaptiveSampling || threshold <= 0 || Cyc.samples < 2) return false;
-  const minS = st.minSamples > 0 ? st.minSamples : Math.max(2, Math.ceil(Math.sqrt(st.maxSamples || Cyc.target || 1)));
-  if (Cyc.samples < minS || !Cyc.noiseMean || !Cyc.noiseM2) return false;
-  const n = Cyc.w * Cyc.h;
-  const stride = Math.max(1, Math.floor(n / 5000));
-  let error = 0, count = 0;
-  const inv = 1 / Math.max(1, Cyc.samples - 1);
-  for (let p = 0; p < n; p += stride) {
-    const variance = Math.max(0, Cyc.noiseM2[p] * inv);
-    const standardError = Math.sqrt(variance / Cyc.samples);
-    const relative = standardError / Math.max(Math.abs(Cyc.noiseMean[p]), 0.05);
-    error += Math.min(1, relative); count++;
-  }
-  return count > 0 && error / count <= threshold;
+  Cyc.adaptiveActive = !!(st.adaptiveSampling && Number(st.noiseThreshold) > 0);
+  Cyc.avgPixelSamples = 0;
+  Cyc.activePixels = n;
 }
+
+// Edge-aware detail protection: pixels on texture, silhouette, normal or depth
+// boundaries require a tighter noise estimate before they stop receiving samples.
+function cycPixelDetail(p) {
+  const A = Cyc.aovA, N = Cyc.aovN, D = Cyc.aovD;
+  if (!A || !N || !D) return 0;
+  const w = Cyc.w, h = Cyc.h, x = p % w, y = (p / w) | 0;
+  const ap = p * 3, nx = N[ap], ny = N[ap + 1], nz = N[ap + 2], dp = D[p];
+  let edge = 0;
+  for (let k = 0; k < 4; k++) {
+    const qx = x + (k === 0 ? -1 : k === 1 ? 1 : 0);
+    const qy = y + (k === 2 ? -1 : k === 3 ? 1 : 0);
+    if (qx < 0 || qx >= w || qy < 0 || qy >= h) continue;
+    const q = qy * w + qx, aq = q * 3;
+    const dc = Math.abs(A[ap] - A[aq]) + Math.abs(A[ap + 1] - A[aq + 1]) + Math.abs(A[ap + 2] - A[aq + 2]);
+    const qd = D[q], bothBackground = dp > 1e8 && qd > 1e8;
+    const nd = bothBackground ? 0 : (dp > 1e8 || qd > 1e8 ? 1 : Math.max(0, 1 - (nx * N[aq] + ny * N[aq + 1] + nz * N[aq + 2])));
+    const dd = bothBackground ? 0 : Math.abs(dp - qd) / (0.02 * Math.max(Math.min(dp, qd), 0.5) + 1e-4);
+    edge = Math.max(edge, Math.min(1, dc * 0.55 + nd * 1.35 + Math.min(dd, 1) * 0.35));
+  }
+  return edge;
+}
+
+function cycUpdateAdaptiveMask() {
+  const n = Cyc.w * Cyc.h, st = Cyc.settingsPacket || {};
+  const mask = Cyc.activeMask;
+  if (!mask) return 0;
+  if (Cyc.adaptiveActive && !Cyc.detailMap && Cyc.aovA) {
+    const map = new Float32Array(n);
+    for (let p = 0; p < n; p++) map[p] = cycPixelDetail(p);
+    Cyc.detailMap = map;
+  }
+  const threshold = Math.max(0.0001, Number(st.noiseThreshold) || 0);
+  const minS = st.minSamples > 0 ? st.minSamples : Math.max(8, Math.ceil(Math.sqrt(st.maxSamples || Cyc.target || 1)));
+  const mean = Cyc.noiseMean, m2 = Cyc.noiseM2, counts = Cyc.pixelCount;
+  let active = 0, sumSamples = 0;
+  for (let p = 0; p < n; p++) {
+    const count = counts[p];
+    if (mask[p] && Cyc.adaptiveActive && count >= minS && count >= 2) {
+      const variance = Math.max(0, m2[p] / (count - 1));
+      const standardError = Math.sqrt(variance / count);
+      const relativeError = standardError / Math.max(Math.abs(mean[p]), 0.05);
+      const detail = Cyc.detailMap ? Cyc.detailMap[p] : 0;
+      const localThreshold = threshold * (1 - 0.65 * detail);
+      if (isFinite(relativeError) && relativeError <= localThreshold) mask[p] = 0;
+    }
+    if (mask[p]) active++;
+    sumSamples += count;
+  }
+  Cyc.activePixels = active;
+  Cyc.avgPixelSamples = sumSamples / Math.max(1, n);
+  return active;
+}
+
 function cycCamPacket(cam) {
   return { eye: cam.eye, fwd: cam.forward, right: cam.right, up: cam.up, ortho: cam.ortho, orthoH: cam.orthoH, tanX: cam.tanX, tanY: cam.tanY, aspect: cam.aspect };
 }
@@ -10644,13 +10701,43 @@ function cycStopAll() {
   Cyc.epoch++;
   Cyc.workers.forEach(w => w.postMessage({ type: 'stop' }));
 }
-function cycLaunchWorker(i) {
-  if (!Cyc.active || !Cyc.ready[i]) return;
-  Cyc.workers[i].postMessage({
-    type: 'render', epoch: Cyc.epoch, workerId: i, cam: Cyc.camPacket, w: Cyc.w, h: Cyc.h, firstPass: 0, maxPasses: 1000000,
-    aovPass: i === 0 ? 0 : -1, settings: Cyc.settingsPacket
-  });
+function cycDispatchBatch() {
+  if (!Cyc.active || !Cyc.ready.length || !Cyc.ready.every(Boolean)) return;
+  const remaining = Math.max(0, Cyc.target - Cyc.samples);
+  if (!remaining) { cycFinishRender(); return; }
+  Cyc.expectedBatch = Math.min(Cyc.nW, remaining);
+  Cyc.batchDone = 0;
+  Cyc.batchId++;
+  Cyc.batchMask = Cyc.activeMask;
+  for (let i = 0; i < Cyc.expectedBatch; i++) {
+    const msg = {
+      type: 'render', epoch: Cyc.epoch, batchId: Cyc.batchId, workerId: i,
+      passIndex: Cyc.samples + i, cam: Cyc.camPacket, w: Cyc.w, h: Cyc.h,
+      aov: (Cyc.samples === 0 && i === 0), settings: Cyc.settingsPacket
+    };
+    const transfer = [];
+    if (Cyc.adaptiveActive) {
+      const maskCopy = Cyc.activeMask.slice();
+      msg.activeMask = maskCopy;
+      transfer.push(maskCopy.buffer);
+    }
+    if (Cyc.recycledBuffers[i]) {
+      msg.reuseBuffer = Cyc.recycledBuffers[i];
+      transfer.push(Cyc.recycledBuffers[i]);
+      Cyc.recycledBuffers[i] = null;
+    }
+    Cyc.workers[i].postMessage(msg, transfer);
+  }
 }
+
+function cycFinishRender() {
+  if (Cyc.doneFlag) return;
+  Cyc.active = false; Cyc.doneFlag = true;
+  cycStopAll();
+  if (Cyc.onDone) Cyc.onDone();
+  else state.needsRender = true;
+}
+
 // (re)start rendering with the current scene packet
 function cycBegin(cam, w, h, target, mode) {
   Cyc.mode = mode; Cyc.w = w; Cyc.h = h; Cyc.target = target; Cyc.cam = cam;
@@ -10658,8 +10745,9 @@ function cycBegin(cam, w, h, target, mode) {
   Cyc.sum = new Float32Array(w * h * 3); Cyc.samples = 0; cycResetNoiseStats(w, h); Cyc.aovA = Cyc.aovN = Cyc.aovD = null; Cyc.doneFlag = false;
   Cyc.t0 = performance.now(); Cyc.active = true; Cyc.dirty = false;
   cycStopAll();
-  for (let i = 0; i < Cyc.nW; i++) cycLaunchWorker(i);
+  if (Cyc.ready.every(Boolean)) cycDispatchBatch();
 }
+
 function cycSendScene(packet) {
   Cyc.ready = Cyc.ready.map(() => false);
   Cyc.tris = packet.tris;
@@ -10670,28 +10758,38 @@ function cycSendScene(packet) {
 function cycOnMessage(i, m) {
   if (m.type === 'ready') {
     if (m.sceneId !== Cyc.sceneId) return;
-    Cyc.ready[i] = true; cycLaunchWorker(i);
+    Cyc.ready[i] = true;
+    if (Cyc.active && Cyc.ready.every(Boolean)) cycDispatchBatch();
   } else if (m.type === 'pass') {
-    if (m.epoch !== Cyc.epoch || !Cyc.active) return;
-    const s = Cyc.sum, b = m.buf;
-    const nextSample = Cyc.samples + 1;
-    if (!Cyc.noiseMean || Cyc.noiseMean.length !== Cyc.w * Cyc.h) cycResetNoiseStats(Cyc.w, Cyc.h);
-    for (let k = 0, p = 0; k < s.length; k += 3, p++) {
-      s[k] += b[k]; s[k + 1] += b[k + 1]; s[k + 2] += b[k + 2];
-      const lum = 0.2126 * b[k] + 0.7152 * b[k + 1] + 0.0722 * b[k + 2];
-      const delta = lum - Cyc.noiseMean[p];
-      Cyc.noiseMean[p] += delta / nextSample;
-      Cyc.noiseM2[p] += delta * (lum - Cyc.noiseMean[p]);
+    if (m.epoch !== Cyc.epoch || m.batchId !== Cyc.batchId || !Cyc.active) return;
+    const s = Cyc.sum, b = m.buf, mask = Cyc.batchMask;
+    const means = Cyc.noiseMean, m2 = Cyc.noiseM2, counts = Cyc.pixelCount;
+    for (let p = 0, k = 0; p < counts.length; p++, k += 3) {
+      if (mask && mask[p] === 0) continue;
+      const r = b[k], g = b[k + 1], bl = b[k + 2];
+      s[k] += r; s[k + 1] += g; s[k + 2] += bl;
+      const lum = 0.2126 * r + 0.7152 * g + 0.0722 * bl;
+      const count = ++counts[p];
+      const delta = lum - means[p];
+      means[p] += delta / count;
+      m2[p] += delta * (lum - means[p]);
     }
-    Cyc.samples = nextSample;
+    Cyc.recycledBuffers[i] = b.buffer;
     if (m.aovA) { Cyc.aovA = m.aovA; Cyc.aovN = m.aovN; Cyc.aovD = m.aovD; }
-    Cyc.dirty = true;
-    if (Cyc.samples >= Cyc.target || cycNoiseConverged()) {
-      Cyc.active = false; Cyc.doneFlag = true; cycStopAll();
-      if (Cyc.onDone) Cyc.onDone();
+    Cyc.batchDone++;
+    if (Cyc.batchDone >= Cyc.expectedBatch) {
+      Cyc.samples = Math.min(Cyc.target, Cyc.samples + Cyc.expectedBatch);
+      Cyc.dirty = true;
+      const activeCount = cycUpdateAdaptiveMask();
+      if (Cyc.samples >= Cyc.target || activeCount === 0) {
+        cycFinishRender();
+      } else {
+        if (Cyc.mode === 'viewport') state.needsRender = true;
+        if (Cyc.onProgress) Cyc.onProgress();
+        cycDispatchBatch();
+      }
+      if (Cyc.mode === 'viewport') state.needsRender = true;
     }
-    if (Cyc.mode === 'viewport') state.needsRender = true;
-    if (Cyc.onProgress) Cyc.onProgress();
   }
 }
 
@@ -10742,9 +10840,12 @@ function cycDenoise(avg, w, h, samples, passMode = 'ALBEDO_NORMAL') {
 }
 
 function cycResolve(denoise) {
-  const n = Cyc.w * Cyc.h; const inv = 1 / Math.max(1, Cyc.samples);
+  const n = Cyc.w * Cyc.h, counts = Cyc.pixelCount;
   let avg = (Cyc._avg && Cyc._avg.length === n * 3) ? Cyc._avg : (Cyc._avg = new Float32Array(n * 3));
-  for (let i = 0; i < avg.length; i++) avg[i] = Cyc.sum[i] * inv;
+  for (let p = 0, k = 0; p < n; p++, k += 3) {
+    const inv = counts && counts[p] > 0 ? 1 / counts[p] : 0;
+    avg[k] = Cyc.sum[k] * inv; avg[k + 1] = Cyc.sum[k + 1] * inv; avg[k + 2] = Cyc.sum[k + 2] * inv;
+  }
   if (denoise && Cyc.samples >= 2) avg = cycDenoise(avg, Cyc.w, Cyc.h, Cyc.samples, state.renderEngine.cyclesDenoisePasses || 'ALBEDO_NORMAL');
   return avg;
 }
@@ -10941,7 +11042,8 @@ function cycRWUpdate() {
   const elapsed = fmtTime(now - RW.t0);
   const re = state.renderEngine;
   if (Cyc.doneFlag) return;
-  prog.textContent = `Path Tracing: Sample ${Cyc.samples} / ${Cyc.target} • ${elapsed} • Bounces ${re.cyclesBounces} • ${Cyc.nW} threads • ${Cyc.tris.toLocaleString()} tris`;
+  const activePct = Cyc.w * Cyc.h ? Math.round(100 * Cyc.activePixels / (Cyc.w * Cyc.h)) : 100;
+  prog.textContent = `Path Tracing: ${Cyc.samples} / ${Cyc.target} max spp • ${Cyc.avgPixelSamples.toFixed(1)} avg spp • ${activePct}% pixels refining • ${elapsed} • ${Cyc.nW} workers • ${Cyc.tris.toLocaleString()} tris`;
   if (now - cycRWLastDraw > 250 && Cyc.samples > 0) {
     cycRWLastDraw = now;
     cycUpload(cycResolve(false), Cyc.w, Cyc.h);
@@ -10955,7 +11057,7 @@ function cycRWDone() {
   const den = re.cyclesRenderDenoise !== false;
   cycUpload(cycResolve(den), Cyc.w, Cyc.h);
   tonemapTexToCanvas(Cyc.tex, Cyc.w, Cyc.h, document.getElementById('cycles-render-canvas'));
-  document.getElementById('cycles-render-progress').textContent = `Finished: ${Cyc.samples} samples • ${fmtTime(performance.now() - RW.t0)}` + (den ? ' • Denoised (edge-aware à-trous)' : '');
+  document.getElementById('cycles-render-progress').textContent = `Finished: ${Cyc.samples} max spp • ${Cyc.avgPixelSamples.toFixed(1)} average spp per pixel • ${fmtTime(performance.now() - RW.t0)}` + (den ? ' • Denoised (edge-aware à-trous)' : '');
   Cyc.onProgress = null; Cyc.onDone = null; Cyc.mode = 'viewport'; Cyc.sceneSig = '';
   state.needsRender = true;
 }
