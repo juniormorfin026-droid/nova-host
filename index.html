@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Blender 3D Web Studio v22.5 - FBX Import</title>
+<title>Blender 3D Web Studio v22.6 - FBX Import Menu Fix</title>
 <style>
   * {
     box-sizing: border-box;
@@ -145,6 +145,44 @@
   }
   .dropdown-item:hover .shortcut-hint {
     color: #e0e0e0;
+  }
+  /* File > Import flyout, matching Blender's nested menu layout. */
+  .file-menu-category {
+    position: relative;
+  }
+  .file-menu-category .file-menu-arrow {
+    color: #aaa;
+    margin-left: 24px;
+    font-size: 10px;
+  }
+  .file-submenu {
+    display: none;
+    position: absolute;
+    left: calc(100% - 2px);
+    top: -4px;
+    min-width: 258px;
+    padding: 4px 0;
+    background: #232323;
+    border: 1px solid #111;
+    border-radius: 4px;
+    box-shadow: 0 6px 16px rgba(0,0,0,0.75);
+    z-index: 10001;
+  }
+  .file-menu-category.open > .file-submenu {
+    display: block;
+  }
+  .file-submenu .dropdown-item {
+    white-space: nowrap;
+  }
+  @media (max-width: 540px) {
+    .file-submenu {
+      left: 0;
+      top: 100%;
+      min-width: min(258px, calc(100vw - 16px));
+    }
+    .file-menu-category.open {
+      margin-bottom: 138px;
+    }
   }
 
   /* Blender 4.4 Viewport Visibility & Selectability Popover */
@@ -1613,13 +1651,18 @@ window.__rwLock=false;
     <div class="dropdown-item" onclick="saveSceneJSON()">Save Project (.json)</div>
     <div class="dropdown-item" onclick="triggerSceneLoad()">Load Project (.json)</div>
     <div class="dropdown-sep"></div>
-    <div class="dropdown-item" onclick="triggerObjImport()">Import Wavefront (.obj)</div>
-    <div class="dropdown-item" onclick="triggerFBXImport()">Import Autodesk FBX (.fbx) · Mesh / Materials / Rig</div>
-    <div class="dropdown-item" onclick="triggerTextureImport()">Import Image Texture (.png/.jpg)</div>
+    <div class="dropdown-item file-menu-category" role="button" tabindex="0" aria-haspopup="true" aria-expanded="false">
+      <span>Import</span><span class="file-menu-arrow">▶</span>
+      <div class="file-submenu" role="menu" aria-label="Import formats">
+        <div class="dropdown-item" role="menuitem" onclick="triggerObjImport()">Wavefront (.obj)</div>
+        <div class="dropdown-item" role="menuitem" onclick="triggerFBXImport()">Autodesk FBX (.fbx) · Mesh / Materials / Rig</div>
+        <div class="dropdown-item" role="menuitem" onclick="triggerGLBImport()">glTF Binary (.glb)</div>
+        <div class="dropdown-item" role="menuitem" onclick="triggerTextureImport()">Image as Texture (.png/.jpg)</div>
+      </div>
+    </div>
     <div class="dropdown-sep"></div>
     <div class="dropdown-item" onclick="exportSceneOBJ()">Export Wavefront (.obj)</div>
     <div class="dropdown-item" onclick="exportSceneGLB()">Export glTF Binary (.glb)</div>
-    <div class="dropdown-item" onclick="triggerGLBImport()">Import glTF Binary (.glb)</div>
     <div class="dropdown-sep"></div>
     <div class="dropdown-item" onclick="openAnimRender()">Render Animation (MP4/WebM)</div>
     <div class="dropdown-item" onclick="toggleShortcutSheet()">Keyboard Shortcuts <span class="shortcut-hint">F1</span></div>
@@ -3346,12 +3389,42 @@ function openExtraPopover(popId, triggerEl, e) {
 function closeAllMenus() {
   document.querySelectorAll('.dropdown-menu').forEach(m => m.classList.remove('show'));
   document.querySelectorAll('.extra-opts-popover').forEach(p => p.classList.remove('show'));
-  document.querySelectorAll('.add-menu-category.open').forEach(c => c.classList.remove('open'));
+  document.querySelectorAll('.add-menu-category.open, .file-menu-category.open').forEach(c => {
+    c.classList.remove('open');
+    if (c.classList.contains('file-menu-category')) c.setAttribute('aria-expanded', 'false');
+  });
   activeMenuId = null;
 }
 window.addEventListener('click', closeAllMenus);
 
 document.addEventListener('DOMContentLoaded', () => {
+  const fileMenu = document.getElementById('menu-file');
+  if (fileMenu) {
+    fileMenu.addEventListener('click', (e) => {
+      const category = e.target.closest('.file-menu-category');
+      if (!category || e.target.closest('.file-submenu')) return;
+      e.stopPropagation();
+      const wasOpen = category.classList.contains('open');
+      fileMenu.querySelectorAll('.file-menu-category.open').forEach(c => {
+        c.classList.remove('open');
+        c.setAttribute('aria-expanded', 'false');
+      });
+      if (!wasOpen) {
+        category.classList.add('open');
+        category.setAttribute('aria-expanded', 'true');
+      }
+    });
+    fileMenu.querySelectorAll('.file-menu-category').forEach(category => {
+      category.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          category.click();
+        }
+        if (e.key === 'Escape') closeAllMenus();
+      });
+    });
+  }
+
   const addMenu = document.getElementById('menu-vp-add');
   if (!addMenu) return;
   addMenu.addEventListener('click', (e) => {
