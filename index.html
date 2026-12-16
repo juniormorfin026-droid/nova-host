@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Blender 3D Web Studio - Fast Cycles Edition</title>
+<title>Blender 3D Web Studio - WebGPU Cycles Edition</title>
 <style>
   * {
     box-sizing: border-box;
@@ -2415,8 +2415,9 @@ window.__rwLock=false;
                   </div>
                   <div id="re-cycles-device-row" class="re-row" style="display:none;">
                     <span class="re-label">Device</span>
-                    <div class="re-control"><select id="re-cycles-device" class="blender-select" style="flex:1;" onchange="updateRenderEngineParam('cyclesDevice', this.value)"><option value="CPU">CPU</option><option value="GPU_COMPUTE" selected>GPU Compute</option></select></div>
+                    <div class="re-control"><select id="re-cycles-device" class="blender-select" style="flex:1;" onchange="updateRenderEngineParam('cyclesDevice', this.value)"><option value="CPU">CPU</option><option value="GPU_COMPUTE" selected>GPU Compute (WebGPU)</option></select></div>
                   </div>
+                  <div class="re-note" style="font-size:9px;color:#999;padding:1px 0 4px">GPU Compute uses WebGPU when available (HTTPS / supported browser / graphics driver); otherwise Cycles safely falls back to CPU.</div>
                   <div id="re-cycles-osl-row" class="re-row" style="display:none;">
                     <span class="re-label">Open Shading Language</span>
                     <div class="re-control"><label class="re-inline-chk"><input type="checkbox" data-re="cyclesOpenShadingLanguage" disabled> Disabled in browser build</label></div>
@@ -10076,7 +10077,7 @@ function cyclesWorkerBody() {
   const PI = Math.PI;
   const SRGB_TO_LINEAR = new Float32Array(256);
   for (let i = 0; i < 256; i++) { const c = i / 255; SRGB_TO_LINEAR[i] = c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); }
-  let S = null, B = null, cur = { epoch: -1 }, cam = null;
+  let S = null, B = null, cur = { epoch: -1 }, cam = null, gpuBVHSent = false;
   let rngS = 1;
   function rnd() { // xorshift32
     rngS ^= rngS << 13; rngS ^= rngS >>> 17; rngS ^= rngS << 5;
@@ -10482,7 +10483,15 @@ function cyclesWorkerBody() {
 
   self.onmessage = (e) => {
     const m = e.data;
-    if (m.type === 'scene') { S = m; cur = { epoch: -1 }; buildBVH(); self.postMessage({ type: 'ready', sceneId: m.sceneId, tris: S.M.length }); }
+    if (m.type === 'scene') {
+      S = m; cur = { epoch: -1 }; gpuBVHSent = false; buildBVH();
+      if (m.requestBVH && !gpuBVHSent) {
+        gpuBVHSent = true;
+        const nb = B.nb.slice(), ni = B.ni.slice(), tv = B.tv.slice(), order = B.order.slice(), mat = B.mat.slice();
+        self.postMessage({ type: 'gpuBVH', sceneId: S.sceneId, nb, ni, tv, order, mat }, [nb.buffer, ni.buffer, tv.buffer, order.buffer, mat.buffer]);
+      }
+      self.postMessage({ type: 'ready', sceneId: m.sceneId, tris: S.M.length });
+    }
     else if (m.type === 'stop') { cur = { epoch: -1 }; }
     else if (m.type === 'render') { renderOnePass(m); }
   };
@@ -10499,7 +10508,8 @@ const Cyc = {
   mode: 'viewport', cam: null, onProgress: null, onDone: null, t0: 0, failed: false, texCache: new Map(),
   pendingPacket: null, tris: 0, floatOK: false, noiseMean: null, noiseM2: null,
   pixelCount: null, activeMask: null, batchMask: null, batchId: 0, batchDone: 0, expectedBatch: 0,
-  recycledBuffers: [], avgPixelSamples: 0, activePixels: 0, adaptiveActive: false, detailMap: null
+  recycledBuffers: [], avgPixelSamples: 0, activePixels: 0, adaptiveActive: false, detailMap: null,
+  gpuWanted: false, gpuActive: false, gpuPacket: null, gpuStartPromise: null, gpuBVH: null
 };
 
 function cycEnsureWorkers() {
@@ -10752,14 +10762,21 @@ function cycSendScene(packet) {
   Cyc.ready = Cyc.ready.map(() => false);
   Cyc.tris = packet.tris;
   cycStopAll();
-  Cyc.workers.forEach(w => w.postMessage(packet));
+  Cyc.workers.forEach((w, i) => {
+    // Only worker zero exports the extra BVH copy used by WebGPU.
+    const msg = Cyc.gpuWanted ? Object.assign({}, packet, { requestBVH: i === 0 }) : packet;
+    w.postMessage(msg);
+  });
 }
 
 function cycOnMessage(i, m) {
-  if (m.type === 'ready') {
+  if (m.type === 'gpuBVH') {
+    if (m.sceneId !== Cyc.sceneId || !Cyc.gpuWanted) return;
+    cycStartGPUFromBVH({ nb: m.nb, ni: m.ni, tv: m.tv, order: m.order, mat: m.mat });
+  } else if (m.type === 'ready') {
     if (m.sceneId !== Cyc.sceneId) return;
     Cyc.ready[i] = true;
-    if (Cyc.active && Cyc.ready.every(Boolean)) cycDispatchBatch();
+    if (Cyc.active && !Cyc.gpuWanted && Cyc.ready.every(Boolean)) cycDispatchBatch();
   } else if (m.type === 'pass') {
     if (m.epoch !== Cyc.epoch || m.batchId !== Cyc.batchId || !Cyc.active) return;
     const s = Cyc.sum, b = m.buf, mask = Cyc.batchMask;
@@ -10962,6 +10979,680 @@ function getFinalSize() {
 
 function fmtTime(ms) { const s = ms / 1000; const m = Math.floor(s / 60); return (m ? m + ':' : '') + (s - m * 60).toFixed(m ? 0 : 1).padStart(m ? 2 : 1, '0') + (m ? '' : 's'); }
 
+const CYCLES_WEBGPU_SHADER = `
+struct Params {
+  dims: vec4<u32>,            // width, height, max samples, samples per dispatch
+  counts: vec4<u32>,          // triangles, BVH nodes, lights, materials
+  texInfo: vec4<u32>,         // texture count, minimum samples, adaptive enabled, reserved
+  path: vec4<u32>,            // max bounces, diffuse limit, glossy limit, reserved
+  offsets: vec4<u32>,         // node-info, triangle, material, reserved offsets in sceneData
+  cameraEye: vec4<f32>,
+  cameraForward: vec4<f32>,
+  cameraRight: vec4<f32>,
+  cameraUp: vec4<f32>,
+  cameraProjection: vec4<f32>, // ortho flag, ortho height, tanX, tanY
+  cameraMisc: vec4<f32>,       // aspect, filter size, reserved, reserved
+  clampNoise: vec4<f32>,       // direct clamp, indirect clamp, noise threshold, reserved
+  world: vec4<f32>
+};
+struct Material {
+  baseMetal: vec4<f32>,        // base rgb, metallic
+  roughSpecEmitTex: vec4<f32>, // roughness, specular, emission, texture index
+  alphaEtc: vec4<f32>          // alpha cut threshold, reserved
+};
+struct PixelStats {
+  mean: f32,
+  m2: f32,
+  count: u32,
+  active: u32
+};
+@group(0) @binding(0) var<uniform> params: Params;
+@group(0) @binding(1) var<storage, read> sceneData: array<u32>;
+@group(0) @binding(2) var<storage, read> textureData: array<u32>;
+@group(0) @binding(3) var<storage, read> lightData: array<vec4<f32>>;
+@group(0) @binding(4) var<storage, read_write> accum: array<vec4<f32>>;
+@group(0) @binding(5) var<storage, read_write> stats: array<PixelStats>;
+@group(0) @binding(6) var<storage, read_write> aovAlbedo: array<vec4<f32>>;
+@group(0) @binding(7) var<storage, read_write> aovNormalDepth: array<vec4<f32>>;
+const PI: f32 = 3.141592653589793;
+
+fn rand(seed: ptr<function, u32>) -> f32 {
+  (*seed) = (*seed) * 747796405u + 2891336453u;
+  var word = (((*seed) >> (((*seed) >> 28u) + 4u)) ^ (*seed)) * 277803737u;
+  word = (word >> 22u) ^ word;
+  return f32(word) * (1.0 / 4294967296.0);
+}
+fn safeNorm(v: vec3<f32>) -> vec3<f32> {
+  let l2 = dot(v, v);
+  if (l2 < 1e-20) { return vec3<f32>(0.0, 0.0, 1.0); }
+  return v * inverseSqrt(l2);
+}
+fn srgbLinear(c: f32) -> f32 {
+  if (c <= 0.04045) { return c / 12.92; }
+  return pow((c + 0.055) / 1.055, 2.4);
+}
+fn unpackRGBA(word: u32) -> vec4<f32> {
+  return vec4<f32>(f32(word & 255u), f32((word >> 8u) & 255u), f32((word >> 16u) & 255u), f32((word >> 24u) & 255u)) * (1.0 / 255.0);
+}
+fn texFetch(ti: u32, x: u32, y: u32) -> vec4<f32> {
+  let mb = ti * 4u;
+  let tw = textureData[mb]; let th = textureData[mb + 1u]; let to = textureData[mb + 2u];
+  let xx = min(x, tw - 1u);
+  let yy = min(y, th - 1u);
+  let c = unpackRGBA(textureData[to + yy * tw + xx]);
+  return vec4<f32>(srgbLinear(c.x), srgbLinear(c.y), srgbLinear(c.z), c.w);
+}
+fn texSample(ti: i32, uv0: vec2<f32>) -> vec4<f32> {
+  if (ti < 0 || u32(ti) >= params.texInfo.x) { return vec4<f32>(1.0); }
+  let mb = u32(ti) * 4u;
+  let tw = textureData[mb]; let th = textureData[mb + 1u];
+  if (tw == 0u || th == 0u) { return vec4<f32>(1.0); }
+  let u = fract(uv0.x);
+  let v = 1.0 - fract(uv0.y);
+  let fx = u * f32(tw - 1u);
+  let fy = v * f32(th - 1u);
+  let x0 = u32(floor(fx));
+  let y0 = u32(floor(fy));
+  let x1 = min(x0 + 1u, tw - 1u);
+  let y1 = min(y0 + 1u, th - 1u);
+  let wx = fx - f32(x0);
+  let wy = fy - f32(y0);
+  return mix(mix(texFetch(u32(ti), x0, y0), texFetch(u32(ti), x1, y0), wx), mix(texFetch(u32(ti), x0, y1), texFetch(u32(ti), x1, y1), wx), wy);
+}
+fn finiteF(x: f32) -> bool {
+  return (bitcast<u32>(x) & 0x7f800000u) != 0x7f800000u;
+}
+fn finiteV3(v: vec3<f32>) -> bool {
+  return finiteF(v.x) && finiteF(v.y) && finiteF(v.z);
+}
+fn luminance(c: vec3<f32>) -> f32 { return dot(c, vec3<f32>(0.2126, 0.7152, 0.0722)); }
+fn ggxD(noH: f32, a: f32) -> f32 {
+  let a2 = a * a;
+  let d = noH * noH * (a2 - 1.0) + 1.0;
+  return a2 / (PI * d * d + 1e-12);
+}
+fn smithV(noV: f32, noL: f32, a: f32) -> f32 {
+  let a2 = a * a;
+  let gv = noL * sqrt(noV * noV * (1.0 - a2) + a2);
+  let gl = noV * sqrt(noL * noL * (1.0 - a2) + a2);
+  return 0.5 / max(gv + gl, 1e-6);
+}
+fn hitScene(ro: vec3<f32>, rd: vec3<f32>, tLimit: f32, anyHit: bool) -> vec4<f32> {
+  if (params.counts.y == 0u) { return vec4<f32>(-1.0, 0.0, 0.0, 0.0); }
+  let invD = vec3<f32>(1.0 / select(1e-30, rd.x, abs(rd.x) > 1e-30), 1.0 / select(1e-30, rd.y, abs(rd.y) > 1e-30), 1.0 / select(1e-30, rd.z, abs(rd.z) > 1e-30));
+  var stack: array<i32, 96>;
+  var sp = 1;
+  stack[0] = 0;
+  var found = false;
+  var bestT = tLimit;
+  var bestU = 0.0;
+  var bestV = 0.0;
+  var bestTri = 0u;
+  loop {
+    if (sp <= 0) { break; }
+    sp = sp - 1;
+    let node = u32(stack[sp]);
+    let bo = node * 6u;
+    let bmin = vec3<f32>(bitcast<f32>(sceneData[bo]), bitcast<f32>(sceneData[bo + 1u]), bitcast<f32>(sceneData[bo + 2u]));
+    let bmax = vec3<f32>(bitcast<f32>(sceneData[bo + 3u]), bitcast<f32>(sceneData[bo + 4u]), bitcast<f32>(sceneData[bo + 5u]));
+    let t0 = (bmin - ro) * invD;
+    let t1 = (bmax - ro) * invD;
+    let tNear = max(max(min(t0.x, t1.x), min(t0.y, t1.y)), min(t0.z, t1.z));
+    let tFar = min(min(max(t0.x, t1.x), max(t0.y, t1.y)), max(t0.z, t1.z));
+    if (tNear > tFar || tFar < 0.0 || tNear > bestT) { continue; }
+    let no = params.offsets.x + node * 3u;
+    let count = bitcast<i32>(sceneData[no + 1u]);
+    if (count > 0) {
+      let first = bitcast<u32>(sceneData[no]);
+      for (var j = 0; j < u32(count); j = j + 1u) {
+        let tri = first + j;
+        let q = params.offsets.y + tri * 28u;
+        let v0 = vec3<f32>(bitcast<f32>(sceneData[q]), bitcast<f32>(sceneData[q + 1u]), bitcast<f32>(sceneData[q + 2u]));
+        let e1 = vec3<f32>(bitcast<f32>(sceneData[q + 3u]), bitcast<f32>(sceneData[q + 4u]), bitcast<f32>(sceneData[q + 5u]));
+        let e2 = vec3<f32>(bitcast<f32>(sceneData[q + 6u]), bitcast<f32>(sceneData[q + 7u]), bitcast<f32>(sceneData[q + 8u]));
+        let pvec = cross(rd, e2);
+        let det = dot(e1, pvec);
+        if (abs(det) < 1e-12) { continue; }
+        let invDet = 1.0 / det;
+        let tvec = ro - v0;
+        let u = dot(tvec, pvec) * invDet;
+        if (u < 0.0 || u > 1.0) { continue; }
+        let qvec = cross(tvec, e1);
+        let v = dot(rd, qvec) * invDet;
+        if (v < 0.0 || u + v > 1.0) { continue; }
+        let t = dot(e2, qvec) * invDet;
+        if (t <= 1e-5 || t >= bestT) { continue; }
+        let mi = u32(bitcast<f32>(sceneData[q + 24u]));
+        let matq = params.offsets.z + mi * 12u;
+        let alphaCut = bitcast<f32>(sceneData[matq + 8u]);
+        let texId = i32(bitcast<f32>(sceneData[matq + 7u]));
+        if (alphaCut > 0.0 && texId >= 0) {
+          let w0 = 1.0 - u - v;
+          let uv = vec2<f32>(bitcast<f32>(sceneData[q + 18u]) * w0 + bitcast<f32>(sceneData[q + 20u]) * u + bitcast<f32>(sceneData[q + 22u]) * v, bitcast<f32>(sceneData[q + 19u]) * w0 + bitcast<f32>(sceneData[q + 21u]) * u + bitcast<f32>(sceneData[q + 23u]) * v);
+          if (u32(texId) < params.texInfo.x) {
+            let mb = u32(texId) * 4u;
+            let tw = textureData[mb]; let th = textureData[mb + 1u]; let to = textureData[mb + 2u];
+            let tx = min(tw - 1u, u32(fract(uv.x) * f32(tw)));
+            let ty = min(th - 1u, u32((1.0 - fract(uv.y)) * f32(th)));
+            let alpha = unpackRGBA(textureData[to + ty * tw + tx]).w;
+            if (alpha < alphaCut) { continue; }
+          }
+        }
+        found = true; bestT = t; bestU = u; bestV = v; bestTri = tri;
+        if (anyHit) { return vec4<f32>(t, u, v, f32(tri)); }
+      }
+    } else {
+      let axis = bitcast<i32>(sceneData[no + 2u]);
+      let right = bitcast<i32>(sceneData[no]);
+      let left = i32(node) + 1;
+      let d = select(rd.z, select(rd.y, rd.x, axis == 0), axis != 2);
+      if (d < 0.0) {
+        if (sp < 94) { stack[sp] = left; sp = sp + 1; }
+        if (sp < 95) { stack[sp] = right; sp = sp + 1; }
+      } else {
+        if (sp < 94) { stack[sp] = right; sp = sp + 1; }
+        if (sp < 95) { stack[sp] = left; sp = sp + 1; }
+      }
+    }
+  }
+  if (found) { return vec4<f32>(bestT, bestU, bestV, f32(bestTri)); }
+  return vec4<f32>(-1.0, 0.0, 0.0, 0.0);
+}
+struct PathResult { color: vec3<f32>, albedo: vec3<f32>, normal: vec3<f32>, depth: f32 };
+fn tracePath(pixel: u32, sampleIndex: u32) -> PathResult {
+  var seed = (pixel + 1u) * 374761393u + (sampleIndex + 13u) * 668265263u;
+  seed = (seed ^ (seed >> 13u)) * 1274126177u;
+  seed = seed ^ (seed >> 16u);
+  var color = vec3<f32>(0.0);
+  var throughput = vec3<f32>(1.0);
+  let x = pixel % params.dims.x;
+  let y = pixel / params.dims.x;
+  let jx = (rand(&seed) + rand(&seed) - 1.0) * params.cameraMisc.y * 0.5;
+  let jy = (rand(&seed) + rand(&seed) - 1.0) * params.cameraMisc.y * 0.5;
+  let ndx = ((f32(x) + 0.5 + jx) / f32(params.dims.x)) * 2.0 - 1.0;
+  let ndy = 1.0 - ((f32(y) + 0.5 + jy) / f32(params.dims.y)) * 2.0;
+  var ro = params.cameraEye.xyz;
+  var rd = vec3<f32>(0.0, 0.0, -1.0);
+  if (params.cameraProjection.x > 0.5) {
+    ro = params.cameraEye.xyz + params.cameraRight.xyz * ndx * params.cameraProjection.y * params.cameraMisc.x + params.cameraUp.xyz * ndy * params.cameraProjection.y;
+    rd = params.cameraForward.xyz;
+  } else {
+    rd = safeNorm(params.cameraForward.xyz + params.cameraRight.xyz * ndx * params.cameraProjection.z + params.cameraUp.xyz * ndy * params.cameraProjection.w);
+  }
+  var aovA = vec3<f32>(1.0);
+  var aovN = vec3<f32>(0.0);
+  var aovD = 1e9;
+  var diffuseBounces = 0u;
+  var glossyBounces = 0u;
+  for (var bounce = 0u; bounce <= params.path.x; bounce = bounce + 1u) {
+    let hit = hitScene(ro, rd, 1e30, false);
+    if (hit.x < 0.0) {
+      var sky = throughput * params.world.xyz;
+      let cl = select(params.clampNoise.x, params.clampNoise.y, bounce > 0u);
+      let mx = max(max(sky.x, sky.y), sky.z);
+      if (cl > 0.0 && mx > cl) { sky = sky * (cl / mx); }
+      color += sky;
+      break;
+    }
+    let tri = u32(hit.w);
+    let q = params.offsets.y + tri * 28u;
+    let t = hit.x; let u = hit.y; let v = hit.z; let w0 = 1.0 - u - v;
+    let n0 = vec3<f32>(bitcast<f32>(sceneData[q + 9u]), bitcast<f32>(sceneData[q + 10u]), bitcast<f32>(sceneData[q + 11u]));
+    let n1 = vec3<f32>(bitcast<f32>(sceneData[q + 12u]), bitcast<f32>(sceneData[q + 13u]), bitcast<f32>(sceneData[q + 14u]));
+    let n2 = vec3<f32>(bitcast<f32>(sceneData[q + 15u]), bitcast<f32>(sceneData[q + 16u]), bitcast<f32>(sceneData[q + 17u]));
+    var n = safeNorm(n0 * w0 + n1 * u + n2 * v);
+    let v0 = vec3<f32>(bitcast<f32>(sceneData[q]), bitcast<f32>(sceneData[q + 1u]), bitcast<f32>(sceneData[q + 2u]));
+    let e1 = vec3<f32>(bitcast<f32>(sceneData[q + 3u]), bitcast<f32>(sceneData[q + 4u]), bitcast<f32>(sceneData[q + 5u]));
+    let e2 = vec3<f32>(bitcast<f32>(sceneData[q + 6u]), bitcast<f32>(sceneData[q + 7u]), bitcast<f32>(sceneData[q + 8u]));
+    var gn = safeNorm(cross(e1, e2));
+    if (dot(gn, rd) > 0.0) { gn = -gn; }
+    if (dot(n, gn) < 0.0) { n = -n; }
+    let pos = ro + rd * t;
+    let matIndex = u32(bitcast<f32>(sceneData[q + 24u]));
+    let mq = params.offsets.z + matIndex * 12u;
+    let baseMetal = vec4<f32>(bitcast<f32>(sceneData[mq]), bitcast<f32>(sceneData[mq + 1u]), bitcast<f32>(sceneData[mq + 2u]), bitcast<f32>(sceneData[mq + 3u]));
+    let roughSpecEmitTex = vec4<f32>(bitcast<f32>(sceneData[mq + 4u]), bitcast<f32>(sceneData[mq + 5u]), bitcast<f32>(sceneData[mq + 6u]), bitcast<f32>(sceneData[mq + 7u]));
+    var albedo = baseMetal.xyz;
+    let texId = i32(roughSpecEmitTex.w);
+    let uv = vec2<f32>(w0 * bitcast<f32>(sceneData[q + 18u]) + u * bitcast<f32>(sceneData[q + 20u]) + v * bitcast<f32>(sceneData[q + 22u]), w0 * bitcast<f32>(sceneData[q + 19u]) + u * bitcast<f32>(sceneData[q + 21u]) + v * bitcast<f32>(sceneData[q + 23u]));
+    if (texId >= 0) { albedo = texSample(texId, uv).xyz; }
+    if (bounce == 0u) { aovA = albedo; aovN = n; aovD = t; }
+    let metal = clamp(baseMetal.w, 0.0, 1.0);
+    let rough = max(0.035, roughSpecEmitTex.x);
+    let a = rough * rough;
+    let diffuse = albedo * (1.0 - metal);
+    let f0s = 0.08 * roughSpecEmitTex.y;
+    let f0 = vec3<f32>(f0s) * (1.0 - metal) + albedo * metal;
+    let wo = -rd;
+    let noV = max(dot(n, wo), 1e-4);
+    if (roughSpecEmitTex.z > 0.0) {
+      var emission = throughput * albedo * roughSpecEmitTex.z;
+      let cl = select(params.clampNoise.x, params.clampNoise.y, bounce > 0u);
+      let mx = max(max(emission.x, emission.y), emission.z);
+      if (cl > 0.0 && mx > cl) { emission = emission * (cl / mx); }
+      color += emission;
+    }
+    let shadowOrigin = pos + gn * (1e-4 * (1.0 + t * 0.002));
+    if (params.counts.z > 0u) {
+      let li = min(params.counts.z - 1u, u32(rand(&seed) * f32(params.counts.z)));
+      let lp = lightData[li * 4u];
+      let ld = lightData[li * 4u + 1u];
+      let lc = lightData[li * 4u + 2u];
+      let ls = lightData[li * 4u + 3u];
+      let ltype = u32(max(0.0, lc.w) + 0.5);
+      var wi = vec3<f32>(0.0, 1.0, 0.0);
+      var energy = 0.0;
+      var dist = 1e30;
+      if (ltype == 1u) {
+        let sunDir = safeNorm(lp.xyz);
+        let radius = sqrt(rand(&seed)) * 0.0092;
+        let phi = rand(&seed) * 2.0 * PI;
+        var tangent = select(vec3<f32>(0.0, sunDir.z, -sunDir.y), vec3<f32>(sunDir.y, -sunDir.x, 0.0), abs(sunDir.z) < 0.99);
+        tangent = safeNorm(tangent);
+        let bitangent = cross(sunDir, tangent);
+        wi = safeNorm(sunDir + (tangent * cos(phi) + bitangent * sin(phi)) * radius);
+        energy = PI * lp.w;
+      } else {
+        var lightPos = lp.xyz;
+        let toLight = lightPos - pos;
+        let baseDist = max(length(toLight), 1e-4);
+        if (ld.w > 0.0) {
+          let axis = safeNorm(toLight);
+          let radius = sqrt(rand(&seed)) * ld.w;
+          let phi = rand(&seed) * 2.0 * PI;
+          var tangent = select(vec3<f32>(0.0, axis.z, -axis.y), vec3<f32>(axis.y, -axis.x, 0.0), abs(axis.z) < 0.99);
+          tangent = safeNorm(tangent);
+          let bitangent = cross(axis, tangent);
+          lightPos += (tangent * cos(phi) + bitangent * sin(phi)) * radius;
+        }
+        let delta = lightPos - pos;
+        dist = max(length(delta), 1e-4);
+        wi = delta / dist;
+        let d2 = max(dist * dist, 0.0025);
+        if (ltype == 3u) {
+          let cone = max(-dot(wi, ld.xyz), 0.0);
+          energy = (lp.w / (PI * PI)) * cone / d2;
+        } else {
+          energy = lp.w / (4.0 * PI * PI) / d2;
+          if (ltype == 2u) {
+            let cs = -dot(wi, ld.xyz);
+            let xx = clamp((cs - ls.x) / max(ls.y, 0.001), 0.0, 1.0);
+            energy *= xx * xx * (3.0 - 2.0 * xx);
+          }
+        }
+      }
+      let noL = dot(n, wi);
+      if (energy > 0.0 && noL > 0.0) {
+        let sh = hitScene(shadowOrigin, wi, dist - 2e-4, true);
+        if (sh.x < 0.0) {
+          let h = safeNorm(wo + wi);
+          let noH = max(dot(n, h), 0.0);
+          let voH = max(dot(wo, h), 0.0);
+          let spec = ggxD(noH, a) * smithV(noV, noL, a);
+          let f = 1.0 - voH; let f2 = f * f; let fw = f2 * f2 * f;
+          let fresnel = f0 + (vec3<f32>(1.0) - f0) * fw;
+          let scale = energy * noL * f32(params.counts.z);
+          var direct = throughput * lc.xyz * scale * (diffuse / PI + fresnel * spec);
+          let cl = select(params.clampNoise.x, params.clampNoise.y, bounce > 0u);
+          let mx = max(max(direct.x, direct.y), direct.z);
+          if (cl > 0.0 && mx > cl) { direct *= cl / mx; }
+          color += direct;
+        }
+      }
+    }
+    if (bounce >= params.path.x) { break; }
+    let wd = (1.0 - metal) * max(luminance(albedo), 0.02);
+    let ws = max(luminance(f0), 0.04) * (1.0 + (1.0 - rough));
+    let ps = select(ws / (wd + ws), 1.0, metal >= 0.999);
+    var tangent = vec3<f32>(0.0);
+    if (abs(n.z) < 0.99) { tangent = vec3<f32>(n.y, -n.x, 0.0); } else { tangent = vec3<f32>(0.0, n.z, -n.y); }
+    tangent = safeNorm(tangent);
+    let bitangent = cross(n, tangent);
+    var wi = vec3<f32>(0.0);
+    var glossy = false;
+    if (rand(&seed) < ps) {
+      glossy = true;
+      let r1 = rand(&seed); let r2 = rand(&seed);
+      let phi = 2.0 * PI * r1;
+      let cosT = sqrt((1.0 - r2) / (1.0 + (a * a - 1.0) * r2));
+      let sinT = sqrt(max(0.0, 1.0 - cosT * cosT));
+      let h = safeNorm(tangent * (sinT * cos(phi)) + bitangent * (sinT * sin(phi)) + n * cosT);
+      let vh = dot(wo, h);
+      wi = 2.0 * vh * h - wo;
+    } else {
+      let r1 = rand(&seed); let r2 = rand(&seed);
+      let rr = sqrt(r1); let phi = 2.0 * PI * r2;
+      let l = vec3<f32>(rr * cos(phi), rr * sin(phi), sqrt(max(0.0, 1.0 - r1)));
+      wi = tangent * l.x + bitangent * l.y + n * l.z;
+    }
+    let noLi = dot(n, wi);
+    if (noLi <= 1e-5) { break; }
+    if (glossy) { if (glossyBounces >= params.path.z) { break; } glossyBounces += 1u; }
+    else { if (diffuseBounces >= params.path.y) { break; } diffuseBounces += 1u; }
+    let h = safeNorm(wo + wi);
+    let noH = max(dot(n, h), 1e-5);
+    let voH = max(dot(wo, h), 1e-5);
+    let d = ggxD(noH, a);
+    let spec = d * smithV(noV, noLi, a);
+    let f = 1.0 - voH; let f2 = f * f; let fw = f2 * f2 * f;
+    let fresnel = f0 + (vec3<f32>(1.0) - f0) * fw;
+    let pdf = ps * (d * noH / (4.0 * voH)) + (1.0 - ps) * (noLi / PI);
+    if (pdf < 1e-8) { break; }
+    let k = noLi / pdf;
+    throughput *= (diffuse / PI + fresnel * spec) * k;
+    if (any(throughput < vec3<f32>(0.0)) || !finiteV3(throughput)) { break; }
+    if (bounce >= 3u) {
+      let pr = min(max(max(throughput.x, throughput.y), throughput.z), 0.95);
+      if (pr < 0.05) {
+        if (rand(&seed) > 0.05) { break; }
+        throughput *= 20.0;
+      } else {
+        if (rand(&seed) > pr) { break; }
+        throughput /= pr;
+      }
+    }
+    ro = shadowOrigin;
+    rd = safeNorm(wi);
+  }
+  return PathResult(color, aovA, aovN, aovD);
+}
+@compute @workgroup_size(64)
+fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
+  let pixel = gid.x;
+  let pixelCount = params.dims.x * params.dims.y;
+  if (pixel >= pixelCount) { return; }
+  var stat = stats[pixel];
+  if (stat.active == 0u) { return; }
+  var sum = accum[pixel];
+  for (var pass = 0u; pass < params.dims.w; pass = pass + 1u) {
+    if (stat.active == 0u || stat.count >= params.dims.z) { break; }
+    let result = tracePath(pixel, stat.count);
+    if (stat.count == 0u) {
+      aovAlbedo[pixel] = vec4<f32>(result.albedo, 1.0);
+      aovNormalDepth[pixel] = vec4<f32>(result.normal, result.depth);
+    }
+    sum = vec4<f32>(sum.xyz + result.color, sum.w + 1.0);
+    let lum = luminance(result.color);
+    stat.count += 1u;
+    let delta = lum - stat.mean;
+    stat.mean += delta / f32(stat.count);
+    stat.m2 += delta * (lum - stat.mean);
+    if (params.texInfo.z != 0u && params.clampNoise.z > 0.0 && stat.count >= params.texInfo.y && stat.count >= 2u) {
+      let variance = max(0.0, stat.m2 / f32(stat.count - 1u));
+      let err = sqrt(variance / f32(stat.count)) / max(abs(stat.mean), 0.05);
+      if (finiteF(err) && err <= params.clampNoise.z) { stat.active = 0u; }
+    }
+    if (stat.count >= params.dims.z) { stat.active = 0u; }
+  }
+  accum[pixel] = sum;
+  stats[pixel] = stat;
+}
+`;
+
+const CycGPU = {
+  adapter: null, device: null, pipeline: null, info: 'not initialized', lost: false,
+  async init() {
+    if (this.device && !this.lost) return this;
+    if (!globalThis.isSecureContext) throw new Error('WebGPU requires HTTPS or a secure local origin.');
+    if (!navigator.gpu) throw new Error('This browser does not expose WebGPU.');
+    this.adapter = await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' });
+    if (!this.adapter) throw new Error('No WebGPU adapter was found.');
+    this.device = await this.adapter.requestDevice();
+    this.lost = false;
+    this.device.lost.then(info => { this.lost = true; this.device = null; this.pipeline = null; console.warn('WebGPU device lost:', info && info.message); });
+    const ai = this.adapter.info || (this.adapter.requestAdapterInfo ? await this.adapter.requestAdapterInfo() : null);
+    this.info = ai ? [ai.vendor, ai.architecture, ai.device].filter(Boolean).join(' ') || 'WebGPU adapter' : 'WebGPU adapter';
+    const module = this.device.createShaderModule({ code: CYCLES_WEBGPU_SHADER });
+    if (module.getCompilationInfo) {
+      const compilation = await module.getCompilationInfo();
+      const errors = compilation.messages.filter(m => m.type === 'error');
+      if (errors.length) throw new Error('WebGPU shader compile failed: ' + errors.slice(0, 3).map(e => e.message).join(' | '));
+    }
+    this.pipeline = await this.device.createComputePipelineAsync({
+      layout: 'auto', compute: { module, entryPoint: 'main' }
+    });
+    return this;
+  }
+};
+
+function cycGPUBuffer(data, usage = GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST) {
+  const dev = CycGPU.device;
+  let bytes;
+  if (data instanceof ArrayBuffer) bytes = new Uint8Array(data);
+  else if (ArrayBuffer.isView(data)) bytes = new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
+  else throw new Error('Invalid WebGPU buffer source.');
+  const size = Math.max(4, (bytes.byteLength + 3) & ~3);
+  if (size > dev.limits.maxStorageBufferBindingSize) throw new Error('Scene buffer exceeds this GPU storage limit.');
+  const buffer = dev.createBuffer({ size, usage });
+  if (bytes.byteLength) dev.queue.writeBuffer(buffer, 0, bytes);
+  return buffer;
+}
+
+function cycGPUPackScene(packet, bvh) {
+  const n = packet.M.length;
+  const tri = new Float32Array(n * 28);
+  for (let i = 0; i < n; i++) {
+    const orig = bvh.order[i], q = i * 28, v = i * 9;
+    tri.set(bvh.tv.subarray(v, v + 9), q);
+    tri.set(packet.N.subarray(orig * 9, orig * 9 + 9), q + 9);
+    tri.set(packet.UV.subarray(orig * 6, orig * 6 + 6), q + 18);
+    tri[q + 24] = bvh.mat[i];
+  }
+  const mats = new Float32Array(Math.max(1, packet.mats.length) * 12);
+  packet.mats.forEach((m, i) => {
+    const q = i * 12;
+    mats[q] = m.base[0]; mats[q + 1] = m.base[1]; mats[q + 2] = m.base[2]; mats[q + 3] = m.metallic || 0;
+    mats[q + 4] = m.rough ?? 0.5; mats[q + 5] = m.spec ?? 0.5; mats[q + 6] = m.emission || 0; mats[q + 7] = m.tex ?? -1;
+    mats[q + 8] = m.alphaCut || 0;
+  });
+  const bounds = bvh.nb, info = bvh.ni;
+  const nodeInfoOffset = bounds.length;
+  const triOffset = nodeInfoOffset + info.length;
+  const matOffset = triOffset + tri.length;
+  const sceneWords = new Uint32Array(matOffset + mats.length);
+  sceneWords.set(new Uint32Array(bounds.buffer, bounds.byteOffset, bounds.length), 0);
+  sceneWords.set(new Uint32Array(info.buffer, info.byteOffset, info.length), nodeInfoOffset);
+  sceneWords.set(new Uint32Array(tri.buffer, tri.byteOffset, tri.length), triOffset);
+  sceneWords.set(new Uint32Array(mats.buffer, mats.byteOffset, mats.length), matOffset);
+
+  const lights = new Float32Array(Math.max(1, packet.lights.length) * 16);
+  packet.lights.forEach((l, i) => {
+    const q = i * 16;
+    lights[q] = l.pos[0]; lights[q + 1] = l.pos[1]; lights[q + 2] = l.pos[2]; lights[q + 3] = l.power;
+    lights[q + 4] = l.dir[0]; lights[q + 5] = l.dir[1]; lights[q + 6] = l.dir[2]; lights[q + 7] = l.radius;
+    lights[q + 8] = l.color[0]; lights[q + 9] = l.color[1]; lights[q + 10] = l.color[2]; lights[q + 11] = l.type;
+    lights[q + 12] = l.spot[0]; lights[q + 13] = l.spot[1];
+  });
+  const metaWords = packet.texs.length * 4;
+  let pixels = 0; for (const t of packet.texs) pixels += t.w * t.h;
+  const textureWords = new Uint32Array(Math.max(1, metaWords + pixels));
+  let offset = metaWords;
+  packet.texs.forEach((t, i) => {
+    const q = i * 4;
+    textureWords[q] = t.w; textureWords[q + 1] = t.h; textureWords[q + 2] = offset; textureWords[q + 3] = t.w * t.h;
+    const src = t.data;
+    for (let j = 0, p = offset; j < t.w * t.h; j++, p++) {
+      const k = j * 4;
+      textureWords[p] = (src[k] | (src[k + 1] << 8) | (src[k + 2] << 16) | (src[k + 3] << 24)) >>> 0;
+    }
+    offset += t.w * t.h;
+  });
+  return { sceneWords, textureWords, lights, nodeInfoOffset, triOffset, matOffset, nodeCount: info.length / 3 };
+}
+
+
+async 
+async function cycGPUFallback(reason) {
+  console.warn('WebGPU Cycles fallback:', reason);
+  Cyc.gpuActive = false; Cyc.gpuWanted = false; Cyc.gpuStartPromise = null;
+  if (CycGPU.device) {
+    try { CycGPU.device.destroy(); } catch (_) {}
+    CycGPU.device = null; CycGPU.pipeline = null; CycGPU.lost = true;
+  }
+  if (Cyc.active && RW.active) {
+    showToast('WebGPU render unavailable. Continuing with CPU Cycles.');
+    Cyc.sum = new Float32Array(Cyc.w * Cyc.h * 3);
+    Cyc.samples = 0; Cyc.aovA = Cyc.aovN = Cyc.aovD = null;
+    cycResetNoiseStats(Cyc.w, Cyc.h);
+    if (Cyc.ready.every(Boolean)) cycDispatchBatch();
+  }
+}
+
+async function cycGPUExecute(packet, bvh) {
+  const dev = CycGPU.device, w = Cyc.w, h = Cyc.h, n = w * h, target = Cyc.target;
+  const packed = cycGPUPackScene(packet, bvh);
+  const maxStorage = dev.limits.maxStorageBufferBindingSize;
+  if (n * 16 > maxStorage || n * 64 > dev.limits.maxBufferSize) throw new Error('Render size exceeds this GPU device memory limit. Reduce output resolution.');
+  const buffers = {
+    scene: cycGPUBuffer(packed.sceneWords), textures: cycGPUBuffer(packed.textureWords), lights: cycGPUBuffer(packed.lights)
+  };
+  const storage = GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC | GPUBufferUsage.COPY_DST;
+  const accum = dev.createBuffer({ size: n * 16, usage: storage });
+  const stats = dev.createBuffer({ size: n * 16, usage: storage });
+  const albedo = dev.createBuffer({ size: n * 16, usage: storage });
+  const normalDepth = dev.createBuffer({ size: n * 16, usage: storage });
+  // GPU-resident accumulation stays on the GPU for the entire render. Only one final
+  // readback is performed, avoiding dozens of full-frame GPU->CPU transfers.
+  const readback = dev.createBuffer({ size: n * 64, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+  const paramBuffer = dev.createBuffer({ size: 208, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+  const statsInit = new Uint32Array(n * 4);
+  for (let i = 0; i < n; i++) statsInit[i * 4 + 3] = 1;
+  dev.queue.writeBuffer(stats, 0, statsInit);
+  const bind = dev.createBindGroup({
+    layout: CycGPU.pipeline.getBindGroupLayout(0),
+    entries: [
+      { binding: 0, resource: { buffer: paramBuffer } },
+      { binding: 1, resource: { buffer: buffers.scene } },
+      { binding: 2, resource: { buffer: buffers.textures } },
+      { binding: 3, resource: { buffer: buffers.lights } },
+      { binding: 4, resource: { buffer: accum } },
+      { binding: 5, resource: { buffer: stats } },
+      { binding: 6, resource: { buffer: albedo } },
+      { binding: 7, resource: { buffer: normalDepth } }
+    ]
+  });
+  const outputBuffers = [accum, stats, albedo, normalDepth];
+  const resources = { buffers, accum, stats, albedo, normalDepth, readback, paramBuffer, bind, outputs: outputBuffers };
+  const cam = Cyc.camPacket, settings = Cyc.settingsPacket;
+  const params = new ArrayBuffer(208);
+  const paramsView = new DataView(params);
+  const putParams = (batch) => {
+    const dv = paramsView; let o = 0;
+    const u4 = (...vals) => vals.forEach(v => { dv.setUint32(o, v >>> 0, true); o += 4; });
+    const f4 = (...vals) => vals.forEach(v => { dv.setFloat32(o, Number(v) || 0, true); o += 4; });
+    u4(w, h, target, batch);
+    u4(packet.M.length, bvh.ni.length / 3, packet.lights.length, packet.mats.length);
+    u4(packet.texs.length, Math.max(8, settings.minSamples || Math.ceil(Math.sqrt(target))), settings.adaptiveSampling ? 1 : 0, 0);
+    u4(settings.maxBounces, settings.maxDiffuse, settings.maxGlossy, 0);
+    u4(packed.nodeInfoOffset, packed.triOffset, packed.matOffset, 0);
+    f4(...cam.eye, 1); f4(...cam.fwd, 0); f4(...cam.right, 0); f4(...cam.up, 0);
+    f4(cam.ortho ? 1 : 0, cam.orthoH, cam.tanX, cam.tanY);
+    f4(cam.aspect, settings.filter || 1.5, 0, 0);
+    f4(settings.clampDirect || 0, settings.clampIndirect ?? 10, settings.adaptiveSampling ? settings.noiseThreshold : 0, 0);
+    f4(...packet.world, 1);
+    dev.queue.writeBuffer(paramBuffer, 0, params);
+  };
+  const started = performance.now();
+  Cyc.gpuActive = true; Cyc.gpuWanted = true;
+  const batchSamples = 4;
+  const dispatchesPerYield = 4;
+  let submittedSamples = 0, pendingDispatches = 0, timedOut = false;
+  try {
+    while (Cyc.active && RW.active && submittedSamples < target) {
+      const batch = Math.min(batchSamples, target - submittedSamples);
+      putParams(batch);
+      const encoder = dev.createCommandEncoder();
+      const pass = encoder.beginComputePass();
+      pass.setPipeline(CycGPU.pipeline); pass.setBindGroup(0, bind);
+      pass.dispatchWorkgroups(Math.ceil(n / 64)); pass.end();
+      dev.queue.submit([encoder.finish()]);
+      submittedSamples += batch; pendingDispatches++;
+
+      // Yield every 16 requested samples so the browser stays responsive and
+      // cancellation / render-time-limit controls remain usable.
+      if (pendingDispatches >= dispatchesPerYield || submittedSamples >= target) {
+        await dev.queue.onSubmittedWorkDone();
+        pendingDispatches = 0;
+        if (!Cyc.active || !RW.active) break;
+        const limitMs = Math.max(0, Number(state.renderEngine.renderTimeLimit) || 0) * 1000;
+        if (limitMs > 0 && performance.now() - RW.t0 >= limitMs) { timedOut = true; break; }
+        Cyc.samples = submittedSamples;
+        const prog = document.getElementById('cycles-render-progress');
+        if (prog) prog.textContent = `Path Tracing · WebGPU ${CycGPU.info}: ${submittedSamples} / ${target} sample steps queued · GPU compute · ${fmtTime(performance.now() - RW.t0)} · ${Cyc.tris.toLocaleString()} tris`;
+        await new Promise(resolve => setTimeout(resolve, 0));
+      }
+    }
+    if (pendingDispatches > 0) await dev.queue.onSubmittedWorkDone();
+    if (!Cyc.active || !RW.active) return;
+
+    // One readback at the end. Stats preserve the actual per-pixel sample counts
+    // produced by adaptive sampling, while AOVs feed the existing edge-aware denoiser.
+    const sizes = [n * 16, n * 16, n * 16, n * 16];
+    let off = 0; const offsets = sizes.map(sz => { const v = off; off += sz; return v; });
+    const encoder = dev.createCommandEncoder();
+    for (let i = 0; i < outputBuffers.length; i++) encoder.copyBufferToBuffer(outputBuffers[i], 0, readback, offsets[i], sizes[i]);
+    dev.queue.submit([encoder.finish()]);
+    await readback.mapAsync(GPUMapMode.READ);
+    const mapped = readback.getMappedRange();
+    const copy = mapped.slice(0);
+    readback.unmap();
+    const accumView = new Float32Array(copy, offsets[0], n * 4);
+    const statsF = new Float32Array(copy, offsets[1], n * 4);
+    const statsU = new Uint32Array(copy, offsets[1], n * 4);
+    const alb = new Float32Array(copy, offsets[2], n * 4);
+    const nd = new Float32Array(copy, offsets[3], n * 4);
+    Cyc.sum = new Float32Array(n * 3); Cyc.pixelCount = new Uint16Array(n);
+    Cyc.noiseMean = new Float32Array(n); Cyc.noiseM2 = new Float32Array(n); Cyc.activeMask = new Uint8Array(n);
+    Cyc.aovA = new Float32Array(n * 3); Cyc.aovN = new Float32Array(n * 3); Cyc.aovD = new Float32Array(n);
+    let total = 0, maxCount = 0, active = 0;
+    for (let i = 0; i < n; i++) {
+      const q = i * 4, p = i * 3;
+      Cyc.sum[p] = accumView[q]; Cyc.sum[p + 1] = accumView[q + 1]; Cyc.sum[p + 2] = accumView[q + 2];
+      const count = statsU[q + 2]; Cyc.pixelCount[i] = Math.min(65535, count);
+      Cyc.noiseMean[i] = statsF[q]; Cyc.noiseM2[i] = statsF[q + 1];
+      Cyc.activeMask[i] = statsU[q + 3] ? 1 : 0;
+      if (statsU[q + 3]) active++;
+      total += count; maxCount = Math.max(maxCount, count);
+      Cyc.aovA[p] = alb[q]; Cyc.aovA[p + 1] = alb[q + 1]; Cyc.aovA[p + 2] = alb[q + 2];
+      Cyc.aovN[p] = nd[q]; Cyc.aovN[p + 1] = nd[q + 1]; Cyc.aovN[p + 2] = nd[q + 2]; Cyc.aovD[i] = nd[q + 3];
+    }
+    Cyc.samples = maxCount; Cyc.avgPixelSamples = total / Math.max(1, n); Cyc.activePixels = active;
+    Cyc.dirty = true;
+    if (Cyc.active && RW.active) cycFinishRender();
+  } finally {
+    Cyc.gpuActive = false; Cyc.gpuWanted = false; Cyc.gpuStartPromise = null;
+    try { Object.values(buffers).forEach(b => b.destroy()); [accum, stats, albedo, normalDepth, readback, paramBuffer].forEach(b => b.destroy()); } catch (_) {}
+  }
+}
+async function cycStartRenderBackend(packet) {
+  const useGPU = state.renderEngine.cyclesDevice === 'GPU_COMPUTE';
+  if (useGPU) {
+    try {
+      await CycGPU.init();
+      if (!RW.active) return;
+      Cyc.gpuWanted = true; Cyc.gpuActive = false; Cyc.gpuPacket = packet; packet.requestBVH = true;
+      showToast('WebGPU ready: ' + CycGPU.info);
+    } catch (err) {
+      console.warn('WebGPU unavailable, using CPU:', err);
+      if (CycGPU.device) { try { CycGPU.device.destroy(); } catch (_) {} CycGPU.device = null; CycGPU.pipeline = null; CycGPU.lost = true; }
+      Cyc.gpuWanted = false;
+      state.renderEngine.cyclesDevice = 'CPU'; syncRenderEngineUI();
+      showToast('WebGPU unavailable. Using CPU Cycles.');
+    }
+  }
+  if (!RW.active) return;
+  Cyc.active = true;
+  cycSendScene(packet);
+  if (!Cyc.gpuWanted && Cyc.ready.every(Boolean)) cycDispatchBatch();
+}
+
+function cycStartGPUFromBVH(bvh) {
+  if (!Cyc.gpuWanted || Cyc.gpuStartPromise || !RW.active || !Cyc.gpuPacket) return;
+  Cyc.gpuBVH = bvh;
+  Cyc.gpuStartPromise = cycGPUExecute(Cyc.gpuPacket, bvh).catch(err => cycGPUFallback(err));
+}
+
+
 function renderSnapshot() {
   if (!gl) return;
   if (!GPU.ok) {
@@ -10993,11 +11684,12 @@ function renderSnapshot() {
     Cyc.mode = 'final'; Cyc.sceneId++;
     const packet = cycBuildPacket(); packet.sceneId = Cyc.sceneId;
     Cyc.w = w; Cyc.h = h; Cyc.target = RW.total; Cyc.cam = cam; Cyc.camPacket = cycCamPacket(cam); Cyc.settingsPacket = cycSettings('final');
-    Cyc.sum = new Float32Array(w * h * 3); Cyc.samples = 0; cycResetNoiseStats(w, h); Cyc.aovA = null; Cyc.active = true; Cyc.doneFlag = false; Cyc.t0 = performance.now();
+    Cyc.sum = new Float32Array(w * h * 3); Cyc.samples = 0; cycResetNoiseStats(w, h); Cyc.aovA = null; Cyc.active = false; Cyc.doneFlag = false; Cyc.t0 = performance.now();
     Cyc.onProgress = cycRWUpdate; Cyc.onDone = cycRWDone;
-    cycSendScene(packet);
+    Cyc.gpuWanted = false; Cyc.gpuActive = false; Cyc.gpuStartPromise = null; Cyc.gpuBVH = null; Cyc.gpuPacket = packet;
     RW.label = 'Path Tracing';
     cycRWUpdate();
+    cycStartRenderBackend(packet);
   } else {
     RW.T = createTargetSet(w, h);
     RW.cfg = { pipe: re.engine === 'WORKBENCH' ? 'WB_RENDER' : 'EEVEE', cam };
@@ -11043,7 +11735,7 @@ function cycRWUpdate() {
   const re = state.renderEngine;
   if (Cyc.doneFlag) return;
   const activePct = Cyc.w * Cyc.h ? Math.round(100 * Cyc.activePixels / (Cyc.w * Cyc.h)) : 100;
-  prog.textContent = `Path Tracing: ${Cyc.samples} / ${Cyc.target} max spp • ${Cyc.avgPixelSamples.toFixed(1)} avg spp • ${activePct}% pixels refining • ${elapsed} • ${Cyc.nW} workers • ${Cyc.tris.toLocaleString()} tris`;
+  prog.textContent = `Path Tracing${Cyc.gpuActive ? ' · WebGPU ' + CycGPU.info : ' · CPU'}: ${Cyc.samples} / ${Cyc.target} max spp • ${Cyc.avgPixelSamples.toFixed(1)} avg spp • ${activePct}% pixels refining • ${elapsed} • ${Cyc.gpuActive ? 'GPU compute' : Cyc.nW + ' workers'} • ${Cyc.tris.toLocaleString()} tris`;
   if (now - cycRWLastDraw > 250 && Cyc.samples > 0) {
     cycRWLastDraw = now;
     cycUpload(cycResolve(false), Cyc.w, Cyc.h);
@@ -11066,7 +11758,7 @@ function closeCyclesRenderModal(silent) {
   if (RW.active) {
     RW.cancelled = true; RW.active = false; cancelAnimationFrame(RW.raf);
     if (RW.T) { destroyTargetSet(RW.T); RW.T = null; }
-    if (RW.kind === 'CYCLES') { cycStopAll(); Cyc.active = false; Cyc.mode = 'viewport'; Cyc.sceneSig = ''; Cyc.onProgress = null; Cyc.onDone = null; }
+    if (RW.kind === 'CYCLES') { cycStopAll(); Cyc.active = false; Cyc.gpuWanted = false; Cyc.gpuActive = false; Cyc.mode = 'viewport'; Cyc.sceneSig = ''; Cyc.onProgress = null; Cyc.onDone = null; }
     if (!silent) showToast('Render cancelled');
   }
   const modal = document.getElementById('cycles-render-modal');
