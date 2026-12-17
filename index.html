@@ -1619,7 +1619,8 @@ window.__rwLock=false;
     <div class="dropdown-item" onclick="exportSceneOBJ()">Export Wavefront (.obj)</div>
     <div class="dropdown-item" onclick="exportSceneGLB()">Export glTF Binary (.glb)</div>
     <div class="dropdown-item" onclick="triggerGLBImport()">Import glTF Binary (.glb)</div>
-    <div class="dropdown-item" onclick="triggerModelImport()">Import FBX / Blender (.blend) / ZIP + textures</div>
+    <div class="dropdown-item" onclick="triggerFBXImport()">Import FBX (.fbx / .zip + textures)</div>
+    <div class="dropdown-item" onclick="triggerBlendImport()">Import Blender (.blend)</div>
     <div class="dropdown-sep"></div>
     <div class="dropdown-item" onclick="openAnimRender()">Render Animation (MP4/WebM)</div>
     <div class="dropdown-item" onclick="toggleShortcutSheet()">Keyboard Shortcuts <span class="shortcut-hint">F1</span></div>
@@ -13402,7 +13403,13 @@ function childrenOf(obj){
  const kf=(obj.keyframes||[]);
  if(kf.length)kids.push({key:'anim',icon:'\u25C6',label:'Animation',meta:kf.length+' keyframes'});
  const B=window.BS;
- if(B&&B.bones&&B.bound&&B.bound.some(e=>e.obj===obj)){
+ const par=obj.parentId?state.objects.find(x=>x.id===obj.parentId):null;
+ if(B&&B.bones&&obj.__armRange){
+  const [lo,hi]=obj.__armRange;
+  const live=B.bones.map((b,i)=>({b,i})).filter(x=>x.i>=lo&&x.i<hi&&!x.b.removed);
+  const mk=(pi)=>live.filter(x=>x.b.parent===pi||(pi===-1&&(x.b.parent<0||!live.some(y=>y.i===x.b.parent)))).map(x=>({key:'b'+x.i,icon:'\u2570',label:x.b.name,bone:x.i,children:mk(x.i)}));
+  kids.push({key:'arm',icon:'\uD83E\uDDB4',label:'Armature',meta:live.length+' bones',children:mk(-1)});
+ }else if(B&&B.bones&&B.bound&&B.bound.some(e=>e.obj===obj)&&!(par&&par.__armRange)){
   const live=B.bones.map((b,i)=>({b,i})).filter(x=>!x.b.removed);
   const mk=(pi)=>live.filter(x=>x.b.parent===pi||(pi===-1&&(x.b.parent<0||!live.some(y=>y.i===x.b.parent)))).map(x=>({key:'b'+x.i,icon:'\u2570',label:x.b.name,bone:x.i,children:mk(x.i)}));
   kids.push({key:'arm',icon:'\uD83E\uDDB4',label:'Armature',meta:live.length+' bones',children:mk(-1)});
@@ -13428,28 +13435,41 @@ function toggle(path,node,deep){
  else if(on)open.add(path);else open.delete(path);
  renderOutliner();
 }
+function childObjs(obj){return state.objects.filter(o=>o.parentId===obj.id);}
+function descendants(obj,out){childObjs(obj).forEach(c=>{out.push(c);descendants(c,out);});return out;}
+function objRow(tree,obj,depth){
+ const isSel=(obj.id===state.selectedId),isSelectable=isEntitySelectable(obj);
+ const path='o'+obj.id;
+ const kids=childrenOf(obj);const subs=childObjs(obj);
+ const node={key:path,children:kids};
+ const isOpen=open.has(path);
+ const row=document.createElement('div');
+ row.className='outliner-row'+(isSel?' selected active-obj':'')+(!isSelectable?' locked-row':'');
+ row.onclick=()=>{if(!isSelectable){showToast(obj.name+' is non-selectable');return;}selectObject(obj.id);};
+ row.ondblclick=()=>toggle(path,{key:path,children:kids.concat(subs.map(s=>({key:'s'+s.id})))},false);
+ const icon=obj.__isGroup?'\uD83D\uDCE6':getEntityIcon(obj.entityType),eye=obj.visible?'\uD83D\uDC41':'\uD83D\uDEAB',sl=isSelectable?'\uD83C\uDFF9':'\uD83D\uDD12';
+ const meta=subs.length?'<span class="ol-meta">'+subs.length+' parts</span>':'';
+ row.innerHTML='<div class="outliner-left" style="padding-left:'+(2+depth*14)+'px"><span class="ol-arrow">'+(isOpen?'\u25BE':'\u25B8')+'</span><span>'+icon+'</span><span>'+esc(obj.name)+'</span>'+meta+'</div>'+
+  '<div class="outliner-actions"><span class="outliner-icon-act" title="Toggle Selectability" onclick="toggleObjectSelectable('+obj.id+',event)">'+sl+'</span><span class="outliner-icon-act" title="Toggle Viewport Visibility" onclick="toggleObjectVisibility('+obj.id+',event)">'+eye+'</span></div>';
+ row.querySelector('.ol-arrow').onclick=e=>{e.stopPropagation();toggle(path,node,e.shiftKey);};
+ tree.appendChild(row);
+ if(isOpen){
+  subs.forEach(c=>objRow(tree,c,depth+1));
+  kids.forEach(c=>addRows(tree,obj,c,path+'/'+c.key,depth+1,isSel));
+ }
+}
+const _tvis=window.toggleObjectVisibility;
+window.toggleObjectVisibility=function(id,e){_tvis(id,e);const o=state.objects.find(x=>x.id===id);if(o){descendants(o,[]).forEach(c=>{c.visible=o.visible;});renderOutliner();state.needsRender=true;}};
 window.renderOutliner=function(){
  const tree=document.getElementById('outliner-tree');if(!tree)return;
  const q=(document.getElementById('outliner-search').value||'').trim().toLowerCase();
  tree.innerHTML='';
+ const ids=new Set(state.objects.map(o=>o.id));
  state.objects.forEach(obj=>{
-  if(q&&!obj.name.toLowerCase().includes(q))return;
   if(!isEntityTypeVisible(obj.entityType))return;
-  const isSel=(obj.id===state.selectedId),isSelectable=isEntitySelectable(obj);
-  const path='o'+obj.id;
-  const kids=childrenOf(obj);
-  const node={key:path,children:kids};
-  const isOpen=open.has(path);
-  const row=document.createElement('div');
-  row.className='outliner-row'+(isSel?' selected active-obj':'')+(!isSelectable?' locked-row':'');
-  row.onclick=()=>{if(!isSelectable){showToast(obj.name+' is non-selectable');return;}selectObject(obj.id);};
-  row.ondblclick=()=>toggle(path,node,false);
-  const icon=getEntityIcon(obj.entityType),eye=obj.visible?'\uD83D\uDC41':'\uD83D\uDEAB',sl=isSelectable?'\uD83C\uDFF9':'\uD83D\uDD12';
-  row.innerHTML='<div class="outliner-left" style="padding-left:2px"><span class="ol-arrow">'+(isOpen?'\u25BE':'\u25B8')+'</span><span>'+icon+'</span><span>'+esc(obj.name)+'</span></div>'+
-   '<div class="outliner-actions"><span class="outliner-icon-act" title="Toggle Selectability" onclick="toggleObjectSelectable('+obj.id+',event)">'+sl+'</span><span class="outliner-icon-act" title="Toggle Viewport Visibility" onclick="toggleObjectVisibility('+obj.id+',event)">'+eye+'</span></div>';
-  row.querySelector('.ol-arrow').onclick=e=>{e.stopPropagation();toggle(path,node,e.shiftKey);};
-  tree.appendChild(row);
-  if(isOpen)kids.forEach(c=>addRows(tree,obj,c,path+'/'+c.key,1,isSel));
+  if(q){if(!obj.name.toLowerCase().includes(q))return;objRow(tree,obj,0);return;}
+  if(obj.parentId&&ids.has(obj.parentId))return;
+  objRow(tree,obj,0);
  });
 };
 renderOutliner();
@@ -15351,7 +15371,7 @@ function boneColor(i){const sel=RIG.sel.has(i),act=BS.sel===i;
   if(RIG.mode==='EDIT')return act?[255,170,64]:sel?[255,133,0]:[200,200,200];
   if(RIG.mode==='POSE')return act?[140,255,255]:sel?[80,200,255]:[200,200,200];
   if(RIG.mode==='WEIGHT')return act?[160,225,255]:[120,122,128];
-  return RIG.active?[225,150,60]:[150,152,158];}
+  return RIG.active?[225,150,60]:[235,200,130];}
 RIG.worldHT=function(i){const b=B(i),M=Mw();return {h:mpt(M,[b.G[12],b.G[13],b.G[14]]),t:mpt(M,mpt(b.G,b.tailLocal)),x:(()=>{const m=mmul(M,b.G);return vnorm([m[0],m[1],m[2]]);})()};};
 function drawBone(i,vp,w,h,cam){
   const b=B(i);if(b.hide||RIG.collHidden(i))return null;const W=RIG.worldHT(i);const d=vsub(W.t,W.h),L=vlen(d);if(L<1e-6)return null;const y=vnorm(d);
@@ -15616,7 +15636,7 @@ setInterval(()=>{const has=live().length>0,act=has&&BS.sel>=0&&B(BS.sel)&&!B(BS.
 BS.openPanel=function(){RIG.refresh();openPropTab('ARMATURE');};
 /* outliner */
 const _ro=window.renderOutliner;
-window.renderOutliner=function(){const r=_ro&&_ro.apply(this,arguments);const tree=$('outliner-tree');if(!tree||!live().length)return r;
+window.renderOutliner=function(){const r=_ro&&_ro.apply(this,arguments);const tree=$('outliner-tree');if(!tree||!live().length)return r;if(live().every(bi=>state.objects.some(o=>o.__armRange&&bi>=o.__armRange[0]&&bi<o.__armRange[1])))return r;
   const hd=h('div',{class:'outliner-row',style:'color:#e8a04c;font-weight:600',onclick:()=>{RIG.expanded=!RIG.expanded;renderOutliner();}},h('span',{class:'outliner-left'},h('span',{text:RIG.expanded?'\u25BE':'\u25B8',style:'width:12px;display:inline-block'}),h('span',{text:'\uD83E\uDDB4 Armature'}),h('span',{class:'ol-meta',text:live().length+' bones'})));tree.append(hd);
   if(RIG.expanded){const order=[];const add=i=>{order.push(i);BS.bones.forEach((c,ci)=>{if(c.parent===i&&!c.removed)add(ci);});};live().filter(i=>B(i).parent<0||B(B(i).parent).removed).forEach(add);
     order.forEach(i=>tree.append(h('div',{class:'outliner-row ol-child'+(RIG.sel.has(i)?' selected':''),style:'padding-left:'+(22+depthOf(i)*12)+'px',onclick:e=>selectBone(i,e.shiftKey)},h('span',{class:'outliner-left'},h('span',{text:'\u2022 '+B(i).name})),h('span',{class:'outliner-actions'},h('span',{class:'outliner-icon-act',text:B(i).hide?'\u25CC':'\u25C9',onclick:e=>{e.stopPropagation();B(i).hide=!B(i).hide&&!RIG.collHidden(i);RIG.refresh();}})))));}
@@ -16627,7 +16647,7 @@ function renameActive(){const o=getSelectedObject();if(!o){showToast('No active 
 const MENUS={
  'menu-file':()=>[{l:'New',k:'Ctrl N',s:Object.keys(FIRST).map(n=>({l:n,f:()=>newFile(n)}))},{l:'Open\u2026',k:'Ctrl O',f:openFile},{l:'Open Recent',k:'Shift Ctrl O',s:recentMenu()},{l:'Revert',f:()=>{const d=LS('studio-file:'+STUDIO.name);if(d)openText(d,STUDIO.name);else showToast('Cannot revert: this file has not been saved');}},
    {l:'Recover',s:[{l:'Last Session',f:recoverLast},{l:'Auto Save\u2026',f:recoverLast}]},null,{l:'Save',k:'Ctrl S',f:()=>saveFile(false)},{l:'Save As\u2026',k:'Shift Ctrl S',f:()=>saveFile(true)},null,
-   {l:'Import',s:[{l:'Wavefront (.obj)',f:triggerObjImport},{l:'glTF 2.0 (.glb)',f:triggerGLBImport},{l:'FBX / Blender (.blend) / ZIP + textures',f:()=>window.triggerModelImport()},{l:'Image as Texture',f:triggerTextureImport}]},{l:'Export',s:[{l:'Wavefront (.obj)',f:exportSceneOBJ},{l:'glTF 2.0 (.glb)',f:exportSceneGLB}]},null,
+   {l:'Import',s:[{l:'Wavefront (.obj)',f:triggerObjImport},{l:'glTF 2.0 (.glb)',f:triggerGLBImport},{l:'FBX (.fbx / .zip + textures)',f:()=>window.triggerFBXImport()},{l:'Blender (.blend)',f:()=>window.triggerBlendImport()},{l:'Image as Texture',f:triggerTextureImport}]},{l:'Export',s:[{l:'Wavefront (.obj)',f:exportSceneOBJ},{l:'glTF 2.0 (.glb)',f:exportSceneGLB}]},null,
    {l:'Defaults',s:[{l:'Save Startup File',f:()=>{const d=serialize(false);if(d){LS('studio-startup',{data:d});showToast('Startup file saved');}}},{l:'Load Factory Settings',f:()=>{try{localStorage.removeItem('studio-startup');}catch(e){}newFile('General');}}]},null,
    {l:'Quit',k:'Ctrl Q',f:()=>{if(confirm('Quit Blender 3D Web Studio?\nUnsaved changes will be lost.')){autosave();window.close();setTimeout(()=>showToast('The browser blocked closing the tab. Close it manually.'),300);}}}],
  'menu-edit':()=>[{l:'Undo',k:'Ctrl Z',f:undoAction},{l:'Redo',k:'Shift Ctrl Z',f:redoAction},{l:'Undo History',s:[{l:'Original (undo all)',f:()=>{let n=60;while(state.undoStack.length&&n--)undoAction();}}].concat([1,2,3,5,10].map(n=>({l:'Back '+n+' step'+(n>1?'s':''),dis:state.undoStack.length<n,f:()=>{for(let i=0;i<n;i++)undoAction();}})))},null,
@@ -18373,6 +18393,7 @@ async function importFBX(buf,fname,extra){
   models.forEach(m=>{if(m.sub==='Mesh'||m.sub==='Camera'||m.sub==='Light')return;
     if(/Limb|Skeleton|Root/i.test(attrSub(m)))boneSet.add(m.id);
     else if(m.sub==='Null'&&/mixamorig|^bip\d*|bone|joint|(^|[_:. ])jnt|skel/i.test(m.name))boneSet.add(m.id);});
+  [...boneSet].forEach(id=>{let p=parentOf(id),g=0;while(p!==null&&g++<64){const m=O.get(p);if(!m||m.sub==='Mesh'||m.sub==='Camera'||m.sub==='Light')break;boneSet.add(p);p=parentOf(p);}});
   const depthOf=id=>{let d=0,p=parentOf(id);while(p!==null&&d<512){d++;p=parentOf(p);}return d;};
   const boneIds=[...boneSet].sort((a,b)=>depthOf(a)-depthOf(b));
   const boneIdx=new Map();boneIds.forEach((id,i)=>boneIdx.set(id,i));
@@ -18567,6 +18588,7 @@ async function importFBX(buf,fname,extra){
   }
   if((extra||[]).length){try{const n=await autoTexture(created,extra);if(n)rep.autoTex=n;}catch(e){rep.warnings.push('auto texture: '+e.message);}}
   if(created.length&&created.every(o=>o.texture))rep.texMissing=[];
+  try{window.__makeGroup(fname,created,(boneIds.length&&window.BS)?[boneBase,boneBase+boneIds.length]:null);}catch(e){rep.warnings.push('group: '+e.message);}
   if(boneIds.length&&window.BS){try{BS.update();}catch(e){rep.warnings.push('bone update: '+e.message);}try{BS.openPanel();}catch(e){}if(window.RIG&&RIG.redraw)RIG.redraw();}
   try{fitViewportFull();}catch(e){}
   window.__fbxReport=rep;console.log('FBX import',rep);
@@ -18664,6 +18686,14 @@ async function handleFiles(list){
 }
 window.triggerFBXImport=window.triggerModelImport=function(){const i=document.createElement('input');i.type='file';i.multiple=true;i.style.display='none';document.body.appendChild(i);
   i.onchange=()=>{const fl=[...i.files];i.remove();handleFiles(fl);};i.click();setTimeout(()=>{if(i.parentNode&&!i.files.length)i.remove();},60000);};
+window.triggerBlendImport=function(){const i=document.createElement('input');i.type='file';i.style.display='none';document.body.appendChild(i);
+  i.onchange=()=>{const fl=[...i.files];i.remove();handleFiles(fl);};i.click();setTimeout(()=>{if(i.parentNode&&!i.files.length)i.remove();},60000);};
+window.__makeGroup=function(name,parts,armRange){
+  const root=createSceneObject(name,new Float32Array(0),new Float32Array(0),new Float32Array(0),'#90caf9','EMPTY');
+  root.pos=[0,0,0];root.rot=[0,0,0];root.scl=[1,1,1];root.__isGroup=true;root.__armRange=armRange||null;try{if(armRange&&window.RIG){RIG.active=false;RIG.expanded=false;}}catch(e){}
+  parts.forEach(o=>{o.parentId=root.id;});
+  try{selectObject(root.id);}catch(e){}
+  return root;};
 window.importFBXFiles=handleFiles;
 window.__fbxImporter={unzip,importFBX,parseBinary,parseAscii,inflate};
 if(window.addEventListener){
@@ -19016,6 +19046,7 @@ async function importBlend(buf0,fname,extra){
   }
   if((extra||[]).length){try{await autoTexture(created,extra);}catch(e){rep.warnings.push('auto texture: '+e.message);}}
   if(created.length&&created.every(o=>o.texture))rep.texMissing=[];
+  try{const lo=armBase.size?Math.min(...armBase.values()):0;window.__makeGroup(fname,created,(rep.bones&&window.BS)?[lo,BS.bones.length]:null);}catch(e){rep.warnings.push('group: '+e.message);}
   if(rep.bones&&window.BS){try{BS.update();}catch(e){rep.warnings.push('bone update: '+e.message);}try{BS.openPanel();}catch(e){}if(window.RIG&&RIG.redraw)RIG.redraw();}
   try{fitViewportFull();}catch(e){}
   window.__blendReport=rep;console.log('BLEND import',rep);
