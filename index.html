@@ -1619,7 +1619,7 @@ window.__rwLock=false;
     <div class="dropdown-item" onclick="exportSceneOBJ()">Export Wavefront (.obj)</div>
     <div class="dropdown-item" onclick="exportSceneGLB()">Export glTF Binary (.glb)</div>
     <div class="dropdown-item" onclick="triggerGLBImport()">Import glTF Binary (.glb)</div>
-    <div class="dropdown-item" onclick="triggerFBXImport()">Import Autodesk FBX (.fbx + textures)</div>
+    <div class="dropdown-item" onclick="triggerFBXImport()">Import Autodesk FBX (.fbx / .zip + textures)</div>
     <div class="dropdown-sep"></div>
     <div class="dropdown-item" onclick="openAnimRender()">Render Animation (MP4/WebM)</div>
     <div class="dropdown-item" onclick="toggleShortcutSheet()">Keyboard Shortcuts <span class="shortcut-hint">F1</span></div>
@@ -18165,13 +18165,13 @@ if(document.readyState==='complete')setTimeout(init,300);else window.addEventLis
 </script>
 
 <script>
-/* ===== Add-on: FBX import (binary + ASCII) with textures and skeleton/skin ===== */
+/* ===== Add-on: FBX import (binary + ASCII, ZIP, textures, skeleton/skin) ===== */
 (function(){
 'use strict';
 const TD=new TextDecoder('utf-8');
 const toast=m=>{try{showToast(m);}catch(e){console.log(m);}};
 
-/* ---------- zlib inflate (sync) ---------- */
+/* ---------- zlib / deflate ---------- */
 const LB=[3,4,5,6,7,8,9,10,11,13,15,17,19,23,27,31,35,43,51,59,67,83,99,115,131,163,195,227,258],
       LE=[0,0,0,0,0,0,0,0,1,1,1,1,2,2,2,2,3,3,3,3,4,4,4,4,5,5,5,5,0],
       DB=[1,2,3,4,5,7,9,13,17,25,33,49,65,97,129,193,257,385,513,769,1025,1537,2049,3073,4097,6145,8193,12289,16385,24577],
@@ -18185,15 +18185,14 @@ function huff(lens,n){const count=new Uint16Array(16),sym=new Uint16Array(n),off
 function inflate(src,outLen,rawDeflate){
   const out=new Uint8Array(outLen);let op=0,pos=rawDeflate?0:2,bb=0,bc=0;
   const bits=n=>{if(!n)return 0;while(bc<n){bb|=(pos<src.length?src[pos]:0)<<bc;pos++;bc+=8;}const v=bb&((1<<n)-1);bb>>>=n;bc-=n;return v;};
-  const dec=h=>{let code=0,first=0,index=0;for(let l=1;l<=15;l++){code|=bits(1);const c=h.count[l];if(code-c<first)return h.sym[index+(code-first)];index+=c;first+=c;first<<=1;code<<=1;}throw new Error('FBX: corrupt compressed array');};
-  let fixedL=null,fixedD=null;
-  let last;
+  const dec=h=>{let code=0,first=0,index=0;for(let l=1;l<=15;l++){code|=bits(1);const c=h.count[l];if(code-c<first)return h.sym[index+(code-first)];index+=c;first+=c;first<<=1;code<<=1;}throw new Error('FBX: corrupt compressed data');};
+  let fixedL=null,fixedD=null,last;
   do{
     last=bits(1);const type=bits(2);
-    if(type===0){bb=0;bc=0;const len=src[pos]|(src[pos+1]<<8);pos+=4;for(let i=0;i<len&&op<outLen;i++)out[op++]=src[pos++];if(len>0&&op>=outLen&&!last){/* keep scanning */}}
+    if(type===0){bb=0;bc=0;const len=src[pos]|(src[pos+1]<<8);pos+=4;for(let i=0;i<len&&op<outLen;i++)out[op++]=src[pos++];}
     else if(type===1||type===2){
       let hl,hd;
-      if(type===1){if(!fixedL){const l=new Uint8Array(288);for(let i=0;i<144;i++)l[i]=8;for(let i=144;i<256;i++)l[i]=9;for(let i=256;i<280;i++)l[i]=7;for(let i=280;i<288;i++)l[i]=8;fixedL=huff(l,288);const d=new Uint8Array(30).fill(5);fixedD=huff(d,30);}hl=fixedL;hd=fixedD;}
+      if(type===1){if(!fixedL){const l=new Uint8Array(288);for(let i=0;i<144;i++)l[i]=8;for(let i=144;i<256;i++)l[i]=9;for(let i=256;i<280;i++)l[i]=7;for(let i=280;i<288;i++)l[i]=8;fixedL=huff(l,288);fixedD=huff(new Uint8Array(30).fill(5),30);}hl=fixedL;hd=fixedD;}
       else{const nl=bits(5)+257,nd=bits(5)+1,nc=bits(4)+4;const lens=new Uint8Array(320);
         for(let i=0;i<nc;i++)lens[CO[i]]=bits(3);
         const cl=new Uint8Array(19);for(let i=0;i<19;i++)cl[i]=lens[i];const ch=huff(cl,19);
@@ -18210,8 +18209,7 @@ function inflate(src,outLen,rawDeflate){
   return out;
 }
 
-
-/* ---------- ZIP reader (Sketchfab downloads) ---------- */
+/* ---------- ZIP reader ---------- */
 function unzip(buf){
   const dv=new DataView(buf),u8=new Uint8Array(buf);let e=-1;
   for(let i=u8.length-22;i>=Math.max(0,u8.length-70000);i--){if(dv.getUint32(i,true)===0x06054b50){e=i;break;}}
@@ -18293,7 +18291,7 @@ function parseAscii(text){
   const roots=[];nodes(roots);return {version:0,children:roots};
 }
 
-/* ---------- small matrix helpers (column-major) ---------- */
+/* ---------- matrix helpers (column-major) ---------- */
 const I4=()=>new Float64Array([1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]);
 function mul(a,b){const o=new Float64Array(16);for(let c=0;c<4;c++)for(let r=0;r<4;r++){let s=0;for(let k=0;k<4;k++)s+=a[k*4+r]*b[c*4+k];o[c*4+r]=s;}return o;}
 const inv=m=>window.BS&&BS.minv?BS.minv(m):I4();
@@ -18301,19 +18299,20 @@ const rad=d=>d*Math.PI/180;
 function rotAxis(ax,deg){const c=Math.cos(rad(deg)),s=Math.sin(rad(deg));const m=I4();
   if(ax==='X'){m[5]=c;m[6]=s;m[9]=-s;m[10]=c;}else if(ax==='Y'){m[0]=c;m[2]=-s;m[8]=s;m[10]=c;}else{m[0]=c;m[1]=s;m[4]=-s;m[5]=c;}return m;}
 const ORD=['XYZ','XZY','YZX','YXZ','ZXY','ZYX','XYZ'];
-function euler(r,order){const a=order.split('');return mul(rotAxis(a[2],r[[...'XYZ'].indexOf(a[2])]),mul(rotAxis(a[1],r[[...'XYZ'].indexOf(a[1])]),rotAxis(a[0],r[[...'XYZ'].indexOf(a[0])])));}
+function euler(r,order){const a=order.split('');const g=ax=>r[['X','Y','Z'].indexOf(ax)];return mul(rotAxis(a[2],g(a[2])),mul(rotAxis(a[1],g(a[1])),rotAxis(a[0],g(a[0]))));}
 const trans=t=>{const m=I4();m[12]=t[0];m[13]=t[1];m[14]=t[2];return m;};
 const scal=s=>{const m=I4();m[0]=s[0];m[5]=s[1];m[10]=s[2];return m;};
 const transposeRot=m=>{const o=I4();for(let r=0;r<3;r++)for(let c=0;c<3;c++)o[c*4+r]=m[r*4+c];return o;};
 const det3=m=>m[0]*(m[5]*m[10]-m[6]*m[9])-m[4]*(m[1]*m[10]-m[2]*m[9])+m[8]*(m[1]*m[6]-m[2]*m[5]);
 
-/* ---------- scene graph extraction ---------- */
+/* ---------- scene extraction ---------- */
 const kid=(n,name)=>n.children.find(c=>c.name===name);
 const kids=(n,name)=>n.children.filter(c=>c.name===name);
 const clean=s=>typeof s==='string'?(s.indexOf('::')>=0?s.split('::').pop():s):String(s);
 function props70(n){const o={};const p=n&&kid(n,'Properties70');if(!p)return o;p.children.forEach(P=>{if(P.name==='P'&&P.props.length>=5)o[P.props[0]]=P.props.slice(4);});return o;}
 const baseName=f=>String(f||'').split(/[\\/]/).pop();
 const stem=f=>baseName(f).replace(/\.[^.]*$/,'').toLowerCase();
+const normN=s=>stem(s).replace(/[^a-z0-9]/g,'');
 
 function readScene(doc){
   const objsN=kid(doc,'Objects');if(!objsN)throw new Error('FBX has no Objects section');
@@ -18336,7 +18335,7 @@ async function importFBX(buf,fname,extra){
   {const hv=kid(doc,'FBXHeaderExtension');const fv=hv&&kid(hv,'FBXVersion')?kid(hv,'FBXVersion').props[0]:doc.version;if(fv&&fv<7000)throw new Error('FBX version '+fv+' is too old - re-export as FBX 7.4 or newer');}
   const S=readScene(doc);const {O,out,inn,G}=S;
   const rep={meshes:0,tris:0,bones:0,texOK:0,texMissing:[],texBad:[],noUV:0,noWeights:0,skinnedMeshes:0,warnings:[],texList:[],guessed:[],autoBound:0};
-  const upAx=G.UpAxis?G.UpAxis[0]:1,upSg=G.UpAxisSign?G.UpAxisSign[0]:1;
+  const upAx=G.UpAxis?G.UpAxis[0]:1;
   const C=(upAx===2)?I4():new Float64Array([1,0,0,0, 0,0,1,0, 0,-1,0,0, 0,0,0,1]);
 
   const models=[...O.values()].filter(o=>o.type==='Model');
@@ -18373,7 +18372,7 @@ async function importFBX(buf,fname,extra){
     if(tl.has(id))M=tl.get(id);else{const p=parentOf(id);M=(p!==null&&boneSet.has(p))?mul(bindG(p),local(id)):glob(id);}
     bindCache.set(id,M);return M;}
 
-  /* geometry */
+  /* geometry list */
   const meshes=[];
   models.filter(m=>m.sub==='Mesh').forEach(m=>{
     const ge=(inn.get(m.id)||[]).find(x=>x.kind==='OO'&&O.has(x.child)&&O.get(x.child).type==='Geometry'&&O.get(x.child).sub==='Mesh');
@@ -18382,13 +18381,31 @@ async function importFBX(buf,fname,extra){
     meshes.push({model:m,geo:O.get(ge.child),mats});});
   if(!meshes.length)throw new Error('No mesh geometry found in this FBX');
 
+  /* choose mesh/bone matrix sources so the skeleton lines up with the mesh */
+  let meshOpt=0,boneMode='tl';const fitInfo={};
+  const ptC=(M,p)=>[M[0]*p[0]+M[4]*p[1]+M[8]*p[2]+M[12],M[1]*p[0]+M[5]*p[1]+M[9]*p[2]+M[13],M[2]*p[0]+M[6]*p[1]+M[10]*p[2]+M[14]];
+  if(boneIds.length){
+    const skinIdOf=ms=>(inn.get(ms.geo.id)||[]).map(e=>e.child).find(id=>O.has(id)&&O.get(id).type==='Deformer'&&O.get(id).sub==='Skin');
+    const msBind=ms=>{const sk=skinIdOf(ms);if(sk===undefined)return null;for(const cid of (inn.get(sk)||[]).map(e=>e.child)){const c=O.get(cid);if(!c||c.sub!=='Cluster')continue;const tr=kid(c.node,'Transform');if(tr&&tr.props[0]&&tr.props[0].length===16)return Float64Array.from(tr.props[0]);}return null;};
+    const bboxFor=opt=>{const mn=[1e30,1e30,1e30],mx=[-1e30,-1e30,-1e30];
+      meshes.forEach(ms=>{const vN=kid(ms.geo.node,'Vertices');if(!vN)return;const V=vN.props[0];const Mb=msBind(ms);const W0=(opt===0&&Mb)?Mb:glob(ms.model.id);
+        const MC=mul(C,mul(W0,geomM(ms.model.P)));const n=V.length/3,step=Math.max(1,Math.floor(n/3000));
+        for(let i=0;i<n;i+=step){const q=ptC(MC,[V[i*3],V[i*3+1],V[i*3+2]]);for(let j=0;j<3;j++){if(q[j]<mn[j])mn[j]=q[j];if(q[j]>mx[j])mx[j]=q[j];}}});return {mn,mx};};
+    const headsFor=mode=>boneIds.map(id=>{const G=mode==='tl'?bindG(id):glob(id);return ptC(C,[G[12],G[13],G[14]]);});
+    let best=null;
+    [[0,'tl'],[0,'glob'],[1,'tl'],[1,'glob']].forEach(([mo,bm])=>{const bb=bboxFor(mo),pad=0.12*Math.max(bb.mx[0]-bb.mn[0],bb.mx[1]-bb.mn[1],bb.mx[2]-bb.mn[2]);
+      let n=0;const hs=headsFor(bm);hs.forEach(h=>{if(h.every((v,j)=>v>=bb.mn[j]-pad&&v<=bb.mx[j]+pad))n++;});
+      const sc=n/Math.max(1,hs.length);fitInfo[(mo?'node':'bind')+'+'+(bm==='tl'?'bindpose':'nodepose')]=Math.round(sc*100);
+      if(!best||sc>best.sc+0.02)best={mo,bm,sc};});
+    meshOpt=best.mo;boneMode=best.bm;fitInfo.chosen=best;
+  }
+
   const buckets=[];
   meshes.forEach(ms=>{try{
     const geo=ms.geo,gn=geo.node;
     const vN=kid(gn,'Vertices'),pN=kid(gn,'PolygonVertexIndex');if(!vN||!pN)return;
     const V=vN.props[0],PI=pN.props[0];const ncp=V.length/3;
-    const skin=(inn.get(geo.id)||[]).map(e=>e.child).find(id=>O.has(id)&&O.get(id).type==='Deformer'&&O.get(id).sub==='Skin')||
-      (out.get(geo.id)||[]).map(e=>e.parent).find(id=>O.has(id)&&O.get(id).type==='Deformer'&&O.get(id).sub==='Skin');
+    const skin=(inn.get(geo.id)||[]).map(e=>e.child).find(id=>O.has(id)&&O.get(id).type==='Deformer'&&O.get(id).sub==='Skin');
     let cpJ=null,cpW=null,Mbind=null;
     if(skin!==undefined){
       const cl=(inn.get(skin)||[]).map(e=>e.child).filter(id=>clusterBone.has(id));
@@ -18402,14 +18419,16 @@ async function importFBX(buf,fname,extra){
             if(slot>=0){cpJ[cp*4+slot]=bi;cpW[cp*4+slot]=w;}}});
         for(let cp=0;cp<ncp;cp++){let s=0;for(let q=0;q<4;q++)s+=cpW[cp*4+q];if(s>0){for(let q=0;q<4;q++)cpW[cp*4+q]/=s;}}
         rep.skinnedMeshes++;}}
-    const W0=Mbind&&cpJ?Mbind:glob(ms.model.id);
+    const W0=(meshOpt===0&&Mbind&&cpJ)?Mbind:glob(ms.model.id);
     const MC=mul(C,mul(W0,geomM(ms.model.P)));
     const flip=det3(MC)<0;
 
-    const layer=(nm,dn,ixn,st)=>{const L=kid(gn,nm);if(!L)return null;const d=kid(L,dn);if(!d)return null;
+    const layerN=(L,dn,ixn,st)=>{const d=kid(L,dn);if(!d)return null;
       const mp=kid(L,'MappingInformationType'),rf=kid(L,'ReferenceInformationType'),ix=kid(L,ixn);
       return {map:mp?mp.props[0]:'ByPolygonVertex',ref:rf?rf.props[0]:'Direct',data:d.props[0],index:ix?ix.props[0]:null,st};};
-    const LN=layer('LayerElementNormal','Normals','NormalsIndex',3),LU=layer('LayerElementUV','UV','UVIndex',2);
+    const layer=(nm,dn,ixn,st)=>{const L=kid(gn,nm);return L?layerN(L,dn,ixn,st):null;};
+    const LN=layer('LayerElementNormal','Normals','NormalsIndex',3);
+    const LUs=kids(gn,'LayerElementUV').map(L=>{const o=layerN(L,'UV','UVIndex',2);if(o){const nn=kid(L,'Name');o.name=nn&&nn.props[0]?String(nn.props[0]):'';}return o;}).filter(Boolean);const LU=LUs[0]||null;
     const LM=kid(gn,'LayerElementMaterial');
     const matMap=LM?(kid(LM,'MappingInformationType')||{props:['AllSame']}).props[0]:'AllSame';
     const matArr=LM&&kid(LM,'Materials')?kid(LM,'Materials').props[0]:null;
@@ -18417,18 +18436,17 @@ async function importFBX(buf,fname,extra){
       if(L.index&&(L.ref==='IndexToDirect'||L.ref==='Index'))k=L.index[k];return k;};
 
     const bk=new Map();
-    const getB=key=>{let b=bk.get(key);if(!b){b={P:[],N:[],U:[],J:[],W:[],hasN:!!LN,hasU:!!LU,key,ms,skinned:!!cpJ};bk.set(key,b);}return b;};
+    const getB=key=>{let b=bk.get(key);if(!b){b={P:[],N:[],Us:LUs.map(()=>[]),LUs,J:[],W:[],hasN:!!LN,hasU:!!LU,key,ms,skinned:!!cpJ};bk.set(key,b);}return b;};
     const nl=[MC[0],MC[1],MC[2],MC[4],MC[5],MC[6],MC[8],MC[9],MC[10]];
-    let start=0,f=0;
+    let start=0,f=0,cornerF=0;
     const corner=(b,s)=>{const cp=PI[s]<0?~PI[s]:PI[s];
       const x=V[cp*3],y=V[cp*3+1],z=V[cp*3+2];
       b.P.push(MC[0]*x+MC[4]*y+MC[8]*z+MC[12],MC[1]*x+MC[5]*y+MC[9]*z+MC[13],MC[2]*x+MC[6]*y+MC[10]*z+MC[14]);
       if(LN){const k=pick(LN,s,cp,cornerF);const a=LN.data[k*3],c=LN.data[k*3+1],d=LN.data[k*3+2];
         let nx=nl[0]*a+nl[3]*c+nl[6]*d,ny=nl[1]*a+nl[4]*c+nl[7]*d,nz=nl[2]*a+nl[5]*c+nl[8]*d;const l=Math.hypot(nx,ny,nz)||1;
         b.N.push(nx/l,ny/l,nz/l);}
-      if(LU){const k=pick(LU,s,cp,cornerF);b.U.push(LU.data[k*2]||0,LU.data[k*2+1]||0);}
+      if(LU){for(let li=0;li<LUs.length;li++){const L=LUs[li],k=pick(L,s,cp,cornerF);b.Us[li].push(L.data[k*2]||0,L.data[k*2+1]||0);}}
       if(cpJ){let ws=0;for(let q=0;q<4;q++){b.J.push(cpJ[cp*4+q]);b.W.push(cpW[cp*4+q]);ws+=cpW[cp*4+q];}if(ws<=0)rep.noWeights++;}};
-    let cornerF=0;
     for(let s=0;s<PI.length;s++){
       if(PI[s]>=0)continue;
       const cnt=s-start+1;
@@ -18452,7 +18470,7 @@ async function importFBX(buf,fname,extra){
     boneBase=BS.bones.length;
     const stripScale=M=>{const o=new Float64Array(M);for(let c=0;c<3;c++){const l=Math.hypot(o[c*4],o[c*4+1],o[c*4+2])||1;o[c*4]/=l;o[c*4+1]/=l;o[c*4+2]/=l;}return o;};
     boneIds.forEach(id=>{let p=parentOf(id);while(p!==null&&!boneIdx.has(p))p=parentOf(p);
-      const G=stripScale(mul(Nm,mul(C,bindG(id))));
+      const G=stripScale(mul(Nm,mul(C,boneMode==='tl'?bindG(id):glob(id))));
       BS.bones.push({name:O.get(id).name||('Bone'+id),parent:p!==null?boneBase+boneIdx.get(p):-1,restG:G,restLocal:null,bindInv:inv(G),tailLocal:null,rot:[0,0,0],removed:false,G:I4()});});
     for(let i=boneBase;i<BS.bones.length;i++){const b=BS.bones[i];b.restLocal=b.parent>=0?mul(inv(BS.bones[b.parent].restG),b.restG):b.restG;}
     BS.finishTails(boneBase);rep.bones=boneIds.length;
@@ -18461,6 +18479,9 @@ async function importFBX(buf,fname,extra){
   /* materials + textures */
   const files=new Map(),stems=new Map();
   (extra||[]).forEach(f=>{files.set(baseName(f.name).toLowerCase(),f);const s=stem(f.name);if(!stems.has(s))stems.set(s,f);});
+  function findFile(nme){let bn=baseName(nme).toLowerCase();let f=files.get(bn);if(f)return f;try{f=files.get(decodeURIComponent(bn));if(f)return f;}catch(e){}
+    f=stems.get(stem(nme));if(f)return f;const n=normN(nme);if(!n)return null;const arr=extra||[];f=arr.find(x=>normN(x.name)===n);if(f)return f;
+    if(n.length>=5)f=arr.find(x=>{const m=normN(x.name);return m.length>=5&&(m.includes(n)||n.includes(m));});return f||null;}
   const EXC=/normal|bump|spec|emis|ambient|occl|\bao\b|rough|metal|opac|transp|displac|reflect|shin|height|gloss/i,INC=/diffuse|base.?color|color.?map|albedo|texmap_diffuse|^color$|^tex_color/i;
   function texOf(matId){
     const list=(inn.get(matId)||[]).filter(e=>O.has(e.child)&&O.get(e.child).type==='Texture');
@@ -18472,7 +18493,7 @@ async function importFBX(buf,fname,extra){
       if(c&&c.props[0]){const raw=c.props[0];if(raw instanceof Uint8Array&&raw.length>16)bytes=raw;else if(typeof raw==='string'&&raw.length>16){try{const bs=atob(raw);bytes=new Uint8Array(bs.length);for(let i=0;i<bs.length;i++)bytes[i]=bs.charCodeAt(i);}catch(e){}}}
       if(bytes)return {bytes,name:(kid(v.node,'RelativeFilename')||kid(v.node,'FileName')||{props:[v.name]}).props[0]};}
     const cand=[kid(tex.node,'RelativeFilename'),kid(tex.node,'FileName'),...vids.map(v=>kid(v.node,'RelativeFilename')),...vids.map(v=>kid(v.node,'FileName'))].filter(Boolean).map(n=>n.props[0]).filter(Boolean);
-    for(const nme of cand){const f=files.get(baseName(nme).toLowerCase())||stems.get(stem(nme));if(f)return {file:f,name:nme};}
+    for(const nme of cand){const f=findFile(nme);if(f)return {file:f,name:nme};}
     return {missing:cand.length?baseName(cand[0]):tex.name};}
   const sniff=b=>{if(b[0]===0x89&&b[1]===0x50)return 'image/png';if(b[0]===0xFF&&b[1]===0xD8)return 'image/jpeg';if(b[0]===0x52&&b[1]===0x49&&b[8]===0x57)return 'image/webp';if(b[0]===0x47&&b[1]===0x49)return 'image/gif';if(b[0]===0x42&&b[1]===0x4D)return 'image/bmp';if(b[0]===0x44&&b[1]===0x44&&b[2]===0x53)return 'dds';if((b[0]===0x49&&b[1]===0x49&&b[2]===0x2A)||(b[0]===0x4D&&b[1]===0x4D&&b[3]===0x2A))return 'tiff';return null;};
   const toDataURL=blob=>new Promise((res,rej)=>{const fr=new FileReader();fr.onload=()=>res(fr.result);fr.onerror=rej;fr.readAsDataURL(blob);});
@@ -18494,27 +18515,26 @@ async function importFBX(buf,fname,extra){
     if(mime==='dds'||mime==='tiff')throw new Error((mime==='dds'?'DDS':'TIFF')+' is not decodable in browsers - convert to PNG/JPG');
     return toDataURL(new Blob([bytes],{type:mime||'image/png'}));}
   const texCache=new Map();
+  async function assignTo(obj,src){const url=await toURL(src);await new Promise((res,rej)=>{const img=new Image();img.onload=()=>{try{applyTextureToObjectFromImage(obj,img,url);setWrap(obj,img.width,img.height);try{setShadingMode('MATERIAL');}catch(e){}obj.colorHex='#ffffff';try{obj.colorRgb=hexToRgb('#ffffff');}catch(e){}state.needsRender=true;res();}catch(e){rej(e);}};img.onerror=()=>rej(new Error('browser could not decode image'));img.src=url;});}
+  const pending=[];window.__fbxPending=pending;
   async function applyTexture(obj,tex,guess){
     let src;if(guess)src=guess;else if(texCache.has(tex.id))src=texCache.get(tex.id);else{src=imageSource(tex);texCache.set(tex.id,src);}
     if(src.missing){rep.texMissing.push(src.missing);pending.push({obj,names:[src.missing]});return;}
-    try{const url=await toURL(src);
-      await new Promise((res,rej)=>{const img=new Image();img.onload=()=>{try{applyTextureToObjectFromImage(obj,img,url);setWrap(obj,img.width,img.height);try{setShadingMode('MATERIAL');state.needsRender=true;}catch(e){}rep.texOK++;rep.texList.push(obj.name+' <- '+(src.name?baseName(src.name):'embedded')+(src.guessed?' (guessed by name)':''));res();}catch(e){rej(e);}};img.onerror=()=>rej(new Error('browser could not decode image'));img.src=url;});
-    }catch(e){rep.texBad.push((src.name?baseName(src.name):(tex?tex.name:'?'))+' ('+e.message+')');}}
-
+    try{await assignTo(obj,src);obj.__fbxTex=src.name?baseName(src.name):'embedded';rep.texOK++;rep.texList.push(obj.name+' <- '+obj.__fbxTex+(src.guessed?' (guessed by name)':''));}
+    catch(e){rep.texBad.push((src.name?baseName(src.name):(tex?tex.name:'?'))+' ('+e.message+')');}}
   const GOOD=/base.?colou?r|diffuse|albedo|colou?r|_d\b|_bc\b|_col\b/i,BAD=/normal|_n\b|bump|spec|emis|ambient|occl|_ao\b|rough|metal|opac|alpha|displac|height|gloss|orm|mask/i;
-  function guessTex(matName,modelName){const imgs=(extra||[]);if(!imgs.length)return null;
-    const mn=(matName||'').toLowerCase(),mo=(modelName||'').toLowerCase();const cand=imgs.filter(f=>!BAD.test(baseName(f.name)));
-    const f=cand.find(x=>mn&&stem(x.name).includes(mn)&&GOOD.test(x.name))||cand.find(x=>mn&&stem(x.name).includes(mn))||cand.find(x=>mo&&stem(x.name).includes(mo))||cand.find(x=>GOOD.test(baseName(x.name)))||(cand.length===1?cand[0]:null);
+  const totalMats=[...O.values()].filter(o=>o.type==='Material').length;
+  function guessTex(matName){const imgs=(extra||[]);if(!imgs.length)return null;
+    const mn=(matName||'').toLowerCase().replace(/[^a-z0-9]/g,'');const cand=imgs.filter(f=>!BAD.test(baseName(f.name)));const one=totalMats<=1;
+    const f=cand.find(x=>mn.length>=3&&normN(x.name).includes(mn)&&GOOD.test(x.name))||cand.find(x=>mn.length>=3&&normN(x.name).includes(mn))||(one?(cand.find(x=>GOOD.test(baseName(x.name)))||(cand.length===1?cand[0]:null)):null);
     return f?{file:f,name:f.name,guessed:true}:null;}
+
   /* build scene objects */
   pushUndoSnapshot();
-  const pendingLocal=[];const pending=pendingLocal;
-  window.__fbxPending=pending;
   const created=[];
   const perModel=new Map();buckets.forEach(b=>perModel.set(b.ms.model.id,(perModel.get(b.ms.model.id)||0)+1));
   for(const b of buckets){
     const P=new Float32Array(b.P.length);for(let i=0;i<P.length;i+=3){P[i]=b.P[i]*sf-sf*cx;P[i+1]=b.P[i+1]*sf-sf*cy;P[i+2]=b.P[i+2]*sf-sf*cz;}
-    const U=b.hasU?new Float32Array(b.U):new Float32Array(0);if(!b.hasU)rep.noUV++;
     const N=b.hasN?new Float32Array(b.N):recomputeNormals(P);
     const matId=b.key>=0?b.ms.mats[b.key]:undefined;const mat=matId!==undefined?O.get(matId):null;
     let hex='#b8b8b8',tex=null,alpha=1;
@@ -18522,7 +18542,9 @@ async function importFBX(buf,fname,extra){
       if(col&&col.length>=3)hex='#'+col.slice(0,3).map(v=>Math.round(Math.max(0,Math.min(1,v))*255).toString(16).padStart(2,'0')).join('');
       if(mp.Opacity)alpha=mp.Opacity[0];else if(mp.TransparencyFactor)alpha=1-mp.TransparencyFactor[0];
       tex=texOf(mat.id);}
-    const guess=tex?null:guessTex(mat&&mat.name,b.ms.model.name);
+    const guess=tex?null:guessTex(mat&&mat.name);
+    let U;{let li=0;if(tex&&b.LUs.length>1){const want=(tex.P.UVSet&&tex.P.UVSet[0])||(kid(tex.node,'UVSet')?kid(tex.node,'UVSet').props[0]:'');const fi=b.LUs.findIndex(L=>L.name&&L.name===want);if(fi>=0)li=fi;}
+      if(b.hasU)U=new Float32Array(b.Us[li]);else{U=new Float32Array(0);rep.noUV++;}}
     let nm=b.ms.model.name||fname;if(perModel.get(b.ms.model.id)>1)nm+='.'+((mat&&mat.name)||('mat'+b.key));
     const obj=createSceneObject(nm,P,N,U,(tex||guess)?'#ffffff':hex,'MESH');
     if(alpha<0.99)obj.alphaCut=0.4;
@@ -18531,13 +18553,13 @@ async function importFBX(buf,fname,extra){
     if(!b.skinned&&boneIds.length&&window.BS&&BS.autoBind&&rep.skinnedMeshes===0){try{if(!BS.autoBind(obj))rep.autoBound++;}catch(e){}}
     if(tex)await applyTexture(obj,tex);else if(guess){rep.guessed.push(obj.name);await applyTexture(obj,null,guess);}
   }
-  if(boneIds.length&&window.BS){try{BS.update();}catch(e){rep.warnings.push('bone update: '+e.message);}try{BS.openPanel();}catch(e){}}
+  if(boneIds.length&&window.BS){try{BS.update();}catch(e){rep.warnings.push('bone update: '+e.message);}try{BS.openPanel();}catch(e){}if(window.RIG&&RIG.redraw)RIG.redraw();}
   try{fitViewportFull();}catch(e){}
   window.__fbxReport=rep;console.log('FBX import',rep);
   const bits=[fname+': '+rep.meshes+' mesh part(s), '+rep.tris.toLocaleString()+' tris'];
   if(rep.bones)bits.push(rep.bones+' bones'+(rep.skinnedMeshes?' ('+rep.skinnedMeshes+' skinned)':' (no skin weights found)'));
   if(rep.texOK)bits.push(rep.texOK+' texture(s) applied');
-  if(rep.texMissing.length){const u=[...new Set(rep.texMissing)];bits.push('MISSING textures: '+u.slice(0,4).join(', ')+(u.length>4?' +'+(u.length-4)+' more':'')+' - use File > Import FBX again (or drop the image files on the viewport) to attach them');}
+  if(rep.texMissing.length){const u=[...new Set(rep.texMissing)];bits.push('MISSING textures: '+u.slice(0,4).join(', ')+(u.length>4?' +'+(u.length-4)+' more':'')+' - see the report box');}
   if(rep.texBad.length)bits.push('texture problem: '+rep.texBad.slice(0,2).join('; '));
   if(rep.noUV)bits.push(rep.noUV+' part(s) without UVs');
   if(rep.noWeights)bits.push(rep.noWeights+' unweighted vertices');
@@ -18546,35 +18568,53 @@ async function importFBX(buf,fname,extra){
     const texAll=[...O.values()].filter(o=>o.type==='Texture').map(x=>{let s=texCache.get(x.id);if(!s){s=imageSource(x);texCache.set(x.id,s);}return '  '+x.name+'  ->  '+(s.bytes?'embedded in FBX':s.file?'found: '+baseName(s.name):'NOT FOUND: '+s.missing);});
     const L=['FBX IMPORT REPORT: '+fname,'FBX format: '+(bin?'binary':'ASCII')+' v'+(doc.version||'?')+'   up-axis: '+(upAx===2?'Z':'Y'),
       'Models: '+models.length+'   mesh parts built: '+rep.meshes+'   triangles: '+rep.tris,
-      'Materials: '+[...O.values()].filter(o=>o.type==='Material').length+'   Texture nodes: '+texAll.length+'   image files supplied: '+(extra||[]).length,
+      'Materials: '+totalMats+'   Texture nodes: '+texAll.length+'   image files supplied: '+(extra||[]).length,
       'Skin clusters: '+clusters.length+'   bones created: '+rep.bones+'   skinned meshes: '+rep.skinnedMeshes+(rep.autoBound?'   auto-weighted: '+rep.autoBound:''),
+      (boneIds.length?'Skeleton fit % ('+Object.keys(fitInfo).filter(k=>k!=='chosen').map(k=>k+'='+fitInfo[k]).join(', ')+') -> using '+(meshOpt?'node':'bind')+' mesh matrix + '+(boneMode==='tl'?'bind-pose':'node-pose')+' bones':'No skeleton'),
       'Textures applied: '+rep.texOK+(rep.guessed.length?'   (guessed by filename: '+rep.guessed.length+')':''),'','Texture lookup:'].concat(texAll.length?texAll:['  (this FBX has no texture nodes)']);
     if((extra||[]).length)L.push('','Image files provided:','  '+extra.map(f=>baseName(f.name)).join(', '));
-    if(rep.texBad.length)L.push('','Texture errors:').push&&rep.texBad.forEach(x=>L.push('  '+x));
-    if(rep.warnings.length)L.push('','Warnings:').push&&rep.warnings.forEach(x=>L.push('  '+x));
+    if(rep.texBad.length){L.push('','Texture errors:');rep.texBad.forEach(x=>L.push('  '+x));}
+    if(rep.warnings.length){L.push('','Warnings:');rep.warnings.forEach(x=>L.push('  '+x));}
     if(!rep.bones)L.push('','No bones found in this file (no LimbNode models or skin clusters).');
     else if(!rep.skinnedMeshes)L.push('','Bones found but no skin weights - meshes were auto-weighted to nearest bones.');
     const old=document.getElementById('fbx-report');if(old)old.remove();
     const d=document.createElement('div');d.id='fbx-report';d.style.cssText='position:fixed;right:12px;bottom:34px;width:470px;max-width:92vw;max-height:55vh;overflow:auto;background:#222f;color:#ddd;border:1px solid #111;border-radius:5px;z-index:99998;font:11px Consolas,monospace;box-shadow:0 8px 30px #000a';
     d.innerHTML='<div style="display:flex;justify-content:space-between;padding:5px 8px;background:#2d2d2d;position:sticky;top:0"><b>FBX Import Report</b><span style="cursor:pointer" onclick="this.parentNode.parentNode.remove()">&#10005;</span></div><pre style="margin:0;padding:8px;white-space:pre-wrap;user-select:text"></pre>';
-    d.querySelector('pre').textContent=L.join('\n');document.body.appendChild(d);
+    d.querySelector('pre').textContent=L.join('\n');
+    const choices=[];const seen=new Set();
+    [...O.values()].filter(o=>o.type==='Texture').forEach(x=>{const s=texCache.get(x.id)||imageSource(x);if(s.bytes||s.file){const lb=baseName(s.name||x.name);if(!seen.has(lb)){seen.add(lb);choices.push({label:lb,src:s.bytes?{bytes:s.bytes,name:s.name||x.name}:s});}}});
+    (extra||[]).forEach(f=>{const lb=baseName(f.name);if(!seen.has(lb)){seen.add(lb);choices.push({label:lb,src:{file:f,name:f.name}});}});
+    if(choices.length&&created.length){
+      const sec=document.createElement('div');sec.style.cssText='padding:6px 8px;border-top:1px solid #111';
+      const hd=document.createElement('div');hd.style.cssText='margin-bottom:4px;font-weight:bold';hd.textContent='Assign texture to each part (fix wrong/missing textures):';sec.appendChild(hd);
+      created.slice(0,60).forEach(obj=>{const row=document.createElement('div');row.style.cssText='display:flex;gap:6px;margin:3px 0;align-items:center';
+        const lab=document.createElement('span');lab.style.cssText='flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap';lab.textContent=obj.name;lab.title=obj.name;
+        const sel=document.createElement('select');sel.style.cssText='max-width:200px;background:#333;color:#eee;border:1px solid #111';
+        sel.add(new Option('(no texture / keep)',''));choices.forEach((c,i)=>sel.add(new Option(c.label,String(i))));
+        const cur=choices.findIndex(c=>c.label===obj.__fbxTex);if(cur>=0)sel.value=String(cur);
+        sel.onchange=async()=>{if(sel.value==='')return;try{await assignTo(obj,choices[+sel.value].src);obj.__fbxTex=choices[+sel.value].label;toast('Applied '+choices[+sel.value].label+' to '+obj.name);}catch(e){toast('Texture error: '+e.message);}};
+        row.appendChild(lab);row.appendChild(sel);sec.appendChild(row);});
+      d.appendChild(sec);}
+    document.body.appendChild(d);
   }catch(e){console.warn('report',e);}
   return rep;
 }
 function setWrap(obj,w,h){try{const p2=(w&(w-1))===0&&(h&(h-1))===0;const w2=(typeof WebGL2RenderingContext!=='undefined'&&gl instanceof WebGL2RenderingContext);
   if(p2||w2){gl.bindTexture(gl.TEXTURE_2D,obj.texture);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.REPEAT);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.REPEAT);}}catch(e){}}
 
-/* ---------- attach textures later (images only) ---------- */
+/* ---------- attach textures later ---------- */
 async function attachImages(files){
   const pend=window.__fbxPending||[];let ok=0;
   for(const f of files){const key=baseName(f.name).toLowerCase(),st=stem(f.name);
     for(const p of pend.slice()){if(!p.names.some(n=>baseName(n).toLowerCase()===key||stem(n)===st))continue;
-      try{const bytes=new Uint8Array(await f.arrayBuffer());let url;const mime=sniff(bytes);
-        if(!mime&&/\.tga$/i.test(f.name))url=tgaURL(bytes);else url=await toDataURL(new Blob([bytes],{type:mime||'image/png'}));
+      try{const bytes=new Uint8Array(await f.arrayBuffer());let url;const mime=sniff2(bytes);
+        if(!mime&&/\.tga$/i.test(f.name)){const t=document.createElement('canvas');url=null;throw new Error('TGA: import the FBX together with it');}
+        url=await new Promise((res,rej)=>{const fr=new FileReader();fr.onload=()=>res(fr.result);fr.onerror=rej;fr.readAsDataURL(new Blob([bytes],{type:mime||'image/png'}));});
         await new Promise((res,rej)=>{const img=new Image();img.onload=()=>{applyTextureToObjectFromImage(p.obj,img,url);setWrap(p.obj,img.width,img.height);res();};img.onerror=()=>rej(new Error('decode failed'));img.src=url;});
         pend.splice(pend.indexOf(p),1);ok++;}catch(e){toast('Texture '+f.name+': '+e.message);}}}
   toast(ok?('Attached '+ok+' texture(s)'+(pend.length?'; '+pend.length+' still missing':'')):'No pending FBX texture matches those file names');
 }
+function sniff2(b){if(b[0]===0x89&&b[1]===0x50)return 'image/png';if(b[0]===0xFF&&b[1]===0xD8)return 'image/jpeg';if(b[0]===0x52&&b[1]===0x49)return 'image/webp';if(b[0]===0x47&&b[1]===0x49)return 'image/gif';if(b[0]===0x42&&b[1]===0x4D)return 'image/bmp';return null;}
 
 /* ---------- UI hooks ---------- */
 const IMG=/\.(png|jpe?g|webp|gif|bmp|tga|dds|tiff?)$/i;
@@ -18583,22 +18623,191 @@ async function handleFiles(list){
   for(const f of [...list]){
     if(/\.zip$/i.test(f.name)){try{const z=unzip(await f.arrayBuffer());files.push(...z);toast('Opened '+f.name+': '+z.length+' file(s) inside');}catch(err){toast('ZIP error: '+err.message);return;}}
     else files.push(f);}
-  const fbxAll=files.filter(f=>/\.fbx$/i.test(f.name)).sort((a,b)=>a.name.localeCompare(b.name));
-  const fbx=fbxAll[0];
-  if(!fbx&&files.some(f=>/\.(obj|glb|gltf)$/i.test(f.name))){toast('This ZIP has no .fbx - download the FBX format from Sketchfab, or use Import OBJ/GLB');return;}
-  if(!fbx){if(files.some(f=>IMG.test(f.name)))return attachImages(files.filter(f=>IMG.test(f.name)));toast('Select a .fbx file (optionally together with its texture images)');return;}
+  const fbx=files.filter(f=>/\.fbx$/i.test(f.name)).sort((a,b)=>a.name.localeCompare(b.name))[0];
+  if(!fbx){
+    if(files.some(f=>/\.(obj|glb|gltf)$/i.test(f.name))){toast('This ZIP has no .fbx - download the FBX format from Sketchfab, or use Import OBJ/GLB');return;}
+    if(files.some(f=>IMG.test(f.name)))return attachImages(files.filter(f=>IMG.test(f.name)));
+    toast('Select a .fbx or .zip (optionally together with its texture images)');return;}
   toast('Importing '+fbx.name+' ...');
-  try{const buf=await fbx.arrayBuffer();await new Promise(r=>setTimeout(r,30));await importFBX(buf,fbx.name.replace(/\.fbx$/i,''),files.filter(f=>IMG.test(f.name)));}
+  try{const buf=await fbx.arrayBuffer();await new Promise(r=>setTimeout(r,30));await importFBX(buf,baseName(fbx.name).replace(/\.fbx$/i,''),files.filter(f=>IMG.test(f.name)));}
   catch(err){console.error(err);toast('FBX import failed: '+err.message);}
 }
 window.triggerFBXImport=function(){const i=document.createElement('input');i.type='file';i.multiple=true;i.accept='.fbx,.zip,.png,.jpg,.jpeg,.webp,.gif,.bmp,.tga';i.onchange=()=>handleFiles(i.files);i.click();};
 window.importFBXFiles=handleFiles;
-window.__fbxImporter={importFBX,parseBinary,parseAscii,inflate};
-if(typeof window!=='undefined'&&window.addEventListener){
+window.__fbxImporter={unzip,importFBX,parseBinary,parseAscii,inflate};
+if(window.addEventListener){
   window.addEventListener('dragover',e=>{if(e.dataTransfer&&[...e.dataTransfer.types].includes('Files'))e.preventDefault();});
   window.addEventListener('drop',e=>{const fl=e.dataTransfer&&e.dataTransfer.files;if(!fl||!fl.length)return;const a=[...fl];
     if(a.some(f=>/\.(fbx|zip)$/i.test(f.name))||(a.every(f=>IMG.test(f.name))&&(window.__fbxPending||[]).length)){e.preventDefault();handleFiles(a);}});
 }
+})();
+</script>
+
+
+<script>
+/* ===== Add-on: Blender-style curved rotation gizmo (objects + bones) and nicer move/scale gizmos ===== */
+(function(){
+'use strict';
+const $=id=>document.getElementById(id);
+const D2R=Math.PI/180,R2D=180/Math.PI;
+const COL={X:['#ff3352','#ff9aa8'],Y:['#8bdc00','#c9f56e'],Z:['#2890ff','#97c8ff']};
+const AXV={X:[1,0,0],Y:[0,1,0],Z:[0,0,1]};
+const PL={X:[[0,1,0],[0,0,1]],Y:[[0,0,1],[1,0,0]],Z:[[1,0,0],[0,1,0]]};
+const vsub=(a,b)=>[a[0]-b[0],a[1]-b[1],a[2]-b[2]],vdot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
+const vnorm=a=>{const l=Math.hypot(a[0],a[1],a[2])||1;return [a[0]/l,a[1]/l,a[2]/l];};
+const RPX=82;
+function viewData(){const aspect=Math.max(0.1,canvas.width/Math.max(1,canvas.height));return getViewProjMatrix(aspect);}
+function setup(o,vp,w,h,vd){
+  const c=projectWorldToScreen(o,vp,w,h);if(!c)return null;
+  const rt=vd.right||getCameraBasis().right;
+  const p1=projectWorldToScreen([o[0]+rt[0],o[1]+rt[1],o[2]+rt[2]],vp,w,h);if(!p1)return null;
+  const ppu=Math.hypot(p1.sx-c.sx,p1.sy-c.sy);if(ppu<1e-4)return null;
+  const R=RPX/ppu;
+  const eye=vd.eye||getCameraBasis().eye;
+  const fw=vd.forward||getCameraBasis().forward;
+  const toEye=state.isOrtho?[-fw[0],-fw[1],-fw[2]]:vnorm(vsub(eye,o));
+  return {o,c,R,toEye,vp,w,h,fw};
+}
+function ringPts(S,axis){const [u,v]=PL[axis];const out=[];const N=96;
+  for(let i=0;i<=N;i++){const t=i/N*2*Math.PI,cs=Math.cos(t),sn=Math.sin(t);
+    const dx=cs*u[0]+sn*v[0],dy=cs*u[1]+sn*v[1],dz=cs*u[2]+sn*v[2];
+    const p=projectWorldToScreen([S.o[0]+S.R*dx,S.o[1]+S.R*dy,S.o[2]+S.R*dz],S.vp,S.w,S.h);
+    out.push({p,front:(dx*S.toEye[0]+dy*S.toEye[1]+dz*S.toEye[2])>=-0.02});}
+  return out;}
+function ringHit(S,sx,sy){
+  let best=null,bd=9;
+  ['X','Y','Z'].forEach(ax=>{const pts=ringPts(S,ax);
+    for(let i=0;i<pts.length-1;i++){const a=pts[i],b=pts[i+1];if(!a.p||!b.p||!(a.front&&b.front))continue;
+      const d=distToSegment2D(sx,sy,a.p.sx,a.p.sy,b.p.sx,b.p.sy);if(d<bd){bd=d;best=ax;}}});
+  if(best)return best;
+  const dv=Math.abs(Math.hypot(sx-S.c.sx,sy-S.c.sy)-RPX*1.2);if(dv<8)return 'V';
+  return null;}
+function drawRings(ctx,S,hover,drag){
+  ctx.save();ctx.lineCap='round';
+  ctx.beginPath();ctx.arc(S.c.sx,S.c.sy,RPX,0,Math.PI*2);ctx.fillStyle='rgba(255,255,255,0.045)';ctx.fill();
+  const vAct=hover==='V'||(drag&&drag.axis==='V');
+  ctx.beginPath();ctx.arc(S.c.sx,S.c.sy,RPX*1.2,0,Math.PI*2);
+  ctx.strokeStyle=vAct?'#ffffff':'rgba(215,215,215,0.8)';ctx.lineWidth=vAct?3.2:2.2;ctx.stroke();
+  ['X','Y','Z'].forEach(ax=>{
+    const pts=ringPts(S,ax);const act=hover===ax||(drag&&drag.axis===ax);
+    [false,true].forEach(frontPass=>{
+      ctx.beginPath();let pen=false;
+      for(let i=0;i<pts.length;i++){const a=pts[i];if(!a.p||a.front!==frontPass){pen=false;continue;}
+        if(!pen){ctx.moveTo(a.p.sx,a.p.sy);pen=true;}else ctx.lineTo(a.p.sx,a.p.sy);}
+      ctx.strokeStyle=frontPass&&act?COL[ax][1]:COL[ax][0];
+      ctx.globalAlpha=frontPass?1:0.16;ctx.lineWidth=frontPass?(act?4.2:3):1.4;ctx.stroke();ctx.globalAlpha=1;});});
+  if(drag&&drag.tot!=null&&drag.a0!=null){
+    const col=drag.axis==='V'?'#dddddd':COL[drag.axis][0];
+    ctx.beginPath();ctx.moveTo(S.c.sx,S.c.sy);ctx.arc(S.c.sx,S.c.sy,RPX,drag.a0,drag.a0+drag.tot,drag.tot<0);ctx.closePath();
+    ctx.globalAlpha=0.38;ctx.fillStyle=col;ctx.fill();ctx.globalAlpha=1;
+    ctx.strokeStyle=col;ctx.lineWidth=1.5;ctx.stroke();
+    const a1=drag.a0+drag.tot;ctx.beginPath();ctx.moveTo(S.c.sx,S.c.sy);ctx.lineTo(S.c.sx+Math.cos(drag.a0)*RPX*1.25,S.c.sy+Math.sin(drag.a0)*RPX*1.25);ctx.setLineDash([4,4]);ctx.strokeStyle='rgba(255,255,255,.55)';ctx.stroke();ctx.setLineDash([]);
+    ctx.font='bold 13px Segoe UI, sans-serif';ctx.fillStyle='#fff';ctx.strokeStyle='rgba(0,0,0,.85)';ctx.lineWidth=3;
+    const txt=(drag.deg>=0?'+':'')+drag.deg.toFixed(1)+'\u00B0';const tx=S.c.sx+Math.cos(a1)*RPX*1.4+6,ty=S.c.sy+Math.sin(a1)*RPX*1.4;ctx.strokeText(txt,tx,ty);ctx.fillText(txt,tx,ty);}
+  ctx.beginPath();ctx.arc(S.c.sx,S.c.sy,3.2,0,Math.PI*2);ctx.fillStyle='#f2f2f2';ctx.fill();
+  ctx.restore();}
+
+/* ---------- OBJECT gizmo ---------- */
+const _hit=window.hitTestTransformGizmo,_draw=window.drawTransformGizmoOverlay;
+window.hitTestTransformGizmo=function(sx,sy,vp,w,h){
+  const g=getTransformGizmoScreenData(vp,w,h);
+  if(g&&g.tool==='ROTATE'){const S=setup(g.origin,vp,w,h,viewData());return S?ringHit(S,sx,sy):null;}
+  return _hit.apply(this,arguments);};
+function dragInfoObj(S){const d=state.activeGizmoDrag;if(!d||d.tool!=='ROTATE'||d._tot==null)return null;
+  const a0=Math.atan2(d.startY-S.c.sy,d.startX-S.c.sx);
+  const ax=d.axis==='V'?S.toEye:AXV[d.axis];const s=d.axis==='V'?1:(vdot(ax,S.toEye)>=0?1:-1);
+  return {axis:d.axis,a0,tot:d._tot,deg:-d._tot*s*R2D};}
+window.drawTransformGizmoOverlay=function(vp,w,h){
+  const g=getTransformGizmoScreenData(vp,w,h);
+  if(g&&g.tool==='ROTATE'){goCtx.clearRect(0,0,w,h);const S=setup(g.origin,vp,w,h,viewData());if(S)drawRings(goCtx,S,state.hoveredGizmoAxis,dragInfoObj(S));return;}
+  if(g&&(g.tool==='MOVE'||g.tool==='SELECT'||g.tool==='SCALE')){drawArrows(goCtx,g,w,h);return;}
+  return _draw.apply(this,arguments);};
+function drawArrows(ctx,g,w,h){
+  ctx.clearRect(0,0,w,h);
+  const hv=state.hoveredGizmoAxis,dr=state.activeGizmoDrag;
+  [['X',g.px],['Y',g.py],['Z',g.pz]].forEach(([k,pt])=>{
+    const act=hv===k||(dr&&dr.axis===k);const col=act?COL[k][1]:COL[k][0];
+    const dx=pt.sx-g.p0.sx,dy=pt.sy-g.p0.sy,L=Math.hypot(dx,dy)||1,ux=dx/L,uy=dy/L;
+    const head=g.tool==='SCALE'?0:Math.min(18,L*0.28);
+    const ex=pt.sx-ux*head,ey=pt.sy-uy*head;
+    ctx.save();ctx.lineCap='round';ctx.strokeStyle=col;ctx.fillStyle=col;ctx.lineWidth=act?4:3;
+    ctx.beginPath();ctx.moveTo(g.p0.sx,g.p0.sy);ctx.lineTo(g.tool==='SCALE'?pt.sx-ux*5:ex,g.tool==='SCALE'?pt.sy-uy*5:ey);ctx.stroke();
+    if(g.tool==='SCALE'){ctx.fillRect(pt.sx-6,pt.sy-6,12,12);}
+    else{const nx=-uy,ny=ux,wd=head*0.38;ctx.beginPath();ctx.moveTo(pt.sx,pt.sy);ctx.lineTo(ex+nx*wd,ey+ny*wd);ctx.lineTo(ex-nx*wd,ey-ny*wd);ctx.closePath();ctx.fill();}
+    ctx.restore();});
+  ctx.beginPath();ctx.arc(g.p0.sx,g.p0.sy,5,0,Math.PI*2);ctx.fillStyle=hv==='ALL'?'#ffd166':'#f0f0f0';ctx.fill();}
+const _agd=window.applyGizmoDrag;
+window.applyGizmoDrag=function(sx,sy){
+  const d=state.activeGizmoDrag;
+  if(d&&d.tool==='ROTATE'&&d.axis==='V'&&window.XF&&XF.R3){
+    const obj=state.objects.find(o=>o.id===d.objId);if(!obj)return;const vd=viewData();const W=gizmoOverlayCanvas.width,H=gizmoOverlayCanvas.height;
+    const p0=projectWorldToScreen(d.origin,vd.viewProj,W,H);if(!p0)return;
+    const a=Math.atan2(sy-p0.sy,sx-p0.sx);if(d._pa==null){d._pa=Math.atan2(d.startY-p0.sy,d.startX-p0.sx);d._tot=0;d._pe=d.origTransform.rot.slice();}
+    let da=a-d._pa;while(da>Math.PI)da-=2*Math.PI;while(da<-Math.PI)da+=2*Math.PI;d._tot+=da;d._pa=a;
+    let ccw=-d._tot;if(state.snapEnabled)ccw=Math.round(ccw/(15*D2R))*15*D2R;
+    const ax=[-vd.forward[0],-vd.forward[1],-vd.forward[2]];
+    const Rn=XF.mm3(XF.axisAngle3(ax,ccw),XF.R3(d.origTransform.rot));d._pe=XF.euler3(Rn,d._pe);obj.rot=d._pe;
+    if(window.syncPropsFromSelected)syncPropsFromSelected();if(window.syncNPanelFromSelected)syncNPanelFromSelected();state.needsRender=true;return;}
+  return _agd.apply(this,arguments);};
+
+/* ---------- BONE gizmo (Pose mode, bone selected) ---------- */
+const BG={drag:null,hover:null,cv:null,key:''};
+function lin(m){const o=new Float64Array(m);o[12]=o[13]=o[14]=0;o[3]=o[7]=o[11]=0;o[15]=1;return o;}
+function mmul(a,b){const o=new Float64Array(16);for(let c=0;c<4;c++)for(let r=0;r<4;r++){let s=0;for(let k=0;k<4;k++)s+=a[k*4+r]*b[c*4+k];o[c*4+r]=s;}return o;}
+function eulerM(rx,ry,rz){const cx=Math.cos(rx*D2R),sx=Math.sin(rx*D2R),cy=Math.cos(ry*D2R),sy=Math.sin(ry*D2R),cz=Math.cos(rz*D2R),sz=Math.sin(rz*D2R);
+  const X=new Float64Array([1,0,0,0,0,cx,sx,0,0,-sx,cx,0,0,0,0,1]),Y=new Float64Array([cy,0,-sy,0,0,1,0,0,sy,0,cy,0,0,0,0,1]),Z=new Float64Array([cz,sz,0,0,-sz,cz,0,0,0,0,1,0,0,0,0,1]);return mmul(Z,mmul(Y,X));}
+function selBone(){
+  if(!window.RIG||!window.BS||RIG.mode!=='POSE'||RIG.modal||state.interactionMode==='SCULPT')return -1;
+  const i=BS.sel;const b=BS.bones[i];if(i<0||!b||b.removed||b.hide)return -1;if(RIG.sel&&!RIG.sel.has(i))return -1;return i;}
+function ensureCv(){if(BG.cv)return BG.cv;const cc=$('canvas-container');if(!cc)return null;const c=document.createElement('canvas');c.id='bgz-canvas';
+  c.style.cssText='position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:9';cc.insertBefore(c,$('vp-overlay-info')||null);BG.cv=c;return c;}
+function boneSetup(i,w,h){const vd=viewData();return setup(RIG.worldHT(i).h,vd.viewProj,w,h,vd);}
+function boneFrame(){
+  requestAnimationFrame(boneFrame);
+  const gc=$('gizmo-overlay-canvas');if(!gc)return;const c=ensureCv();if(!c)return;
+  const r=gc.getBoundingClientRect(),w=Math.round(r.width),h=Math.round(r.height);if(w<4||h<4)return;
+  const i=selBone();
+  if(i<0){if(BG.key){c.getContext('2d').clearRect(0,0,c.width,c.height);BG.key='';}return;}
+  if(c.width!==w||c.height!==h){c.width=w;c.height=h;BG.key='';}
+  const S=boneSetup(i,w,h);if(!S)return;
+  const dr=BG.drag?{axis:BG.drag.axis,a0:BG.drag.a0,tot:BG.drag.total,deg:BG.drag.deg||0}:null;
+  const key=[Array.prototype.join.call(S.vp,','),i,BS.ver,BG.hover,dr?dr.tot:'',w,h].join('|');
+  if(key===BG.key)return;BG.key=key;
+  const x=c.getContext('2d');x.clearRect(0,0,w,h);drawRings(x,S,BG.hover,dr);}
+requestAnimationFrame(boneFrame);
+function localPt(e){const r=$('gizmo-overlay-canvas').getBoundingClientRect();return {x:e.clientX-r.left,y:e.clientY-r.top,r};}
+function boneHit(e,i){const q=localPt(e);const S=boneSetup(i,q.r.width,q.r.height);return S?ringHit(S,q.x,q.y):null;}
+function beginBone(e,i,axis){
+  const b=BS.bones[i];if(RIG.push)RIG.push();const q=localPt(e);const S=boneSetup(i,q.r.width,q.r.height);
+  const piv={x:q.r.left+S.c.sx,y:q.r.top+S.c.sy};
+  BG.drag={i,axis,piv,R0:b.rotM?new Float64Array(b.rotM):eulerM(b.rot[0],b.rot[1],b.rot[2]),rot0:b.rot.slice(),rotM0:b.rotM?new Float64Array(b.rotM):null,loc0:(b.loc||[0,0,0]).slice(),
+    prevA:Math.atan2(e.clientY-piv.y,e.clientX-piv.x),total:0,a0:Math.atan2(e.clientY-piv.y,e.clientX-piv.x),deg:0};
+  BG.key='';const gc=$('gizmo-overlay-canvas');if(gc)gc.style.cursor='grabbing';}
+function applyBone(e){
+  const g=BG.drag;if(!g)return;const a=Math.atan2(e.clientY-g.piv.y,e.clientX-g.piv.x);let d=a-g.prevA;while(d>Math.PI)d-=2*Math.PI;while(d<-Math.PI)d+=2*Math.PI;g.total+=d;g.prevA=a;
+  let ang=g.total;if(e.ctrlKey)ang=Math.round(ang/(5*D2R))*5*D2R;
+  const cam=getCameraBasis();const axW=g.axis==='V'?cam.forward:AXV[g.axis];const th=vdot(axW,cam.forward)>=0?ang:-ang;
+  const Mi=BS.minv(lin(BS.worldM()));const f=axW;const axA=vnorm([Mi[0]*f[0]+Mi[4]*f[1]+Mi[8]*f[2],Mi[1]*f[0]+Mi[5]*f[1]+Mi[9]*f[2],Mi[2]*f[0]+Mi[6]*f[1]+Mi[10]*f[2]]);
+  BS.applyRotate(g.i,g.R0,axA,th);g.deg=th*R2D;
+  BS.update();if(RIG.redraw)RIG.redraw();if(RIG.refreshValues)RIG.refreshValues();state.needsRender=true;}
+function endBone(ok){const g=BG.drag;if(!g)return;
+  if(!ok){const b=BS.bones[g.i];b.rot=g.rot0.slice();b.rotM=g.rotM0;b.loc=g.loc0.slice();if(RIG.hist&&RIG.hist.length)RIG.hist.pop();BS.update();}
+  BG.drag=null;BG.key='';if(RIG.redraw)RIG.redraw();if(RIG.refresh)RIG.refresh();if(ok&&RIG.autoKey&&RIG.insertKey)RIG.insertKey(true);
+  const gc=$('gizmo-overlay-canvas');if(gc)gc.style.cursor='default';}
+const _rm=window.__rigMouse;
+window.__rigMouse=function(e){
+  if(e.button===0&&!e.altKey&&!e.shiftKey&&e.target===$('gizmo-overlay-canvas')){const i=selBone();if(i>=0){const hit=boneHit(e,i);if(hit){beginBone(e,i,hit);return true;}}}
+  const r=_rm?_rm(e):false;
+  if(r&&e.button===0&&window.RIG&&RIG.mode==='OBJECT'&&BS.sel>=0&&RIG.sel&&RIG.sel.has(BS.sel)&&BS.bones[BS.sel]&&!BS.bones[BS.sel].removed){try{RIG.setMode('POSE');}catch(_){}}
+  return r;};
+window.addEventListener('mousemove',e=>{
+  if(BG.drag){applyBone(e);e.stopImmediatePropagation();e.preventDefault();return;}
+  const i=selBone();if(i<0){BG.hover=null;return;}
+  if(e.target!==$('gizmo-overlay-canvas')){if(BG.hover){BG.hover=null;BG.key='';}return;}
+  const h=boneHit(e,i);if(h!==BG.hover){BG.hover=h;BG.key='';const gc=$('gizmo-overlay-canvas');if(gc&&!state.activeGizmoDrag)gc.style.cursor=h?'grab':'default';}},true);
+window.addEventListener('mouseup',e=>{if(BG.drag){endBone(true);e.stopImmediatePropagation();}},true);
+window.addEventListener('keydown',e=>{if(BG.drag&&e.key==='Escape'){endBone(false);e.stopImmediatePropagation();e.preventDefault();}},true);
+window.__bgz=BG;
 })();
 </script>
 
