@@ -1619,7 +1619,7 @@ window.__rwLock=false;
     <div class="dropdown-item" onclick="exportSceneOBJ()">Export Wavefront (.obj)</div>
     <div class="dropdown-item" onclick="exportSceneGLB()">Export glTF Binary (.glb)</div>
     <div class="dropdown-item" onclick="triggerGLBImport()">Import glTF Binary (.glb)</div>
-    <div class="dropdown-item" onclick="triggerFBXImport()">Import Autodesk FBX (.fbx / .zip + textures)</div>
+    <div class="dropdown-item" onclick="triggerModelImport()">Import FBX / Blender (.blend) / ZIP + textures</div>
     <div class="dropdown-sep"></div>
     <div class="dropdown-item" onclick="openAnimRender()">Render Animation (MP4/WebM)</div>
     <div class="dropdown-item" onclick="toggleShortcutSheet()">Keyboard Shortcuts <span class="shortcut-hint">F1</span></div>
@@ -10078,6 +10078,7 @@ function renderGL() {
 // direct / indirect clamping — following the Light Paths model of Cycles.
 // ============================================================================
 function cyclesWorkerBody() {
+  const hyp3 = (a, b, c) => Math.sqrt(a * a + b * b + c * c);
   const PI = Math.PI;
   const SRGB_TO_LINEAR = new Float32Array(256);
   for (let i = 0; i < 256; i++) { const c = i / 255; SRGB_TO_LINEAR[i] = c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); }
@@ -10086,6 +10087,26 @@ function cyclesWorkerBody() {
   function rnd() { // xorshift32
     rngS ^= rngS << 13; rngS ^= rngS >>> 17; rngS ^= rngS << 5;
     return ((rngS >>> 0) / 4294967296);
+  }
+  // ---- low-discrepancy (Sobol/van der Corput) sampling, per-pixel randomised (Cranley-Patterson + index XOR scramble) ----
+  function hash32(x) { x ^= x >>> 16; x = Math.imul(x, 0x7feb352d); x ^= x >>> 15; x = Math.imul(x, 0x846ca68b); x ^= x >>> 16; return x >>> 0; }
+  function vdc(n) { n = ((n << 16) | (n >>> 16)) >>> 0; n = (((n & 0x55555555) << 1) | ((n & 0xAAAAAAAA) >>> 1)) >>> 0; n = (((n & 0x33333333) << 2) | ((n & 0xCCCCCCCC) >>> 2)) >>> 0; n = (((n & 0x0F0F0F0F) << 4) | ((n & 0xF0F0F0F0) >>> 4)) >>> 0; n = (((n & 0x00FF00FF) << 8) | ((n & 0xFF00FF00) >>> 8)) >>> 0; return n; }
+  const SOB = new Uint32Array(65536);
+  (function () { for (let n = 0; n < 65536; n++) { let r = 0, v = 0x80000000, i = n; while (i) { if (i & 1) r ^= v; i >>>= 1; v ^= v >>> 1; } SOB[n] = r >>> 0; } })();
+  let pixH = 0, sampN = 0;
+  const INV32 = 1 / 4294967296;
+  function LDG(gid, second) { // gid = dimension group; pairs return van der Corput (second=false) or Sobol (second=true)
+    const h = hash32((pixH ^ Math.imul(gid + 1, 0x9E3779B1)) | 0);
+    const ni = (sampN ^ (h & 0xFFFF)) & 0xFFFF;
+    const bitsV = second ? SOB[ni] : vdc(ni);
+    const sh = Math.imul(h, second ? 0x85ebca6b : 0xc2b2ae35) >>> 0;
+    const x = ((bitsV + sh) >>> 0) * INV32; // wraps mod 1 exactly (Cranley-Patterson rotation)
+    return x;
+  }
+  function LD(b, k) { // b = bounce, k = slot: 0 light pick | 1,2 light sample pair | 3 lobe pick | 4,5 bsdf direction pair
+    if (b > 1) return rnd();
+    const grp = k === 0 ? 0 : (k === 3 ? 3 : (k < 3 ? 1 : 2));
+    return LDG(b * 4 + grp + 8, k === 2 || k === 5);
   }
   function seedRng(a, b) {
     let h = (a * 374761393 + b * 668265263) | 0;
@@ -10298,7 +10319,7 @@ function cyclesWorkerBody() {
       let nx = w0 * Np[o9] + u * Np[o9 + 3] + v * Np[o9 + 6];
       let ny = w0 * Np[o9 + 1] + u * Np[o9 + 4] + v * Np[o9 + 7];
       let nz = w0 * Np[o9 + 2] + u * Np[o9 + 5] + v * Np[o9 + 8];
-      let nl = Math.hypot(nx, ny, nz) || 1; nx /= nl; ny /= nl; nz /= nl;
+      let nl = hyp3(nx, ny, nz) || 1; nx /= nl; ny /= nl; nz /= nl;
       const gq = hTri * 3;
       let gx = B.gn[gq], gy = B.gn[gq + 1], gz = B.gn[gq + 2];
       if (gx * dx + gy * dy + gz * dz > 0) { gx = -gx; gy = -gy; gz = -gz; }   // geometric normal faces the ray
@@ -10335,30 +10356,30 @@ function cyclesWorkerBody() {
 
       // ---- next event estimation (one light sampled uniformly) ----
       if (nL > 0) {
-        const li = Math.min(nL - 1, (rnd() * nL) | 0); const Lg_ = lights[li];
+        const li = Math.min(nL - 1, (LD(bounce, 0) * nL) | 0); const Lg_ = lights[li];
         let wx, wy, wz, E = 0, dist = 1e30;
         if (Lg_.type === 1) { // sun
-          let lx = Lg_.pos[0], ly = Lg_.pos[1], lz = Lg_.pos[2]; const ll = Math.hypot(lx, ly, lz) || 1; lx /= ll; ly /= ll; lz /= ll;
+          let lx = Lg_.pos[0], ly = Lg_.pos[1], lz = Lg_.pos[2]; const ll = hyp3(lx, ly, lz) || 1; lx /= ll; ly /= ll; lz /= ll;
           // jitter inside sun disc
-          const r1 = Math.sqrt(rnd()) * 0.0092, ph = rnd() * 2 * PI;
+          const r1 = Math.sqrt(LD(bounce, 1)) * 0.0092, ph = LD(bounce, 2) * 2 * PI;
           let t1x, t1y, t1z; if (Math.abs(lz) < 0.99) { t1x = ly; t1y = -lx; t1z = 0; } else { t1x = 0; t1y = lz; t1z = -ly; }
-          const tl = Math.hypot(t1x, t1y, t1z) || 1; t1x /= tl; t1y /= tl; t1z /= tl;
+          const tl = hyp3(t1x, t1y, t1z) || 1; t1x /= tl; t1y /= tl; t1z /= tl;
           const t2x = ly * t1z - lz * t1y, t2y = lz * t1x - lx * t1z, t2z = lx * t1y - ly * t1x;
           wx = lx + (t1x * Math.cos(ph) + t2x * Math.sin(ph)) * r1; wy = ly + (t1y * Math.cos(ph) + t2y * Math.sin(ph)) * r1; wz = lz + (t1z * Math.cos(ph) + t2z * Math.sin(ph)) * r1;
-          const wl = Math.hypot(wx, wy, wz); wx /= wl; wy /= wl; wz /= wl;
+          const wl = hyp3(wx, wy, wz); wx /= wl; wy /= wl; wz /= wl;
           E = PI * Lg_.power;
         } else {
           let lx = Lg_.pos[0], ly = Lg_.pos[1], lz = Lg_.pos[2];
           if (Lg_.radius > 0) { // sample disc facing the shading point
-            let ax = lx - px, ay = ly - py, az = lz - pz; const al = Math.hypot(ax, ay, az) || 1; ax /= al; ay /= al; az /= al;
+            let ax = lx - px, ay = ly - py, az = lz - pz; const al = hyp3(ax, ay, az) || 1; ax /= al; ay /= al; az /= al;
             let t1x, t1y, t1z; if (Math.abs(az) < 0.99) { t1x = ay; t1y = -ax; t1z = 0; } else { t1x = 0; t1y = az; t1z = -ay; }
-            const tl = Math.hypot(t1x, t1y, t1z) || 1; t1x /= tl; t1y /= tl; t1z /= tl;
+            const tl = hyp3(t1x, t1y, t1z) || 1; t1x /= tl; t1y /= tl; t1z /= tl;
             const t2x = ay * t1z - az * t1y, t2y = az * t1x - ax * t1z, t2z = ax * t1y - ay * t1x;
-            const rr = Math.sqrt(rnd()) * Lg_.radius, ph = rnd() * 2 * PI;
+            const rr = Math.sqrt(LD(bounce, 1)) * Lg_.radius, ph = LD(bounce, 2) * 2 * PI;
             lx += (t1x * Math.cos(ph) + t2x * Math.sin(ph)) * rr; ly += (t1y * Math.cos(ph) + t2y * Math.sin(ph)) * rr; lz += (t1z * Math.cos(ph) + t2z * Math.sin(ph)) * rr;
           }
           wx = lx - px; wy = ly - py; wz = lz - pz;
-          dist = Math.hypot(wx, wy, wz); if (dist < 1e-4) dist = 1e-4;
+          dist = hyp3(wx, wy, wz); if (dist < 1e-4) dist = 1e-4;
           wx /= dist; wy /= dist; wz /= dist;
           const d2 = Math.max(dist * dist, 0.0025);
           if (Lg_.type === 3) {
@@ -10374,7 +10395,7 @@ function cyclesWorkerBody() {
         }
         const NoL = nx * wx + ny * wy + nz * wz;
         if (E > 0 && NoL > 0 && !intersect(sx, sy, sz, wx, wy, wz, dist - 2e-4, true)) {
-          let hx = wox + wx, hy = woy + wy, hz = woz + wz; const hl = Math.hypot(hx, hy, hz) || 1; hx /= hl; hy /= hl; hz /= hl;
+          let hx = wox + wx, hy = woy + wy, hz = woz + wz; const hl = hyp3(hx, hy, hz) || 1; hx /= hl; hy /= hl; hz /= hl;
           const NoH = Math.max(nx * hx + ny * hy + nz * hz, 0), VoH = Math.max(wox * hx + woy * hy + woz * hz, 0);
           const sp = Dggx(NoH, a) * Vsmith(NoV, NoL, a);
           const f = 1 - VoH, f2 = f * f, fw = f2 * f2 * f;
@@ -10395,19 +10416,19 @@ function cyclesWorkerBody() {
       const pS = metal >= 0.999 ? 1 : wS / (wD + wS);
       // tangent frame
       let t1x, t1y, t1z; if (Math.abs(nz) < 0.99) { t1x = ny; t1y = -nx; t1z = 0; } else { t1x = 0; t1y = nz; t1z = -ny; }
-      const tl = Math.hypot(t1x, t1y, t1z) || 1; t1x /= tl; t1y /= tl; t1z /= tl;
+      const tl = hyp3(t1x, t1y, t1z) || 1; t1x /= tl; t1y /= tl; t1z /= tl;
       const t2x = ny * t1z - nz * t1y, t2y = nz * t1x - nx * t1z, t2z = nx * t1y - ny * t1x;
       let wix, wiy, wiz; let glossy = false;
-      if (rnd() < pS) {
+      if (LD(bounce, 3) < pS) {
         glossy = true;
-        const r1 = rnd(), r2 = rnd();
+        const r1 = LD(bounce, 4), r2 = LD(bounce, 5);
         const phi = 2 * PI * r1, cosT = Math.sqrt((1 - r2) / (1 + (a * a - 1) * r2)), sinT = Math.sqrt(Math.max(0, 1 - cosT * cosT));
         const lx = sinT * Math.cos(phi), ly = sinT * Math.sin(phi), lz = cosT;
         const hx = t1x * lx + t2x * ly + nx * lz, hy = t1y * lx + t2y * ly + ny * lz, hz = t1z * lx + t2z * ly + nz * lz;
         const vh = wox * hx + woy * hy + woz * hz;
         wix = 2 * vh * hx - wox; wiy = 2 * vh * hy - woy; wiz = 2 * vh * hz - woz;
       } else {
-        const r1 = rnd(), r2 = rnd();
+        const r1 = LD(bounce, 4), r2 = LD(bounce, 5);
         const rr = Math.sqrt(r1), phi = 2 * PI * r2;
         const lx = rr * Math.cos(phi), ly = rr * Math.sin(phi), lz = Math.sqrt(Math.max(0, 1 - r1));
         wix = t1x * lx + t2x * ly + nx * lz; wiy = t1y * lx + t2y * ly + ny * lz; wiz = t1z * lx + t2z * ly + nz * lz;
@@ -10415,7 +10436,7 @@ function cyclesWorkerBody() {
       const NoLi = nx * wix + ny * wiy + nz * wiz;
       if (NoLi <= 1e-5) break;
       if (glossy) { if (nG >= maxG) break; nG++; } else { if (nD >= maxD) break; nD++; }
-      let hx = wox + wix, hy = woy + wiy, hz = woz + wiz; const hl = Math.hypot(hx, hy, hz) || 1; hx /= hl; hy /= hl; hz /= hl;
+      let hx = wox + wix, hy = woy + wiy, hz = woz + wiz; const hl = hyp3(hx, hy, hz) || 1; hx /= hl; hy /= hl; hz /= hl;
       const NoH = Math.max(nx * hx + ny * hy + nz * hz, 1e-5), VoH = Math.max(wox * hx + woy * hy + woz * hz, 1e-5);
       const D = Dggx(NoH, a);
       const spec = D * Vsmith(NoV, NoLi, a);
@@ -10451,8 +10472,9 @@ function cyclesWorkerBody() {
         const pi = y * w + x;
         if (activeMask && activeMask[pi] === 0) continue;
         seedRng(pi + 1, msg.passIndex * 7919 + msg.workerId * 104729 + 13);
-        const jx = (rnd() + rnd() - 1) * st.filter * 0.5;
-        const jy = (rnd() + rnd() - 1) * st.filter * 0.5;
+        pixH = hash32(Math.imul(pi + 1, 0x85ebca6b) ^ 0x1234567); sampN = msg.passIndex >>> 0;
+        const jx = (LDG(0, false) + LDG(0, true) - 1) * st.filter * 0.5;
+        const jy = (LDG(1, false) + LDG(1, true) - 1) * st.filter * 0.5;
         const ndx = ((x + 0.5 + jx) / w) * 2 - 1, ndy = 1 - ((y + 0.5 + jy) / h) * 2;
         let ox, oy, oz, dx, dy, dz;
         if (cam.ortho) {
@@ -10465,7 +10487,7 @@ function cyclesWorkerBody() {
           dx = cam.fwd[0] + cam.right[0] * ndx * cam.tanX + cam.up[0] * ndy * cam.tanY;
           dy = cam.fwd[1] + cam.right[1] * ndx * cam.tanX + cam.up[1] * ndy * cam.tanY;
           dz = cam.fwd[2] + cam.right[2] * ndx * cam.tanX + cam.up[2] * ndy * cam.tanY;
-          const dl = Math.hypot(dx, dy, dz); dx /= dl; dy /= dl; dz /= dl;
+          const dl = hyp3(dx, dy, dz); dx /= dl; dy /= dl; dz /= dl;
         }
         aovIdx = pi;
         trace(ox, oy, oz, dx, dy, dz);
@@ -10521,10 +10543,10 @@ function cycEnsureWorkers() {
   try {
     const src = '(' + cyclesWorkerBody.toString() + ')();';
     const url = URL.createObjectURL(new Blob([src], { type: 'text/javascript' }));
-    // The renderer runs in dedicated workers; use all reported logical CPUs (capped at 6).
+    // The renderer runs in dedicated workers; use all logical CPUs on small machines, or all but one (max 16) on bigger ones.
     // Workers cooperatively yield while tracing so the studio UI can continue updating.
     const cores = Math.max(1, navigator.hardwareConcurrency || 4);
-    const n = Math.max(1, Math.min(6, cores));
+    const n = cores <= 4 ? Math.max(1, cores) : Math.min(16, cores - 1);
     for (let i = 0; i < n; i++) {
       const wk = new Worker(url);
       wk.onmessage = (e) => cycOnMessage(i, e.data);
@@ -16605,7 +16627,7 @@ function renameActive(){const o=getSelectedObject();if(!o){showToast('No active 
 const MENUS={
  'menu-file':()=>[{l:'New',k:'Ctrl N',s:Object.keys(FIRST).map(n=>({l:n,f:()=>newFile(n)}))},{l:'Open\u2026',k:'Ctrl O',f:openFile},{l:'Open Recent',k:'Shift Ctrl O',s:recentMenu()},{l:'Revert',f:()=>{const d=LS('studio-file:'+STUDIO.name);if(d)openText(d,STUDIO.name);else showToast('Cannot revert: this file has not been saved');}},
    {l:'Recover',s:[{l:'Last Session',f:recoverLast},{l:'Auto Save\u2026',f:recoverLast}]},null,{l:'Save',k:'Ctrl S',f:()=>saveFile(false)},{l:'Save As\u2026',k:'Shift Ctrl S',f:()=>saveFile(true)},null,
-   {l:'Import',s:[{l:'Wavefront (.obj)',f:triggerObjImport},{l:'glTF 2.0 (.glb)',f:triggerGLBImport},{l:'FBX (.fbx / .zip + textures)',f:()=>window.triggerFBXImport()},{l:'Image as Texture',f:triggerTextureImport}]},{l:'Export',s:[{l:'Wavefront (.obj)',f:exportSceneOBJ},{l:'glTF 2.0 (.glb)',f:exportSceneGLB}]},null,
+   {l:'Import',s:[{l:'Wavefront (.obj)',f:triggerObjImport},{l:'glTF 2.0 (.glb)',f:triggerGLBImport},{l:'FBX / Blender (.blend) / ZIP + textures',f:()=>window.triggerModelImport()},{l:'Image as Texture',f:triggerTextureImport}]},{l:'Export',s:[{l:'Wavefront (.obj)',f:exportSceneOBJ},{l:'glTF 2.0 (.glb)',f:exportSceneGLB}]},null,
    {l:'Defaults',s:[{l:'Save Startup File',f:()=>{const d=serialize(false);if(d){LS('studio-startup',{data:d});showToast('Startup file saved');}}},{l:'Load Factory Settings',f:()=>{try{localStorage.removeItem('studio-startup');}catch(e){}newFile('General');}}]},null,
    {l:'Quit',k:'Ctrl Q',f:()=>{if(confirm('Quit Blender 3D Web Studio?\nUnsaved changes will be lost.')){autosave();window.close();setTimeout(()=>showToast('The browser blocked closing the tab. Close it manually.'),300);}}}],
  'menu-edit':()=>[{l:'Undo',k:'Ctrl Z',f:undoAction},{l:'Redo',k:'Shift Ctrl Z',f:redoAction},{l:'Undo History',s:[{l:'Original (undo all)',f:()=>{let n=60;while(state.undoStack.length&&n--)undoAction();}}].concat([1,2,3,5,10].map(n=>({l:'Back '+n+' step'+(n>1?'s':''),dis:state.undoStack.length<n,f:()=>{for(let i=0;i<n;i++)undoAction();}})))},null,
@@ -18171,7 +18193,6 @@ if(document.readyState==='complete')setTimeout(init,300);else window.addEventLis
 const TD=new TextDecoder('utf-8');
 const toast=m=>{try{showToast(m);}catch(e){console.log(m);}};
 
-/* ---------- zlib / deflate ---------- */
 const LB=[3,4,5,6,7,8,9,10,11,13,15,17,19,23,27,31,35,43,51,59,67,83,99,115,131,163,195,227,258],
       LE=[0,0,0,0,0,0,0,0,1,1,1,1,2,2,2,2,3,3,3,3,4,4,4,4,5,5,5,5,0],
       DB=[1,2,3,4,5,7,9,13,17,25,33,49,65,97,129,193,257,385,513,769,1025,1537,2049,3073,4097,6145,8193,12289,16385,24577],
@@ -18208,8 +18229,6 @@ function inflate(src,outLen,rawDeflate){
   }while(!last);
   return out;
 }
-
-/* ---------- ZIP reader ---------- */
 function unzip(buf){
   const dv=new DataView(buf),u8=new Uint8Array(buf);let e=-1;
   for(let i=u8.length-22;i>=Math.max(0,u8.length-70000);i--){if(dv.getUint32(i,true)===0x06054b50){e=i;break;}}
@@ -18227,7 +18246,6 @@ function unzip(buf){
       return d.buffer.slice(d.byteOffset,d.byteOffset+d.byteLength);}});}
   return out;}
 
-/* ---------- binary FBX reader ---------- */
 function parseBinary(buf){
   const dv=new DataView(buf),u8=new Uint8Array(buf);const ver=dv.getUint32(23,true),big=ver>=7500;let p=27;
   const rd64=o=>dv.getUint32(o+4,true)*4294967296+dv.getUint32(o,true);
@@ -18264,8 +18282,6 @@ function parseBinary(buf){
   while(p+hdr<=u8.length){const n=node();if(!n)break;roots.push(n);}
   return {version:ver,children:roots};
 }
-
-/* ---------- ASCII FBX reader ---------- */
 function parseAscii(text){
   let i=0;const n=text.length;
   const ws=()=>{for(;;){while(i<n&&text.charCodeAt(i)<=32)i++;if(text[i]===';'){while(i<n&&text[i]!=='\n')i++;}else break;}};
@@ -18290,8 +18306,6 @@ function parseAscii(text){
       list.push(nd);}}
   const roots=[];nodes(roots);return {version:0,children:roots};
 }
-
-/* ---------- matrix helpers (column-major) ---------- */
 const I4=()=>new Float64Array([1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]);
 function mul(a,b){const o=new Float64Array(16);for(let c=0;c<4;c++)for(let r=0;r<4;r++){let s=0;for(let k=0;k<4;k++)s+=a[k*4+r]*b[c*4+k];o[c*4+r]=s;}return o;}
 const inv=m=>window.BS&&BS.minv?BS.minv(m):I4();
@@ -18304,8 +18318,6 @@ const trans=t=>{const m=I4();m[12]=t[0];m[13]=t[1];m[14]=t[2];return m;};
 const scal=s=>{const m=I4();m[0]=s[0];m[5]=s[1];m[10]=s[2];return m;};
 const transposeRot=m=>{const o=I4();for(let r=0;r<3;r++)for(let c=0;c<3;c++)o[c*4+r]=m[r*4+c];return o;};
 const det3=m=>m[0]*(m[5]*m[10]-m[6]*m[9])-m[4]*(m[1]*m[10]-m[2]*m[9])+m[8]*(m[1]*m[6]-m[2]*m[5]);
-
-/* ---------- scene extraction ---------- */
 const kid=(n,name)=>n.children.find(c=>c.name===name);
 const kids=(n,name)=>n.children.filter(c=>c.name===name);
 const clean=s=>typeof s==='string'?(s.indexOf('::')>=0?s.split('::').pop():s):String(s);
@@ -18313,7 +18325,6 @@ function props70(n){const o={};const p=n&&kid(n,'Properties70');if(!p)return o;p
 const baseName=f=>String(f||'').split(/[\\/]/).pop();
 const stem=f=>baseName(f).replace(/\.[^.]*$/,'').toLowerCase();
 const normN=s=>stem(s).replace(/[^a-z0-9]/g,'');
-
 function readScene(doc){
   const objsN=kid(doc,'Objects');if(!objsN)throw new Error('FBX has no Objects section');
   const O=new Map();
@@ -18327,7 +18338,6 @@ function readScene(doc){
   return {O,out,inn,G};
 }
 
-/* ---------- main import ---------- */
 async function importFBX(buf,fname,extra){
   const u8=new Uint8Array(buf,0,Math.min(20,buf.byteLength));
   const bin=TD.decode(u8).startsWith('Kaydara FBX Binary');
@@ -18337,7 +18347,6 @@ async function importFBX(buf,fname,extra){
   const rep={meshes:0,tris:0,bones:0,texOK:0,texMissing:[],texBad:[],noUV:0,noWeights:0,skinnedMeshes:0,warnings:[],texList:[],guessed:[],autoBound:0};
   const upAx=G.UpAxis?G.UpAxis[0]:1;
   const C=(upAx===2)?I4():new Float64Array([1,0,0,0, 0,0,1,0, 0,-1,0,0, 0,0,0,1]);
-
   const models=[...O.values()].filter(o=>o.type==='Model');
   const parentOf=id=>{const e=(out.get(id)||[]).find(x=>x.kind==='OO'&&O.has(x.parent)&&O.get(x.parent).type==='Model');return e?e.parent:null;};
   const localCache=new Map(),globCache=new Map();
@@ -18355,8 +18364,6 @@ async function importFBX(buf,fname,extra){
     const M=(p!==null&&(depth||0)<512)?mul(glob(p,(depth||0)+1),local(id)):local(id);globCache.set(id,M);return M;}
   function geomM(P){const g=(k,d)=>P[k]?P[k].slice(0,3):d;
     return mul(trans(g('GeometricTranslation',[0,0,0])),mul(euler(g('GeometricRotation',[0,0,0]),'XYZ'),scal(g('GeometricScaling',[1,1,1]))));}
-
-  /* skeleton */
   const clusters=[...O.values()].filter(o=>o.type==='Deformer'&&o.sub==='Cluster');
   const clusterBone=new Map();
   clusters.forEach(c=>{const e=(inn.get(c.id)||[]).find(x=>x.kind==='OO'&&O.has(x.child)&&O.get(x.child).type==='Model');if(e)clusterBone.set(c.id,e.child);});
@@ -18375,8 +18382,6 @@ async function importFBX(buf,fname,extra){
   function bindG(id){if(bindCache.has(id))return bindCache.get(id);let M;
     if(tl.has(id))M=tl.get(id);else{const p=parentOf(id);M=(p!==null&&boneSet.has(p))?mul(bindG(p),local(id)):glob(id);}
     bindCache.set(id,M);return M;}
-
-  /* geometry list */
   const meshes=[];
   models.filter(m=>m.sub==='Mesh').forEach(m=>{
     const ge=(inn.get(m.id)||[]).find(x=>x.kind==='OO'&&O.has(x.child)&&O.get(x.child).type==='Geometry'&&O.get(x.child).sub==='Mesh');
@@ -18385,7 +18390,6 @@ async function importFBX(buf,fname,extra){
     meshes.push({model:m,geo:O.get(ge.child),mats});});
   if(!meshes.length)throw new Error('No mesh geometry found in this FBX');
 
-  /* choose mesh/bone matrix sources so the skeleton lines up with the mesh */
   let meshOpt=0,boneMode='tl',fitFix=null;const fitInfo={};
   const ptC=(M,p)=>[M[0]*p[0]+M[4]*p[1]+M[8]*p[2]+M[12],M[1]*p[0]+M[5]*p[1]+M[9]*p[2]+M[13],M[2]*p[0]+M[6]*p[1]+M[10]*p[2]+M[14]];
   if(boneIds.length){
@@ -18408,7 +18412,6 @@ async function importFBX(buf,fname,extra){
       if(bs>1e-9&&msz>1e-9){const s=msz/bs;const cB=[(bm[0]+bM[0])/2,(bm[1]+bM[1])/2,bm[2]],cM=[(bb.mn[0]+bb.mx[0])/2,(bb.mn[1]+bb.mx[1])/2,bb.mn[2]];
         fitFix=new Float64Array([s,0,0,0,0,s,0,0,0,0,s,0,cM[0]-s*cB[0],cM[1]-s*cB[1],cM[2]-s*cB[2],1]);fitInfo.autoFix=true;}}
   }
-
   const buckets=[];
   meshes.forEach(ms=>{try{
     const geo=ms.geo,gn=geo.node;
@@ -18431,7 +18434,6 @@ async function importFBX(buf,fname,extra){
     const W0=(meshOpt===0&&Mbind&&cpJ)?Mbind:glob(ms.model.id);
     const MC=mul(C,mul(W0,geomM(ms.model.P)));
     const flip=det3(MC)<0;
-
     const layerN=(L,dn,ixn,st)=>{const d=kid(L,dn);if(!d)return null;
       const mp=kid(L,'MappingInformationType'),rf=kid(L,'ReferenceInformationType'),ix=kid(L,ixn);
       return {map:mp?mp.props[0]:'ByPolygonVertex',ref:rf?rf.props[0]:'Direct',data:d.props[0],index:ix?ix.props[0]:null,st};};
@@ -18443,7 +18445,6 @@ async function importFBX(buf,fname,extra){
     const matArr=LM&&kid(LM,'Materials')?kid(LM,'Materials').props[0]:null;
     const pick=(L,s,cp,f)=>{let k;switch(L.map){case 'ByPolygonVertex':k=s;break;case 'ByVertice':case 'ByVertex':k=cp;break;case 'ByPolygon':k=f;break;default:k=0;}
       if(L.index&&(L.ref==='IndexToDirect'||L.ref==='Index'))k=L.index[k];return k;};
-
     const bk=new Map();
     const getB=key=>{let b=bk.get(key);if(!b){b={P:[],N:[],Us:LUs.map(()=>[]),LUs,J:[],W:[],hasN:!!LN,hasU:!!LU,key,ms,skinned:!!cpJ};bk.set(key,b);}return b;};
     const nl=[MC[0],MC[1],MC[2],MC[4],MC[5],MC[6],MC[8],MC[9],MC[10]];
@@ -18466,14 +18467,10 @@ async function importFBX(buf,fname,extra){
     bk.forEach(b=>buckets.push(b));
   }catch(err){rep.warnings.push('mesh '+ms.model.name+': '+err.message);console.error(err);}});
   if(!buckets.length)throw new Error('FBX contained no triangles');
-
-  /* normalise size (same convention as the GLB importer) */
   let mn=[1e30,1e30,1e30],mx=[-1e30,-1e30,-1e30];
   buckets.forEach(b=>{for(let i=0;i<b.P.length;i+=3)for(let j=0;j<3;j++){const v=b.P[i+j];if(v<mn[j])mn[j]=v;if(v>mx[j])mx[j]=v;}});
   const maxDim=Math.max(mx[0]-mn[0],mx[1]-mn[1],mx[2]-mn[2])||1,sf=2.6/maxDim,cx=(mn[0]+mx[0])/2,cy=(mn[1]+mx[1])/2,cz=mn[2];
   const Nm=new Float64Array([sf,0,0,0,0,sf,0,0,0,0,sf,0,-sf*cx,-sf*cy,-sf*cz,1]);
-
-  /* bones */
   let boneBase=0;
   if(boneIds.length&&window.BS){
     boneBase=BS.bones.length;
@@ -18484,8 +18481,6 @@ async function importFBX(buf,fname,extra){
     for(let i=boneBase;i<BS.bones.length;i++){const b=BS.bones[i];b.restLocal=b.parent>=0?mul(inv(BS.bones[b.parent].restG),b.restG):b.restG;}
     BS.finishTails(boneBase);rep.bones=boneIds.length;
   }
-
-  /* materials + textures */
   const files=new Map(),stems=new Map();
   (extra||[]).forEach(f=>{files.set(baseName(f.name).toLowerCase(),f);const s=stem(f.name);if(!stems.has(s))stems.set(s,f);});
   function findFile(nme){let bn=baseName(nme).toLowerCase();let f=files.get(bn);if(f)return f;try{f=files.get(decodeURIComponent(bn));if(f)return f;}catch(e){}
@@ -18537,7 +18532,6 @@ async function importFBX(buf,fname,extra){
     const mn=(matName||'').toLowerCase().replace(/[^a-z0-9]/g,'');const cand=imgs.filter(f=>!BAD.test(baseName(f.name)));const one=totalMats<=1;
     const f=cand.find(x=>mn.length>=3&&normN(x.name).includes(mn)&&GOOD.test(x.name))||cand.find(x=>mn.length>=3&&normN(x.name).includes(mn))||(one?(cand.find(x=>GOOD.test(baseName(x.name)))||(cand.length===1?cand[0]:null)):null);
     return f?{file:f,name:f.name,guessed:true}:null;}
-
   const GENERIC=new Set(['tex','texture','textures','color','colour','diffuse','base','albedo','map','png','jpg','jpeg','tga','mat','material','mesh','default','the','fbx','source','srgb','rgb']);
   const tokOf=s=>String(s||'').replace(/([a-z])([A-Z])/g,'$1 $2').toLowerCase().split(/[^a-z0-9]+/).filter(t=>t.length>=3&&!GENERIC.has(t));
   async function autoTexture(objs,imgs,force){
@@ -18548,7 +18542,6 @@ async function importFBX(buf,fname,extra){
       color.forEach(f=>{let sc=0;tokOf(stem(f.name)).forEach(t=>{if(ot.has(t))sc+=10;});if(GOOD.test(baseName(f.name)))sc+=2;if(!used.has(f))sc+=1;if(sc>bs){bs=sc;best=f;}});
       if(best){try{await assignTo(o,{file:best,name:best.name});o.__fbxTex=baseName(best.name);o.__fbxFile=best;used.add(best);n++;rep.guessed.push(o.name);}catch(e){rep.texBad.push(baseName(best.name)+' ('+e.message+')');}}}
     return n;}
-  /* build scene objects */
   pushUndoSnapshot();
   const created=[];
   const perModel=new Map();buckets.forEach(b=>perModel.set(b.ms.model.id,(perModel.get(b.ms.model.id)||0)+1));
@@ -18579,11 +18572,9 @@ async function importFBX(buf,fname,extra){
   window.__fbxReport=rep;console.log('FBX import',rep);
   const bits=[fname+': '+rep.meshes+' mesh part(s), '+rep.tris.toLocaleString()+' tris'];
   if(rep.bones)bits.push(rep.bones+' bones'+(rep.skinnedMeshes?' ('+rep.skinnedMeshes+' skinned)':' (no skin weights found)'));
-  if(rep.texOK)bits.push(rep.texOK+' texture(s) applied');
+  const withTex=created.filter(o=>o.texture).length;bits.push(withTex+'/'+created.length+' parts textured');
   if(rep.texMissing.length){const u=[...new Set(rep.texMissing)];bits.push('MISSING textures: '+u.slice(0,4).join(', ')+(u.length>4?' +'+(u.length-4)+' more':'')+' - see the report box');}
   if(rep.texBad.length)bits.push('texture problem: '+rep.texBad.slice(0,2).join('; '));
-  if(rep.noUV)bits.push(rep.noUV+' part(s) without UVs');
-  if(rep.noWeights)bits.push(rep.noWeights+' unweighted vertices');
   toast(bits.join(' | '));
   try{
     const texAll=[...O.values()].filter(o=>o.type==='Texture').map(x=>{let s=texCache.get(x.id);if(!s){s=imageSource(x);texCache.set(x.id,s);}return '  '+x.name+'  ->  '+(s.bytes?'embedded in FBX':s.file?'found: '+baseName(s.name):'NOT FOUND: '+s.missing);});
@@ -18592,7 +18583,7 @@ async function importFBX(buf,fname,extra){
       'Materials: '+totalMats+'   Texture nodes: '+texAll.length+'   image files supplied: '+(extra||[]).length,
       'Skin clusters: '+clusters.length+'   bones created: '+rep.bones+'   skinned meshes: '+rep.skinnedMeshes+(rep.autoBound?'   auto-weighted: '+rep.autoBound:''),
       (boneIds.length?'Skeleton fit % ('+Object.keys(fitInfo).filter(k=>k!=='chosen').map(k=>k+'='+fitInfo[k]).join(', ')+') -> using '+(meshOpt?'node':'bind')+' mesh matrix + '+(boneMode==='tl'?'bind-pose':'node-pose')+' bones'+(fitInfo.autoFix?' (skeleton did not overlap the mesh, so it was auto-scaled onto it)':''):'No skeleton'),
-      'Textures applied: '+rep.texOK+(rep.guessed.length?'   (guessed by filename: '+rep.guessed.length+')':''),'','Texture lookup:'].concat(texAll.length?texAll:['  (this FBX has no texture nodes)']);
+      'Textured parts: '+withTex+' of '+created.length+(rep.guessed.length?'   (matched by filename: '+rep.guessed.length+')':''),'','Texture lookup:'].concat(texAll.length?texAll:['  (this FBX has no texture nodes)']);
     if((extra||[]).length)L.push('','Image files provided:','  '+extra.map(f=>baseName(f.name)).join(', '));
     if(rep.texBad.length){L.push('','Texture errors:');rep.texBad.forEach(x=>L.push('  '+x));}
     if(rep.warnings.length){L.push('','Warnings:');rep.warnings.forEach(x=>L.push('  '+x));}
@@ -18604,8 +18595,8 @@ async function importFBX(buf,fname,extra){
     d.querySelector('pre').textContent=L.join('\n');
     const bar=document.createElement('div');bar.style.cssText='padding:6px 8px;display:flex;gap:6px;flex-wrap:wrap;border-bottom:1px solid #111;background:#262626';
     const mkBtn=(label,fn)=>{const b=document.createElement('button');b.textContent=label;b.style.cssText='background:#3d5a80;color:#fff;border:1px solid #111;border-radius:3px;padding:3px 8px;cursor:pointer;font:11px sans-serif';b.onclick=fn;bar.appendChild(b);};
-    const pickTex=dir=>{const i=document.createElement('input');i.type='file';i.multiple=true;if(dir)i.webkitdirectory=true;else i.accept='image/*,.tga,.zip';
-      i.onchange=async()=>{const out=[];for(const f of [...i.files]){if(/\.zip$/i.test(f.name)){try{out.push(...unzip(await f.arrayBuffer()));}catch(e){}}else out.push(f);}
+    const pickTex=dir=>{const i=document.createElement('input');i.type='file';i.multiple=true;if(dir)i.webkitdirectory=true;else i.accept='image/*,.tga,.zip';i.style.display='none';document.body.appendChild(i);
+      i.onchange=async()=>{const out=[];for(const f of [...i.files]){if(/\.zip$/i.test(f.name)){try{out.push(...unzip(await f.arrayBuffer()));}catch(e){}}else out.push(f);}i.remove();
         const imgs=out.filter(f=>IMG.test(f.name));if(!imgs.length){toast('No image files in that selection');return;}
         const n=await autoTexture(created,imgs,!created.some(o=>!o.texture));toast(n?('Textured '+n+' part(s) automatically'):'Nothing to texture');};i.click();};
     mkBtn('Pick texture files / ZIP...',()=>pickTex(false));mkBtn('Pick texture folder...',()=>pickTex(true));
@@ -18616,11 +18607,11 @@ async function importFBX(buf,fname,extra){
     (extra||[]).forEach(f=>{const lb=baseName(f.name);if(!seen.has(lb)){seen.add(lb);choices.push({label:lb,src:{file:f,name:f.name}});}});
     if(choices.length&&created.length){
       const sec=document.createElement('div');sec.style.cssText='padding:6px 8px;border-top:1px solid #111';
-      const hd=document.createElement('div');hd.style.cssText='margin-bottom:4px;font-weight:bold';hd.textContent='Assign texture to each part (fix wrong/missing textures):';sec.appendChild(hd);
+      const hd=document.createElement('div');hd.style.cssText='margin-bottom:4px;font-weight:bold';hd.textContent='Change the texture of a part (optional):';sec.appendChild(hd);
       created.slice(0,60).forEach(obj=>{const row=document.createElement('div');row.style.cssText='display:flex;gap:6px;margin:3px 0;align-items:center';
         const lab=document.createElement('span');lab.style.cssText='flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap';lab.textContent=obj.name;lab.title=obj.name;
         const sel=document.createElement('select');sel.style.cssText='max-width:200px;background:#333;color:#eee;border:1px solid #111';
-        sel.add(new Option('(no texture / keep)',''));choices.forEach((c,i)=>sel.add(new Option(c.label,String(i))));
+        sel.add(new Option('(keep)',''));choices.forEach((c,i)=>sel.add(new Option(c.label,String(i))));
         const cur=choices.findIndex(c=>c.label===obj.__fbxTex);if(cur>=0)sel.value=String(cur);
         sel.onchange=async()=>{if(sel.value==='')return;try{await assignTo(obj,choices[+sel.value].src);obj.__fbxTex=choices[+sel.value].label;toast('Applied '+choices[+sel.value].label+' to '+obj.name);}catch(e){toast('Texture error: '+e.message);}};
         row.appendChild(lab);row.appendChild(sel);sec.appendChild(row);});
@@ -18631,45 +18622,435 @@ async function importFBX(buf,fname,extra){
 }
 function setWrap(obj,w,h){try{const p2=(w&(w-1))===0&&(h&(h-1))===0;const w2=(typeof WebGL2RenderingContext!=='undefined'&&gl instanceof WebGL2RenderingContext);
   if(p2||w2){gl.bindTexture(gl.TEXTURE_2D,obj.texture);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.REPEAT);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.REPEAT);}}catch(e){}}
-
-/* ---------- attach textures later ---------- */
 async function attachImages(files){
   const pend=window.__fbxPending||[];let ok=0;
   for(const f of files){const key=baseName(f.name).toLowerCase(),st=stem(f.name);
     for(const p of pend.slice()){if(!p.names.some(n=>baseName(n).toLowerCase()===key||stem(n)===st))continue;
-      try{const bytes=new Uint8Array(await f.arrayBuffer());let url;const mime=sniff2(bytes);
-        if(!mime&&/\.tga$/i.test(f.name)){const t=document.createElement('canvas');url=null;throw new Error('TGA: import the FBX together with it');}
-        url=await new Promise((res,rej)=>{const fr=new FileReader();fr.onload=()=>res(fr.result);fr.onerror=rej;fr.readAsDataURL(new Blob([bytes],{type:mime||'image/png'}));});
+      try{const bytes=new Uint8Array(await f.arrayBuffer());const mime=bytes[0]===0x89?'image/png':bytes[0]===0xFF?'image/jpeg':'image/png';
+        const url=await new Promise((res,rej)=>{const fr=new FileReader();fr.onload=()=>res(fr.result);fr.onerror=rej;fr.readAsDataURL(new Blob([bytes],{type:mime}));});
         await new Promise((res,rej)=>{const img=new Image();img.onload=()=>{applyTextureToObjectFromImage(p.obj,img,url);setWrap(p.obj,img.width,img.height);res();};img.onerror=()=>rej(new Error('decode failed'));img.src=url;});
         pend.splice(pend.indexOf(p),1);ok++;}catch(e){toast('Texture '+f.name+': '+e.message);}}}
-  toast(ok?('Attached '+ok+' texture(s)'+(pend.length?'; '+pend.length+' still missing':'')):'No pending FBX texture matches those file names');
+  toast(ok?('Attached '+ok+' texture(s)'):'No pending FBX texture matches those file names');
 }
-function sniff2(b){if(b[0]===0x89&&b[1]===0x50)return 'image/png';if(b[0]===0xFF&&b[1]===0xD8)return 'image/jpeg';if(b[0]===0x52&&b[1]===0x49)return 'image/webp';if(b[0]===0x47&&b[1]===0x49)return 'image/gif';if(b[0]===0x42&&b[1]===0x4D)return 'image/bmp';return null;}
-
-/* ---------- UI hooks ---------- */
 const IMG=/\.(png|jpe?g|webp|gif|bmp|tga|dds|tiff?)$/i;
+function showErr(title,err){
+  console.error(err);const msg=(err&&err.message)?err.message:String(err);
+  try{const old=document.getElementById('import-error');if(old)old.remove();
+    const d=document.createElement('div');d.id='import-error';d.style.cssText='position:fixed;left:50%;top:22%;transform:translateX(-50%);width:460px;max-width:92vw;background:#2a1d1d;color:#fdd;border:1px solid #a33;border-radius:6px;z-index:100000;font:12px sans-serif;box-shadow:0 10px 40px #000c';
+    d.innerHTML='<div style="padding:8px 12px;background:#4a2222;font-weight:bold;display:flex;justify-content:space-between"><span></span><span style="cursor:pointer" onclick="this.parentNode.parentNode.remove()">&#10005;</span></div><div style="padding:12px;white-space:pre-wrap;user-select:text"></div>';
+    d.children[0].children[0].textContent=title;d.children[1].textContent=msg+'\n\nIf this keeps happening, send me this message.';document.body.appendChild(d);}catch(e){}
+  toast(title+': '+msg);}
 async function handleFiles(list){
   let files=[];
   for(const f of [...list]){
-    if(/\.zip$/i.test(f.name)){try{const z=unzip(await f.arrayBuffer());files.push(...z);toast('Opened '+f.name+': '+z.length+' file(s) inside');}catch(err){toast('ZIP error: '+err.message);return;}}
+    if(/\.zip$/i.test(f.name)){try{const z=unzip(await f.arrayBuffer());files.push(...z);toast('Opened '+f.name+': '+z.length+' file(s) inside');}catch(err){showErr('ZIP error',err);return;}}
     else files.push(f);}
   const fbx=files.filter(f=>/\.fbx$/i.test(f.name)).sort((a,b)=>a.name.localeCompare(b.name))[0];
+  const blend=files.filter(f=>/\.blend$/i.test(f.name)).sort((a,b)=>a.name.localeCompare(b.name))[0];
+  const imgs=files.filter(f=>IMG.test(f.name));
+  if(blend&&!fbx){
+    if(!window.__blendImport){showErr('Blend import unavailable','The .blend importer did not load.');return;}
+    toast('Importing '+blend.name+' ...');
+    try{const buf=await blend.arrayBuffer();await new Promise(r=>setTimeout(r,30));await window.__blendImport(buf,baseName(blend.name).replace(/\.blend$/i,''),imgs);}
+    catch(err){showErr('Blender (.blend) import failed',err);}
+    return;}
   if(!fbx){
-    if(files.some(f=>/\.(obj|glb|gltf)$/i.test(f.name))){toast('This ZIP has no .fbx - download the FBX format from Sketchfab, or use Import OBJ/GLB');return;}
-    if(files.some(f=>IMG.test(f.name)))return attachImages(files.filter(f=>IMG.test(f.name)));
-    toast('Select a .fbx or .zip (optionally together with its texture images)');return;}
+    if(files.some(f=>/\.(obj|glb|gltf)$/i.test(f.name))){toast('No .fbx or .blend found - this ZIP only has OBJ/GLB. Use File > Import > Wavefront or glTF.');return;}
+    if(imgs.length)return attachImages(imgs);
+    showErr('Nothing to import','Pick a .fbx, a .blend, or a .zip that contains one (you can add texture images in the same selection).');return;}
   toast('Importing '+fbx.name+' ...');
-  try{const buf=await fbx.arrayBuffer();await new Promise(r=>setTimeout(r,30));await importFBX(buf,baseName(fbx.name).replace(/\.fbx$/i,''),files.filter(f=>IMG.test(f.name)));}
-  catch(err){console.error(err);toast('FBX import failed: '+err.message);}
+  try{const buf=await fbx.arrayBuffer();await new Promise(r=>setTimeout(r,30));await importFBX(buf,baseName(fbx.name).replace(/\.fbx$/i,''),imgs);}
+  catch(err){showErr('FBX import failed',err);}
 }
-window.triggerFBXImport=function(){const i=document.createElement('input');i.type='file';i.multiple=true;i.accept='.fbx,.zip,.png,.jpg,.jpeg,.webp,.gif,.bmp,.tga';i.onchange=()=>handleFiles(i.files);i.click();};
+window.triggerFBXImport=window.triggerModelImport=function(){const i=document.createElement('input');i.type='file';i.multiple=true;i.style.display='none';document.body.appendChild(i);
+  i.onchange=()=>{const fl=[...i.files];i.remove();handleFiles(fl);};i.click();setTimeout(()=>{if(i.parentNode&&!i.files.length)i.remove();},60000);};
 window.importFBXFiles=handleFiles;
 window.__fbxImporter={unzip,importFBX,parseBinary,parseAscii,inflate};
 if(window.addEventListener){
   window.addEventListener('dragover',e=>{if(e.dataTransfer&&[...e.dataTransfer.types].includes('Files'))e.preventDefault();});
   window.addEventListener('drop',e=>{const fl=e.dataTransfer&&e.dataTransfer.files;if(!fl||!fl.length)return;const a=[...fl];
-    if(a.some(f=>/\.(fbx|zip)$/i.test(f.name))||(a.every(f=>IMG.test(f.name))&&(window.__fbxPending||[]).length)){e.preventDefault();handleFiles(a);}});
+    if(a.some(f=>/\.(fbx|zip|blend)$/i.test(f.name))||(a.every(f=>IMG.test(f.name))&&(window.__fbxPending||[]).length)){e.preventDefault();handleFiles(a);}});
 }
+
+})();
+</script>
+
+
+<script>
+/* ===== Add-on: Blender .blend importer (meshes, UVs, materials, packed/external textures, armatures + vertex weights) ===== */
+(function(){
+'use strict';
+const TD=new TextDecoder('utf-8');
+const toast=m=>{try{showToast(m);}catch(e){console.log(m);}};
+const baseName=f=>String(f||'').split(/[\\/]/).pop();
+const stem=f=>baseName(f).replace(/\.[^.]*$/,'').toLowerCase();
+const normN=s=>stem(s).replace(/[^a-z0-9]/g,'');
+const IMG=/\.(png|jpe?g|webp|gif|bmp|tga|dds|tiff?|exr|hdr)$/i;
+const I4=()=>new Float64Array([1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]);
+function mul(a,b){const o=new Float64Array(16);for(let c=0;c<4;c++)for(let r=0;r<4;r++){let s=0;for(let k=0;k<4;k++)s+=a[k*4+r]*b[c*4+k];o[c*4+r]=s;}return o;}
+const inv=m=>window.BS&&BS.minv?BS.minv(m):I4();
+function setWrap(obj,w,h){try{const p2=(w&(w-1))===0&&(h&(h-1))===0;const w2=(typeof WebGL2RenderingContext!=='undefined'&&gl instanceof WebGL2RenderingContext);
+  if(p2||w2){gl.bindTexture(gl.TEXTURE_2D,obj.texture);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.REPEAT);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.REPEAT);}}catch(e){}}
+
+async function gunzip(u8){const s=new Blob([u8]).stream().pipeThrough(new DecompressionStream('gzip'));return await new Response(s).arrayBuffer();}
+const PRIM={char:[1,'getInt8'],uchar:[1,'getUint8'],short:[2,'getInt16'],ushort:[2,'getUint16'],int:[4,'getInt32'],uint:[4,'getUint32'],float:[4,'getFloat32'],double:[8,'getFloat64'],bool:[1,'getUint8'],
+  int8_t:[1,'getInt8'],uint8_t:[1,'getUint8'],int16_t:[2,'getInt16'],uint16_t:[2,'getUint16'],int32_t:[4,'getInt32'],uint32_t:[4,'getUint32']};
+function parseBlend(ab){
+  const u8=new Uint8Array(ab),dv=new DataView(ab);
+  if(TD.decode(u8.subarray(0,7))!=='BLENDER')throw new Error('Not a .blend file (missing BLENDER header)');
+  let psize,little,hdr,newfmt=false;const c7=String.fromCharCode(u8[7]);
+  if(/[0-9]/.test(c7)){newfmt=true;hdr=parseInt(TD.decode(u8.subarray(7,9)),10)||17;psize=String.fromCharCode(u8[9])==='-'?8:4;little=String.fromCharCode(u8[12])==='v';}
+  else{psize=c7==='-'?8:4;little=String.fromCharCode(u8[8])==='v';hdr=12;}
+  if(!little)throw new Error('Big-endian .blend files are not supported');
+  const ver=newfmt?parseInt(TD.decode(u8.subarray(13,17)),10):parseInt(TD.decode(u8.subarray(9,12)),10);
+  const rdPtr=o=>psize===8?dv.getBigUint64(o,true):BigInt(dv.getUint32(o,true));
+  const blocks=[];let p=hdr,owner=-1;
+  while(p+16<=u8.length){
+    let code,len,old,sdna,nr,hs;
+    code=TD.decode(u8.subarray(p,p+4)).replace(/\0+$/,'');
+    if(newfmt){sdna=dv.getInt32(p+4,true);old=dv.getBigUint64(p+8,true);len=Number(dv.getBigInt64(p+16,true));nr=Number(dv.getBigInt64(p+24,true));hs=32;}
+    else{len=dv.getInt32(p+4,true);old=rdPtr(p+8);sdna=dv.getInt32(p+8+psize,true);nr=dv.getInt32(p+12+psize,true);hs=16+psize;}
+    if(code==='ENDB')break;
+    const idx=blocks.length,off=p+hs;
+    const isData=code==='DATA';
+    if(!isData&&code!=='DNA1'&&code!=='REND'&&code!=='TEST'&&code!=='GLOB'&&code!=='USER')owner=idx;
+    blocks.push({code,len,old,sdna,nr,off,idx,owner:isData?owner:idx});
+    p=off+len;}
+  const idMap=new Map(),ownerData=new Map(),anyData=new Map();
+  blocks.forEach(b=>{if(b.code==='DATA'){let m=ownerData.get(b.owner);if(!m){m=new Map();ownerData.set(b.owner,m);}m.set(b.old,b);anyData.set(b.old,b);}else idMap.set(b.old,b);});
+  const dna=blocks.find(b=>b.code==='DNA1');if(!dna)throw new Error('.blend has no DNA1 (structure) block');
+  let q=dna.off;const al=()=>{q=dna.off+(((q-dna.off)+3)&~3);};
+  const tag=()=>{const t=TD.decode(u8.subarray(q,q+4));q+=4;return t;};
+  const cstr=()=>{let e=q;while(u8[e]!==0)e++;const s=TD.decode(u8.subarray(q,e));q=e+1;return s;};
+  if(tag()!=='SDNA')throw new Error('bad SDNA');if(tag()!=='NAME')throw new Error('bad SDNA NAME');
+  const nn=dv.getInt32(q,true);q+=4;const names=[];for(let i=0;i<nn;i++)names.push(cstr());al();
+  if(tag()!=='TYPE')throw new Error('bad SDNA TYPE');const nt=dv.getInt32(q,true);q+=4;const types=[];for(let i=0;i<nt;i++)types.push(cstr());al();
+  if(tag()!=='TLEN')throw new Error('bad SDNA TLEN');const tlen=[];for(let i=0;i<nt;i++){tlen.push(dv.getUint16(q,true));q+=2;}al();
+  if(tag()!=='STRC')throw new Error('bad SDNA STRC');const ns=dv.getInt32(q,true);q+=4;
+  const structs=new Map(),structsByIdx=[];
+  for(let i=0;i<ns;i++){const ti=dv.getUint16(q,true),nf=dv.getUint16(q+2,true);q+=4;const st={name:types[ti],size:tlen[ti],fields:[],map:{}};let off=0;
+    for(let k=0;k<nf;k++){const fti=dv.getUint16(q,true),fni=dv.getUint16(q+2,true);q+=4;const raw=names[fni];
+      const isFn=raw.startsWith('(');const ptr=isFn||raw.startsWith('*');
+      const nm=raw.replace(/^[*(]+/,'').replace(/[)(].*$/,'').replace(/\[.*$/,'');
+      const dims=[...raw.matchAll(/\[(\d+)\]/g)].map(m=>+m[1]);const count=dims.reduce((a,b)=>a*b,1);
+      const elem=ptr?psize:tlen[fti];const f={name:nm,type:types[fti],ptr,dims,count,elem,offset:off,size:elem*count};
+      st.fields.push(f);if(!(nm in st.map))st.map[nm]=f;off+=f.size;}
+    structs.set(st.name,st);structsByIdx.push(st);}
+  const B={u8,dv,psize,ver,newfmt,blocks,structs,structsByIdx,rdPtr,TD};
+  B.ref=(ptr,owner)=>{if(!ptr||ptr===0n)return null;const m=ownerData.get(owner);let b=m&&m.get(ptr);if(b)return b;b=idMap.get(ptr);if(b)return b;return anyData.get(ptr)||null;};
+  B.view=(b,i)=>{const st=structsByIdx[b.sdna];if(!st)return null;return new V(B,b,b.off+(i||0)*st.size,st);};
+  B.viewAs=(b,name,i)=>{const st=structs.get(name);if(!st)return null;return new V(B,b,b.off+(i||0)*st.size,st);};
+  B.list=(v,fname)=>{const out=[];const lb=v.sub(fname);if(!lb)return out;let ptr=lb.get('first');let guard=0;
+    while(ptr&&ptr!==0n&&guard++<100000){const blk=B.ref(ptr,v.owner);if(!blk)break;const it=B.view(blk,0);if(!it)break;it.addr=ptr;out.push(it);ptr=it.get('next');}return out;};
+  B.ids=code=>blocks.filter(b=>b.code===code);
+  B.bytes=(blk,n)=>u8.slice(blk.off,blk.off+(n==null?blk.len:Math.min(n,blk.len)));
+  B.f32=(blk,cnt)=>{const n=Math.min(cnt,Math.floor(blk.len/4));return new Float32Array(u8.slice(blk.off,blk.off+n*4).buffer);};
+  B.i32=(blk,cnt)=>{const n=Math.min(cnt,Math.floor(blk.len/4));return new Int32Array(u8.slice(blk.off,blk.off+n*4).buffer);};
+  return B;
+}
+class V{
+  constructor(B,b,off,st){this.B=B;this.b=b;this.off=off;this.st=st;this.owner=b.owner;}
+  f(n){return this.st.map[n];}
+  has(n){return !!this.st.map[n];}
+  get(n,i){const f=this.st.map[n];if(!f)return undefined;const o=this.off+f.offset+(i||0)*f.elem;
+    if(f.ptr)return this.B.rdPtr(o);const pr=PRIM[f.type];if(pr)return this.B.dv[pr[1]](o,true);
+    if(f.elem===1)return this.B.dv.getInt8(o);if(f.elem===2)return this.B.dv.getInt16(o,true);if(f.elem===4)return this.B.dv.getInt32(o,true);if(f.elem===8)return Number(this.B.dv.getBigInt64(o,true));return undefined;}
+  arr(n){const f=this.st.map[n];if(!f)return null;const out=new Float64Array(f.count);const pr=PRIM[f.type];if(!pr)return out;for(let i=0;i<f.count;i++)out[i]=this.B.dv[pr[1]](this.off+f.offset+i*f.elem,true);return out;}
+  str(n){const f=this.st.map[n];if(!f)return '';const s=this.off+f.offset;let e=s;const lim=s+f.size;while(e<lim&&this.B.u8[e]!==0)e++;return this.B.TD.decode(this.B.u8.subarray(s,e));}
+  sub(n){const f=this.st.map[n];if(!f)return null;const st=this.B.structs.get(f.type);if(!st)return null;const v=new V(this.B,this.b,this.off+f.offset,st);return v;}
+  at(n,ptrIdx){const p=this.get(n,ptrIdx);return this.B.ref(p,this.owner);}
+}
+const idName=v=>{const id=v&&v.sub('id');return id?id.str('name').slice(2):'';};
+
+function rotX(a){const c=Math.cos(a),s=Math.sin(a);return new Float64Array([1,0,0,0,0,c,s,0,0,-s,c,0,0,0,0,1]);}
+function rotY(a){const c=Math.cos(a),s=Math.sin(a);return new Float64Array([c,0,-s,0,0,1,0,0,s,0,c,0,0,0,0,1]);}
+function rotZ(a){const c=Math.cos(a),s=Math.sin(a);return new Float64Array([c,s,0,0,-s,c,0,0,0,0,1,0,0,0,0,1]);}
+const ROTS={X:rotX,Y:rotY,Z:rotZ};
+const EORD=[null,'XYZ','XZY','YXZ','YZX','ZXY','ZYX'];
+function eulerMat(e,order){const a=order.split('');const g=ax=>e['XYZ'.indexOf(ax)];return mul(ROTS[a[2]](g(a[2])),mul(ROTS[a[1]](g(a[1])),ROTS[a[0]](g(a[0]))));}
+function quatMat(q){let [w,x,y,z]=q;const l=Math.hypot(w,x,y,z)||1;w/=l;x/=l;y/=l;z/=l;
+  return new Float64Array([1-2*(y*y+z*z),2*(x*y+z*w),2*(x*z-y*w),0, 2*(x*y-z*w),1-2*(x*x+z*z),2*(y*z+x*w),0, 2*(x*z+y*w),2*(y*z-x*w),1-2*(x*x+y*y),0, 0,0,0,1]);}
+function axisAngMat(ax,ang){let [x,y,z]=ax;const l=Math.hypot(x,y,z)||1;x/=l;y/=l;z/=l;const c=Math.cos(ang),s=Math.sin(ang),t=1-c;
+  return new Float64Array([t*x*x+c,t*x*y+s*z,t*x*z-s*y,0, t*x*y-s*z,t*y*y+c,t*y*z+s*x,0, t*x*z+s*y,t*y*z-s*x,t*z*z+c,0, 0,0,0,1]);}
+const det3=m=>m[0]*(m[5]*m[10]-m[6]*m[9])-m[4]*(m[1]*m[10]-m[2]*m[9])+m[8]*(m[1]*m[6]-m[2]*m[5]);
+const ptM=(M,p)=>[M[0]*p[0]+M[4]*p[1]+M[8]*p[2]+M[12],M[1]*p[0]+M[5]*p[1]+M[9]*p[2]+M[13],M[2]*p[0]+M[6]*p[1]+M[10]*p[2]+M[14]];
+const num=(v,names)=>{for(const n of names){if(v.has(n))return v.get(n);}return 0;};
+
+function customLayers(B,me,names){
+  for(const n of names){if(!me.has(n))continue;const cd=me.sub(n);if(!cd)continue;const tot=cd.get('totlayer');const lp=cd.get('layers');
+    if(!tot||!lp||lp===0n)continue;const blk=B.ref(lp,me.owner);if(!blk)continue;const out=[];
+    for(let i=0;i<tot;i++){const l=B.viewAs(blk,'CustomDataLayer',i);if(!l)break;const dblk=B.ref(l.get('data'),me.owner);
+      out.push({type:l.get('type'),name:l.str('name'),blk:dblk,active_rnd:l.get('active_rnd'),active:l.get('active')});}
+    return out;}
+  return [];}
+function storageAttrs(B,me){const out=[];if(!me.has('attribute_storage'))return out;const as=me.sub('attribute_storage');if(!as)return out;
+  const n=as.get('dna_attributes_num');const ap=as.get('dna_attributes');if(!n||!ap||ap===0n)return out;const blk=B.ref(ap,me.owner);if(!blk||!B.structs.get('Attribute'))return out;
+  for(let i=0;i<n;i++){const a=B.viewAs(blk,'Attribute',i);if(!a)break;
+    const np=a.get('name');const nb=np&&np!==0n?B.ref(np,me.owner):null;let name='';
+    if(nb){let e=nb.off;while(e<nb.off+nb.len&&B.u8[e]!==0)e++;name=B.TD.decode(B.u8.subarray(nb.off,e));}
+    const dp=a.get('data');if(!dp||dp===0n)continue;const st=a.get('storage_type');
+    const ab=B.ref(dp,me.owner);if(!ab)continue;let dataBlk=null;
+    if(!st){const arr=B.viewAs(ab,'AttributeArray');if(arr){const p2=arr.get('data');dataBlk=p2&&p2!==0n?B.ref(p2,me.owner):null;}}
+    if(dataBlk)out.push({name,domain:a.get('domain'),blk:dataBlk});}
+  return out;}
+function strPtr(B,me,f){const p=me.get(f);if(!p||p===0n)return '';const b=B.ref(p,me.owner);if(!b)return '';let e=b.off;while(e<b.off+b.len&&B.u8[e]!==0)e++;return B.TD.decode(B.u8.subarray(b.off,e));}
+function readMesh(B,meB){
+  const me=B.view(meB);
+  const nv=num(me,['verts_num','totvert']),nc=num(me,['corners_num','totloop']),nf=num(me,['faces_num','totpoly']);
+  const vL=customLayers(B,me,['vert_data','vdata']),cL=customLayers(B,me,['corner_data','ldata']),fL=customLayers(B,me,['face_data','pdata']);
+  storageAttrs(B,me).forEach(a=>{const L={type:undefined,name:a.name,blk:a.blk,active_rnd:-1,active:0};if(a.domain===0)vL.push(L);else if(a.domain===3)cL.push(L);else if(a.domain===2)fL.push(L);});
+  const out={name:idName(me),nv,nc,nf,warn:[]};
+  let pos=null;
+  const mvp=me.get('mvert');
+  if(mvp&&mvp!==0n){const blk=B.ref(mvp,me.owner);const st=B.structs.get('MVert');if(blk&&st){pos=new Float32Array(nv*3);const fo=st.map.co.offset;for(let i=0;i<nv;i++){const o=blk.off+i*st.size+fo;for(let k=0;k<3;k++)pos[i*3+k]=B.dv.getFloat32(o+k*4,true);}}}
+  if(!pos){const l=vL.find(x=>x.name==='position'&&x.blk)||vL.find(x=>x.blk&&x.blk.len===nv*12&&x.name!=='.select_vert');if(l)pos=B.f32(l.blk,nv*3);}
+  if(!pos){const mvs=B.structs.get('MVert');if(mvs&&mvs.map.co){const l=vL.find(x=>x.blk&&nv&&x.blk.len===nv*mvs.size&&(x.type===0||x.type===undefined));
+    if(l){pos=new Float32Array(nv*3);const fo=mvs.map.co.offset;for(let i=0;i<nv;i++){const o=l.blk.off+i*mvs.size+fo;for(let k=0;k<3;k++)pos[i*3+k]=B.dv.getFloat32(o+k*4,true);}}}}
+  if(!pos||pos.length<nv*3)throw new Error('mesh "'+out.name+'": could not find vertex positions (unsupported Blender version layout)');
+  out.pos=pos;
+  let cv=null,fstart=null,fcount=null,fmat=null,fsmooth=null;
+  const mlp=me.get('mloop'),mpp=me.get('mpoly');
+  if(mlp&&mlp!==0n&&mpp&&mpp!==0n){
+    const lb=B.ref(mlp,me.owner),pb=B.ref(mpp,me.owner),ls=B.structs.get('MLoop'),ps=B.structs.get('MPoly');
+    if(lb&&pb&&ls&&ps){cv=new Int32Array(nc);const vo=ls.map.v.offset;for(let i=0;i<nc;i++)cv[i]=B.dv.getInt32(lb.off+i*ls.size+vo,true);
+      fstart=new Int32Array(nf);fcount=new Int32Array(nf);fmat=new Int32Array(nf);fsmooth=new Uint8Array(nf);
+      const a=ps.map.loopstart.offset,b2=ps.map.totloop.offset,c=ps.map.mat_nr?ps.map.mat_nr.offset:-1,d=ps.map.flag?ps.map.flag.offset:-1;
+      for(let i=0;i<nf;i++){const o=pb.off+i*ps.size;fstart[i]=B.dv.getInt32(o+a,true);fcount[i]=B.dv.getInt32(o+b2,true);if(c>=0)fmat[i]=B.dv.getInt16(o+c,true);if(d>=0)fsmooth[i]=B.dv.getUint8(o+d)&1;}}}
+  if(!cv){const l=cL.find(x=>x.name==='.corner_vert'&&x.blk);if(l)cv=B.i32(l.blk,nc);
+    const fo=me.get('face_offset_indices')||me.get('poly_offset_indices');const fb=fo&&fo!==0n?B.ref(fo,me.owner):null;
+    if(fb){const offs=B.i32(fb,nf+1);fstart=new Int32Array(nf);fcount=new Int32Array(nf);for(let i=0;i<nf;i++){fstart[i]=offs[i];fcount[i]=offs[i+1]-offs[i];}}
+    fmat=new Int32Array(nf);fsmooth=new Uint8Array(nf).fill(1);
+    const ml=fL.find(x=>x.name==='material_index'&&x.blk);if(ml&&nf){const es=Math.round(ml.blk.len/nf);for(let i=0;i<nf;i++){const o=ml.blk.off+i*es;fmat[i]=es===4?B.dv.getInt32(o,true):es===2?B.dv.getInt16(o,true):B.dv.getInt8(o);}}
+    const sf=fL.find(x=>x.name==='sharp_face'&&x.blk);if(sf&&nf){for(let i=0;i<nf;i++)if(B.u8[sf.blk.off+i])fsmooth[i]=0;}}
+  if(!cv||!fstart){const ls=B.structs.get('MLoop'),ps=B.structs.get('MPoly');
+    if(ls&&ps&&ps.map.loopstart){const ll=cL.find(x=>x.blk&&nc&&x.blk.len===nc*ls.size&&x.type!==16&&x.type!==49),pl=fL.find(x=>x.blk&&nf&&x.blk.len===nf*ps.size);
+      if(ll&&pl){cv=new Int32Array(nc);const vo=ls.map.v.offset;for(let i=0;i<nc;i++)cv[i]=B.dv.getInt32(ll.blk.off+i*ls.size+vo,true);
+        fstart=new Int32Array(nf);fcount=new Int32Array(nf);fmat=new Int32Array(nf);fsmooth=new Uint8Array(nf);
+        const a=ps.map.loopstart.offset,b2=ps.map.totloop.offset,c=ps.map.mat_nr?ps.map.mat_nr.offset:-1,d2=ps.map.flag?ps.map.flag.offset:-1;
+        for(let i=0;i<nf;i++){const o=pl.blk.off+i*ps.size;fstart[i]=B.dv.getInt32(o+a,true);fcount[i]=B.dv.getInt32(o+b2,true);if(c>=0)fmat[i]=B.dv.getInt16(o+c,true);if(d2>=0)fsmooth[i]=B.dv.getUint8(o+d2)&1;}}}}
+  if(!cv||!fstart)throw new Error('mesh "'+out.name+'": could not find face data');
+  out.cv=cv;out.fstart=fstart;out.fcount=fcount;out.fmat=fmat;out.fsmooth=fsmooth;
+  const uvs=[];
+  cL.forEach(l=>{if(!l.blk||!nc||l.name.startsWith('.'))return;const es=Math.round(l.blk.len/nc);
+    if(es===8)uvs.push({name:l.name,rnd:l.active_rnd,get:i=>[B.dv.getFloat32(l.blk.off+i*8,true),B.dv.getFloat32(l.blk.off+i*8+4,true)]});
+    else if(es===12&&l.type===16)uvs.push({name:l.name,rnd:l.active_rnd,get:i=>[B.dv.getFloat32(l.blk.off+i*12,true),B.dv.getFloat32(l.blk.off+i*12+4,true)]});});
+  let uvSel=null;if(uvs.length){const named=uvs.filter(u=>/uv/i.test(u.name));const pool=named.length?named:uvs;const ar=pool[0].rnd;uvSel=pool[Math.max(0,Math.min(pool.length-1,ar>=0?ar:0))];}
+  {const aun=strPtr(B,me,'active_uv_map_attribute')||strPtr(B,me,'default_uv_map_attribute');if(aun){const hit=uvs.find(u=>u.name===aun);if(hit)uvSel=hit;}}
+  out.uv=uvSel;out.uvCount=uvs.length;
+  let dv=null;const dvp=me.get('dvert');const ds=B.structs.get('MDeformVert'),dws=B.structs.get('MDeformWeight');
+  if(ds&&dws){let dblk=null;if(dvp&&dvp!==0n)dblk=B.ref(dvp,me.owner);
+    if(!dblk){const l=vL.find(x=>x.blk&&nv&&Math.round(x.blk.len/nv)===ds.size&&(x.type===2||x.name===''||x.name==='dvert'));if(l)dblk=l.blk;}
+    if(dblk){dv=new Array(nv);const pw=ds.map.dw.offset,pt=ds.map.totweight.offset;const wd=dws.map.def_nr.offset,ww=dws.map.weight.offset;
+      for(let i=0;i<nv;i++){const o=dblk.off+i*ds.size;const tw=B.dv.getInt32(o+pt,true);if(tw<=0){dv[i]=null;continue;}
+        const wp=B.rdPtr(o+pw);const wb=B.ref(wp,me.owner);if(!wb){dv[i]=null;continue;}const arr=[];
+        for(let k=0;k<tw&&k<64;k++){const oo=wb.off+k*dws.size;arr.push([B.dv.getInt32(oo+wd,true),B.dv.getFloat32(oo+ww,true)]);}dv[i]=arr;}}}
+  out.dvert=dv;
+  out.groups=B.list(me,'vertex_group_names').map(g=>g.str('name'));
+  out.mats=[];const mp=me.get('mat');const tc=num(me,['totcol']);
+  if(mp&&mp!==0n){const mb=B.ref(mp,me.owner);if(mb){const n=Math.min(tc||Math.floor(mb.len/B.psize),Math.floor(mb.len/B.psize));for(let i=0;i<n;i++){const p=B.rdPtr(mb.off+i*B.psize);out.mats.push(B.ref(p,me.owner));}}}
+  return out;}
+
+function materialInfo(B,maB){
+  if(!maB)return {name:'',color:null,image:null};
+  const ma=B.view(maB);const info={name:idName(ma),color:null,image:null};
+  const r=ma.get('r'),g=ma.get('g'),b=ma.get('b');if(r!==undefined)info.color=[r,g,b];
+  const ntp=ma.get('nodetree');const ntB=ntp&&ntp!==0n?B.ref(ntp,ma.owner):null;if(!ntB)return info;
+  const nt=B.view(ntB);if(!nt)return info;
+  const nodes=B.list(nt,'nodes'),links=B.list(nt,'links');
+  const nodeByAddr=new Map();nodes.forEach(n=>{n.inS=B.list(n,'inputs');n.outS=B.list(n,'outputs');nodeByAddr.set(n.addr,n);});
+  const linkTo=new Map();links.forEach(l=>{linkTo.set(l.get('tosock'),l);});
+  const idn=n=>n.str('idname')||n.str('name');
+  const imgOf=(node,depth)=>{if(!node||depth>6)return null;
+    if(/TexImage/i.test(idn(node))||/TexImage/i.test(node.str('name').replace(/\s/g,''))){const ip=node.get('id');if(ip&&ip!==0n){const ib=B.ref(ip,node.owner);if(ib&&ib.code==='IM')return ib;}}
+    const pref=[...node.inS].sort((a,b2)=>{const s=x=>/color|base|image|a$/i.test(x.str('name'))?0:1;return s(a)-s(b2);});
+    for(const s of pref){const l=linkTo.get(s.addr);if(l){const fn=nodeByAddr.get(l.get('fromnode'));const im=imgOf(fn,depth+1);if(im)return im;}}return null;};
+  const prin=nodes.find(n=>/BsdfPrincipled/i.test(idn(n)))||nodes.find(n=>/Bsdf|Emission/i.test(idn(n)));
+  if(prin){const s=prin.inS.find(x=>/^Base Color$/i.test(x.str('name'))||/^Base Color$/i.test(x.str('identifier')))||prin.inS.find(x=>/color/i.test(x.str('name')));
+    if(s){const l=linkTo.get(s.addr);if(l){const fn=nodeByAddr.get(l.get('fromnode'));info.image=imgOf(fn,0);}
+      const dvp=s.get('default_value');if(dvp&&dvp!==0n){const db=B.ref(dvp,prin.owner);if(db&&db.len>=12){const c=B.f32(db,4);if(c.length>=3&&!info.image)info.color=[c[0],c[1],c[2]];}}}}
+  if(!info.image){const tn=nodes.find(n=>/TexImage/i.test(idn(n))&&n.get('id')&&n.get('id')!==0n);if(tn){const ib=B.ref(tn.get('id'),tn.owner);if(ib&&ib.code==='IM'){const nm=idName(B.view(ib));if(!/normal|rough|metal|bump|height|spec|_n$|_r$|_m$/i.test(nm))info.image=ib;}}}
+  return info;}
+function imageSource(B,imB){
+  const im=B.view(imB);const name=idName(im);
+  let path=im.str('filepath')||im.str('name');
+  const readPacked=pf=>{if(!pf||pf===0n)return null;const pb=B.ref(pf,im.owner);if(!pb)return null;const pv=B.viewAs(pb,'PackedFile');if(!pv)return null;const sz=pv.get('size');const db=B.ref(pv.get('data'),im.owner);if(!db||!sz)return null;return B.bytes(db,sz);};
+  let bytes=readPacked(im.get('packedfile'));
+  if(!bytes&&im.has('packedfiles')){for(const ipf of B.list(im,'packedfiles')){bytes=readPacked(ipf.get('packedfile'));if(bytes){path=ipf.str('filepath')||path;break;}}}
+  return {name:path||name,label:name,bytes:bytes||null,missing:!bytes};}
+let rep={guessed:[],texBad:[],warnings:[]};
+const sniff=b=>{if(b[0]===0x89&&b[1]===0x50)return 'image/png';if(b[0]===0xFF&&b[1]===0xD8)return 'image/jpeg';if(b[0]===0x52&&b[1]===0x49&&b[8]===0x57)return 'image/webp';if(b[0]===0x47&&b[1]===0x49)return 'image/gif';if(b[0]===0x42&&b[1]===0x4D)return 'image/bmp';if(b[0]===0x44&&b[1]===0x44&&b[2]===0x53)return 'dds';if((b[0]===0x49&&b[1]===0x49&&b[2]===0x2A)||(b[0]===0x4D&&b[1]===0x4D&&b[3]===0x2A))return 'tiff';return null;};
+const toDataURL=blob=>new Promise((res,rej)=>{const fr=new FileReader();fr.onload=()=>res(fr.result);fr.onerror=rej;fr.readAsDataURL(blob);});
+function tgaURL(b){const idl=b[0],cm=b[1],ty=b[2],w=b[12]|(b[13]<<8),h=b[14]|(b[15]<<8),bpp=b[16],desc=b[17];
+  if(!(ty===2||ty===3||ty===10||ty===11)||!w||!h)throw new Error('unsupported TGA');
+  const Bp=bpp>>3;let p=18+idl+(cm?((b[5]|(b[6]<<8))*((b[7]+7)>>3)):0);const px=new Uint8ClampedArray(w*h*4),rle=ty>=9,top=(desc&0x20)!==0;
+  const put=(i,o)=>{const y=Math.floor(i/w),x=i%w,row=top?y:h-1-y,q=(row*w+x)*4;let r,g,bl,a=255;
+    if(Bp===4){bl=b[o];g=b[o+1];r=b[o+2];a=b[o+3];}else if(Bp===3){bl=b[o];g=b[o+1];r=b[o+2];}else if(Bp===1){r=g=bl=b[o];}else{const v=b[o]|(b[o+1]<<8);r=((v>>10)&31)*255/31;g=((v>>5)&31)*255/31;bl=(v&31)*255/31;}
+    px[q]=r;px[q+1]=g;px[q+2]=bl;px[q+3]=a;};
+  let i=0;const tot=w*h;
+  if(!rle){while(i<tot&&p+Bp<=b.length){put(i++,p);p+=Bp;}}
+  else{while(i<tot&&p<b.length){const hd=b[p++],n=(hd&127)+1;if(hd&128){for(let k=0;k<n&&i<tot;k++)put(i++,p);p+=Bp;}else{for(let k=0;k<n&&i<tot;k++){put(i++,p);p+=Bp;}}}}
+  const cv=document.createElement('canvas');cv.width=w;cv.height=h;cv.getContext('2d').putImageData(new ImageData(px,w,h),0,0);return cv.toDataURL('image/png');}
+async function toURL(src){
+  let bytes;if(src.bytes)bytes=src.bytes;else bytes=new Uint8Array(await src.file.arrayBuffer());
+  let mime=sniff(bytes);
+  if(!mime&&/\.tga$/i.test(src.name||''))return tgaURL(bytes);
+  if(!mime&&!/\.(png|jpe?g|webp|gif|bmp)$/i.test(src.name||'')){try{return tgaURL(bytes);}catch(e){}}
+  if(mime==='dds'||mime==='tiff')throw new Error((mime==='dds'?'DDS':'TIFF')+' is not decodable in browsers - convert to PNG/JPG');
+  return toDataURL(new Blob([bytes],{type:mime||'image/png'}));}
+async function assignTo(obj,src){const url=await toURL(src);await new Promise((res,rej)=>{const img=new Image();img.onload=()=>{try{applyTextureToObjectFromImage(obj,img,url);setWrap(obj,img.width,img.height);try{setShadingMode('MATERIAL');}catch(e){}obj.colorHex='#ffffff';try{obj.colorRgb=hexToRgb('#ffffff');}catch(e){}state.needsRender=true;res();}catch(e){rej(e);}};img.onerror=()=>rej(new Error('browser could not decode image'));img.src=url;});}
+const GOOD=/base.?colou?r|diffuse|albedo|colou?r|_d\b|_bc\b|_col\b/i,BAD=/normal|_n\b|bump|spec|emis|ambient|occl|_ao\b|rough|metal|opac|alpha|displac|height|gloss|orm|mask/i;
+const GENERIC=new Set(['tex','texture','textures','color','colour','diffuse','base','albedo','map','png','jpg','jpeg','tga','mat','material','mesh','default','the','fbx','source','srgb','rgb']);
+const tokOf=s=>String(s||'').replace(/([a-z])([A-Z])/g,'$1 $2').toLowerCase().split(/[^a-z0-9]+/).filter(t=>t.length>=3&&!GENERIC.has(t));
+async function autoTexture(objs,imgs,force){
+  const color=imgs.filter(f=>IMG.test(f.name)&&!BAD.test(baseName(f.name)));if(!color.length)return 0;
+  const used=new Set();objs.forEach(o=>{if(o.__fbxFile)used.add(o.__fbxFile);});let n=0;
+  for(const o of objs){if(o.texture&&!force)continue;
+    const ot=new Set([...tokOf(o.name),...tokOf(o.__fbxMat||'')]);let best=null,bs=-1;
+    color.forEach(f=>{let sc=0;tokOf(stem(f.name)).forEach(t=>{if(ot.has(t))sc+=10;});if(GOOD.test(baseName(f.name)))sc+=2;if(!used.has(f))sc+=1;if(sc>bs){bs=sc;best=f;}});
+    if(best){try{await assignTo(o,{file:best,name:best.name});o.__fbxTex=baseName(best.name);o.__fbxFile=best;used.add(best);n++;rep.guessed.push(o.name);}catch(e){rep.texBad.push(baseName(best.name)+' ('+e.message+')');}}}
+  return n;}
+
+async function importBlend(buf0,fname,extra){
+  let ab=buf0;const head=new Uint8Array(ab,0,Math.min(8,ab.byteLength));
+  if(head[0]===0x1f&&head[1]===0x8b)ab=await gunzip(new Uint8Array(ab));
+  else if(head[0]===0x28&&head[1]===0xb5&&head[2]===0x2f&&head[3]===0xfd)throw new Error('This .blend is Zstd-compressed. In Blender use File > Save As and untick "Compress", then import the new file.');
+  const B=parseBlend(ab);
+  rep={meshes:0,tris:0,bones:0,texOK:0,texMissing:[],texBad:[],noUV:0,skinnedMeshes:0,warnings:[],guessed:[],autoBound:0};
+  const files=new Map(),stems=new Map();
+  (extra||[]).forEach(f=>{files.set(baseName(f.name).toLowerCase(),f);const s=stem(f.name);if(!stems.has(s))stems.set(s,f);});
+  function findFile(nme){const bn=baseName(nme).toLowerCase();let f=files.get(bn);if(f)return f;try{f=files.get(decodeURIComponent(bn));if(f)return f;}catch(e){}
+    f=stems.get(stem(nme));if(f)return f;const n=normN(nme);if(!n)return null;const arr=extra||[];f=arr.find(x=>normN(x.name)===n);if(f)return f;
+    if(n.length>=5)f=arr.find(x=>{const m=normN(x.name);return m.length>=5&&(m.includes(n)||n.includes(m));});return f||null;}
+  const obs=B.ids('OB').map(b=>({b,v:B.view(b),addr:b.old}));const byAddr=new Map(obs.map(o=>[o.addr,o]));
+  const localMat=v=>{const loc=v.arr('loc'),dloc=v.arr('dloc'),sc=v.arr('scale'),ds=v.arr('dscale');const rm=v.get('rotmode');let R;
+    if(rm>0){const e=v.arr('rot'),de=v.arr('drot');R=eulerMat([e[0]+(de?de[0]:0),e[1]+(de?de[1]:0),e[2]+(de?de[2]:0)],EORD[rm]||'XYZ');}
+    else if(rm===0){const q=v.arr('quat');R=quatMat(q&&q.length>=4?q:[1,0,0,0]);}
+    else R=axisAngMat(v.arr('rotAxis')||[0,0,1],v.get('rotAngle')||0);
+    const S=I4();S[0]=sc[0]*(ds?ds[0]:1);S[5]=sc[1]*(ds?ds[1]:1);S[10]=sc[2]*(ds?ds[2]:1);
+    const T=I4();T[12]=loc[0]+(dloc?dloc[0]:0);T[13]=loc[1]+(dloc?dloc[1]:0);T[14]=loc[2]+(dloc?dloc[2]:0);return mul(T,mul(R,S));};
+  const boneCache=new Map();
+  function worldOf(o,depth){if(o.W)return o.W;const v=o.v;let L=localMat(v);let W=L;const pp=v.get('parent');
+    if(pp&&pp!==0n&&(depth||0)<64){const po=byAddr.get(pp);if(po){let PW=worldOf(po,(depth||0)+1);const pinv=v.arr('parentinv');
+      let pt=(v.get('partype')||0)&15;
+      if(pt===7){const bn=v.str('parsubstr');const bl=armBones(po).find(b=>b.name===bn);if(bl){const M=mul(PW,bl.arm);const tl=ptM(PW,bl.tail);M[12]=tl[0];M[13]=tl[1];M[14]=tl[2];PW=M;}}
+      W=mul(PW,mul(pinv&&pinv.length===16?pinv:I4(),L));}}
+    o.W=W;return W;}
+  function armBones(o){if(boneCache.has(o))return boneCache.get(o);const list=[];boneCache.set(o,list);
+    const ad=o.v.get('data');const ab2=ad?B.ref(ad,o.v.owner):null;if(!ab2)return list;const arm=B.view(ab2);if(!arm)return list;
+    const walk=(bone,parentIdx)=>{const idx=list.length;const nm=bone.str('name');
+      let am=bone.arr('arm_mat');const ah=bone.arr('arm_head'),at=bone.arr('arm_tail');
+      let ok=am&&am.length===16&&Math.abs(det3(am)-1)<0.5&&(am[12]!==0||am[13]!==0||am[14]!==0||ah[0]===0);
+      if(!ok){const y=[at[0]-ah[0],at[1]-ah[1],at[2]-ah[2]];const l=Math.hypot(y[0],y[1],y[2])||1;y[0]/=l;y[1]/=l;y[2]/=l;
+        const h=Math.abs(y[2])<0.99?[0,0,1]:[1,0,0];let x=[y[1]*h[2]-y[2]*h[1],y[2]*h[0]-y[0]*h[2],y[0]*h[1]-y[1]*h[0]];const xl=Math.hypot(x[0],x[1],x[2])||1;x=x.map(t=>t/xl);
+        const z=[x[1]*y[2]-x[2]*y[1],x[2]*y[0]-x[0]*y[2],x[0]*y[1]-x[1]*y[0]];am=new Float64Array([x[0],x[1],x[2],0,y[0],y[1],y[2],0,z[0],z[1],z[2],0,ah[0],ah[1],ah[2],1]);}
+      list.push({name:nm,parent:parentIdx,arm:Float64Array.from(am),head:Array.from(ah),tail:Array.from(at),idx});
+      B.list(bone,'childbase').forEach(c=>walk(c,idx));};
+    B.list(arm,'bonebase').forEach(b=>walk(b,-1));return list;}
+  const arms=obs.filter(o=>o.v.get('type')===25);
+  const meshObs=obs.filter(o=>o.v.get('type')===1);
+  if(!meshObs.length)throw new Error('No mesh objects found in this .blend');
+  const meshCache=new Map();const matCache=new Map();
+  const parts=[];
+  for(const o of meshObs){
+    try{
+      const dp=o.v.get('data');const meB=dp&&dp!==0n?B.ref(dp,o.v.owner):null;if(!meB||meB.code!=='ME')continue;
+      let m=meshCache.get(meB.old);if(!m){m=readMesh(B,meB);meshCache.set(meB.old,m);}
+      const W=worldOf(o);const flip=det3(W)<0;
+      const nv=m.nv,wp=new Float64Array(nv*3);for(let i=0;i<nv;i++){const q=ptM(W,[m.pos[i*3],m.pos[i*3+1],m.pos[i*3+2]]);wp[i*3]=q[0];wp[i*3+1]=q[1];wp[i*3+2]=q[2];}
+      const faceN=new Float64Array(m.nf*3),vn=new Float64Array(nv*3);
+      for(let f=0;f<m.nf;f++){const s=m.fstart[f],c=m.fcount[f];let nx=0,ny=0,nz=0;
+        for(let k=0;k<c;k++){const a=m.cv[s+k],b2=m.cv[s+(k+1)%c];const ax=wp[a*3],ay=wp[a*3+1],az=wp[a*3+2],bx=wp[b2*3],by=wp[b2*3+1],bz=wp[b2*3+2];
+          nx+=(ay-by)*(az+bz);ny+=(az-bz)*(ax+bx);nz+=(ax-bx)*(ay+by);}
+        const l=Math.hypot(nx,ny,nz)||1;nx/=l;ny/=l;nz/=l;faceN[f*3]=nx;faceN[f*3+1]=ny;faceN[f*3+2]=nz;
+        if(m.fsmooth[f]){for(let k=0;k<c;k++){const a=m.cv[s+k];vn[a*3]+=nx;vn[a*3+1]+=ny;vn[a*3+2]+=nz;}}}
+      if(!m.groups.length){const dg=B.list(o.v,'defbase').map(g=>g.str('name'));if(dg.length)m.groups=dg;}
+      let arm=null,bestHit=0;arms.forEach(a=>{const names=new Set(armBones(a).map(b=>b.name));const h=m.groups.filter(g=>names.has(g)).length;if(h>bestHit){bestHit=h;arm=a;}});
+      const buckets=new Map();
+      for(let f=0;f<m.nf;f++){const s=m.fstart[f],c=m.fcount[f];if(c<3)continue;
+        let mi=m.fmat[f];if(mi<0||mi>=Math.max(1,m.mats.length))mi=0;
+        let bk=buckets.get(mi);if(!bk){bk={P:[],N:[],U:[],J:[],W:[],mi};buckets.set(mi,bk);}
+        const emit=k=>{const li=s+k,vi=m.cv[li];bk.P.push(wp[vi*3],wp[vi*3+1],wp[vi*3+2]);
+          let nx,ny,nz;if(m.fsmooth[f]){nx=vn[vi*3];ny=vn[vi*3+1];nz=vn[vi*3+2];const l=Math.hypot(nx,ny,nz)||1;nx/=l;ny/=l;nz/=l;}else{nx=faceN[f*3];ny=faceN[f*3+1];nz=faceN[f*3+2];}
+          bk.N.push(nx,ny,nz);
+          if(m.uv){const t=m.uv.get(li);bk.U.push(t[0],t[1]);}
+          if(arm&&m.dvert){const d=m.dvert[vi];const bones=armBones(arm);const cand=[];
+            if(d)d.forEach(([gi,w])=>{const gn=m.groups[gi];const bi=bones.findIndex(b=>b.name===gn);if(bi>=0&&w>0)cand.push([bi,w]);});
+            cand.sort((a,b3)=>b3[1]-a[1]);const top=cand.slice(0,4);const sum=top.reduce((a,x)=>a+x[1],0);
+            for(let q=0;q<4;q++){if(top[q]){bk.J.push(top[q][0]);bk.W.push(top[q][1]/sum);}else{bk.J.push(-1);bk.W.push(0);}}}};
+        for(let k=1;k+1<c;k++){emit(0);emit(flip?k+1:k);emit(flip?k:k+1);}}
+      parts.push({o,m,arm,buckets,name:idName(o.v)});
+    }catch(err){rep.warnings.push(err.message);console.error(err);}
+  }
+  if(!parts.length)throw new Error('Could not decode any mesh in this .blend'+(rep.warnings.length?': '+rep.warnings[0]:''));
+  const mn=[1e30,1e30,1e30],mx=[-1e30,-1e30,-1e30];
+  parts.forEach(pt=>pt.buckets.forEach(bk=>{for(let i=0;i<bk.P.length;i+=3)for(let j=0;j<3;j++){const v=bk.P[i+j];if(v<mn[j])mn[j]=v;if(v>mx[j])mx[j]=v;}}));
+  const maxDim=Math.max(mx[0]-mn[0],mx[1]-mn[1],mx[2]-mn[2])||1,sf=2.6/maxDim,cx=(mn[0]+mx[0])/2,cy=(mn[1]+mx[1])/2,cz=mn[2];
+  const Nm=new Float64Array([sf,0,0,0,0,sf,0,0,0,0,sf,0,-sf*cx,-sf*cy,-sf*cz,1]);
+  const armBase=new Map();let usedArms=new Set(parts.filter(p=>p.arm).map(p=>p.arm));
+  if(!usedArms.size&&arms.length&&window.BS)arms.forEach(a=>usedArms.add(a));
+  if(window.BS){
+    const strip=M=>{const o=new Float64Array(M);for(let c=0;c<3;c++){const l=Math.hypot(o[c*4],o[c*4+1],o[c*4+2])||1;o[c*4]/=l;o[c*4+1]/=l;o[c*4+2]/=l;}return o;};
+    usedArms.forEach(a=>{const bl=armBones(a);if(!bl.length)return;const W=worldOf(a);const base=BS.bones.length;armBase.set(a,base);
+      bl.forEach(b=>{const Wb=mul(W,b.arm);const G=strip(mul(Nm,Wb));
+        const h=ptM(W,b.head),t=ptM(W,b.tail);const len=Math.hypot(t[0]-h[0],t[1]-h[1],t[2]-h[2])*sf;
+        BS.bones.push({name:b.name,parent:b.parent>=0?base+b.parent:-1,restG:G,restLocal:null,bindInv:inv(G),tailLocal:len>1e-6?[0,len,0]:null,rot:[0,0,0],removed:false,G:I4()});});
+      for(let i=base;i<BS.bones.length;i++){const b=BS.bones[i];b.restLocal=b.parent>=0?mul(inv(BS.bones[b.parent].restG),b.restG):b.restG;}
+      BS.finishTails(base);rep.bones+=bl.length;});}
+  pushUndoSnapshot();const created=[];
+  for(const pt of parts){
+    for(const [mi,bk] of pt.buckets){
+      const P=new Float32Array(bk.P.length);for(let i=0;i<P.length;i+=3){P[i]=bk.P[i]*sf-sf*cx;P[i+1]=bk.P[i+1]*sf-sf*cy;P[i+2]=bk.P[i+2]*sf-sf*cz;}
+      const N=new Float32Array(bk.N);const U=bk.U.length?new Float32Array(bk.U):new Float32Array(0);if(!bk.U.length)rep.noUV++;
+      const maB=pt.m.mats[mi]||null;let mi2=null;if(maB){mi2=matCache.get(maB.old);if(!mi2){mi2=materialInfo(B,maB);matCache.set(maB.old,mi2);}}
+      let hex='#b8b8b8';if(mi2&&mi2.color)hex='#'+mi2.color.map(v=>Math.round(Math.max(0,Math.min(1,v))*255).toString(16).padStart(2,'0')).join('');
+      let src=null;
+      if(mi2&&mi2.image){const s=imageSource(B,mi2.image);
+        if(s.bytes)src={bytes:s.bytes,name:s.name||s.label};
+        else{const f=findFile(s.name||s.label);if(f)src={file:f,name:f.name};else rep.texMissing.push(baseName(s.name||s.label));}}
+      let nm=pt.name||pt.m.name||fname;if(pt.buckets.size>1)nm+='.'+((mi2&&mi2.name)||('mat'+mi));
+      const obj=createSceneObject(nm,P,N,U,src?'#ffffff':hex,'MESH');
+      obj.__fbxMat=mi2?mi2.name:'';rep.meshes++;rep.tris+=obj.triCount||P.length/9;created.push(obj);
+      if(pt.arm&&bk.J.length&&window.BS&&armBase.has(pt.arm)){const base=armBase.get(pt.arm);const J=new Int32Array(bk.J.length);for(let k=0;k<J.length;k++)J[k]=bk.J[k]<0?-1:base+bk.J[k];BS.bind(obj,P,N,J,new Float32Array(bk.W));rep.skinnedMeshes++;}
+      if(src){try{await assignTo(obj,src);obj.__fbxTex=baseName(src.name);obj.__fbxFile=src.file||null;rep.texOK++;}catch(e){rep.texBad.push(baseName(src.name)+' ('+e.message+')');}}
+    }
+  }
+  if((extra||[]).length){try{await autoTexture(created,extra);}catch(e){rep.warnings.push('auto texture: '+e.message);}}
+  if(created.length&&created.every(o=>o.texture))rep.texMissing=[];
+  if(rep.bones&&window.BS){try{BS.update();}catch(e){rep.warnings.push('bone update: '+e.message);}try{BS.openPanel();}catch(e){}if(window.RIG&&RIG.redraw)RIG.redraw();}
+  try{fitViewportFull();}catch(e){}
+  window.__blendReport=rep;console.log('BLEND import',rep);
+  const bits=[fname+': '+rep.meshes+' mesh part(s), '+rep.tris.toLocaleString()+' tris'];
+  if(rep.bones)bits.push(rep.bones+' bones'+(rep.skinnedMeshes?' ('+rep.skinnedMeshes+' skinned parts)':' (no vertex weights found)'));
+  const withTex=created.filter(o=>o.texture).length;bits.push(withTex+'/'+created.length+' parts textured');
+  if(rep.texMissing.length)bits.push('MISSING textures: '+[...new Set(rep.texMissing)].slice(0,4).join(', '));
+  toast(bits.join(' | '));
+  try{
+    const L=['BLEND IMPORT REPORT: '+fname,'Blender file version: '+B.ver+(B.newfmt?' (5.x header)':'')+'   pointer size: '+B.psize*8+'-bit',
+      'Objects: '+obs.length+'   mesh objects: '+meshObs.length+'   armatures: '+arms.length,
+      'Mesh parts built: '+rep.meshes+'   triangles: '+rep.tris,'Bones created: '+rep.bones+'   skinned parts: '+rep.skinnedMeshes,
+      'Textured parts: '+withTex+' of '+created.length+(rep.guessed.length?'   (matched by filename: '+rep.guessed.length+')':''),'','Parts:'];
+    created.forEach(o=>L.push('  '+o.name+'  ->  '+(o.__fbxTex||'(no texture)')+(o.__fbxMat?'   [material '+o.__fbxMat+']':'')));
+    if(rep.texMissing.length){L.push('','Textures referenced but not found:');[...new Set(rep.texMissing)].forEach(x=>L.push('  '+x));L.push('Use the buttons below to pick the texture images or folder.');}
+    if(rep.texBad.length){L.push('','Texture errors:');rep.texBad.forEach(x=>L.push('  '+x));}
+    if(rep.warnings.length){L.push('','Warnings:');rep.warnings.forEach(x=>L.push('  '+x));}
+    const old=document.getElementById('fbx-report');if(old)old.remove();
+    const d=document.createElement('div');d.id='fbx-report';d.style.cssText='position:fixed;right:12px;bottom:34px;width:470px;max-width:92vw;max-height:55vh;overflow:auto;background:#222f;color:#ddd;border:1px solid #111;border-radius:5px;z-index:99998;font:11px Consolas,monospace;box-shadow:0 8px 30px #000a';
+    d.innerHTML='<div style="display:flex;justify-content:space-between;padding:5px 8px;background:#2d2d2d;position:sticky;top:0"><b>Blend Import Report</b><span style="cursor:pointer" onclick="this.parentNode.parentNode.remove()">&#10005;</span></div><pre style="margin:0;padding:8px;white-space:pre-wrap;user-select:text"></pre>';
+    d.querySelector('pre').textContent=L.join('\n');
+    const bar=document.createElement('div');bar.style.cssText='padding:6px 8px;display:flex;gap:6px;flex-wrap:wrap;border-bottom:1px solid #111;background:#262626';
+    const mkBtn=(label,fn)=>{const b=document.createElement('button');b.textContent=label;b.style.cssText='background:#3d5a80;color:#fff;border:1px solid #111;border-radius:3px;padding:3px 8px;cursor:pointer;font:11px sans-serif';b.onclick=fn;bar.appendChild(b);};
+    const pickTex=dir=>{const i=document.createElement('input');i.type='file';i.multiple=true;if(dir)i.webkitdirectory=true;i.style.display='none';document.body.appendChild(i);
+      i.onchange=async()=>{const imgs=[...i.files].filter(f=>IMG.test(f.name));i.remove();if(!imgs.length){toast('No image files in that selection');return;}
+        const n=await autoTexture(created,imgs,!created.some(o=>!o.texture));toast(n?('Textured '+n+' part(s)'):'Nothing to texture');};i.click();};
+    mkBtn('Pick texture files...',()=>pickTex(false));mkBtn('Pick texture folder...',()=>pickTex(true));
+    mkBtn('Flip texture V (if upside-down)',()=>{created.forEach(o=>{if(!o.baseUvs)return;for(let k=1;k<o.baseUvs.length;k+=2)o.baseUvs[k]=1-o.baseUvs[k];try{evaluateModifiers(o);}catch(e){}});state.needsRender=true;toast('Flipped texture V');});
+    d.insertBefore(bar,d.querySelector('pre'));document.body.appendChild(d);
+  }catch(e){console.warn('report',e);}
+  return rep;
+}
+window.__blendImport=importBlend;
+window.__blendParse=parseBlend;
+window.__blendReadMesh=readMesh;
 })();
 </script>
 
@@ -18736,8 +19117,6 @@ function drawRings(ctx,S,hover,drag){
     const txt=(drag.deg>=0?'+':'')+drag.deg.toFixed(1)+'\u00B0';const tx=S.c.sx+Math.cos(a1)*RPX*1.4+6,ty=S.c.sy+Math.sin(a1)*RPX*1.4;ctx.strokeText(txt,tx,ty);ctx.fillText(txt,tx,ty);}
   ctx.beginPath();ctx.arc(S.c.sx,S.c.sy,3.2,0,Math.PI*2);ctx.fillStyle='#f2f2f2';ctx.fill();
   ctx.restore();}
-
-/* ---------- OBJECT gizmo ---------- */
 const _hit=window.hitTestTransformGizmo,_draw=window.drawTransformGizmoOverlay;
 window.hitTestTransformGizmo=function(sx,sy,vp,w,h){
   const g=getTransformGizmoScreenData(vp,w,h);
@@ -18779,8 +19158,6 @@ window.applyGizmoDrag=function(sx,sy){
     const Rn=XF.mm3(XF.axisAngle3(ax,ccw),XF.R3(d.origTransform.rot));d._pe=XF.euler3(Rn,d._pe);obj.rot=d._pe;
     if(window.syncPropsFromSelected)syncPropsFromSelected();if(window.syncNPanelFromSelected)syncNPanelFromSelected();state.needsRender=true;return;}
   return _agd.apply(this,arguments);};
-
-/* ---------- BONE gizmo (Pose mode, bone selected) ---------- */
 const BG={drag:null,hover:null,cv:null,key:''};
 function lin(m){const o=new Float64Array(m);o[12]=o[13]=o[14]=0;o[3]=o[7]=o[11]=0;o[15]=1;return o;}
 function mmul(a,b){const o=new Float64Array(16);for(let c=0;c<4;c++)for(let r=0;r<4;r++){let s=0;for(let k=0;k<4;k++)s+=a[k*4+r]*b[c*4+k];o[c*4+r]=s;}return o;}
