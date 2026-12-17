@@ -18362,6 +18362,10 @@ async function importFBX(buf,fname,extra){
   clusters.forEach(c=>{const e=(inn.get(c.id)||[]).find(x=>x.kind==='OO'&&O.has(x.child)&&O.get(x.child).type==='Model');if(e)clusterBone.set(c.id,e.child);});
   const boneSet=new Set(clusterBone.values());
   models.forEach(m=>{if(m.sub==='LimbNode'||m.sub==='Limb'||m.sub==='Root')boneSet.add(m.id);});
+  const attrSub=m=>{const e=(inn.get(m.id)||[]).map(x=>O.get(x.child)).find(o=>o&&o.type==='NodeAttribute');return e?String(e.sub||''):'';};
+  models.forEach(m=>{if(m.sub==='Mesh'||m.sub==='Camera'||m.sub==='Light')return;
+    if(/Limb|Skeleton|Root/i.test(attrSub(m)))boneSet.add(m.id);
+    else if(m.sub==='Null'&&/mixamorig|^bip\d*|bone|joint|(^|[_:. ])jnt|skel/i.test(m.name))boneSet.add(m.id);});
   const depthOf=id=>{let d=0,p=parentOf(id);while(p!==null&&d<512){d++;p=parentOf(p);}return d;};
   const boneIds=[...boneSet].sort((a,b)=>depthOf(a)-depthOf(b));
   const boneIdx=new Map();boneIds.forEach((id,i)=>boneIdx.set(id,i));
@@ -18382,7 +18386,7 @@ async function importFBX(buf,fname,extra){
   if(!meshes.length)throw new Error('No mesh geometry found in this FBX');
 
   /* choose mesh/bone matrix sources so the skeleton lines up with the mesh */
-  let meshOpt=0,boneMode='tl';const fitInfo={};
+  let meshOpt=0,boneMode='tl',fitFix=null;const fitInfo={};
   const ptC=(M,p)=>[M[0]*p[0]+M[4]*p[1]+M[8]*p[2]+M[12],M[1]*p[0]+M[5]*p[1]+M[9]*p[2]+M[13],M[2]*p[0]+M[6]*p[1]+M[10]*p[2]+M[14]];
   if(boneIds.length){
     const skinIdOf=ms=>(inn.get(ms.geo.id)||[]).map(e=>e.child).find(id=>O.has(id)&&O.get(id).type==='Deformer'&&O.get(id).sub==='Skin');
@@ -18398,6 +18402,11 @@ async function importFBX(buf,fname,extra){
       const sc=n/Math.max(1,hs.length);fitInfo[(mo?'node':'bind')+'+'+(bm==='tl'?'bindpose':'nodepose')]=Math.round(sc*100);
       if(!best||sc>best.sc+0.02)best={mo,bm,sc};});
     meshOpt=best.mo;boneMode=best.bm;fitInfo.chosen=best;
+    if(best.sc<0.5){const bb=bboxFor(best.mo),hs=headsFor(best.bm);const bm=[1e30,1e30,1e30],bM=[-1e30,-1e30,-1e30];
+      hs.forEach(h=>{for(let j=0;j<3;j++){if(h[j]<bm[j])bm[j]=h[j];if(h[j]>bM[j])bM[j]=h[j];}});
+      const bs=Math.max(bM[0]-bm[0],bM[1]-bm[1],bM[2]-bm[2]),msz=Math.max(bb.mx[0]-bb.mn[0],bb.mx[1]-bb.mn[1],bb.mx[2]-bb.mn[2]);
+      if(bs>1e-9&&msz>1e-9){const s=msz/bs;const cB=[(bm[0]+bM[0])/2,(bm[1]+bM[1])/2,bm[2]],cM=[(bb.mn[0]+bb.mx[0])/2,(bb.mn[1]+bb.mx[1])/2,bb.mn[2]];
+        fitFix=new Float64Array([s,0,0,0,0,s,0,0,0,0,s,0,cM[0]-s*cB[0],cM[1]-s*cB[1],cM[2]-s*cB[2],1]);fitInfo.autoFix=true;}}
   }
 
   const buckets=[];
@@ -18470,7 +18479,7 @@ async function importFBX(buf,fname,extra){
     boneBase=BS.bones.length;
     const stripScale=M=>{const o=new Float64Array(M);for(let c=0;c<3;c++){const l=Math.hypot(o[c*4],o[c*4+1],o[c*4+2])||1;o[c*4]/=l;o[c*4+1]/=l;o[c*4+2]/=l;}return o;};
     boneIds.forEach(id=>{let p=parentOf(id);while(p!==null&&!boneIdx.has(p))p=parentOf(p);
-      const G=stripScale(mul(Nm,mul(C,boneMode==='tl'?bindG(id):glob(id))));
+      const G=stripScale(mul(Nm,mul(fitFix||I4(),mul(C,boneMode==='tl'?bindG(id):glob(id)))));
       BS.bones.push({name:O.get(id).name||('Bone'+id),parent:p!==null?boneBase+boneIdx.get(p):-1,restG:G,restLocal:null,bindInv:inv(G),tailLocal:null,rot:[0,0,0],removed:false,G:I4()});});
     for(let i=boneBase;i<BS.bones.length;i++){const b=BS.bones[i];b.restLocal=b.parent>=0?mul(inv(BS.bones[b.parent].restG),b.restG):b.restG;}
     BS.finishTails(boneBase);rep.bones=boneIds.length;
@@ -18520,7 +18529,7 @@ async function importFBX(buf,fname,extra){
   async function applyTexture(obj,tex,guess){
     let src;if(guess)src=guess;else if(texCache.has(tex.id))src=texCache.get(tex.id);else{src=imageSource(tex);texCache.set(tex.id,src);}
     if(src.missing){rep.texMissing.push(src.missing);pending.push({obj,names:[src.missing]});return;}
-    try{await assignTo(obj,src);obj.__fbxTex=src.name?baseName(src.name):'embedded';rep.texOK++;rep.texList.push(obj.name+' <- '+obj.__fbxTex+(src.guessed?' (guessed by name)':''));}
+    try{await assignTo(obj,src);obj.__fbxTex=src.name?baseName(src.name):'embedded';obj.__fbxFile=src.file||null;rep.texOK++;rep.texList.push(obj.name+' <- '+obj.__fbxTex+(src.guessed?' (guessed by name)':''));}
     catch(e){rep.texBad.push((src.name?baseName(src.name):(tex?tex.name:'?'))+' ('+e.message+')');}}
   const GOOD=/base.?colou?r|diffuse|albedo|colou?r|_d\b|_bc\b|_col\b/i,BAD=/normal|_n\b|bump|spec|emis|ambient|occl|_ao\b|rough|metal|opac|alpha|displac|height|gloss|orm|mask/i;
   const totalMats=[...O.values()].filter(o=>o.type==='Material').length;
@@ -18529,6 +18538,16 @@ async function importFBX(buf,fname,extra){
     const f=cand.find(x=>mn.length>=3&&normN(x.name).includes(mn)&&GOOD.test(x.name))||cand.find(x=>mn.length>=3&&normN(x.name).includes(mn))||(one?(cand.find(x=>GOOD.test(baseName(x.name)))||(cand.length===1?cand[0]:null)):null);
     return f?{file:f,name:f.name,guessed:true}:null;}
 
+  const GENERIC=new Set(['tex','texture','textures','color','colour','diffuse','base','albedo','map','png','jpg','jpeg','tga','mat','material','mesh','default','the','fbx','source','srgb','rgb']);
+  const tokOf=s=>String(s||'').replace(/([a-z])([A-Z])/g,'$1 $2').toLowerCase().split(/[^a-z0-9]+/).filter(t=>t.length>=3&&!GENERIC.has(t));
+  async function autoTexture(objs,imgs,force){
+    const color=imgs.filter(f=>IMG.test(f.name)&&!BAD.test(baseName(f.name)));if(!color.length)return 0;
+    const used=new Set();objs.forEach(o=>{if(o.__fbxFile)used.add(o.__fbxFile);});let n=0;
+    for(const o of objs){if(o.texture&&!force)continue;
+      const ot=new Set([...tokOf(o.name),...tokOf(o.__fbxMat||'')]);let best=null,bs=-1;
+      color.forEach(f=>{let sc=0;tokOf(stem(f.name)).forEach(t=>{if(ot.has(t))sc+=10;});if(GOOD.test(baseName(f.name)))sc+=2;if(!used.has(f))sc+=1;if(sc>bs){bs=sc;best=f;}});
+      if(best){try{await assignTo(o,{file:best,name:best.name});o.__fbxTex=baseName(best.name);o.__fbxFile=best;used.add(best);n++;rep.guessed.push(o.name);}catch(e){rep.texBad.push(baseName(best.name)+' ('+e.message+')');}}}
+    return n;}
   /* build scene objects */
   pushUndoSnapshot();
   const created=[];
@@ -18549,10 +18568,12 @@ async function importFBX(buf,fname,extra){
     const obj=createSceneObject(nm,P,N,U,(tex||guess)?'#ffffff':hex,'MESH');
     if(alpha<0.99)obj.alphaCut=0.4;
     if(b.skinned&&boneIds.length&&window.BS){const J=new Int32Array(b.J.length);for(let k=0;k<J.length;k++)J[k]=b.J[k]<0?-1:boneBase+b.J[k];BS.bind(obj,P,N,J,new Float32Array(b.W));}
-    rep.meshes++;rep.tris+=obj.triCount||P.length/9;created.push(obj);
+    obj.__fbxMat=mat?mat.name:'';rep.meshes++;rep.tris+=obj.triCount||P.length/9;created.push(obj);
     if(!b.skinned&&boneIds.length&&window.BS&&BS.autoBind&&rep.skinnedMeshes===0){try{if(!BS.autoBind(obj))rep.autoBound++;}catch(e){}}
     if(tex)await applyTexture(obj,tex);else if(guess){rep.guessed.push(obj.name);await applyTexture(obj,null,guess);}
   }
+  if((extra||[]).length){try{const n=await autoTexture(created,extra);if(n)rep.autoTex=n;}catch(e){rep.warnings.push('auto texture: '+e.message);}}
+  if(created.length&&created.every(o=>o.texture))rep.texMissing=[];
   if(boneIds.length&&window.BS){try{BS.update();}catch(e){rep.warnings.push('bone update: '+e.message);}try{BS.openPanel();}catch(e){}if(window.RIG&&RIG.redraw)RIG.redraw();}
   try{fitViewportFull();}catch(e){}
   window.__fbxReport=rep;console.log('FBX import',rep);
@@ -18570,7 +18591,7 @@ async function importFBX(buf,fname,extra){
       'Models: '+models.length+'   mesh parts built: '+rep.meshes+'   triangles: '+rep.tris,
       'Materials: '+totalMats+'   Texture nodes: '+texAll.length+'   image files supplied: '+(extra||[]).length,
       'Skin clusters: '+clusters.length+'   bones created: '+rep.bones+'   skinned meshes: '+rep.skinnedMeshes+(rep.autoBound?'   auto-weighted: '+rep.autoBound:''),
-      (boneIds.length?'Skeleton fit % ('+Object.keys(fitInfo).filter(k=>k!=='chosen').map(k=>k+'='+fitInfo[k]).join(', ')+') -> using '+(meshOpt?'node':'bind')+' mesh matrix + '+(boneMode==='tl'?'bind-pose':'node-pose')+' bones':'No skeleton'),
+      (boneIds.length?'Skeleton fit % ('+Object.keys(fitInfo).filter(k=>k!=='chosen').map(k=>k+'='+fitInfo[k]).join(', ')+') -> using '+(meshOpt?'node':'bind')+' mesh matrix + '+(boneMode==='tl'?'bind-pose':'node-pose')+' bones'+(fitInfo.autoFix?' (skeleton did not overlap the mesh, so it was auto-scaled onto it)':''):'No skeleton'),
       'Textures applied: '+rep.texOK+(rep.guessed.length?'   (guessed by filename: '+rep.guessed.length+')':''),'','Texture lookup:'].concat(texAll.length?texAll:['  (this FBX has no texture nodes)']);
     if((extra||[]).length)L.push('','Image files provided:','  '+extra.map(f=>baseName(f.name)).join(', '));
     if(rep.texBad.length){L.push('','Texture errors:');rep.texBad.forEach(x=>L.push('  '+x));}
@@ -18581,6 +18602,15 @@ async function importFBX(buf,fname,extra){
     const d=document.createElement('div');d.id='fbx-report';d.style.cssText='position:fixed;right:12px;bottom:34px;width:470px;max-width:92vw;max-height:55vh;overflow:auto;background:#222f;color:#ddd;border:1px solid #111;border-radius:5px;z-index:99998;font:11px Consolas,monospace;box-shadow:0 8px 30px #000a';
     d.innerHTML='<div style="display:flex;justify-content:space-between;padding:5px 8px;background:#2d2d2d;position:sticky;top:0"><b>FBX Import Report</b><span style="cursor:pointer" onclick="this.parentNode.parentNode.remove()">&#10005;</span></div><pre style="margin:0;padding:8px;white-space:pre-wrap;user-select:text"></pre>';
     d.querySelector('pre').textContent=L.join('\n');
+    const bar=document.createElement('div');bar.style.cssText='padding:6px 8px;display:flex;gap:6px;flex-wrap:wrap;border-bottom:1px solid #111;background:#262626';
+    const mkBtn=(label,fn)=>{const b=document.createElement('button');b.textContent=label;b.style.cssText='background:#3d5a80;color:#fff;border:1px solid #111;border-radius:3px;padding:3px 8px;cursor:pointer;font:11px sans-serif';b.onclick=fn;bar.appendChild(b);};
+    const pickTex=dir=>{const i=document.createElement('input');i.type='file';i.multiple=true;if(dir)i.webkitdirectory=true;else i.accept='image/*,.tga,.zip';
+      i.onchange=async()=>{const out=[];for(const f of [...i.files]){if(/\.zip$/i.test(f.name)){try{out.push(...unzip(await f.arrayBuffer()));}catch(e){}}else out.push(f);}
+        const imgs=out.filter(f=>IMG.test(f.name));if(!imgs.length){toast('No image files in that selection');return;}
+        const n=await autoTexture(created,imgs,!created.some(o=>!o.texture));toast(n?('Textured '+n+' part(s) automatically'):'Nothing to texture');};i.click();};
+    mkBtn('Pick texture files / ZIP...',()=>pickTex(false));mkBtn('Pick texture folder...',()=>pickTex(true));
+    mkBtn('Flip texture V (if upside-down)',()=>{created.forEach(o=>{if(!o.baseUvs)return;for(let k=1;k<o.baseUvs.length;k+=2)o.baseUvs[k]=1-o.baseUvs[k];try{evaluateModifiers(o);}catch(e){}});state.needsRender=true;toast('Flipped texture V on all parts');});
+    d.insertBefore(bar,d.querySelector('pre'));
     const choices=[];const seen=new Set();
     [...O.values()].filter(o=>o.type==='Texture').forEach(x=>{const s=texCache.get(x.id)||imageSource(x);if(s.bytes||s.file){const lb=baseName(s.name||x.name);if(!seen.has(lb)){seen.add(lb);choices.push({label:lb,src:s.bytes?{bytes:s.bytes,name:s.name||x.name}:s});}}});
     (extra||[]).forEach(f=>{const lb=baseName(f.name);if(!seen.has(lb)){seen.add(lb);choices.push({label:lb,src:{file:f,name:f.name}});}});
