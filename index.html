@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Blender 3D Web Studio v22.6 - FBX Import Menu Fix</title>
+<title>Blender 3D Web Studio - WebGPU Cycles Edition · WGSL Keyword Fix</title>
 <style>
   * {
     box-sizing: border-box;
@@ -145,44 +145,6 @@
   }
   .dropdown-item:hover .shortcut-hint {
     color: #e0e0e0;
-  }
-  /* File > Import flyout, matching Blender's nested menu layout. */
-  .file-menu-category {
-    position: relative;
-  }
-  .file-menu-category .file-menu-arrow {
-    color: #aaa;
-    margin-left: 24px;
-    font-size: 10px;
-  }
-  .file-submenu {
-    display: none;
-    position: absolute;
-    left: calc(100% - 2px);
-    top: -4px;
-    min-width: 258px;
-    padding: 4px 0;
-    background: #232323;
-    border: 1px solid #111;
-    border-radius: 4px;
-    box-shadow: 0 6px 16px rgba(0,0,0,0.75);
-    z-index: 10001;
-  }
-  .file-menu-category.open > .file-submenu {
-    display: block;
-  }
-  .file-submenu .dropdown-item {
-    white-space: nowrap;
-  }
-  @media (max-width: 540px) {
-    .file-submenu {
-      left: 0;
-      top: 100%;
-      min-width: min(258px, calc(100vw - 16px));
-    }
-    .file-menu-category.open {
-      margin-bottom: 138px;
-    }
   }
 
   /* Blender 4.4 Viewport Visibility & Selectability Popover */
@@ -1651,18 +1613,13 @@ window.__rwLock=false;
     <div class="dropdown-item" onclick="saveSceneJSON()">Save Project (.json)</div>
     <div class="dropdown-item" onclick="triggerSceneLoad()">Load Project (.json)</div>
     <div class="dropdown-sep"></div>
-    <div class="dropdown-item file-menu-category" role="button" tabindex="0" aria-haspopup="true" aria-expanded="false">
-      <span>Import</span><span class="file-menu-arrow">▶</span>
-      <div class="file-submenu" role="menu" aria-label="Import formats">
-        <div class="dropdown-item" role="menuitem" onclick="triggerObjImport()">Wavefront (.obj)</div>
-        <div class="dropdown-item" role="menuitem" onclick="triggerFBXImport()">Autodesk FBX (.fbx) · Mesh / Materials / Rig</div>
-        <div class="dropdown-item" role="menuitem" onclick="triggerGLBImport()">glTF Binary (.glb)</div>
-        <div class="dropdown-item" role="menuitem" onclick="triggerTextureImport()">Image as Texture (.png/.jpg)</div>
-      </div>
-    </div>
+    <div class="dropdown-item" onclick="triggerObjImport()">Import Wavefront (.obj)</div>
+    <div class="dropdown-item" onclick="triggerTextureImport()">Import Image Texture (.png/.jpg)</div>
     <div class="dropdown-sep"></div>
     <div class="dropdown-item" onclick="exportSceneOBJ()">Export Wavefront (.obj)</div>
     <div class="dropdown-item" onclick="exportSceneGLB()">Export glTF Binary (.glb)</div>
+    <div class="dropdown-item" onclick="triggerGLBImport()">Import glTF Binary (.glb)</div>
+    <div class="dropdown-item" onclick="triggerFBXImport()">Import Autodesk FBX (.fbx + textures)</div>
     <div class="dropdown-sep"></div>
     <div class="dropdown-item" onclick="openAnimRender()">Render Animation (MP4/WebM)</div>
     <div class="dropdown-item" onclick="toggleShortcutSheet()">Keyboard Shortcuts <span class="shortcut-hint">F1</span></div>
@@ -3102,8 +3059,6 @@ window.__rwLock=false;
                     Imports .OBJ meshes (quads, triangles, n-gons, negative indices, normals, UVs) and fits them cleanly in the viewport.
                   </div>
                   <button class="blender-btn primary" onclick="triggerObjImport()">📥 Import .OBJ File</button>
-                  <button class="blender-btn primary" onclick="triggerFBXImport()">🦴 Import .FBX Model (Rig + Textures)</button>
-                  <div style="font-size:10px;color:#aaa;line-height:1.35;margin:3px 0;">Select the .fbx and its companion image textures together. Embedded textures are loaded automatically. Skin weights and bone hierarchy are imported when present.</div>
                   <button class="blender-btn" onclick="triggerTextureImport()">🖼 Attach Texture to Selected</button>
                   <div style="display:flex; gap:4px;">
                     <button class="blender-btn" onclick="normalizeSelectedScale()">Normalize Size</button>
@@ -3214,7 +3169,6 @@ window.__rwLock=false;
 
   <!-- Hidden File Inputs -->
   <input type="file" id="obj-file-input" accept=".obj" onchange="handleObjFileSelected(event)">
-  <input type="file" id="fbx-file-input" accept=".fbx,.png,.jpg,.jpeg,.tga,.bmp,.webp" multiple onchange="handleFBXFilesSelected(event)">
   <input type="file" id="tex-file-input" accept="image/*" onchange="handleTextureFileSelected(event)">
   <input type="file" id="scene-file-input" accept=".json" onchange="handleSceneFileSelected(event)">
 
@@ -3389,42 +3343,12 @@ function openExtraPopover(popId, triggerEl, e) {
 function closeAllMenus() {
   document.querySelectorAll('.dropdown-menu').forEach(m => m.classList.remove('show'));
   document.querySelectorAll('.extra-opts-popover').forEach(p => p.classList.remove('show'));
-  document.querySelectorAll('.add-menu-category.open, .file-menu-category.open').forEach(c => {
-    c.classList.remove('open');
-    if (c.classList.contains('file-menu-category')) c.setAttribute('aria-expanded', 'false');
-  });
+  document.querySelectorAll('.add-menu-category.open').forEach(c => c.classList.remove('open'));
   activeMenuId = null;
 }
 window.addEventListener('click', closeAllMenus);
 
 document.addEventListener('DOMContentLoaded', () => {
-  const fileMenu = document.getElementById('menu-file');
-  if (fileMenu) {
-    fileMenu.addEventListener('click', (e) => {
-      const category = e.target.closest('.file-menu-category');
-      if (!category || e.target.closest('.file-submenu')) return;
-      e.stopPropagation();
-      const wasOpen = category.classList.contains('open');
-      fileMenu.querySelectorAll('.file-menu-category.open').forEach(c => {
-        c.classList.remove('open');
-        c.setAttribute('aria-expanded', 'false');
-      });
-      if (!wasOpen) {
-        category.classList.add('open');
-        category.setAttribute('aria-expanded', 'true');
-      }
-    });
-    fileMenu.querySelectorAll('.file-menu-category').forEach(category => {
-      category.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter' || e.key === ' ') {
-          e.preventDefault();
-          category.click();
-        }
-        if (e.key === 'Escape') closeAllMenus();
-      });
-    });
-  }
-
   const addMenu = document.getElementById('menu-vp-add');
   if (!addMenu) return;
   addMenu.addEventListener('click', (e) => {
@@ -11059,7 +10983,6 @@ function getFinalSize() {
 
 function fmtTime(ms) { const s = ms / 1000; const m = Math.floor(s / 60); return (m ? m + ':' : '') + (s - m * 60).toFixed(m ? 0 : 1).padStart(m ? 2 : 1, '0') + (m ? '' : 's'); }
 
-const CYCLES_WEBGPU_BUILD_ID = 'V22.4-WGSL-CACHE-REFRESH';
 const CYCLES_WEBGPU_SHADER = `
 struct Params {
   dims: vec4<u32>,            // width, height, max samples, samples per dispatch
@@ -11470,19 +11393,7 @@ fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
 }
 `;
 
-// Final WGSL reserved-word guard. This is intentionally applied at compile time as well
-// as keeping the source identifiers clean, so cached/merged edits cannot reintroduce
-// WGSL reserved words that some implementations reject.
-function getCyclesWebGPUShaderSource() {
-  let source = CYCLES_WEBGPU_SHADER;
-  source = source.replace(/\bactive\b/g, 'isActive');
-  source = source.replace(/\bpass\b/g, 'sampleStep');
-  const forbidden = source.match(/\b(?:active|pass)\b/g);
-  if (forbidden) throw new Error('WGSL reserved-word preflight failed: ' + [...new Set(forbidden)].join(', '));
-  return source;
-}
-
-window.__cyclesWebGPUStatus = { state: 'idle', info: '', reason: '', build: CYCLES_WEBGPU_BUILD_ID };
+window.__cyclesWebGPUStatus = window.__cyclesWebGPUStatus || { state: 'idle', info: '', reason: '' };
 function setCycGPUStatus(status, info = '') {
   const model = window.__cyclesWebGPUStatus || (window.__cyclesWebGPUStatus = {});
   model.state = status;
@@ -11499,10 +11410,9 @@ function setCycGPUStatus(status, info = '') {
     fallback: 'GPU selected · CPU fallback active. ' + (model.reason || ''),
     error: 'GPU selected · WebGPU unavailable. ' + (model.reason || '')
   };
-  el.textContent = '[' + CYCLES_WEBGPU_BUILD_ID + '] ' + (labels[status] || labels.idle);
+  el.textContent = labels[status] || labels.idle;
   el.style.color = (status === 'fallback' || status === 'error') ? '#e5b36a' : '#b8c7d8';
 }
-setCycGPUStatus('idle');
 
 const CycGPU = {
   adapter: null, device: null, pipeline: null, info: 'not initialized', lost: false,
@@ -11555,8 +11465,7 @@ const CycGPU = {
       this.info = ai ? [ai.vendor, ai.architecture, ai.device].filter(Boolean).join(' ') || 'WebGPU adapter' : 'WebGPU adapter';
       if (this.fallbackAdapter) this.info += ' (software fallback adapter)';
 
-      const shaderSource = getCyclesWebGPUShaderSource();
-      const module = device.createShaderModule({ label: CYCLES_WEBGPU_BUILD_ID + ' Cycles path tracer', code: shaderSource });
+      const module = device.createShaderModule({ code: CYCLES_WEBGPU_SHADER });
       if (module.getCompilationInfo) {
         const compilation = await module.getCompilationInfo();
         const errors = compilation.messages.filter(m => m.type === 'error');
@@ -18256,118 +18165,390 @@ if(document.readyState==='complete')setTimeout(init,300);else window.addEventLis
 </script>
 
 <script>
-/* ===== FBX import: meshes, UVs, materials, textures and weighted armatures ===== */
+/* ===== Add-on: FBX import (binary + ASCII) with textures and skeleton/skin ===== */
 (function(){
-  let threeMod=null, fbxMod=null, tgaMod=null, busy=false;
-  const CDN='https://esm.sh/';
-  function toast(s){if(typeof showToast==='function')showToast(s);else console.log(s);}
-  window.triggerFBXImport=function(){const i=document.getElementById('fbx-file-input');if(i)i.click();};
-  window.handleFBXFilesSelected=async function(ev){
-    const files=Array.from(ev.target.files||[]);ev.target.value='';
-    const fbx=files.find(f=>/\.fbx$/i.test(f.name));if(!fbx){toast('Choose an FBX file. You can multi-select its texture images too.');return;}
-    if(busy)return;busy=true;
-    try{
-      toast('Loading FBX importer…');
-      if(!threeMod)threeMod=await import(CDN+'three@0.180.0');
-      if(!fbxMod)fbxMod=await import(CDN+'three@0.180.0/examples/jsm/loaders/FBXLoader.js');
-      if(!tgaMod)tgaMod=await import(CDN+'three@0.180.0/examples/jsm/loaders/TGALoader.js');
-      const THREE=threeMod, manager=new THREE.LoadingManager();
-      manager.addHandler(/\.tga$/i,new tgaMod.TGALoader(manager));
-      const urlMap=new Map(), nameMap=new Map();
-      for(const f of files){if(f===fbx)continue;const u=URL.createObjectURL(f);urlMap.set(f.name.toLowerCase(),u);urlMap.set((f.webkitRelativePath||f.name).toLowerCase(),u);nameMap.set(f.name.toLowerCase(),u);}
-      manager.setURLModifier((url)=>{
-        const clean=decodeURIComponent(url).replace(/\\/g,'/');
-        const low=clean.toLowerCase();
-        if(urlMap.has(low))return urlMap.get(low);
-        const base=low.split('/').pop();if(nameMap.has(base))return nameMap.get(base);
-        return url;
-      });
-      const loader=new fbxMod.FBXLoader(manager);
-      const buffer=await fbx.arrayBuffer();
-      toast('Parsing '+fbx.name+'…');
-      const root=loader.parse(buffer,'');
-      root.updateMatrixWorld(true);
-      const meshes=[];const boneNodes=[];
-      root.traverse(o=>{if(o.isBone)boneNodes.push(o);if(o.isMesh&&o.geometry)meshes.push(o);});
-      if(!meshes.length)throw new Error('No mesh geometry found in this FBX.');
-      // Gather a stable, shared bone list and preserve parent relationships.
-      const boneSet=new Set(boneNodes), boneIndex=new Map();boneNodes.forEach((b,i)=>boneIndex.set(b,i));
-      let allMin=[Infinity,Infinity,Infinity],allMax=[-Infinity,-Infinity,-Infinity],prepared=[];
-      const toApp=(x,y,z)=>[x,-z,y];
-      for(const mesh of meshes){
-        const g=mesh.geometry;const pos=g.getAttribute('position');if(!pos||pos.count<3)continue;
-        const geom=g.index?g.toNonIndexed():g.clone();
-        const P=geom.getAttribute('position'),N=geom.getAttribute('normal'),UV=geom.getAttribute('uv');
-        const p=new Float32Array(P.count*3),n=new Float32Array(P.count*3),uv=new Float32Array(P.count*2);
-        const nm=new THREE.Matrix3().getNormalMatrix(mesh.matrixWorld);
-        const v=new THREE.Vector3(),nv=new THREE.Vector3();
-        for(let k=0;k<P.count;k++){
-          v.fromBufferAttribute(P,k).applyMatrix4(mesh.matrixWorld);const q=toApp(v.x,v.y,v.z);
-          p[k*3]=q[0];p[k*3+1]=q[1];p[k*3+2]=q[2];
-          for(let a=0;a<3;a++){allMin[a]=Math.min(allMin[a],q[a]);allMax[a]=Math.max(allMax[a],q[a]);}
-          if(N){nv.fromBufferAttribute(N,k).applyMatrix3(nm).normalize();const z=toApp(nv.x,nv.y,nv.z);n.set(z,k*3);}
-          if(UV){uv[k*2]=UV.getX(k);uv[k*2+1]=1-UV.getY(k);}
-        }
-        if(!N){const nn=recomputeNormals(p);n.set(nn);}
-        const si=geom.getAttribute('skinIndex'),sw=geom.getAttribute('skinWeight');
-        let J=null,W=null;
-        if(mesh.isSkinnedMesh&&mesh.skeleton&&si&&sw){
-          J=new Int32Array(P.count*4);W=new Float32Array(P.count*4);
-          for(let k=0;k<P.count;k++)for(let a=0;a<4;a++){J[k*4+a]=si.getComponent(k,a);W[k*4+a]=sw.getComponent(k,a);}
-        }
-        const mats=Array.isArray(mesh.material)?mesh.material:[mesh.material];
-        const groups=(geom.groups&&geom.groups.length)?geom.groups:[{start:0,count:P.count,materialIndex:0}];
-        prepared.push({mesh,p,n,uv,J,W,mats,groups,count:P.count});
-      }
-      if(!prepared.length)throw new Error('FBX contains no usable triangle meshes.');
-      const maxDim=Math.max(allMax[0]-allMin[0],allMax[1]-allMin[1],allMax[2]-allMin[2])||1;
-      const sf=2.6/maxDim,cx=(allMin[0]+allMax[0])/2,cy=(allMin[1]+allMax[1])/2,mz=allMin[2];
-      // Apply one shared normalization transform to every mesh so multi-part models and their armatures stay aligned.
-      for(const item of prepared){for(let k=0;k<item.p.length;k+=3){item.p[k]=(item.p[k]-cx)*sf;item.p[k+1]=(item.p[k+1]-cy)*sf;item.p[k+2]=(item.p[k+2]-mz)*sf;}}
-      // Import armature hierarchy before binding skinned meshes.
-      let boneBase=-1,importedBoneCount=0;
-      if(boneNodes.length&&window.BoneSys&&typeof BoneSys.addFromGLB==='function'){
-        const info=boneNodes.map((b)=>{let par=b.parent;while(par&&!boneIndex.has(par))par=par.parent;return {name:b.name||'Bone',parent:par?boneIndex.get(par):-1,G:new Float64Array(b.matrixWorld.elements),ibm:null};});
-        boneBase=BoneSys.addFromGLB(info,BoneSys.makeA(sf,cx,cy,mz));importedBoneCount=info.length;
-      }
-      if(typeof pushUndoSnapshot==='function')pushUndoSnapshot();
-      let meshCount=0,texCount=0,skinCount=0,triCount=0;
-      for(const item of prepared){
-        const {mesh,p,n,uv,J,W,mats,groups}=item;
-        const matsArr=mats.length?mats:[new THREE.MeshStandardMaterial({color:0xb8b8b8})];
-        // Preserve material slots by creating one scene mesh per FBX geometry group.
-        const validGroups=groups.filter(gr=>gr.count>=3);
-        for(let gi=0;gi<validGroups.length;gi++){
-          const gr=validGroups[gi],start=Math.max(0,gr.start),end=Math.min(p.length/3,start+gr.count),mat=matsArr[gr.materialIndex]||matsArr[0];
-          const P=p.slice(start*3,end*3),N=n.slice(start*3,end*3),U=uv.slice(start*2,end*2);
-          if(P.length<9)continue;
-          const base=(fbx.name.replace(/\.fbx$/i,'')||'FBX')+'_'+(mesh.name||'Mesh')+(validGroups.length>1?'_'+(gi+1):'');
-          const col=mat&&mat.color?('#'+mat.color.getHexString()):'#b8b8b8';
-          const obj=createSceneObject(base,P,N,U,col,'MESH');
-          // P/N/UV already share the FBX-wide normalized coordinate space; do not normalize each part independently.
-          obj.basePositions.set(P);obj.baseNormals.set(N);obj.baseUvs.set(U);evaluateModifiers(obj);
-          if(mat){obj.metallic=mat.metalness||0;obj.roughness=mat.roughness==null?0.5:mat.roughness;obj.specular=mat.specular?mat.specular.r:0.5;obj.emission=mat.emissiveIntensity||0;
-            if(mat.transparent||mat.opacity<1)obj.alphaCut=Math.max(0.02,mat.opacity||0.5);}
-          if(mat&&mat.map&&mat.map.image){
-            try{const image=mat.map.image,c=document.createElement('canvas');c.width=image.width||image.videoWidth||1;c.height=image.height||image.videoHeight||1;const cx2=c.getContext('2d');cx2.drawImage(image,0,0,c.width,c.height);const data=c.toDataURL('image/png');const img=new Image();img.onload=()=>{applyTextureToObjectFromImage(obj,img,data);};img.src=data;obj.textureDataUrl=data;texCount++;}catch(err){console.warn('FBX texture could not be copied',err);}
-          }
-          if(J&&W&&boneBase>=0&&mesh.skeleton){
-            const js=new Int32Array((end-start)*4),ws=W.slice(start*4,end*4);
-            for(let k=start;k<end;k++)for(let a=0;a<4;a++){const local=J[k*4+a],bone=mesh.skeleton.bones[local];js[(k-start)*4+a]=boneIndex.has(bone)?boneBase+boneIndex.get(bone):-1;}
-            BoneSys.bind(obj,P,N,js,ws);skinCount++;
-          }
-          obj._fbxSourceName=mesh.name||base;meshCount++;triCount+=obj.triCount;
-        }
-      }
-      if(boneBase>=0){BoneSys.update();if(BoneSys.openPanel)BoneSys.openPanel();}
-      fitViewportFull();state.needsRender=true;updateUI();
-      const clips=root.animations||[];window.__lastFBXImport={name:fbx.name,root,clips,boneBase,boneCount:importedBoneCount,meshCount};
-      toast('FBX imported: '+meshCount+' mesh parts, '+triCount.toLocaleString()+' tris, '+texCount+' textures, '+skinCount+' rigged parts, '+importedBoneCount+' bones'+(clips.length?', '+clips.length+' animation clips detected':''));
-      // Keep companion-file URLs alive while loaded textures are being decoded; revoke after a safe delay.
-      setTimeout(()=>urlMap.forEach(u=>URL.revokeObjectURL(u)),60000);
-    }catch(err){console.error('FBX import failed',err);toast('FBX import failed: '+(err&&err.message||err));}
-    finally{busy=false;}
-  };
+'use strict';
+const TD=new TextDecoder('utf-8');
+const toast=m=>{try{showToast(m);}catch(e){console.log(m);}};
+
+/* ---------- zlib inflate (sync) ---------- */
+const LB=[3,4,5,6,7,8,9,10,11,13,15,17,19,23,27,31,35,43,51,59,67,83,99,115,131,163,195,227,258],
+      LE=[0,0,0,0,0,0,0,0,1,1,1,1,2,2,2,2,3,3,3,3,4,4,4,4,5,5,5,5,0],
+      DB=[1,2,3,4,5,7,9,13,17,25,33,49,65,97,129,193,257,385,513,769,1025,1537,2049,3073,4097,6145,8193,12289,16385,24577],
+      DE=[0,0,0,0,1,1,2,2,3,3,4,4,5,5,6,6,7,7,8,8,9,9,10,10,11,11,12,12,13,13],
+      CO=[16,17,18,0,8,7,9,6,10,5,11,4,12,3,13,2,14,1,15];
+function huff(lens,n){const count=new Uint16Array(16),sym=new Uint16Array(n),offs=new Uint16Array(16);
+  for(let i=0;i<n;i++)count[lens[i]]++;count[0]=0;
+  for(let i=1;i<15;i++)offs[i+1]=offs[i]+count[i];
+  for(let i=0;i<n;i++)if(lens[i])sym[offs[lens[i]]++]=i;
+  return {count,sym};}
+function inflate(src,outLen){
+  const out=new Uint8Array(outLen);let op=0,pos=2,bb=0,bc=0;
+  const bits=n=>{if(!n)return 0;while(bc<n){bb|=(pos<src.length?src[pos]:0)<<bc;pos++;bc+=8;}const v=bb&((1<<n)-1);bb>>>=n;bc-=n;return v;};
+  const dec=h=>{let code=0,first=0,index=0;for(let l=1;l<=15;l++){code|=bits(1);const c=h.count[l];if(code-c<first)return h.sym[index+(code-first)];index+=c;first+=c;first<<=1;code<<=1;}throw new Error('FBX: corrupt compressed array');};
+  let fixedL=null,fixedD=null;
+  let last;
+  do{
+    last=bits(1);const type=bits(2);
+    if(type===0){bb=0;bc=0;const len=src[pos]|(src[pos+1]<<8);pos+=4;for(let i=0;i<len&&op<outLen;i++)out[op++]=src[pos++];if(len>0&&op>=outLen&&!last){/* keep scanning */}}
+    else if(type===1||type===2){
+      let hl,hd;
+      if(type===1){if(!fixedL){const l=new Uint8Array(288);for(let i=0;i<144;i++)l[i]=8;for(let i=144;i<256;i++)l[i]=9;for(let i=256;i<280;i++)l[i]=7;for(let i=280;i<288;i++)l[i]=8;fixedL=huff(l,288);const d=new Uint8Array(30).fill(5);fixedD=huff(d,30);}hl=fixedL;hd=fixedD;}
+      else{const nl=bits(5)+257,nd=bits(5)+1,nc=bits(4)+4;const lens=new Uint8Array(320);
+        for(let i=0;i<nc;i++)lens[CO[i]]=bits(3);
+        const cl=new Uint8Array(19);for(let i=0;i<19;i++)cl[i]=lens[i];const ch=huff(cl,19);
+        const all=new Uint8Array(nl+nd);let i=0;
+        while(i<nl+nd){const s=dec(ch);if(s<16)all[i++]=s;else{let rep,v=0;if(s===16){v=all[i-1];rep=3+bits(2);}else if(s===17)rep=3+bits(3);else rep=11+bits(7);while(rep--&&i<nl+nd)all[i++]=v;}}
+        hl=huff(all.subarray(0,nl),nl);hd=huff(all.subarray(nl),nd);}
+      for(;;){const s=dec(hl);
+        if(s<256){if(op<outLen)out[op++]=s;}
+        else if(s===256)break;
+        else{const si=s-257;const len=LB[si]+bits(LE[si]);const ds=dec(hd);const dist=DB[ds]+bits(DE[ds]);
+          for(let k=0;k<len;k++){if(op<outLen){out[op]=out[op-dist];op++;}}}}
+    } else throw new Error('FBX: bad deflate block');
+  }while(!last);
+  return out;
+}
+
+/* ---------- binary FBX reader ---------- */
+function parseBinary(buf){
+  const dv=new DataView(buf),u8=new Uint8Array(buf);const ver=dv.getUint32(23,true),big=ver>=7500;let p=27;
+  const rd64=o=>dv.getUint32(o+4,true)*4294967296+dv.getUint32(o,true);
+  const nm=s=>{const k=s.indexOf('\u0000\u0001');return k>=0?s.slice(0,k):s;};
+  function prop(){const t=String.fromCharCode(u8[p++]);let v;
+    switch(t){
+      case 'Y':v=dv.getInt16(p,true);p+=2;break;
+      case 'C':v=u8[p]!==0;p+=1;break;
+      case 'I':v=dv.getInt32(p,true);p+=4;break;
+      case 'F':v=dv.getFloat32(p,true);p+=4;break;
+      case 'D':v=dv.getFloat64(p,true);p+=8;break;
+      case 'L':{const b=dv.getBigInt64(p,true);const n=Number(b);v=Number.isSafeInteger(n)?n:b.toString();p+=8;break;}
+      case 'S':{const l=dv.getUint32(p,true);p+=4;v=nm(TD.decode(u8.subarray(p,p+l)));p+=l;break;}
+      case 'R':{const l=dv.getUint32(p,true);p+=4;v=u8.slice(p,p+l);p+=l;break;}
+      case 'f':case 'd':case 'i':case 'l':case 'b':{
+        const len=dv.getUint32(p,true),enc=dv.getUint32(p+4,true),cl=dv.getUint32(p+8,true);p+=12;
+        const es={f:4,d:8,i:4,l:8,b:1}[t];let raw;
+        if(enc){raw=inflate(u8.subarray(p,p+cl),len*es);p+=cl;}else{raw=u8.slice(p,p+len*es);p+=len*es;}
+        const ab=raw.buffer;
+        if(t==='f')v=new Float32Array(ab,raw.byteOffset,len);else if(t==='d')v=new Float64Array(ab,raw.byteOffset,len);
+        else if(t==='i')v=new Int32Array(ab,raw.byteOffset,len);else if(t==='b')v=raw;
+        else{const b=new BigInt64Array(ab,raw.byteOffset,len);v=Array.from(b,x=>Number(x));}
+        break;}
+      default:throw new Error('FBX: unknown property type '+t);}
+    return v;}
+  function node(){let end,np,pl,nl;
+    if(big){end=rd64(p);np=rd64(p+8);pl=rd64(p+16);nl=u8[p+24];p+=25;}else{end=dv.getUint32(p,true);np=dv.getUint32(p+4,true);pl=dv.getUint32(p+8,true);nl=u8[p+12];p+=13;}
+    if(end===0)return null;
+    const name=TD.decode(u8.subarray(p,p+nl));p+=nl;const pend=p+pl;const props=[];
+    for(let i=0;i<np;i++)props.push(prop());p=pend;
+    const children=[];while(p<end){const c=node();if(!c)break;children.push(c);}
+    p=end;return {name,props,children};}
+  const roots=[];const hdr=big?25:13;
+  while(p+hdr<=u8.length){const n=node();if(!n)break;roots.push(n);}
+  return {version:ver,children:roots};
+}
+
+/* ---------- ASCII FBX reader ---------- */
+function parseAscii(text){
+  let i=0;const n=text.length;
+  const ws=()=>{for(;;){while(i<n&&text.charCodeAt(i)<=32)i++;if(text[i]===';'){while(i<n&&text[i]!=='\n')i++;}else break;}};
+  const nameRe=/[^\s:{}",*]+(?=\s*:)/y;
+  function value(){const c=text[i];
+    if(c==='"'){let j=i+1;while(j<n&&text[j]!=='"')j++;const s=text.slice(i+1,j);i=j+1;return s;}
+    if(c==='*'){i++;let j=i;while(j<n&&/\d/.test(text[j]))j++;i=j;return {__arr:true};}
+    let j=i;while(j<n&&!/[,\s{}]/.test(text[j]))j++;const t=text.slice(i,j);i=j;
+    if(/^[-+]?(\d|\.\d)/.test(t)){const v=Number(t);if(!isNaN(v))return v;}return t;}
+  function nodes(list){
+    for(;;){ws();if(i>=n)return;if(text[i]==='}'){i++;return;}
+      nameRe.lastIndex=i;const m=nameRe.exec(text);if(!m){i++;continue;}
+      const name=m[0];i=nameRe.lastIndex;ws();if(text[i]===':')i++;
+      const props=[];const children=[];
+      for(;;){while(i<n&&(text[i]===' '||text[i]==='\t'||text[i]==='\r'))i++;
+        const c=text[i];if(c==='{'||c==='\n'||i>=n||c==='}')break;
+        if(c===','){i++;ws();continue;}
+        props.push(value());}
+      if(text[i]==='{'){i++;nodes(children);}
+      const nd={name,props,children};
+      if(props.length&&props[0]&&props[0].__arr){const a=children.find(c=>c.name==='a');nd.props=[a?Float64Array.from(a.props.map(Number)):new Float64Array(0)];nd.children=[];}
+      list.push(nd);}}
+  const roots=[];nodes(roots);return {version:0,children:roots};
+}
+
+/* ---------- small matrix helpers (column-major) ---------- */
+const I4=()=>new Float64Array([1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]);
+function mul(a,b){const o=new Float64Array(16);for(let c=0;c<4;c++)for(let r=0;r<4;r++){let s=0;for(let k=0;k<4;k++)s+=a[k*4+r]*b[c*4+k];o[c*4+r]=s;}return o;}
+const inv=m=>window.BS&&BS.minv?BS.minv(m):I4();
+const rad=d=>d*Math.PI/180;
+function rotAxis(ax,deg){const c=Math.cos(rad(deg)),s=Math.sin(rad(deg));const m=I4();
+  if(ax==='X'){m[5]=c;m[6]=s;m[9]=-s;m[10]=c;}else if(ax==='Y'){m[0]=c;m[2]=-s;m[8]=s;m[10]=c;}else{m[0]=c;m[1]=s;m[4]=-s;m[5]=c;}return m;}
+const ORD=['XYZ','XZY','YZX','YXZ','ZXY','ZYX','XYZ'];
+function euler(r,order){const a=order.split('');return mul(rotAxis(a[2],r[[...'XYZ'].indexOf(a[2])]),mul(rotAxis(a[1],r[[...'XYZ'].indexOf(a[1])]),rotAxis(a[0],r[[...'XYZ'].indexOf(a[0])])));}
+const trans=t=>{const m=I4();m[12]=t[0];m[13]=t[1];m[14]=t[2];return m;};
+const scal=s=>{const m=I4();m[0]=s[0];m[5]=s[1];m[10]=s[2];return m;};
+const transposeRot=m=>{const o=I4();for(let r=0;r<3;r++)for(let c=0;c<3;c++)o[c*4+r]=m[r*4+c];return o;};
+const det3=m=>m[0]*(m[5]*m[10]-m[6]*m[9])-m[4]*(m[1]*m[10]-m[2]*m[9])+m[8]*(m[1]*m[6]-m[2]*m[5]);
+
+/* ---------- scene graph extraction ---------- */
+const kid=(n,name)=>n.children.find(c=>c.name===name);
+const kids=(n,name)=>n.children.filter(c=>c.name===name);
+const clean=s=>typeof s==='string'?(s.indexOf('::')>=0?s.split('::').pop():s):String(s);
+function props70(n){const o={};const p=n&&kid(n,'Properties70');if(!p)return o;p.children.forEach(P=>{if(P.name==='P'&&P.props.length>=5)o[P.props[0]]=P.props.slice(4);});return o;}
+const baseName=f=>String(f||'').split(/[\\/]/).pop();
+const stem=f=>baseName(f).replace(/\.[^.]*$/,'').toLowerCase();
+
+function readScene(doc){
+  const objsN=kid(doc,'Objects');if(!objsN)throw new Error('FBX has no Objects section');
+  const O=new Map();
+  objsN.children.forEach(n=>{const id=n.props[0];if(id===undefined)return;
+    O.set(id,{id,type:n.name,name:clean(n.props[1]),sub:n.props[2],node:n,P:props70(n)});});
+  const out=new Map(),inn=new Map();const cn=kid(doc,'Connections');
+  if(cn)cn.children.forEach(c=>{if(c.name!=='C')return;const [kind,a,b,prop]=c.props;
+    const e={kind,child:a,parent:b,prop:prop};
+    if(!out.has(a))out.set(a,[]);out.get(a).push(e);if(!inn.has(b))inn.set(b,[]);inn.get(b).push(e);});
+  const gs=kid(doc,'GlobalSettings');const G=gs?props70(gs):{};
+  return {O,out,inn,G};
+}
+
+/* ---------- main import ---------- */
+async function importFBX(buf,fname,extra){
+  const u8=new Uint8Array(buf,0,Math.min(20,buf.byteLength));
+  const bin=TD.decode(u8).startsWith('Kaydara FBX Binary');
+  const doc=bin?parseBinary(buf):parseAscii(TD.decode(buf));
+  const S=readScene(doc);const {O,out,inn,G}=S;
+  const rep={meshes:0,tris:0,bones:0,texOK:0,texMissing:[],texBad:[],noUV:0,noWeights:0,skinnedMeshes:0,warnings:[]};
+  const upAx=G.UpAxis?G.UpAxis[0]:1,upSg=G.UpAxisSign?G.UpAxisSign[0]:1;
+  const C=(upAx===2)?I4():new Float64Array([1,0,0,0, 0,0,1,0, 0,-1,0,0, 0,0,0,1]);
+
+  const models=[...O.values()].filter(o=>o.type==='Model');
+  const parentOf=id=>{const e=(out.get(id)||[]).find(x=>x.kind==='OO'&&O.has(x.parent)&&O.get(x.parent).type==='Model');return e?e.parent:null;};
+  const localCache=new Map(),globCache=new Map();
+  function local(id){if(localCache.has(id))return localCache.get(id);const P=O.get(id).P;
+    const g=(k,d)=>P[k]?P[k].slice(0,3):d;
+    const T=g('Lcl Translation',[0,0,0]),R=g('Lcl Rotation',[0,0,0]),Sc=g('Lcl Scaling',[1,1,1]);
+    const pre=g('PreRotation',[0,0,0]),post=g('PostRotation',[0,0,0]);
+    const rp=g('RotationPivot',[0,0,0]),ro=g('RotationOffset',[0,0,0]),sp=g('ScalingPivot',[0,0,0]),so=g('ScalingOffset',[0,0,0]);
+    const order=ORD[P.RotationOrder?P.RotationOrder[0]:0]||'XYZ';
+    const neg=v=>[-v[0],-v[1],-v[2]];
+    let M=trans(T);M=mul(M,trans(ro));M=mul(M,trans(rp));M=mul(M,euler(pre,'XYZ'));M=mul(M,euler(R,order));
+    M=mul(M,transposeRot(euler(post,'XYZ')));M=mul(M,trans(neg(rp)));M=mul(M,trans(so));M=mul(M,trans(sp));M=mul(M,scal(Sc));M=mul(M,trans(neg(sp)));
+    localCache.set(id,M);return M;}
+  function glob(id,depth){if(globCache.has(id))return globCache.get(id);const p=parentOf(id);
+    const M=(p!==null&&(depth||0)<512)?mul(glob(p,(depth||0)+1),local(id)):local(id);globCache.set(id,M);return M;}
+  function geomM(P){const g=(k,d)=>P[k]?P[k].slice(0,3):d;
+    return mul(trans(g('GeometricTranslation',[0,0,0])),mul(euler(g('GeometricRotation',[0,0,0]),'XYZ'),scal(g('GeometricScaling',[1,1,1]))));}
+
+  /* skeleton */
+  const clusters=[...O.values()].filter(o=>o.type==='Deformer'&&o.sub==='Cluster');
+  const clusterBone=new Map();
+  clusters.forEach(c=>{const e=(inn.get(c.id)||[]).find(x=>x.kind==='OO'&&O.has(x.child)&&O.get(x.child).type==='Model');if(e)clusterBone.set(c.id,e.child);});
+  const boneSet=new Set(clusterBone.values());
+  models.forEach(m=>{if(m.sub==='LimbNode'||m.sub==='Limb'||m.sub==='Root')boneSet.add(m.id);});
+  const depthOf=id=>{let d=0,p=parentOf(id);while(p!==null&&d<512){d++;p=parentOf(p);}return d;};
+  const boneIds=[...boneSet].sort((a,b)=>depthOf(a)-depthOf(b));
+  const boneIdx=new Map();boneIds.forEach((id,i)=>boneIdx.set(id,i));
+  const tl=new Map();
+  clusters.forEach(c=>{const b=clusterBone.get(c.id);const t=kid(c.node,'TransformLink');if(b!==undefined&&t&&t.props[0]&&t.props[0].length===16&&!tl.has(b))tl.set(b,Float64Array.from(t.props[0]));});
+  const bindCache=new Map();
+  function bindG(id){if(bindCache.has(id))return bindCache.get(id);let M;
+    if(tl.has(id))M=tl.get(id);else{const p=parentOf(id);M=(p!==null&&boneSet.has(p))?mul(bindG(p),local(id)):glob(id);}
+    bindCache.set(id,M);return M;}
+
+  /* geometry */
+  const meshes=[];
+  models.filter(m=>m.sub==='Mesh').forEach(m=>{
+    const ge=(inn.get(m.id)||[]).find(x=>x.kind==='OO'&&O.has(x.child)&&O.get(x.child).type==='Geometry'&&O.get(x.child).sub==='Mesh');
+    if(!ge)return;
+    const mats=(inn.get(m.id)||[]).filter(x=>x.kind==='OO'&&O.has(x.child)&&O.get(x.child).type==='Material').map(x=>x.child);
+    meshes.push({model:m,geo:O.get(ge.child),mats});});
+  if(!meshes.length)throw new Error('No mesh geometry found in this FBX');
+
+  const buckets=[];
+  meshes.forEach(ms=>{
+    const geo=ms.geo,gn=geo.node;
+    const vN=kid(gn,'Vertices'),pN=kid(gn,'PolygonVertexIndex');if(!vN||!pN)return;
+    const V=vN.props[0],PI=pN.props[0];const ncp=V.length/3;
+    const skin=(inn.get(geo.id)||[]).map(e=>e.child).find(id=>O.has(id)&&O.get(id).type==='Deformer'&&O.get(id).sub==='Skin')||
+      (out.get(geo.id)||[]).map(e=>e.parent).find(id=>O.has(id)&&O.get(id).type==='Deformer'&&O.get(id).sub==='Skin');
+    let cpJ=null,cpW=null,Mbind=null;
+    if(skin!==undefined){
+      const cl=(inn.get(skin)||[]).map(e=>e.child).filter(id=>clusterBone.has(id));
+      if(cl.length){cpJ=new Int32Array(ncp*4).fill(-1);cpW=new Float32Array(ncp*4);
+        cl.forEach(cid=>{const c=O.get(cid),bi=boneIdx.get(clusterBone.get(cid));if(bi===undefined)return;
+          const ix=kid(c.node,'Indexes'),wt=kid(c.node,'Weights');if(!ix||!wt)return;
+          const tr=kid(c.node,'Transform');if(tr&&tr.props[0]&&tr.props[0].length===16&&!Mbind)Mbind=Float64Array.from(tr.props[0]);
+          const I=ix.props[0],W=wt.props[0];
+          for(let k=0;k<I.length;k++){const cp=I[k],w=W[k];if(!(w>0)||cp<0||cp>=ncp)continue;
+            let slot=-1,minw=w;for(let q=0;q<4;q++){if(cpJ[cp*4+q]<0){slot=q;break;}if(cpW[cp*4+q]<minw){minw=cpW[cp*4+q];slot=q;}}
+            if(slot>=0){cpJ[cp*4+slot]=bi;cpW[cp*4+slot]=w;}}});
+        for(let cp=0;cp<ncp;cp++){let s=0;for(let q=0;q<4;q++)s+=cpW[cp*4+q];if(s>0){for(let q=0;q<4;q++)cpW[cp*4+q]/=s;}}
+        rep.skinnedMeshes++;}}
+    const W0=Mbind&&cpJ?Mbind:glob(ms.model.id);
+    const MC=mul(C,mul(W0,geomM(ms.model.P)));
+    const flip=det3(MC)<0;
+
+    const layer=(nm,dn,ixn,st)=>{const L=kid(gn,nm);if(!L)return null;const d=kid(L,dn);if(!d)return null;
+      const mp=kid(L,'MappingInformationType'),rf=kid(L,'ReferenceInformationType'),ix=kid(L,ixn);
+      return {map:mp?mp.props[0]:'ByPolygonVertex',ref:rf?rf.props[0]:'Direct',data:d.props[0],index:ix?ix.props[0]:null,st};};
+    const LN=layer('LayerElementNormal','Normals','NormalsIndex',3),LU=layer('LayerElementUV','UV','UVIndex',2);
+    const LM=kid(gn,'LayerElementMaterial');
+    const matMap=LM?(kid(LM,'MappingInformationType')||{props:['AllSame']}).props[0]:'AllSame';
+    const matArr=LM&&kid(LM,'Materials')?kid(LM,'Materials').props[0]:null;
+    const pick=(L,s,cp,f)=>{let k;switch(L.map){case 'ByPolygonVertex':k=s;break;case 'ByVertice':case 'ByVertex':k=cp;break;case 'ByPolygon':k=f;break;default:k=0;}
+      if(L.index&&(L.ref==='IndexToDirect'||L.ref==='Index'))k=L.index[k];return k;};
+
+    const bk=new Map();
+    const getB=key=>{let b=bk.get(key);if(!b){b={P:[],N:[],U:[],J:[],W:[],hasN:!!LN,hasU:!!LU,key,ms,skinned:!!cpJ};bk.set(key,b);}return b;};
+    const nl=[MC[0],MC[1],MC[2],MC[4],MC[5],MC[6],MC[8],MC[9],MC[10]];
+    let start=0,f=0;
+    const corner=(b,s)=>{const cp=PI[s]<0?~PI[s]:PI[s];
+      const x=V[cp*3],y=V[cp*3+1],z=V[cp*3+2];
+      b.P.push(MC[0]*x+MC[4]*y+MC[8]*z+MC[12],MC[1]*x+MC[5]*y+MC[9]*z+MC[13],MC[2]*x+MC[6]*y+MC[10]*z+MC[14]);
+      if(LN){const k=pick(LN,s,cp,cornerF);const a=LN.data[k*3],c=LN.data[k*3+1],d=LN.data[k*3+2];
+        let nx=nl[0]*a+nl[3]*c+nl[6]*d,ny=nl[1]*a+nl[4]*c+nl[7]*d,nz=nl[2]*a+nl[5]*c+nl[8]*d;const l=Math.hypot(nx,ny,nz)||1;
+        b.N.push(nx/l,ny/l,nz/l);}
+      if(LU){const k=pick(LU,s,cp,cornerF);b.U.push(LU.data[k*2]||0,LU.data[k*2+1]||0);}
+      if(cpJ){let ws=0;for(let q=0;q<4;q++){b.J.push(cpJ[cp*4+q]);b.W.push(cpW[cp*4+q]);ws+=cpW[cp*4+q];}if(ws<=0)rep.noWeights++;}};
+    let cornerF=0;
+    for(let s=0;s<PI.length;s++){
+      if(PI[s]>=0)continue;
+      const cnt=s-start+1;
+      let mi=0;if(matArr)mi=matMap==='ByPolygon'?matArr[f]:matArr[0];if(mi===undefined||mi===null)mi=0;
+      const b=getB(mi);cornerF=f;
+      for(let k=1;k+1<cnt;k++){const a=start,c=flip?start+k+1:start+k,d=flip?start+k:start+k+1;corner(b,a);corner(b,c);corner(b,d);}
+      start=s+1;f++;}
+    bk.forEach(b=>buckets.push(b));
+  });
+  if(!buckets.length)throw new Error('FBX contained no triangles');
+
+  /* normalise size (same convention as the GLB importer) */
+  let mn=[1e30,1e30,1e30],mx=[-1e30,-1e30,-1e30];
+  buckets.forEach(b=>{for(let i=0;i<b.P.length;i+=3)for(let j=0;j<3;j++){const v=b.P[i+j];if(v<mn[j])mn[j]=v;if(v>mx[j])mx[j]=v;}});
+  const maxDim=Math.max(mx[0]-mn[0],mx[1]-mn[1],mx[2]-mn[2])||1,sf=2.6/maxDim,cx=(mn[0]+mx[0])/2,cy=(mn[1]+mx[1])/2,cz=mn[2];
+  const Nm=new Float64Array([sf,0,0,0,0,sf,0,0,0,0,sf,0,-sf*cx,-sf*cy,-sf*cz,1]);
+
+  /* bones */
+  let boneBase=0;
+  if(boneIds.length&&window.BS){
+    boneBase=BS.bones.length;
+    const stripScale=M=>{const o=new Float64Array(M);for(let c=0;c<3;c++){const l=Math.hypot(o[c*4],o[c*4+1],o[c*4+2])||1;o[c*4]/=l;o[c*4+1]/=l;o[c*4+2]/=l;}return o;};
+    boneIds.forEach(id=>{let p=parentOf(id);while(p!==null&&!boneIdx.has(p))p=parentOf(p);
+      const G=stripScale(mul(Nm,mul(C,bindG(id))));
+      BS.bones.push({name:O.get(id).name||('Bone'+id),parent:p!==null?boneBase+boneIdx.get(p):-1,restG:G,restLocal:null,bindInv:inv(G),tailLocal:null,rot:[0,0,0],removed:false,G:I4()});});
+    for(let i=boneBase;i<BS.bones.length;i++){const b=BS.bones[i];b.restLocal=b.parent>=0?mul(inv(BS.bones[b.parent].restG),b.restG):b.restG;}
+    BS.finishTails(boneBase);rep.bones=boneIds.length;
+  }
+
+  /* materials + textures */
+  const files=new Map(),stems=new Map();
+  (extra||[]).forEach(f=>{files.set(baseName(f.name).toLowerCase(),f);const s=stem(f.name);if(!stems.has(s))stems.set(s,f);});
+  const EXC=/normal|bump|spec|emis|ambient|occl|\bao\b|rough|metal|opac|transp|displac|reflect|shin|height|gloss/i,INC=/diffuse|base.?color|color.?map|albedo|texmap_diffuse|^color$|^tex_color/i;
+  function texOf(matId){
+    const list=(inn.get(matId)||[]).filter(e=>O.has(e.child)&&O.get(e.child).type==='Texture');
+    let e=list.find(x=>x.prop&&INC.test(x.prop)&&!EXC.test(x.prop))||list.find(x=>!x.prop||!EXC.test(x.prop));
+    return e?O.get(e.child):null;}
+  function imageSource(tex){
+    const vids=(inn.get(tex.id)||[]).filter(e=>O.has(e.child)&&O.get(e.child).type==='Video').map(e=>O.get(e.child));
+    for(const v of vids){const c=kid(v.node,'Content');let bytes=null;
+      if(c&&c.props[0]){const raw=c.props[0];if(raw instanceof Uint8Array&&raw.length>16)bytes=raw;else if(typeof raw==='string'&&raw.length>16){try{const bs=atob(raw);bytes=new Uint8Array(bs.length);for(let i=0;i<bs.length;i++)bytes[i]=bs.charCodeAt(i);}catch(e){}}}
+      if(bytes)return {bytes,name:(kid(v.node,'RelativeFilename')||kid(v.node,'FileName')||{props:[v.name]}).props[0]};}
+    const cand=[kid(tex.node,'RelativeFilename'),kid(tex.node,'FileName'),...vids.map(v=>kid(v.node,'RelativeFilename')),...vids.map(v=>kid(v.node,'FileName'))].filter(Boolean).map(n=>n.props[0]).filter(Boolean);
+    for(const nme of cand){const f=files.get(baseName(nme).toLowerCase())||stems.get(stem(nme));if(f)return {file:f,name:nme};}
+    return {missing:cand.length?baseName(cand[0]):tex.name};}
+  const sniff=b=>{if(b[0]===0x89&&b[1]===0x50)return 'image/png';if(b[0]===0xFF&&b[1]===0xD8)return 'image/jpeg';if(b[0]===0x52&&b[1]===0x49&&b[8]===0x57)return 'image/webp';if(b[0]===0x47&&b[1]===0x49)return 'image/gif';if(b[0]===0x42&&b[1]===0x4D)return 'image/bmp';if(b[0]===0x44&&b[1]===0x44&&b[2]===0x53)return 'dds';if((b[0]===0x49&&b[1]===0x49&&b[2]===0x2A)||(b[0]===0x4D&&b[1]===0x4D&&b[3]===0x2A))return 'tiff';return null;};
+  const toDataURL=blob=>new Promise((res,rej)=>{const fr=new FileReader();fr.onload=()=>res(fr.result);fr.onerror=rej;fr.readAsDataURL(blob);});
+  function tgaURL(b){const idl=b[0],cm=b[1],ty=b[2],w=b[12]|(b[13]<<8),h=b[14]|(b[15]<<8),bpp=b[16],desc=b[17];
+    if(!(ty===2||ty===3||ty===10||ty===11)||!w||!h)throw new Error('unsupported TGA');
+    const Bp=bpp>>3;let p=18+idl+(cm?((b[5]|(b[6]<<8))*((b[7]+7)>>3)):0);const px=new Uint8ClampedArray(w*h*4),rle=ty>=9,top=(desc&0x20)!==0;
+    const put=(i,o)=>{const y=Math.floor(i/w),x=i%w,row=top?y:h-1-y,q=(row*w+x)*4;let r,g,bl,a=255;
+      if(Bp===4){bl=b[o];g=b[o+1];r=b[o+2];a=b[o+3];}else if(Bp===3){bl=b[o];g=b[o+1];r=b[o+2];}else if(Bp===1){r=g=bl=b[o];}else{const v=b[o]|(b[o+1]<<8);r=((v>>10)&31)*255/31;g=((v>>5)&31)*255/31;bl=(v&31)*255/31;}
+      px[q]=r;px[q+1]=g;px[q+2]=bl;px[q+3]=a;};
+    let i=0;const tot=w*h;
+    if(!rle){while(i<tot&&p+Bp<=b.length){put(i++,p);p+=Bp;}}
+    else{while(i<tot&&p<b.length){const hd=b[p++],n=(hd&127)+1;if(hd&128){for(let k=0;k<n&&i<tot;k++)put(i++,p);p+=Bp;}else{for(let k=0;k<n&&i<tot;k++){put(i++,p);p+=Bp;}}}}
+    const cv=document.createElement('canvas');cv.width=w;cv.height=h;cv.getContext('2d').putImageData(new ImageData(px,w,h),0,0);return cv.toDataURL('image/png');}
+  async function toURL(src){
+    let bytes;if(src.bytes)bytes=src.bytes;else bytes=new Uint8Array(await src.file.arrayBuffer());
+    let mime=sniff(bytes);
+    if(!mime&&/\.tga$/i.test(src.name||''))return tgaURL(bytes);
+    if(!mime&&!/\.(png|jpe?g|webp|gif|bmp)$/i.test(src.name||'')){try{return tgaURL(bytes);}catch(e){}}
+    if(mime==='dds'||mime==='tiff')throw new Error((mime==='dds'?'DDS':'TIFF')+' is not decodable in browsers - convert to PNG/JPG');
+    return toDataURL(new Blob([bytes],{type:mime||'image/png'}));}
+  const texCache=new Map();
+  async function applyTexture(obj,tex,label){
+    let src;if(texCache.has(tex.id))src=texCache.get(tex.id);else{src=imageSource(tex);texCache.set(tex.id,src);}
+    if(src.missing){rep.texMissing.push(src.missing);pending.push({obj,names:[src.missing]});return;}
+    try{const url=await toURL(src);
+      await new Promise((res,rej)=>{const img=new Image();img.onload=()=>{try{applyTextureToObjectFromImage(obj,img,url);setWrap(obj,img.width,img.height);rep.texOK++;res();}catch(e){rej(e);}};img.onerror=()=>rej(new Error('browser could not decode image'));img.src=url;});
+    }catch(e){rep.texBad.push((src.name?baseName(src.name):tex.name)+' ('+e.message+')');}}
+
+  /* build scene objects */
+  pushUndoSnapshot();
+  const pendingLocal=[];const pending=pendingLocal;
+  window.__fbxPending=pending;
+  const created=[];
+  const perModel=new Map();buckets.forEach(b=>perModel.set(b.ms.model.id,(perModel.get(b.ms.model.id)||0)+1));
+  for(const b of buckets){
+    const P=new Float32Array(b.P.length);for(let i=0;i<P.length;i+=3){P[i]=b.P[i]*sf-sf*cx;P[i+1]=b.P[i+1]*sf-sf*cy;P[i+2]=b.P[i+2]*sf-sf*cz;}
+    const U=b.hasU?new Float32Array(b.U):new Float32Array(0);if(!b.hasU)rep.noUV++;
+    const N=b.hasN?new Float32Array(b.N):recomputeNormals(P);
+    const matId=b.key>=0?b.ms.mats[b.key]:undefined;const mat=matId!==undefined?O.get(matId):null;
+    let hex='#b8b8b8',tex=null,alpha=1;
+    if(mat){const mp=mat.P;const col=mp.DiffuseColor||mp.Diffuse||mp['Maya|baseColor']||mp['Maya|base_color']||mp['3dsMax|Parameters|base_color'];
+      if(col&&col.length>=3)hex='#'+col.slice(0,3).map(v=>Math.round(Math.max(0,Math.min(1,v))*255).toString(16).padStart(2,'0')).join('');
+      if(mp.Opacity)alpha=mp.Opacity[0];else if(mp.TransparencyFactor)alpha=1-mp.TransparencyFactor[0];
+      tex=texOf(mat.id);}
+    let nm=b.ms.model.name||fname;if(perModel.get(b.ms.model.id)>1)nm+='.'+((mat&&mat.name)||('mat'+b.key));
+    const obj=createSceneObject(nm,P,N,U,tex?'#ffffff':hex,'MESH');
+    if(alpha<0.99)obj.alphaCut=0.4;
+    if(b.skinned&&boneIds.length&&window.BS){const J=new Int32Array(b.J.length);for(let k=0;k<J.length;k++)J[k]=b.J[k]<0?-1:boneBase+b.J[k];BS.bind(obj,P,N,J,new Float32Array(b.W));}
+    rep.meshes++;rep.tris+=obj.triCount||P.length/9;created.push(obj);
+    if(tex)await applyTexture(obj,tex);
+  }
+  if(boneIds.length&&window.BS){BS.update();try{BS.openPanel();}catch(e){}}
+  try{fitViewportFull();}catch(e){}
+  window.__fbxReport=rep;console.log('FBX import',rep);
+  const bits=[fname+': '+rep.meshes+' mesh part(s), '+rep.tris.toLocaleString()+' tris'];
+  if(rep.bones)bits.push(rep.bones+' bones'+(rep.skinnedMeshes?' ('+rep.skinnedMeshes+' skinned)':' (no skin weights found)'));
+  if(rep.texOK)bits.push(rep.texOK+' texture(s) applied');
+  if(rep.texMissing.length){const u=[...new Set(rep.texMissing)];bits.push('MISSING textures: '+u.slice(0,4).join(', ')+(u.length>4?' +'+(u.length-4)+' more':'')+' - use File > Import FBX again (or drop the image files on the viewport) to attach them');}
+  if(rep.texBad.length)bits.push('texture problem: '+rep.texBad.slice(0,2).join('; '));
+  if(rep.noUV)bits.push(rep.noUV+' part(s) without UVs');
+  if(rep.noWeights)bits.push(rep.noWeights+' unweighted vertices');
+  toast(bits.join(' | '));
+  return rep;
+}
+function setWrap(obj,w,h){try{const p2=(w&(w-1))===0&&(h&(h-1))===0;const w2=(typeof WebGL2RenderingContext!=='undefined'&&gl instanceof WebGL2RenderingContext);
+  if(p2||w2){gl.bindTexture(gl.TEXTURE_2D,obj.texture);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.REPEAT);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.REPEAT);}}catch(e){}}
+
+/* ---------- attach textures later (images only) ---------- */
+async function attachImages(files){
+  const pend=window.__fbxPending||[];let ok=0;
+  for(const f of files){const key=baseName(f.name).toLowerCase(),st=stem(f.name);
+    for(const p of pend.slice()){if(!p.names.some(n=>baseName(n).toLowerCase()===key||stem(n)===st))continue;
+      try{const bytes=new Uint8Array(await f.arrayBuffer());let url;const mime=sniff(bytes);
+        if(!mime&&/\.tga$/i.test(f.name))url=tgaURL(bytes);else url=await toDataURL(new Blob([bytes],{type:mime||'image/png'}));
+        await new Promise((res,rej)=>{const img=new Image();img.onload=()=>{applyTextureToObjectFromImage(p.obj,img,url);setWrap(p.obj,img.width,img.height);res();};img.onerror=()=>rej(new Error('decode failed'));img.src=url;});
+        pend.splice(pend.indexOf(p),1);ok++;}catch(e){toast('Texture '+f.name+': '+e.message);}}}
+  toast(ok?('Attached '+ok+' texture(s)'+(pend.length?'; '+pend.length+' still missing':'')):'No pending FBX texture matches those file names');
+}
+
+/* ---------- UI hooks ---------- */
+const IMG=/\.(png|jpe?g|webp|gif|bmp|tga|dds|tiff?)$/i;
+async function handleFiles(list){
+  const files=[...list];const fbx=files.find(f=>/\.fbx$/i.test(f.name));
+  if(!fbx){if(files.some(f=>IMG.test(f.name)))return attachImages(files.filter(f=>IMG.test(f.name)));toast('Select a .fbx file (optionally together with its texture images)');return;}
+  toast('Importing '+fbx.name+' ...');
+  try{const buf=await fbx.arrayBuffer();await new Promise(r=>setTimeout(r,30));await importFBX(buf,fbx.name.replace(/\.fbx$/i,''),files.filter(f=>IMG.test(f.name)));}
+  catch(err){console.error(err);toast('FBX import failed: '+err.message);}
+}
+window.triggerFBXImport=function(){const i=document.createElement('input');i.type='file';i.multiple=true;i.accept='.fbx,.png,.jpg,.jpeg,.webp,.gif,.bmp,.tga';i.onchange=()=>handleFiles(i.files);i.click();};
+window.importFBXFiles=handleFiles;
+window.__fbxImporter={importFBX,parseBinary,parseAscii,inflate};
+if(typeof window!=='undefined'&&window.addEventListener){
+  window.addEventListener('dragover',e=>{if(e.dataTransfer&&[...e.dataTransfer.types].includes('Files'))e.preventDefault();});
+  window.addEventListener('drop',e=>{const fl=e.dataTransfer&&e.dataTransfer.files;if(!fl||!fl.length)return;const a=[...fl];
+    if(a.some(f=>/\.fbx$/i.test(f.name))||(a.every(f=>IMG.test(f.name))&&(window.__fbxPending||[]).length)){e.preventDefault();handleFiles(a);}});
+}
 })();
 </script>
 
