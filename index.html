@@ -16605,7 +16605,7 @@ function renameActive(){const o=getSelectedObject();if(!o){showToast('No active 
 const MENUS={
  'menu-file':()=>[{l:'New',k:'Ctrl N',s:Object.keys(FIRST).map(n=>({l:n,f:()=>newFile(n)}))},{l:'Open\u2026',k:'Ctrl O',f:openFile},{l:'Open Recent',k:'Shift Ctrl O',s:recentMenu()},{l:'Revert',f:()=>{const d=LS('studio-file:'+STUDIO.name);if(d)openText(d,STUDIO.name);else showToast('Cannot revert: this file has not been saved');}},
    {l:'Recover',s:[{l:'Last Session',f:recoverLast},{l:'Auto Save\u2026',f:recoverLast}]},null,{l:'Save',k:'Ctrl S',f:()=>saveFile(false)},{l:'Save As\u2026',k:'Shift Ctrl S',f:()=>saveFile(true)},null,
-   {l:'Import',s:[{l:'Wavefront (.obj)',f:triggerObjImport},{l:'glTF 2.0 (.glb)',f:triggerGLBImport},{l:'FBX (.fbx + textures)',f:()=>window.triggerFBXImport()},{l:'Image as Texture',f:triggerTextureImport}]},{l:'Export',s:[{l:'Wavefront (.obj)',f:exportSceneOBJ},{l:'glTF 2.0 (.glb)',f:exportSceneGLB}]},null,
+   {l:'Import',s:[{l:'Wavefront (.obj)',f:triggerObjImport},{l:'glTF 2.0 (.glb)',f:triggerGLBImport},{l:'FBX (.fbx / .zip + textures)',f:()=>window.triggerFBXImport()},{l:'Image as Texture',f:triggerTextureImport}]},{l:'Export',s:[{l:'Wavefront (.obj)',f:exportSceneOBJ},{l:'glTF 2.0 (.glb)',f:exportSceneGLB}]},null,
    {l:'Defaults',s:[{l:'Save Startup File',f:()=>{const d=serialize(false);if(d){LS('studio-startup',{data:d});showToast('Startup file saved');}}},{l:'Load Factory Settings',f:()=>{try{localStorage.removeItem('studio-startup');}catch(e){}newFile('General');}}]},null,
    {l:'Quit',k:'Ctrl Q',f:()=>{if(confirm('Quit Blender 3D Web Studio?\nUnsaved changes will be lost.')){autosave();window.close();setTimeout(()=>showToast('The browser blocked closing the tab. Close it manually.'),300);}}}],
  'menu-edit':()=>[{l:'Undo',k:'Ctrl Z',f:undoAction},{l:'Redo',k:'Shift Ctrl Z',f:redoAction},{l:'Undo History',s:[{l:'Original (undo all)',f:()=>{let n=60;while(state.undoStack.length&&n--)undoAction();}}].concat([1,2,3,5,10].map(n=>({l:'Back '+n+' step'+(n>1?'s':''),dis:state.undoStack.length<n,f:()=>{for(let i=0;i<n;i++)undoAction();}})))},null,
@@ -18182,8 +18182,8 @@ function huff(lens,n){const count=new Uint16Array(16),sym=new Uint16Array(n),off
   for(let i=1;i<15;i++)offs[i+1]=offs[i]+count[i];
   for(let i=0;i<n;i++)if(lens[i])sym[offs[lens[i]]++]=i;
   return {count,sym};}
-function inflate(src,outLen){
-  const out=new Uint8Array(outLen);let op=0,pos=2,bb=0,bc=0;
+function inflate(src,outLen,rawDeflate){
+  const out=new Uint8Array(outLen);let op=0,pos=rawDeflate?0:2,bb=0,bc=0;
   const bits=n=>{if(!n)return 0;while(bc<n){bb|=(pos<src.length?src[pos]:0)<<bc;pos++;bc+=8;}const v=bb&((1<<n)-1);bb>>>=n;bc-=n;return v;};
   const dec=h=>{let code=0,first=0,index=0;for(let l=1;l<=15;l++){code|=bits(1);const c=h.count[l];if(code-c<first)return h.sym[index+(code-first)];index+=c;first+=c;first<<=1;code<<=1;}throw new Error('FBX: corrupt compressed array');};
   let fixedL=null,fixedD=null;
@@ -18209,6 +18209,25 @@ function inflate(src,outLen){
   }while(!last);
   return out;
 }
+
+
+/* ---------- ZIP reader (Sketchfab downloads) ---------- */
+function unzip(buf){
+  const dv=new DataView(buf),u8=new Uint8Array(buf);let e=-1;
+  for(let i=u8.length-22;i>=Math.max(0,u8.length-70000);i--){if(dv.getUint32(i,true)===0x06054b50){e=i;break;}}
+  if(e<0)throw new Error('not a valid ZIP file');
+  const n=dv.getUint16(e+10,true);let p=dv.getUint32(e+16,true);const out=[];
+  for(let k=0;k<n;k++){
+    if(dv.getUint32(p,true)!==0x02014b50)break;
+    const method=dv.getUint16(p+10,true),cs=dv.getUint32(p+20,true),us=dv.getUint32(p+24,true),nl=dv.getUint16(p+28,true),el=dv.getUint16(p+30,true),cl=dv.getUint16(p+32,true),lo=dv.getUint32(p+42,true);
+    const name=TD.decode(u8.subarray(p+46,p+46+nl));p+=46+nl+el+cl;
+    if(name.endsWith('/')||/(^|\/)__MACOSX\//.test(name)||/(^|\/)\._/.test(name))continue;
+    if(cs===0xFFFFFFFF||us===0xFFFFFFFF)throw new Error('ZIP64 archives are not supported - re-zip with normal compression');
+    const ds=lo+30+dv.getUint16(lo+26,true)+dv.getUint16(lo+28,true);
+    out.push({name,async arrayBuffer(){let d;
+      if(method===0)d=u8.slice(ds,ds+us);else if(method===8)d=inflate(u8.subarray(ds,ds+cs),us,true);else throw new Error('unsupported ZIP compression');
+      return d.buffer.slice(d.byteOffset,d.byteOffset+d.byteLength);}});}
+  return out;}
 
 /* ---------- binary FBX reader ---------- */
 function parseBinary(buf){
@@ -18535,19 +18554,25 @@ async function attachImages(files){
 /* ---------- UI hooks ---------- */
 const IMG=/\.(png|jpe?g|webp|gif|bmp|tga|dds|tiff?)$/i;
 async function handleFiles(list){
-  const files=[...list];const fbx=files.find(f=>/\.fbx$/i.test(f.name));
+  let files=[];
+  for(const f of [...list]){
+    if(/\.zip$/i.test(f.name)){try{const z=unzip(await f.arrayBuffer());files.push(...z);toast('Opened '+f.name+': '+z.length+' file(s) inside');}catch(err){toast('ZIP error: '+err.message);return;}}
+    else files.push(f);}
+  const fbxAll=files.filter(f=>/\.fbx$/i.test(f.name)).sort((a,b)=>a.name.localeCompare(b.name));
+  const fbx=fbxAll[0];
+  if(!fbx&&files.some(f=>/\.(obj|glb|gltf)$/i.test(f.name))){toast('This ZIP has no .fbx - download the FBX format from Sketchfab, or use Import OBJ/GLB');return;}
   if(!fbx){if(files.some(f=>IMG.test(f.name)))return attachImages(files.filter(f=>IMG.test(f.name)));toast('Select a .fbx file (optionally together with its texture images)');return;}
   toast('Importing '+fbx.name+' ...');
   try{const buf=await fbx.arrayBuffer();await new Promise(r=>setTimeout(r,30));await importFBX(buf,fbx.name.replace(/\.fbx$/i,''),files.filter(f=>IMG.test(f.name)));}
   catch(err){console.error(err);toast('FBX import failed: '+err.message);}
 }
-window.triggerFBXImport=function(){const i=document.createElement('input');i.type='file';i.multiple=true;i.accept='.fbx,.png,.jpg,.jpeg,.webp,.gif,.bmp,.tga';i.onchange=()=>handleFiles(i.files);i.click();};
+window.triggerFBXImport=function(){const i=document.createElement('input');i.type='file';i.multiple=true;i.accept='.fbx,.zip,.png,.jpg,.jpeg,.webp,.gif,.bmp,.tga';i.onchange=()=>handleFiles(i.files);i.click();};
 window.importFBXFiles=handleFiles;
 window.__fbxImporter={importFBX,parseBinary,parseAscii,inflate};
 if(typeof window!=='undefined'&&window.addEventListener){
   window.addEventListener('dragover',e=>{if(e.dataTransfer&&[...e.dataTransfer.types].includes('Files'))e.preventDefault();});
   window.addEventListener('drop',e=>{const fl=e.dataTransfer&&e.dataTransfer.files;if(!fl||!fl.length)return;const a=[...fl];
-    if(a.some(f=>/\.fbx$/i.test(f.name))||(a.every(f=>IMG.test(f.name))&&(window.__fbxPending||[]).length)){e.preventDefault();handleFiles(a);}});
+    if(a.some(f=>/\.(fbx|zip)$/i.test(f.name))||(a.every(f=>IMG.test(f.name))&&(window.__fbxPending||[]).length)){e.preventDefault();handleFiles(a);}});
 }
 })();
 </script>
