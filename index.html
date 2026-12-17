@@ -18275,7 +18275,7 @@ function parseAscii(text){
   function value(){const c=text[i];
     if(c==='"'){let j=i+1;while(j<n&&text[j]!=='"')j++;const s=text.slice(i+1,j);i=j+1;return s;}
     if(c==='*'){i++;let j=i;while(j<n&&/\d/.test(text[j]))j++;i=j;return {__arr:true};}
-    let j=i;while(j<n&&!/[,\s{}]/.test(text[j]))j++;const t=text.slice(i,j);i=j;
+    let j=i;while(j<n){const cc=text.charCodeAt(j);if(cc===44||cc<=32||cc===123||cc===125)break;j++;}const t=text.slice(i,j);i=j;
     if(/^[-+]?(\d|\.\d)/.test(t)){const v=Number(t);if(!isNaN(v))return v;}return t;}
   function nodes(list){
     for(;;){ws();if(i>=n)return;if(text[i]==='}'){i++;return;}
@@ -18333,8 +18333,9 @@ async function importFBX(buf,fname,extra){
   const u8=new Uint8Array(buf,0,Math.min(20,buf.byteLength));
   const bin=TD.decode(u8).startsWith('Kaydara FBX Binary');
   const doc=bin?parseBinary(buf):parseAscii(TD.decode(buf));
+  {const hv=kid(doc,'FBXHeaderExtension');const fv=hv&&kid(hv,'FBXVersion')?kid(hv,'FBXVersion').props[0]:doc.version;if(fv&&fv<7000)throw new Error('FBX version '+fv+' is too old - re-export as FBX 7.4 or newer');}
   const S=readScene(doc);const {O,out,inn,G}=S;
-  const rep={meshes:0,tris:0,bones:0,texOK:0,texMissing:[],texBad:[],noUV:0,noWeights:0,skinnedMeshes:0,warnings:[]};
+  const rep={meshes:0,tris:0,bones:0,texOK:0,texMissing:[],texBad:[],noUV:0,noWeights:0,skinnedMeshes:0,warnings:[],texList:[],guessed:[],autoBound:0};
   const upAx=G.UpAxis?G.UpAxis[0]:1,upSg=G.UpAxisSign?G.UpAxisSign[0]:1;
   const C=(upAx===2)?I4():new Float64Array([1,0,0,0, 0,0,1,0, 0,-1,0,0, 0,0,0,1]);
 
@@ -18382,7 +18383,7 @@ async function importFBX(buf,fname,extra){
   if(!meshes.length)throw new Error('No mesh geometry found in this FBX');
 
   const buckets=[];
-  meshes.forEach(ms=>{
+  meshes.forEach(ms=>{try{
     const geo=ms.geo,gn=geo.node;
     const vN=kid(gn,'Vertices'),pN=kid(gn,'PolygonVertexIndex');if(!vN||!pN)return;
     const V=vN.props[0],PI=pN.props[0];const ncp=V.length/3;
@@ -18436,7 +18437,7 @@ async function importFBX(buf,fname,extra){
       for(let k=1;k+1<cnt;k++){const a=start,c=flip?start+k+1:start+k,d=flip?start+k:start+k+1;corner(b,a);corner(b,c);corner(b,d);}
       start=s+1;f++;}
     bk.forEach(b=>buckets.push(b));
-  });
+  }catch(err){rep.warnings.push('mesh '+ms.model.name+': '+err.message);console.error(err);}});
   if(!buckets.length)throw new Error('FBX contained no triangles');
 
   /* normalise size (same convention as the GLB importer) */
@@ -18493,13 +18494,18 @@ async function importFBX(buf,fname,extra){
     if(mime==='dds'||mime==='tiff')throw new Error((mime==='dds'?'DDS':'TIFF')+' is not decodable in browsers - convert to PNG/JPG');
     return toDataURL(new Blob([bytes],{type:mime||'image/png'}));}
   const texCache=new Map();
-  async function applyTexture(obj,tex,label){
-    let src;if(texCache.has(tex.id))src=texCache.get(tex.id);else{src=imageSource(tex);texCache.set(tex.id,src);}
+  async function applyTexture(obj,tex,guess){
+    let src;if(guess)src=guess;else if(texCache.has(tex.id))src=texCache.get(tex.id);else{src=imageSource(tex);texCache.set(tex.id,src);}
     if(src.missing){rep.texMissing.push(src.missing);pending.push({obj,names:[src.missing]});return;}
     try{const url=await toURL(src);
-      await new Promise((res,rej)=>{const img=new Image();img.onload=()=>{try{applyTextureToObjectFromImage(obj,img,url);setWrap(obj,img.width,img.height);rep.texOK++;res();}catch(e){rej(e);}};img.onerror=()=>rej(new Error('browser could not decode image'));img.src=url;});
-    }catch(e){rep.texBad.push((src.name?baseName(src.name):tex.name)+' ('+e.message+')');}}
+      await new Promise((res,rej)=>{const img=new Image();img.onload=()=>{try{applyTextureToObjectFromImage(obj,img,url);setWrap(obj,img.width,img.height);try{setShadingMode('MATERIAL');state.needsRender=true;}catch(e){}rep.texOK++;rep.texList.push(obj.name+' <- '+(src.name?baseName(src.name):'embedded')+(src.guessed?' (guessed by name)':''));res();}catch(e){rej(e);}};img.onerror=()=>rej(new Error('browser could not decode image'));img.src=url;});
+    }catch(e){rep.texBad.push((src.name?baseName(src.name):(tex?tex.name:'?'))+' ('+e.message+')');}}
 
+  const GOOD=/base.?colou?r|diffuse|albedo|colou?r|_d\b|_bc\b|_col\b/i,BAD=/normal|_n\b|bump|spec|emis|ambient|occl|_ao\b|rough|metal|opac|alpha|displac|height|gloss|orm|mask/i;
+  function guessTex(matName,modelName){const imgs=(extra||[]);if(!imgs.length)return null;
+    const mn=(matName||'').toLowerCase(),mo=(modelName||'').toLowerCase();const cand=imgs.filter(f=>!BAD.test(baseName(f.name)));
+    const f=cand.find(x=>mn&&stem(x.name).includes(mn)&&GOOD.test(x.name))||cand.find(x=>mn&&stem(x.name).includes(mn))||cand.find(x=>mo&&stem(x.name).includes(mo))||cand.find(x=>GOOD.test(baseName(x.name)))||(cand.length===1?cand[0]:null);
+    return f?{file:f,name:f.name,guessed:true}:null;}
   /* build scene objects */
   pushUndoSnapshot();
   const pendingLocal=[];const pending=pendingLocal;
@@ -18516,14 +18522,16 @@ async function importFBX(buf,fname,extra){
       if(col&&col.length>=3)hex='#'+col.slice(0,3).map(v=>Math.round(Math.max(0,Math.min(1,v))*255).toString(16).padStart(2,'0')).join('');
       if(mp.Opacity)alpha=mp.Opacity[0];else if(mp.TransparencyFactor)alpha=1-mp.TransparencyFactor[0];
       tex=texOf(mat.id);}
+    const guess=tex?null:guessTex(mat&&mat.name,b.ms.model.name);
     let nm=b.ms.model.name||fname;if(perModel.get(b.ms.model.id)>1)nm+='.'+((mat&&mat.name)||('mat'+b.key));
-    const obj=createSceneObject(nm,P,N,U,tex?'#ffffff':hex,'MESH');
+    const obj=createSceneObject(nm,P,N,U,(tex||guess)?'#ffffff':hex,'MESH');
     if(alpha<0.99)obj.alphaCut=0.4;
     if(b.skinned&&boneIds.length&&window.BS){const J=new Int32Array(b.J.length);for(let k=0;k<J.length;k++)J[k]=b.J[k]<0?-1:boneBase+b.J[k];BS.bind(obj,P,N,J,new Float32Array(b.W));}
     rep.meshes++;rep.tris+=obj.triCount||P.length/9;created.push(obj);
-    if(tex)await applyTexture(obj,tex);
+    if(!b.skinned&&boneIds.length&&window.BS&&BS.autoBind&&rep.skinnedMeshes===0){try{if(!BS.autoBind(obj))rep.autoBound++;}catch(e){}}
+    if(tex)await applyTexture(obj,tex);else if(guess){rep.guessed.push(obj.name);await applyTexture(obj,null,guess);}
   }
-  if(boneIds.length&&window.BS){BS.update();try{BS.openPanel();}catch(e){}}
+  if(boneIds.length&&window.BS){try{BS.update();}catch(e){rep.warnings.push('bone update: '+e.message);}try{BS.openPanel();}catch(e){}}
   try{fitViewportFull();}catch(e){}
   window.__fbxReport=rep;console.log('FBX import',rep);
   const bits=[fname+': '+rep.meshes+' mesh part(s), '+rep.tris.toLocaleString()+' tris'];
@@ -18534,6 +18542,23 @@ async function importFBX(buf,fname,extra){
   if(rep.noUV)bits.push(rep.noUV+' part(s) without UVs');
   if(rep.noWeights)bits.push(rep.noWeights+' unweighted vertices');
   toast(bits.join(' | '));
+  try{
+    const texAll=[...O.values()].filter(o=>o.type==='Texture').map(x=>{let s=texCache.get(x.id);if(!s){s=imageSource(x);texCache.set(x.id,s);}return '  '+x.name+'  ->  '+(s.bytes?'embedded in FBX':s.file?'found: '+baseName(s.name):'NOT FOUND: '+s.missing);});
+    const L=['FBX IMPORT REPORT: '+fname,'FBX format: '+(bin?'binary':'ASCII')+' v'+(doc.version||'?')+'   up-axis: '+(upAx===2?'Z':'Y'),
+      'Models: '+models.length+'   mesh parts built: '+rep.meshes+'   triangles: '+rep.tris,
+      'Materials: '+[...O.values()].filter(o=>o.type==='Material').length+'   Texture nodes: '+texAll.length+'   image files supplied: '+(extra||[]).length,
+      'Skin clusters: '+clusters.length+'   bones created: '+rep.bones+'   skinned meshes: '+rep.skinnedMeshes+(rep.autoBound?'   auto-weighted: '+rep.autoBound:''),
+      'Textures applied: '+rep.texOK+(rep.guessed.length?'   (guessed by filename: '+rep.guessed.length+')':''),'','Texture lookup:'].concat(texAll.length?texAll:['  (this FBX has no texture nodes)']);
+    if((extra||[]).length)L.push('','Image files provided:','  '+extra.map(f=>baseName(f.name)).join(', '));
+    if(rep.texBad.length)L.push('','Texture errors:').push&&rep.texBad.forEach(x=>L.push('  '+x));
+    if(rep.warnings.length)L.push('','Warnings:').push&&rep.warnings.forEach(x=>L.push('  '+x));
+    if(!rep.bones)L.push('','No bones found in this file (no LimbNode models or skin clusters).');
+    else if(!rep.skinnedMeshes)L.push('','Bones found but no skin weights - meshes were auto-weighted to nearest bones.');
+    const old=document.getElementById('fbx-report');if(old)old.remove();
+    const d=document.createElement('div');d.id='fbx-report';d.style.cssText='position:fixed;right:12px;bottom:34px;width:470px;max-width:92vw;max-height:55vh;overflow:auto;background:#222f;color:#ddd;border:1px solid #111;border-radius:5px;z-index:99998;font:11px Consolas,monospace;box-shadow:0 8px 30px #000a';
+    d.innerHTML='<div style="display:flex;justify-content:space-between;padding:5px 8px;background:#2d2d2d;position:sticky;top:0"><b>FBX Import Report</b><span style="cursor:pointer" onclick="this.parentNode.parentNode.remove()">&#10005;</span></div><pre style="margin:0;padding:8px;white-space:pre-wrap;user-select:text"></pre>';
+    d.querySelector('pre').textContent=L.join('\n');document.body.appendChild(d);
+  }catch(e){console.warn('report',e);}
   return rep;
 }
 function setWrap(obj,w,h){try{const p2=(w&(w-1))===0&&(h&(h-1))===0;const w2=(typeof WebGL2RenderingContext!=='undefined'&&gl instanceof WebGL2RenderingContext);
