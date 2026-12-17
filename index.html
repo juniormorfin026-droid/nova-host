@@ -18693,7 +18693,7 @@ function showErr(title,err){
     d.innerHTML='<div style="padding:8px 12px;background:#4a2222;font-weight:bold;display:flex;justify-content:space-between"><span></span><span style="cursor:pointer" onclick="this.parentNode.parentNode.remove()">&#10005;</span></div><div style="padding:12px;white-space:pre-wrap;user-select:text"></div>';
     d.children[0].children[0].textContent=title;d.children[1].textContent=msg+'\n\nIf this keeps happening, send me this message.';document.body.appendChild(d);}catch(e){}
   toast(title+': '+msg);}
-async function handleFiles(list){
+async function handleFiles(list,format){
   let files=[];
   for(const f of [...list]){
     if(/\.zip$/i.test(f.name)){try{const z=unzip(await f.arrayBuffer());files.push(...z);toast('Opened '+f.name+': '+z.length+' file(s) inside');}catch(err){showErr('ZIP error',err);return;}}
@@ -18701,7 +18701,8 @@ async function handleFiles(list){
   const fbx=files.filter(f=>/\.fbx$/i.test(f.name)).sort((a,b)=>a.name.localeCompare(b.name))[0];
   const blend=files.filter(f=>/\.blend$/i.test(f.name)).sort((a,b)=>a.name.localeCompare(b.name))[0];
   const imgs=files.filter(f=>IMG.test(f.name));
-  if(blend&&!fbx){
+  if(format==='blend'&&!blend || format==='fbx'&&!fbx&&!imgs.length){showErr('Requested model not found','Expected '+format+'; found: '+files.slice(0,20).map(f=>f.name).join(', '));return;}
+  if(blend&&(format==='blend'||!fbx)&&format!=='fbx'){
     if(!window.__blendImport){showErr('Blend import unavailable','The .blend importer did not load.');return;}
     toast('Importing '+blend.name+' ...');
     try{const buf=await blend.arrayBuffer();await new Promise(r=>setTimeout(r,30));await window.__blendImport(buf,baseName(blend.name).replace(/\.blend$/i,''),imgs);}
@@ -18715,10 +18716,8 @@ async function handleFiles(list){
   try{const buf=await fbx.arrayBuffer();await new Promise(r=>setTimeout(r,30));await importFBX(buf,baseName(fbx.name).replace(/\.fbx$/i,''),imgs);}
   catch(err){showErr('FBX import failed',err);}
 }
-window.triggerFBXImport=window.triggerModelImport=function(){const i=document.createElement('input');i.type='file';i.multiple=true;i.style.display='none';document.body.appendChild(i);
-  i.onchange=()=>{const fl=[...i.files];i.remove();handleFiles(fl);};i.click();setTimeout(()=>{if(i.parentNode&&!i.files.length)i.remove();},60000);};
-window.triggerBlendImport=function(){const i=document.createElement('input');i.type='file';i.style.display='none';document.body.appendChild(i);
-  i.onchange=()=>{const fl=[...i.files];i.remove();handleFiles(fl);};i.click();setTimeout(()=>{if(i.parentNode&&!i.files.length)i.remove();},60000);};
+function pickModel(format){const i=document.createElement('input');i.type='file';i.multiple=true;i.style.display='none';document.body.appendChild(i);i.oncancel=()=>i.remove();i.onchange=()=>{const files=[...i.files];i.remove();if(files.length)handleFiles(files,format);};i.click();}
+window.triggerFBXImport=()=>pickModel('fbx');window.triggerModelImport=()=>pickModel();window.triggerBlendImport=()=>pickModel('blend');
 window.__makeGroup=function(name,parts,armRange){
   const root=createSceneObject(name,new Float32Array(0),new Float32Array(0),new Float32Array(0),'#90caf9','EMPTY');
   root.pos=[0,0,0];root.rot=[0,0,0];root.scl=[1,1,1];root.__isGroup=true;root.__armRange=armRange||null;try{if(armRange&&window.RIG){RIG.active=false;RIG.expanded=false;}}catch(e){}
@@ -18983,8 +18982,8 @@ async function importBlend(buf0,fname,extra){
     f=stems.get(stem(nme));if(f)return f;const n=normN(nme);if(!n)return null;const arr=extra||[];f=arr.find(x=>normN(x.name)===n);if(f)return f;
     if(n.length>=5)f=arr.find(x=>{const m=normN(x.name);return m.length>=5&&(m.includes(n)||n.includes(m));});return f||null;}
   const obs=B.ids('OB').map(b=>({b,v:B.view(b),addr:b.old}));const byAddr=new Map(obs.map(o=>[o.addr,o]));
-  const localMat=v=>{const loc=v.arr('loc'),dloc=v.arr('dloc'),sc=v.arr('scale'),ds=v.arr('dscale');const rm=v.get('rotmode');let R;
-    if(rm>0){const e=v.arr('rot'),de=v.arr('drot');R=eulerMat([e[0]+(de?de[0]:0),e[1]+(de?de[1]:0),e[2]+(de?de[2]:0)],EORD[rm]||'XYZ');}
+  const localMat=v=>{const loc=v.arr('loc')||[0,0,0],dloc=v.arr('dloc'),sc=v.arr('scale')||[1,1,1],ds=v.arr('dscale');const rm=v.get('rotmode');let R;
+    if(rm>0){const e=v.arr('rot')||[0,0,0],de=v.arr('drot');R=eulerMat([e[0]+(de?de[0]:0),e[1]+(de?de[1]:0),e[2]+(de?de[2]:0)],EORD[rm]||'XYZ');}
     else if(rm===0){const q=v.arr('quat');R=quatMat(q&&q.length>=4?q:[1,0,0,0]);}
     else R=axisAngMat(v.arr('rotAxis')||[0,0,1],v.get('rotAngle')||0);
     const S=I4();S[0]=sc[0]*(ds?ds[0]:1);S[5]=sc[1]*(ds?ds[1]:1);S[10]=sc[2]*(ds?ds[2]:1);
@@ -18998,15 +18997,28 @@ async function importBlend(buf0,fname,extra){
     o.W=W;return W;}
   function armBones(o){if(boneCache.has(o))return boneCache.get(o);const list=[];boneCache.set(o,list);
     const ad=o.v.get('data');const ab2=ad?B.ref(ad,o.v.owner):null;if(!ab2)return list;const arm=B.view(ab2);if(!arm)return list;
-    const walk=(bone,parentIdx)=>{const idx=list.length;const nm=bone.str('name');
+    const mm4=(A,Bm)=>{const o=new Float64Array(16);for(let c=0;c<4;c++)for(let r=0;r<4;r++){let s=0;for(let k=0;k<4;k++)s+=A[k*4+r]*Bm[c*4+k];o[c*4+r]=s}return o};
+    const walk=(bone,parentIdx,parentArm,parentLen)=>{const idx=list.length;const nm=bone.str('name');
       let am=bone.arr('arm_mat');const ah=bone.arr('arm_head'),at=bone.arr('arm_tail');
-      let ok=am&&am.length===16&&Math.abs(det3(am)-1)<0.5&&(am[12]!==0||am[13]!==0||am[14]!==0||ah[0]===0);
-      if(!ok){const y=[at[0]-ah[0],at[1]-ah[1],at[2]-ah[2]];const l=Math.hypot(y[0],y[1],y[2])||1;y[0]/=l;y[1]/=l;y[2]/=l;
-        const h=Math.abs(y[2])<0.99?[0,0,1]:[1,0,0];let x=[y[1]*h[2]-y[2]*h[1],y[2]*h[0]-y[0]*h[2],y[0]*h[1]-y[1]*h[0]];const xl=Math.hypot(x[0],x[1],x[2])||1;x=x.map(t=>t/xl);
-        const z=[x[1]*y[2]-x[2]*y[1],x[2]*y[0]-x[0]*y[2],x[0]*y[1]-x[1]*y[0]];am=new Float64Array([x[0],x[1],x[2],0,y[0],y[1],y[2],0,z[0],z[1],z[2],0,ah[0],ah[1],ah[2],1]);}
-      list.push({name:nm,parent:parentIdx,arm:Float64Array.from(am),head:Array.from(ah),tail:Array.from(at),idx});
-      B.list(bone,'childbase').forEach(c=>walk(c,idx));};
-    B.list(arm,'bonebase').forEach(b=>walk(b,-1));return list;}
+      const hd=bone.arr('head'),tl0=bone.arr('tail'),bmat=bone.arr('bone_mat');
+      let len=bone.get('length');if(!(len>0)&&hd&&tl0)len=Math.hypot(tl0[0]-hd[0],tl0[1]-hd[1],tl0[2]-hd[2]);
+      let ok=am&&am.length===16&&Math.abs(det3(am)-1)<0.5&&(am[12]!==0||am[13]!==0||am[14]!==0||(ah?ah[0]===0:true));
+      if(!ok){
+        if(hd&&bmat&&bmat.length>=9){ // Blender rest-pose rule: arm_mat = parent_arm_mat * [bone_mat | head + (0,parent_length,0)]
+          const off=new Float64Array([bmat[0],bmat[1],bmat[2],0,bmat[3],bmat[4],bmat[5],0,bmat[6],bmat[7],bmat[8],0,hd[0],hd[1]+(parentArm?parentLen:0),hd[2],1]);
+          am=parentArm?mm4(parentArm,off):off;}
+        else if(ah&&at){const y=[at[0]-ah[0],at[1]-ah[1],at[2]-ah[2]];const l=Math.hypot(y[0],y[1],y[2])||1;y[0]/=l;y[1]/=l;y[2]/=l;
+          const h=Math.abs(y[2])<0.99?[0,0,1]:[1,0,0];let x=[y[1]*h[2]-y[2]*h[1],y[2]*h[0]-y[0]*h[2],y[0]*h[1]-y[1]*h[0]];const xl=Math.hypot(x[0],x[1],x[2])||1;x=x.map(t=>t/xl);
+          const z=[x[1]*y[2]-x[2]*y[1],x[2]*y[0]-x[0]*y[2],x[0]*y[1]-x[1]*y[0]];am=new Float64Array([x[0],x[1],x[2],0,y[0],y[1],y[2],0,z[0],z[1],z[2],0,ah[0],ah[1],ah[2],1]);len=l;}
+        else if(hd&&tl0){const y=[tl0[0]-hd[0],tl0[1]-hd[1],tl0[2]-hd[2]];const l=Math.hypot(y[0],y[1],y[2])||1;y[0]/=l;y[1]/=l;y[2]/=l;
+          const h=Math.abs(y[2])<0.99?[0,0,1]:[1,0,0];let x=[y[1]*h[2]-y[2]*h[1],y[2]*h[0]-y[0]*h[2],y[0]*h[1]-y[1]*h[0]];const xl=Math.hypot(x[0],x[1],x[2])||1;x=x.map(t=>t/xl);
+          const z=[x[1]*y[2]-x[2]*y[1],x[2]*y[0]-x[0]*y[2],x[0]*y[1]-x[1]*y[0]];am=new Float64Array([x[0],x[1],x[2],0,y[0],y[1],y[2],0,z[0],z[1],z[2],0,hd[0],hd[1],hd[2],1]);len=l;}
+        else throw new Error('bone "'+nm+'" has no readable rest-pose fields');}
+      const arm=Float64Array.from(am);if(!(len>0))len=ah&&at?Math.hypot(at[0]-ah[0],at[1]-ah[1],at[2]-ah[2]):1;
+      const head=[arm[12],arm[13],arm[14]],tail=[arm[12]+arm[4]*len,arm[13]+arm[5]*len,arm[14]+arm[6]*len];
+      list.push({name:nm,parent:parentIdx,arm,head,tail,idx});
+      B.list(bone,'childbase').forEach(c=>walk(c,idx,arm,len));};
+    B.list(arm,'bonebase').forEach(b=>walk(b,-1,null,0));return list;}
   const arms=obs.filter(o=>o.v.get('type')===25);
   const meshObs=obs.filter(o=>o.v.get('type')===1);
   if(!meshObs.length)throw new Error('No mesh objects found in this .blend');
@@ -19014,7 +19026,7 @@ async function importBlend(buf0,fname,extra){
   const parts=[];
   for(const o of meshObs){
     try{
-      const dp=o.v.get('data');const meB=dp&&dp!==0n?B.ref(dp,o.v.owner):null;if(!meB||meB.code!=='ME')continue;
+      const dp=o.v.get('data');const meB=dp&&dp!==0n?B.ref(dp,o.v.owner):null;if(!meB||meB.code!=='ME'){rep.warnings.push(idName(o.v)+': mesh data missing or linked externally');continue;}
       let m=meshCache.get(meB.old);if(!m){m=readMesh(B,meB);meshCache.set(meB.old,m);}
       const W=worldOf(o);const flip=det3(W)<0;
       const nv=m.nv,wp=new Float64Array(nv*3);for(let i=0;i<nv;i++){const q=ptM(W,[m.pos[i*3],m.pos[i*3+1],m.pos[i*3+2]]);wp[i*3]=q[0];wp[i*3+1]=q[1];wp[i*3+2]=q[2];}
@@ -19025,7 +19037,7 @@ async function importBlend(buf0,fname,extra){
         const l=Math.hypot(nx,ny,nz)||1;nx/=l;ny/=l;nz/=l;faceN[f*3]=nx;faceN[f*3+1]=ny;faceN[f*3+2]=nz;
         if(m.fsmooth[f]){for(let k=0;k<c;k++){const a=m.cv[s+k];vn[a*3]+=nx;vn[a*3+1]+=ny;vn[a*3+2]+=nz;}}}
       if(!m.groups.length){const dg=B.list(o.v,'defbase').map(g=>g.str('name'));if(dg.length)m.groups=dg;}
-      let arm=null,bestHit=0;arms.forEach(a=>{const names=new Set(armBones(a).map(b=>b.name));const h=m.groups.filter(g=>names.has(g)).length;if(h>bestHit){bestHit=h;arm=a;}});
+      let arm=null,bestHit=0;arms.forEach(a=>{let bl=[];try{bl=armBones(a)}catch(e){boneCache.set(a,[]);if(!rep.warnings.some(w=>w.includes('armature')))rep.warnings.push('armature skipped: '+e.message);}const names=new Set(bl.map(b=>b.name));const h=m.groups.filter(g=>names.has(g)).length;if(h>bestHit){bestHit=h;arm=a;}});
       const buckets=new Map();
       for(let f=0;f<m.nf;f++){const s=m.fstart[f],c=m.fcount[f];if(c<3)continue;
         let mi=m.fmat[f];if(mi<0||mi>=Math.max(1,m.mats.length))mi=0;
@@ -19039,10 +19051,11 @@ async function importBlend(buf0,fname,extra){
             cand.sort((a,b3)=>b3[1]-a[1]);const top=cand.slice(0,4);const sum=top.reduce((a,x)=>a+x[1],0);
             for(let q=0;q<4;q++){if(top[q]){bk.J.push(top[q][0]);bk.W.push(top[q][1]/sum);}else{bk.J.push(-1);bk.W.push(0);}}}};
         for(let k=1;k+1<c;k++){emit(0);emit(flip?k+1:k);emit(flip?k:k+1);}}
+      if(![...buckets.values()].some(b=>b.P.length>=9))throw new Error(idName(o.v)+': mesh has no triangulatable faces');
       parts.push({o,m,arm,buckets,name:idName(o.v)});
-    }catch(err){rep.warnings.push(err.message);console.error(err);}
+    }catch(err){rep.warnings.push(err.message+' ['+String(err.stack||'').split('\n').slice(1,3).map(s=>s.trim().replace(/^at /,'').slice(0,90)).join(' < ')+']');console.error(err);}
   }
-  if(!parts.length)throw new Error('Could not decode any mesh in this .blend'+(rep.warnings.length?': '+rep.warnings[0]:''));
+  if(!parts.length)throw new Error('Could not decode any mesh in this .blend (version '+B.ver+', '+meshObs.length+' mesh objects, '+arms.length+' armatures)'+(rep.warnings.length?': '+rep.warnings.join(' | '):''));
   const mn=[1e30,1e30,1e30],mx=[-1e30,-1e30,-1e30];
   parts.forEach(pt=>pt.buckets.forEach(bk=>{for(let i=0;i<bk.P.length;i+=3)for(let j=0;j<3;j++){const v=bk.P[i+j];if(v<mn[j])mn[j]=v;if(v>mx[j])mx[j]=v;}}));
   const maxDim=Math.max(mx[0]-mn[0],mx[1]-mn[1],mx[2]-mn[2])||1,sf=2.6/maxDim,cx=(mn[0]+mx[0])/2,cy=(mn[1]+mx[1])/2,cz=mn[2];
