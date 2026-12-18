@@ -2768,7 +2768,7 @@ window.__rwLock=false;
                     <div class="prop-row">
                       <div class="prop-label">Power</div>
                       <div class="blender-num-row" style="flex:1;">
-                        <input id="light-energy-input" class="blender-num-input" type="number" step="10" min="0" max="10000" value="1000" onchange="updateSelectedLightParam('lightEnergy', this.value)">
+                        <input id="light-energy-input" class="blender-num-input" type="number" step="10" min="0" max="10000000" value="1000" onchange="updateSelectedLightParam('lightEnergy', this.value)">
                         <span class="re-unit">W</span>
                       </div>
                     </div>
@@ -2778,6 +2778,20 @@ window.__rwLock=false;
                         <input id="light-radius-input" class="blender-num-input" type="number" step="0.01" min="0" max="50" value="0.25" onchange="updateSelectedLightParam('lightRadius', this.value)">
                         <span class="re-unit">m</span>
                       </div>
+                    </div>
+                    <div id="light-area-rows" style="display:none">
+                    <div class="prop-row"><div class="prop-label">Shape</div><select id="light-area-shape" class="blender-select" style="flex:1" onchange="updateSelectedLightParam('areaShape', this.value)"><option value="SQUARE">Square</option><option value="RECTANGLE">Rectangle</option><option value="DISK">Disk</option><option value="ELLIPSE">Ellipse</option></select></div>
+                    <div class="prop-row"><div class="prop-label">Size</div><div class="blender-num-row" style="flex:1;"><input id="light-area-size" class="blender-num-input" type="number" step="0.05" min="0.0001" value="1" onchange="updateSelectedLightParam('areaSize', this.value)"><span class="re-unit">m</span></div></div>
+                    <div class="prop-row" id="light-area-sizey-row"><div class="prop-label">Size Y</div><div class="blender-num-row" style="flex:1;"><input id="light-area-sizey" class="blender-num-input" type="number" step="0.05" min="0.0001" value="1" onchange="updateSelectedLightParam('areaSizeY', this.value)"><span class="re-unit">m</span></div></div>
+                    </div>
+                    <div id="light-sun-rows" style="display:none">
+                    <div class="prop-row">
+                      <div class="prop-label">Angle</div>
+                      <div class="blender-num-row" style="flex:1;">
+                        <input id="light-sun-angle" class="blender-num-input" type="number" step="0.01" min="0" max="180" value="0.526" onchange="updateSelectedLightParam('sunAngle', this.value)">
+                        <span class="re-unit">°</span>
+                      </div>
+                    </div>
                     </div>
                     <div id="light-spot-rows">
                     <div class="prop-row">
@@ -2942,12 +2956,14 @@ window.__rwLock=false;
             <div id="tab-OUTPUT" class="prop-tab-pane" style="display:none;">
 
               <div class="prop-section"><div class="prop-section-header">▼ Render Quality</div><div class="prop-section-body">
-                <div class="prop-row"><div class="prop-label">Preset</div><select class="blender-select" style="flex:1" data-re="qualityPreset" onchange="applyRenderQualityPreset(this.value)"><option value="LOW">Low</option><option value="MEDIUM">Medium</option><option value="HIGH">High</option><option value="ULTRA">Ultra</option><option value="CUSTOM">Custom</option></select></div>
+                <div class="prop-row"><div class="prop-label">Preset</div><select class="blender-select" style="flex:1" data-re="qualityPreset" onchange="applyRenderQualityPreset(this.value)"><option value="LOW">Low</option><option value="MEDIUM">Medium</option><option value="HIGH">High</option><option value="ULTRA">Ultra</option><option value="BLENDER">Blender Default</option><option value="CUSTOM">Custom</option></select></div>
                 <div class="re-note" style="margin-top:2px">Final render (F12)</div>
                 <div class="prop-row"><div class="prop-label">Render Samples</div><div class="blender-num-row" style="flex:1;"><input type="number" min="1" step="1" class="blender-num-input" data-re="renderSamples" onchange="updateRenderEngineParam('renderSamples', this.value)"></div></div>
                 <div class="prop-row"><div class="prop-label">Noise Threshold</div><div class="blender-num-row" style="flex:1;"><input type="number" min="0" max="1" step="0.001" class="blender-num-input" data-re="renderNoiseThreshold" onchange="updateRenderEngineParam('renderNoiseThreshold', this.value)"></div></div>
                 <div class="prop-row"><div class="prop-label">Anti-Aliasing</div><select class="blender-select" style="flex:1" data-re="filterType" onchange="updateRenderEngineParam('filterType', this.value)"><option value="BLACKMAN_HARRIS">Blackman-Harris (sharp, Blender default)</option><option value="GAUSSIAN">Gaussian (very sharp)</option><option value="BOX">Box</option><option value="TENT">Tent (soft, legacy)</option></select></div>
                 <div class="prop-row"><div class="prop-label">Filter Width</div><div class="blender-num-row" style="flex:1;"><input type="number" min="0.5" max="5" step="0.05" class="blender-num-input" data-re="filterSize" onchange="updateRenderEngineParam('filterSize', this.value)"><span class="re-unit">px</span></div></div>
+                <div class="prop-row"><div class="prop-label">Max Bounces</div><div class="blender-num-row" style="flex:1;"><input type="number" min="0" max="64" step="1" class="blender-num-input" data-re="cyclesBounces" onchange="updateRenderEngineParam('cyclesBounces', this.value)"></div></div>
+                <div class="prop-row"><div class="prop-label">Filter Glossy</div><div class="blender-num-row" style="flex:1;"><input type="number" min="0" max="10" step="0.1" class="blender-num-input" data-re="cyclesFilterGlossy" onchange="updateRenderEngineParam('cyclesFilterGlossy', this.value)"></div></div>
                 <div class="prop-row"><div class="prop-label">Denoise</div><label class="re-inline-chk"><input type="checkbox" data-re="cyclesRenderDenoise" onchange="updateRenderEngineParam('cyclesRenderDenoise', this.checked)"> Final render denoising</label></div>
                 <div class="prop-row"><div class="prop-label">Denoise Quality</div><select class="blender-select" style="flex:1" data-re="cyclesDenoiseQuality" onchange="updateRenderEngineParam('cyclesDenoiseQuality', this.value)"><option value="LOW">Low</option><option value="MEDIUM">Medium</option><option value="HIGH">High</option></select></div>
                 <div class="prop-row"><div class="prop-label">Texture Filtering</div><select class="blender-select" style="flex:1" data-re="texFilter" onchange="updateRenderEngineParam('texFilter', this.value)"><option value="CLOSEST">Closest</option><option value="LINEAR">Linear</option><option value="CUBIC">Cubic (sharpest)</option></select></div>
@@ -3251,8 +3267,8 @@ const state = {
   ambientPower: 0.25,
   renderEngine: {
     engine: 'CYCLES',
-    renderSamples: 256,
-    viewportSamples: 10,
+    renderSamples: 4096,
+    viewportSamples: 128,
     viewportDenoise: false,
     cyclesDevice: 'GPU_COMPUTE',
     cyclesFeatureSet: 'SUPPORTED',
@@ -3268,9 +3284,10 @@ const state = {
     cyclesDenoisePasses: 'ALBEDO_NORMAL',
     cyclesDenoiseQuality: 'HIGH',
     cyclesDenoiseUseGPU: false,
-    cyclesBounces: 8,
+    cyclesBounces: 12,
     cyclesDiffuse: 4,
     cyclesGlossy: 4,
+    cyclesFilterGlossy: 1.0,
     aoEnabled: false,
     aoDistance: 0.2,
     aoFactor: 1.0,
@@ -3287,7 +3304,7 @@ const state = {
     resY: 1080,
     resPct: 100,
     filterSize: 1.5,
-    filterType: 'BLACKMAN_HARRIS', texFilter: 'CUBIC', texMaxSize: 4096, qualityPreset: 'HIGH', viewportQuality: 'BALANCED',
+    filterType: 'BLACKMAN_HARRIS', texFilter: 'LINEAR', texMaxSize: 16384, qualityPreset: 'BLENDER', viewportQuality: 'BALANCED',
     ssrEnabled: false, ssrMaxRoughness: 0.5, ssrThickness: 0.2, ssrQuality: 0.25,
     bloomRadius: 1.0,
     wbColorType: 'MATERIAL', wbSingleColor: '#808080', wbMatcap: 'BASIC', wbSpecular: true,
@@ -4307,8 +4324,11 @@ function addHelperEntity(entityType, baseName, lightType = 'POINT') {
   if (entityType === 'LIGHT') {
     obj.lightType = lightType || 'POINT';
     obj.lightColor = '#fff0c2';
-    obj.lightEnergy = 1000;
-    obj.lightRadius = 0.25;
+    // Blender defaults: Point/Spot 1000 W with 0.1 m radius, Sun 1 W/m2 with 0.526 deg angle
+    obj.lightEnergy = (String(lightType).toUpperCase() === 'SUN') ? 1 : 1000;
+    obj.lightRadius = 0.1;
+    obj.sunAngle = 0.526;
+    obj.areaShape = 'SQUARE'; obj.areaSize = 1; obj.areaSizeY = 1;
     obj.softFalloff = true;
     obj.useShadow = true;
     obj.useJitter = false;
@@ -4343,7 +4363,15 @@ function updateSelectedLightParam(key, rawVal) {
   } else if (key === 'lightColor') {
     obj.lightColor = String(rawVal || '#fff2cc');
   } else if (key === 'lightEnergy') {
-    obj.lightEnergy = Math.max(0, Math.min(10000, parseFloat(rawVal) || 0));
+    obj.lightEnergy = Math.max(0, Math.min(1e7, parseFloat(rawVal) || 0));
+  } else if (key === 'areaShape') {
+    obj.areaShape = String(rawVal || 'SQUARE').toUpperCase();
+  } else if (key === 'areaSize') {
+    obj.areaSize = Math.max(0.0001, parseFloat(rawVal) || 1);
+  } else if (key === 'areaSizeY') {
+    obj.areaSizeY = Math.max(0.0001, parseFloat(rawVal) || 1);
+  } else if (key === 'sunAngle') {
+    obj.sunAngle = Math.max(0, Math.min(180, parseFloat(rawVal) || 0));
   } else if (key === 'lightRadius') {
     obj.lightRadius = Math.max(0, parseFloat(rawVal) || 0);
   } else if (key === 'spotSize') {
@@ -5376,6 +5404,10 @@ function syncPropsFromSelected() {
 
       if (lType) lType.value = obj.lightType || 'POINT';
       const sRows = document.getElementById('light-spot-rows'); if (sRows) sRows.style.display = (obj.lightType === 'SPOT') ? 'block' : 'none';
+      const arRows = document.getElementById('light-area-rows'); if (arRows) arRows.style.display = ((obj.lightType || 'POINT').toUpperCase() === 'AREA') ? 'block' : 'none';
+      { const sh = document.getElementById('light-area-shape'); if (sh) sh.value = obj.areaShape || 'SQUARE'; const sz = document.getElementById('light-area-size'); if (sz) sz.value = obj.areaSize ?? 1; const sy = document.getElementById('light-area-sizey'); if (sy) sy.value = obj.areaSizeY ?? (obj.areaSize ?? 1); const syr = document.getElementById('light-area-sizey-row'); if (syr) syr.style.display = (['RECTANGLE','ELLIPSE'].includes(String(obj.areaShape || 'SQUARE').toUpperCase())) ? 'flex' : 'none'; }
+      const sunRows = document.getElementById('light-sun-rows'); if (sunRows) sunRows.style.display = ((obj.lightType || 'POINT').toUpperCase() === 'SUN') ? 'block' : 'none';
+      const sunAng = document.getElementById('light-sun-angle'); if (sunAng) sunAng.value = obj.sunAngle ?? 0.526;
       const sSize = document.getElementById('light-spot-size'); if (sSize) sSize.value = obj.spotSize ?? 45;
       const sBlend = document.getElementById('light-spot-blend'); if (sBlend) sBlend.value = obj.spotBlend ?? 0.15;
       if (lColor) lColor.value = obj.lightColor || '#fff2cc';
@@ -5492,9 +5524,10 @@ function setRenderEngine(engineName) {
     state.renderEngine.viewportDenoise = false;
     state.renderEngine.cyclesDevice = 'GPU_COMPUTE';
     state.renderEngine.cyclesFeatureSet = 'SUPPORTED';
-    state.renderEngine.cyclesBounces = 8;
+    state.renderEngine.cyclesBounces = 12;
     state.renderEngine.cyclesDiffuse = 4;
     state.renderEngine.cyclesGlossy = 4;
+    state.renderEngine.cyclesFilterGlossy = 1.0;
     state.renderEngine.viewportNoiseThresholdEnabled = true;
     state.renderEngine.viewportNoiseThreshold = 0.1;
     state.renderEngine.viewportMinSamples = 0;
@@ -5519,12 +5552,14 @@ function setRenderEngine(engineName) {
 
 
 // ===== Render quality presets (final render vs. viewport are configured separately) =====
-const RQ_KEYS = new Set(['renderSamples','renderNoiseThreshold','renderNoiseThresholdEnabled','filterType','filterSize','cyclesRenderDenoise','cyclesDenoiseQuality','texFilter','texMaxSize','resPct','resX','resY','viewportSamples','viewportQuality','viewportDenoise']);
+const RQ_KEYS = new Set(['cyclesBounces','cyclesDiffuse','cyclesGlossy','cyclesFilterGlossy','cyclesClampDirect','cyclesClampIndirect','renderSamples','renderNoiseThreshold','renderNoiseThresholdEnabled','filterType','filterSize','cyclesRenderDenoise','cyclesDenoiseQuality','texFilter','texMaxSize','resPct','resX','resY','viewportSamples','viewportQuality','viewportDenoise']);
 const RQ_PRESETS = {
+  // Blender 4.x Cycles defaults: 4096 samples, noise threshold 0.01, Blackman-Harris 1.5 px, bounces 12/4/4, filter glossy 1, clamp 0/10, AgX
+  BLENDER:{ resX: 1920, resY: 1080, resPct: 100, renderSamples: 4096, renderNoiseThreshold: 0.01, filterType: 'BLACKMAN_HARRIS', filterSize: 1.5, cyclesRenderDenoise: true, cyclesDenoiseQuality: 'HIGH', texFilter: 'LINEAR', texMaxSize: 16384, viewportSamples: 128, viewportQuality: 'BALANCED', viewportDenoise: false, cyclesBounces: 12, cyclesDiffuse: 4, cyclesGlossy: 4, cyclesFilterGlossy: 1.0, cyclesClampDirect: 0, cyclesClampIndirect: 10, viewTransform: 'AgX', colorLook: 'None', exposure: 0, _eevee: 64 },
   LOW:    { resX: 1920, resY: 1080, resPct: 50,  renderSamples: 48,   renderNoiseThreshold: 0.05,  filterType: 'BLACKMAN_HARRIS', filterSize: 1.5, cyclesRenderDenoise: true, cyclesDenoiseQuality: 'MEDIUM', texFilter: 'LINEAR', texMaxSize: 1024, viewportSamples: 8,  viewportQuality: 'FAST',     viewportDenoise: false, _eevee: 16 },
   MEDIUM: { resX: 1920, resY: 1080, resPct: 100, renderSamples: 128,  renderNoiseThreshold: 0.02,  filterType: 'BLACKMAN_HARRIS', filterSize: 1.5, cyclesRenderDenoise: true, cyclesDenoiseQuality: 'HIGH',   texFilter: 'LINEAR', texMaxSize: 2048, viewportSamples: 10, viewportQuality: 'BALANCED', viewportDenoise: false, _eevee: 64 },
-  HIGH:   { resX: 1920, resY: 1080, resPct: 100, renderSamples: 256,  renderNoiseThreshold: 0.01,  filterType: 'BLACKMAN_HARRIS', filterSize: 1.4, cyclesRenderDenoise: true, cyclesDenoiseQuality: 'HIGH',   texFilter: 'CUBIC',  texMaxSize: 4096, viewportSamples: 16, viewportQuality: 'BALANCED', viewportDenoise: false, _eevee: 128 },
-  ULTRA:  { resX: 1920, resY: 1080, resPct: 100, renderSamples: 1024, renderNoiseThreshold: 0.003, filterType: 'BLACKMAN_HARRIS', filterSize: 1.2, cyclesRenderDenoise: true, cyclesDenoiseQuality: 'HIGH',   texFilter: 'CUBIC',  texMaxSize: 8192, viewportSamples: 32, viewportQuality: 'SHARP',    viewportDenoise: false, _eevee: 512 }
+  HIGH:   { resX: 1920, resY: 1080, resPct: 100, renderSamples: 256,  renderNoiseThreshold: 0.01,  filterType: 'BLACKMAN_HARRIS', filterSize: 1.5, cyclesRenderDenoise: true, cyclesDenoiseQuality: 'HIGH',   texFilter: 'CUBIC',  texMaxSize: 4096, viewportSamples: 16, viewportQuality: 'BALANCED', viewportDenoise: false, _eevee: 128 },
+  ULTRA:  { resX: 1920, resY: 1080, resPct: 100, renderSamples: 1024, renderNoiseThreshold: 0.003, filterType: 'BLACKMAN_HARRIS', filterSize: 1.5, cyclesRenderDenoise: true, cyclesDenoiseQuality: 'HIGH',   texFilter: 'CUBIC',  texMaxSize: 8192, viewportSamples: 32, viewportQuality: 'SHARP',    viewportDenoise: false, _eevee: 512 }
 };
 function applyRenderQualityPreset(name) {
   const re = state.renderEngine, p = RQ_PRESETS[name];
@@ -5583,7 +5618,7 @@ const RE_EXTRA = {
   wbCavityValley: { t: 'n', min: 0, max: 2 }, wbCavityRadius: { t: 'n', min: 0.5, max: 6 },
   cyclesClampDirect: { t: 'n', min: 0, max: 100 }, cyclesClampIndirect: { t: 'n', min: 0, max: 100 },
   cyclesPixelSize: { t: 's' }, cyclesRenderDenoise: { t: 'b' }, resPct: { t: 'n', min: 1, max: 1000 },
-  filterType: { t: 's' }, texFilter: { t: 's' }, texMaxSize: { t: 'n', min: 256, max: 16384 }, qualityPreset: { t: 's' }, viewportQuality: { t: 's' },
+  cyclesFilterGlossy: { t: 'n', min: 0, max: 10 }, filterType: { t: 's' }, texFilter: { t: 's' }, texMaxSize: { t: 'n', min: 256, max: 16384 }, qualityPreset: { t: 's' }, viewportQuality: { t: 's' },
   cyclesFeatureSet: { t: 's' }, cyclesOpenShadingLanguage: { t: 'b' },
   viewportNoiseThresholdEnabled: { t: 'b' }, viewportNoiseThreshold: { t: 'n', min: 0, max: 1 }, viewportMinSamples: { t: 'n', min: 0, max: 1024 },
   renderNoiseThresholdEnabled: { t: 'b' }, renderNoiseThreshold: { t: 'n', min: 0, max: 1 }, renderMinSamples: { t: 'n', min: 0, max: 100000 },
@@ -5610,9 +5645,9 @@ function updateRenderEngineParam(key, rawVal) {
   else if (key === 'viewportSamples') re.viewportSamples = Math.max(1, Math.min(8192, parseInt(rawVal, 10) || 16));
   else if (key === 'viewportDenoise') re.viewportDenoise = !!rawVal;
   else if (key === 'cyclesDevice') { re.cyclesDevice = String(rawVal || 'GPU_COMPUTE'); if (re.cyclesDevice === 'GPU_COMPUTE') setCycGPUStatus('idle'); else setCycGPUStatus('idle', 'CPU selected manually'); }
-  else if (key === 'cyclesBounces') re.cyclesBounces = Math.max(1, Math.min(16, parseInt(rawVal, 10) || 4));
-  else if (key === 'cyclesDiffuse') re.cyclesDiffuse = Math.max(0, Math.min(12, parseInt(rawVal, 10) || 2));
-  else if (key === 'cyclesGlossy') re.cyclesGlossy = Math.max(0, Math.min(12, parseInt(rawVal, 10) || 3));
+  else if (key === 'cyclesBounces') { const v = parseInt(rawVal, 10); re.cyclesBounces = Math.max(0, Math.min(128, isFinite(v) ? v : 12)); }
+  else if (key === 'cyclesDiffuse') { const v = parseInt(rawVal, 10); re.cyclesDiffuse = Math.max(0, Math.min(128, isFinite(v) ? v : 4)); }
+  else if (key === 'cyclesGlossy') { const v = parseInt(rawVal, 10); re.cyclesGlossy = Math.max(0, Math.min(128, isFinite(v) ? v : 4)); }
   else if (key === 'aoEnabled') re.aoEnabled = !!rawVal;
   else if (key === 'aoDistance') re.aoDistance = Math.max(0.05, Math.min(20, parseFloat(rawVal) || 0.2));
   else if (key === 'aoFactor') re.aoFactor = Math.max(0, Math.min(2, parseFloat(rawVal) || 1.0));
@@ -9590,6 +9625,19 @@ function lightAimDir(o, center) {
   const b = eulerBasis(o);
   return [-b.z[0], -b.z[1], -b.z[2]];
 }
+// Blender area light: one-sided Lambertian emitter, radiance = power / (pi * area). Shape SQUARE/RECTANGLE/DISK/ELLIPSE, size 1 m by default.
+function lightAreaFrame(o, dir) {
+  const shape = String(o.areaShape || 'SQUARE').toUpperCase();
+  const sx = Math.max(1e-4, parseFloat(o.areaSize ?? 1) || 1);
+  const sy = (shape === 'RECTANGLE' || shape === 'ELLIPSE') ? Math.max(1e-4, parseFloat(o.areaSizeY ?? sx) || sx) : sx;
+  const r = o.rot || [0, 0, 0]; let u, v;
+  if (Math.abs(r[0]) + Math.abs(r[1]) + Math.abs(r[2]) < 1e-4) {
+    let t = Math.abs(dir[2]) < 0.99 ? [dir[1], -dir[0], 0] : [0, dir[2], -dir[1]]; const tl = Math.hypot(t[0], t[1], t[2]) || 1; u = [t[0] / tl, t[1] / tl, t[2] / tl];
+    v = [dir[1] * u[2] - dir[2] * u[1], dir[2] * u[0] - dir[0] * u[2], dir[0] * u[1] - dir[1] * u[0]];
+  } else { const b = eulerBasis(o); u = b.x; v = b.y; }
+  const sh = { SQUARE: 0, RECTANGLE: 0, DISK: 1, ELLIPSE: 1 }[shape] ?? 0;
+  return { u, v, sx, sy, shape: sh };
+}
 function gatherSceneLights() {
   const bounds = computeSceneBoundingSphere();
   const lights = state.objects.filter(o => o.visible !== false && o.entityType === 'LIGHT').map(o => {
@@ -9600,17 +9648,18 @@ function gatherSceneLights() {
       dir: lightAimDir(o, bounds.center),
       color: rgbLin(hexToRgb(o.lightColor || '#fff2cc')),
       power: lightStrength(o),
-      radius: Math.max(0, parseFloat(o.lightRadius) || 0),
+      radius: type === 'SUN' ? Math.max(0, (parseFloat(o.sunAngle ?? 0.526) || 0)) * Math.PI / 180 / 2 : Math.max(0, parseFloat(o.lightRadius) || 0),   // sun: half of the angular diameter (Blender default 0.526 deg)
       spotSize: (o.spotSize ?? 45) * Math.PI / 180,
       spotBlend: o.spotBlend ?? 0.15,
-      shadow: o.useShadow !== false
+      shadow: o.useShadow !== false,
+      area: type === 'AREA' ? lightAreaFrame(o, lightAimDir(o, bounds.center)) : null
     };
   });
   return lights;
 }
 function fallbackSunLight() {
   const d = [0.55, -0.65, 0.85]; const l = Math.hypot(...d);
-  return { obj: null, type: 'SUN', typeInt: 1, pos: d.map(v => v * 10 / l), dir: [-d[0] / l, -d[1] / l, -d[2] / l], color: [1, 1, 1], power: state.sunPower, radius: 0, spotSize: 0, spotBlend: 0, shadow: true, fallback: true };
+  return { obj: null, type: 'SUN', typeInt: 1, pos: d.map(v => v * 10 / l), dir: [-d[0] / l, -d[1] / l, -d[2] / l], color: [1, 1, 1], power: state.sunPower, radius: 0.526 * Math.PI / 360, spotSize: 0, spotBlend: 0, shadow: true, fallback: true };
 }
 
 // Scene camera (F12) or viewport camera
@@ -10370,6 +10419,17 @@ function cyclesWorkerBody() {
   }
 const BH_T = [-0.50000,-0.25667,-0.21407,-0.18517,-0.16235,-0.14301,-0.12594,-0.11044,-0.09609,-0.08262,-0.06980,-0.05750,-0.04558,-0.03395,-0.02253,-0.01125,-0.00002,0.01120,0.02248,0.03390,0.04553,0.05745,0.06975,0.08257,0.09604,0.11039,0.12589,0.14296,0.16230,0.18512,0.21402,0.25662,0.50000];
   const GA_T = [-0.50000,-0.15525,-0.12787,-0.10986,-0.09589,-0.08419,-0.07395,-0.06473,-0.05623,-0.04829,-0.04076,-0.03355,-0.02658,-0.01979,-0.01313,-0.00656,-0.00002,0.00651,0.01308,0.01974,0.02653,0.03350,0.04071,0.04824,0.05618,0.06468,0.07390,0.08414,0.09584,0.10981,0.12782,0.15520,0.50000];
+  // Directional albedo of the implemented GGX lobe (Fresnel split into F0 and grazing parts), precomputed by Monte-Carlo, 16 (cos) x 16 (roughness)
+  const ENV_AA = [0.0973,0.1087,0.1912,0.3466,0.4998,0.6033,0.7007,0.7617,0.8034,0.8414,0.8656,0.8714,0.8797,0.8869,0.8821,0.8695,0.2921,0.2943,0.3213,0.3859,0.4860,0.5994,0.6774,0.7395,0.7815,0.7998,0.8307,0.8235,0.8192,0.8140,0.8012,0.7835,0.5112,0.5119,0.5185,0.5381,0.5738,0.6226,0.6829,0.7282,0.7553,0.7774,0.7876,0.7752,0.7631,0.7399,0.7135,0.6964,0.6723,0.6726,0.6756,0.6795,0.6814,0.6958,0.7219,0.7424,0.7563,0.7678,0.7582,0.7400,0.7202,0.6971,0.6636,0.6302,0.7879,0.7880,0.7874,0.7856,0.7794,0.7678,0.7637,0.7656,0.7602,0.7558,0.7385,0.7166,0.6867,0.6535,0.6170,0.5754,0.8683,0.8683,0.8673,0.8633,0.8500,0.8322,0.8099,0.7900,0.7735,0.7541,0.7284,0.6987,0.6579,0.6179,0.5791,0.5314,0.9222,0.9222,0.9210,0.9154,0.9027,0.8802,0.8506,0.8170,0.7895,0.7594,0.7230,0.6854,0.6377,0.5921,0.5450,0.4928,0.9568,0.9568,0.9556,0.9510,0.9390,0.9180,0.8833,0.8453,0.8043,0.7627,0.7199,0.6750,0.6238,0.5681,0.5138,0.4614,0.9779,0.9778,0.9768,0.9728,0.9627,0.9416,0.9094,0.8683,0.8191,0.7721,0.7198,0.6628,0.6067,0.5490,0.4929,0.4358,0.9898,0.9897,0.9888,0.9856,0.9762,0.9587,0.9274,0.8867,0.8324,0.7806,0.7187,0.6589,0.5929,0.5311,0.4638,0.4093,0.9959,0.9958,0.9951,0.9924,0.9850,0.9693,0.9411,0.8985,0.8482,0.7869,0.7238,0.6536,0.5869,0.5161,0.4519,0.3881,0.9986,0.9986,0.9981,0.9957,0.9893,0.9750,0.9510,0.9117,0.8580,0.7953,0.7233,0.6517,0.5756,0.5030,0.4335,0.3692,0.9997,0.9996,0.9993,0.9973,0.9916,0.9802,0.9565,0.9204,0.8685,0.8040,0.7284,0.6479,0.5692,0.4901,0.4189,0.3516,1.0000,1.0000,0.9996,0.9980,0.9930,0.9824,0.9612,0.9282,0.8761,0.8105,0.7336,0.6485,0.5615,0.4814,0.4038,0.3342,1.0000,1.0000,0.9997,0.9983,0.9941,0.9839,0.9653,0.9326,0.8839,0.8182,0.7373,0.6509,0.5578,0.4716,0.3902,0.3204,1.0000,1.0000,0.9997,0.9984,0.9944,0.9852,0.9678,0.9372,0.8893,0.8245,0.7430,0.6506,0.5555,0.4612,0.3789,0.3067];
+  const ENV_BB = [0.9002,0.8638,0.6936,0.5729,0.4539,0.3505,0.2683,0.2057,0.1588,0.1244,0.0977,0.0790,0.0643,0.0535,0.0458,0.0396,0.7077,0.7024,0.6416,0.5156,0.4006,0.3095,0.2353,0.1789,0.1360,0.1045,0.0815,0.0642,0.0514,0.0419,0.0345,0.0291,0.4888,0.4874,0.4696,0.4134,0.3305,0.2535,0.1919,0.1441,0.1078,0.0818,0.0629,0.0488,0.0379,0.0304,0.0247,0.0198,0.3276,0.3271,0.3205,0.2971,0.2517,0.1989,0.1515,0.1137,0.0849,0.0639,0.0482,0.0367,0.0284,0.0223,0.0176,0.0140,0.2121,0.2119,0.2095,0.1999,0.1783,0.1472,0.1150,0.0872,0.0652,0.0489,0.0368,0.0279,0.0213,0.0164,0.0126,0.0099,0.1317,0.1316,0.1310,0.1277,0.1185,0.1027,0.0831,0.0643,0.0485,0.0366,0.0274,0.0206,0.0157,0.0120,0.0091,0.0071,0.0778,0.0778,0.0779,0.0773,0.0743,0.0672,0.0571,0.0457,0.0352,0.0267,0.0202,0.0152,0.0114,0.0086,0.0067,0.0051,0.0432,0.0432,0.0435,0.0440,0.0437,0.0415,0.0369,0.0307,0.0245,0.0188,0.0144,0.0108,0.0082,0.0062,0.0047,0.0036,0.0221,0.0222,0.0225,0.0232,0.0239,0.0239,0.0224,0.0197,0.0161,0.0128,0.0099,0.0076,0.0057,0.0043,0.0033,0.0025,0.0102,0.0103,0.0105,0.0111,0.0120,0.0126,0.0126,0.0116,0.0101,0.0083,0.0065,0.0051,0.0039,0.0030,0.0022,0.0017,0.0041,0.0041,0.0043,0.0047,0.0054,0.0061,0.0065,0.0065,0.0059,0.0051,0.0041,0.0033,0.0025,0.0019,0.0015,0.0011,0.0013,0.0014,0.0014,0.0017,0.0021,0.0026,0.0030,0.0032,0.0032,0.0029,0.0024,0.0020,0.0016,0.0012,0.0009,0.0007,0.0003,0.0003,0.0004,0.0005,0.0007,0.0009,0.0012,0.0014,0.0015,0.0015,0.0013,0.0011,0.0009,0.0007,0.0006,0.0004,0.0000,0.0000,0.0001,0.0001,0.0002,0.0003,0.0004,0.0005,0.0006,0.0006,0.0006,0.0005,0.0005,0.0004,0.0003,0.0002,0.0000,0.0000,0.0000,0.0000,0.0000,0.0001,0.0001,0.0002,0.0002,0.0002,0.0002,0.0002,0.0002,0.0002,0.0001,0.0001,0.0000,0.0000,0.0000,0.0000,0.0000,0.0000,0.0000,0.0000,0.0000,0.0000,0.0000,0.0000,0.0000,0.0000,0.0000,0.0000];
+  const ENV_O = [0, 0];
+  function envLookup(mu, rE) {
+    const u = Math.min(Math.max(mu, 0), 1) * 15, v = Math.min(Math.max(rE, 0), 1) * 15;
+    const i = Math.min(14, u | 0), j = Math.min(14, v | 0), fu = u - i, fv = v - j;
+    const o00 = i * 16 + j, o01 = o00 + 1, o10 = o00 + 16, o11 = o10 + 1;
+    ENV_O[0] = (ENV_AA[o00] * (1 - fv) + ENV_AA[o01] * fv) * (1 - fu) + (ENV_AA[o10] * (1 - fv) + ENV_AA[o11] * fv) * fu;
+    ENV_O[1] = (ENV_BB[o00] * (1 - fv) + ENV_BB[o01] * fv) * (1 - fu) + (ENV_BB[o10] * (1 - fv) + ENV_BB[o11] * fv) * fu;
+  }
   function lutOff(T, u) { const x = Math.min(Math.max(u, 0), 0.999999) * 32, i = x | 0, f = x - i; return T[i] + (T[i + 1] - T[i]) * f; }
   const WXc = new Float64Array(4), WYc = new Float64Array(4);
   function catmull(t, W) { const t2 = t * t, t3 = t2 * t; W[0] = -0.5 * t3 + t2 - 0.5 * t; W[1] = 1.5 * t3 - 2.5 * t2 + 1; W[2] = -1.5 * t3 + 2 * t2 + 0.5 * t; W[3] = 0.5 * t3 - 0.5 * t2; }
@@ -10420,7 +10480,7 @@ const BH_T = [-0.50000,-0.25667,-0.21407,-0.18517,-0.16235,-0.14301,-0.12594,-0.
     const lights = S.lights, nL = lights.length;
     let Lr = 0, Lg = 0, Lb = 0;
     let Tr = 1, Tg = 1, Tb = 1;
-    let nD = 0, nG = 0;
+    let nD = 0, nG = 0, minPdf = 1e30;
     const W = S.world;
     for (let bounce = 0; ; bounce++) {
       if (!intersect(ox, oy, oz, dx, dy, dz, 1e30, false)) {
@@ -10477,12 +10537,21 @@ if (bounce === 0 && aovOn) {
           aovX[ax8 + 6] = open / AO_N;
         }
       }
-      const metal = M.metallic, rough = Math.max(0.035, M.rough), a = rough * rough;
-      const dr = ar * (1 - metal), dg = ag * (1 - metal), db = ab * (1 - metal);
+      const metal = M.metallic, rough = Math.max(0.035, M.rough); let a = rough * rough;
+      // Filter Glossy (Blender): after blurry bounces widen glossy lobes, a = max(a, sqrt(1 - filter*minPdf) * 0.5)
+      if (bounce > 0 && st.filterGlossy > 0) { const bp = st.filterGlossy * minPdf; if (bp < 1) a = Math.max(a, Math.sqrt(1 - bp) * 0.5); }
+      let dr = ar * (1 - metal), dg = ag * (1 - metal), db = ab * (1 - metal);
       const f0s = 0.08 * M.spec;
       const F0r = f0s * (1 - metal) + ar * metal, F0g = f0s * (1 - metal) + ag * metal, F0b = f0s * (1 - metal) + ab * metal;
       const wox = -dx, woy = -dy, woz = -dz;
       const NoV = Math.max(nx * wox + ny * woy + nz * woz, 1e-4);
+      // Blender 4.x Principled BSDF: multiple-scattering GGX energy compensation (Turquin) and energy-conserving layering
+      // of the dielectric specular layer over the diffuse base (directional albedo from Karis' analytic fit).
+      envLookup(NoV, Math.sqrt(a)); const envA = ENV_O[0], envB = ENV_O[1];
+      const invEss = 1 / Math.max(envA + envB, 0.05);
+      const mfR = 1 + F0r * (invEss - 1), mfG = 1 + F0g * (invEss - 1), mfB = 1 + F0b * (invEss - 1);
+      const dFac = 1 - Math.min(0.95, Math.max(0, f0s * envA + envB));
+      dr *= dFac; dg *= dFac; db *= dFac;
 
       // emission
       if (M.emission > 0) {
@@ -10502,7 +10571,7 @@ if (bounce === 0 && aovOn) {
         if (Lg_.type === 1) { // sun
           let lx = Lg_.pos[0], ly = Lg_.pos[1], lz = Lg_.pos[2]; const ll = hyp3(lx, ly, lz) || 1; lx /= ll; ly /= ll; lz /= ll;
           // jitter inside sun disc
-          const r1 = Math.sqrt(LD(bounce, 1)) * 0.0092, ph = LD(bounce, 2) * 2 * PI;
+          const r1 = Math.sqrt(LD(bounce, 1)) * Lg_.radius, ph = LD(bounce, 2) * 2 * PI;
           let t1x, t1y, t1z; if (Math.abs(lz) < 0.99) { t1x = ly; t1y = -lx; t1z = 0; } else { t1x = 0; t1y = lz; t1z = -ly; }
           const tl = hyp3(t1x, t1y, t1z) || 1; t1x /= tl; t1y /= tl; t1z /= tl;
           const t2x = ly * t1z - lz * t1y, t2y = lz * t1x - lx * t1z, t2z = lx * t1y - ly * t1x;
@@ -10511,7 +10580,11 @@ if (bounce === 0 && aovOn) {
           E = PI * Lg_.power;
         } else {
           let lx = Lg_.pos[0], ly = Lg_.pos[1], lz = Lg_.pos[2];
-          if (Lg_.radius > 0) { // sample disc facing the shading point
+          if (Lg_.type === 3) { // Blender area light: sample the emitter shape uniformly by area
+            const s1 = LD(bounce, 1), s2 = LD(bounce, 2); let ss = (2 * s1 - 1) * 0.5 * Lg_.sx, tt = (2 * s2 - 1) * 0.5 * Lg_.sy;
+            if (Lg_.shape === 1) { const rr = Math.sqrt(s1), ph = 2 * PI * s2; ss = rr * Math.cos(ph) * 0.5 * Lg_.sx; tt = rr * Math.sin(ph) * 0.5 * Lg_.sy; }
+            lx += Lg_.au[0] * ss + Lg_.av[0] * tt; ly += Lg_.au[1] * ss + Lg_.av[1] * tt; lz += Lg_.au[2] * ss + Lg_.av[2] * tt;
+          } else if (Lg_.radius > 0) { // sample disc facing the shading point
             let ax = lx - px, ay = ly - py, az = lz - pz; const al = hyp3(ax, ay, az) || 1; ax /= al; ay /= al; az /= al;
             let t1x, t1y, t1z; if (Math.abs(az) < 0.99) { t1x = ay; t1y = -ax; t1z = 0; } else { t1x = 0; t1y = az; t1z = -ay; }
             const tl = hyp3(t1x, t1y, t1z) || 1; t1x /= tl; t1y /= tl; t1z /= tl;
@@ -10525,7 +10598,7 @@ if (bounce === 0 && aovOn) {
           const d2 = Math.max(dist * dist, 0.0025);
           if (Lg_.type === 3) {
             const cl = Math.max(-(wx * Lg_.dir[0] + wy * Lg_.dir[1] + wz * Lg_.dir[2]), 0);
-            E = (Lg_.power / (PI * PI)) * cl / d2;
+            E = (Lg_.power / PI) * cl / d2;   // area light radiance = P/(pi A) -> irradiance = P cos / (pi d^2)
           } else {
             E = Lg_.power / (4 * PI * PI) / d2;
             if (Lg_.type === 2) {
@@ -10542,7 +10615,7 @@ if (bounce === 0 && aovOn) {
           const f = 1 - VoH, f2 = f * f, fw = f2 * f2 * f;
           const Fr = F0r + (1 - F0r) * fw, Fg = F0g + (1 - F0g) * fw, Fb = F0b + (1 - F0b) * fw;
           const sc = E * NoL * nL;
-          let cr = Tr * Lg_.color[0] * sc * (dr / PI + Fr * sp), cg = Tg * Lg_.color[1] * sc * (dg / PI + Fg * sp), cb = Tb * Lg_.color[2] * sc * (db / PI + Fb * sp);
+          let cr = Tr * Lg_.color[0] * sc * (dr / PI + Fr * sp * mfR), cg = Tg * Lg_.color[1] * sc * (dg / PI + Fg * sp * mfG), cb = Tb * Lg_.color[2] * sc * (db / PI + Fb * sp * mfB);
           const cl = bounce > 0 ? clI : clD;
           if (cl > 0) { const m = Math.max(cr, cg, cb); if (m > cl) { const s = cl / m; cr *= s; cg *= s; cb *= s; } }
           Lr += cr; Lg += cg; Lb += cb;
@@ -10586,7 +10659,8 @@ if (bounce === 0 && aovOn) {
       const pdf = pS * (D * NoH / (4 * VoH)) + (1 - pS) * (NoLi / PI);
       if (pdf < 1e-8) break;
       const k = NoLi / pdf;
-      Tr *= (dr / PI + Fr * spec) * k; Tg *= (dg / PI + Fg * spec) * k; Tb *= (db / PI + Fb * spec) * k;
+      minPdf = Math.min(minPdf, pdf);
+      Tr *= (dr / PI + Fr * spec * mfR) * k; Tg *= (dg / PI + Fg * spec * mfG) * k; Tb *= (db / PI + Fb * spec * mfB) * k;
       if (!(Tr >= 0 && Tg >= 0 && Tb >= 0) || !isFinite(Tr + Tg + Tb)) break;
       // Russian roulette
       if (bounce >= 3) {
@@ -10762,11 +10836,11 @@ function cycSceneSignature() {
       num(o.textureDataUrl ? o.textureDataUrl.length : 0); num(o.alphaCut || 0);
     } else if (o.entityType === 'LIGHT') {
       cnt++; num(o.id); str(o.lightType); num(o.pos[0]); num(o.pos[1]); num(o.pos[2]); num(o.rot[0]); num(o.rot[1]); num(o.rot[2]);
-      str(o.lightColor); num(o.lightEnergy); num(o.lightRadius); num(o.useShadow ? 1 : 0);
+      str(o.lightColor); num(o.lightEnergy); num(o.lightRadius); num(o.sunAngle ?? 0.526); str(o.areaShape || ''); num(o.areaSize ?? 1); num(o.areaSizeY ?? 1); num(o.useShadow ? 1 : 0);
     }
   }
   str(state.bgColor); num(state.ambientPower); num(state.sunPower);
-  num(re.texMaxSize); str(re.texFilter); str(re.filterType); num(re.cyclesBounces); num(re.cyclesDiffuse); num(re.cyclesGlossy); num(re.cyclesClampDirect); num(re.cyclesClampIndirect); num(re.filterSize); num(state.backfaceCulling ? 1 : 0);
+  num(re.texMaxSize); num(re.cyclesFilterGlossy ?? 1); str(re.texFilter); str(re.filterType); num(re.cyclesBounces); num(re.cyclesDiffuse); num(re.cyclesGlossy); num(re.cyclesClampDirect); num(re.cyclesClampIndirect); num(re.filterSize); num(state.backfaceCulling ? 1 : 0);
   return h + ':' + cnt;
 }
 
@@ -10808,7 +10882,8 @@ function cycBuildPacket(finalRender = false) {
   if (lights.length === 0) lights = [fallbackSunLight()];
   const lp = lights.map(L => {
     const half = (L.spotSize || 0.78) * 0.5;
-    return { type: L.typeInt, pos: L.pos, dir: L.dir, color: L.color, power: L.power, radius: L.radius, spot: [Math.cos(half), Math.max(0.001, (L.spotBlend ?? 0.15) * (1 - Math.cos(half)))] };
+    const A = L.area || { u: [1, 0, 0], v: [0, 1, 0], sx: 1, sy: 1, shape: 0 };
+    return { type: L.typeInt, pos: L.pos, dir: L.dir, color: L.color, power: L.power, radius: L.radius, spot: [Math.cos(half), Math.max(0.001, (L.spotBlend ?? 0.15) * (1 - Math.cos(half)))], au: A.u, av: A.v, sx: A.sx, sy: A.sy, shape: A.shape };
   });
   if (!mats.length) mats.push({ base: [0.8, 0.8, 0.8], metallic: 0, rough: 0.5, spec: 0.5, emission: 0, tex: -1 });
   return { type: 'scene', sceneId: ++Cyc.sceneId, P, N, UV, M, mats, texs, lights: lp, world: worldRadiance(), tris: nt, hasCut: mats.some(m => m.alphaCut > 0) };
@@ -10821,6 +10896,7 @@ function cycSettings(mode = 'final') {
   return {
     maxBounces: total, maxDiffuse: Math.min(re.cyclesDiffuse, total), maxGlossy: Math.min(re.cyclesGlossy, total),
     clampDirect: re.cyclesClampDirect || 0, clampIndirect: re.cyclesClampIndirect ?? 10, filter: re.filterSize || 1.5,
+    filterGlossy: Math.max(0, Number(re.cyclesFilterGlossy ?? 1)),
     filterType: ({ BLACKMAN_HARRIS: 1, GAUSSIAN: 2, BOX: 3, TENT: 0 })[re.filterType || 'BLACKMAN_HARRIS'] ?? 1,
     texFilter: viewport ? Math.min(1, ({ CLOSEST: 0, LINEAR: 1, CUBIC: 2 })[re.texFilter || 'LINEAR'] ?? 1) : (({ CLOSEST: 0, LINEAR: 1, CUBIC: 2 })[re.texFilter || 'CUBIC'] ?? 2),
     adaptiveSampling: viewport ? re.viewportNoiseThresholdEnabled !== false : re.renderNoiseThresholdEnabled !== false,
@@ -11366,6 +11442,20 @@ fn filterOffset(seed: ptr<function, u32>) -> vec2<f32> {
   let b = rand(seed) + rand(seed) - 1.0;
   return vec2<f32>(a, b) * fw * 0.5;
 }
+var<private> ENV_AA: array<f32, 256> = array<f32, 256>(0.0973,0.1087,0.1912,0.3466,0.4998,0.6033,0.7007,0.7617,0.8034,0.8414,0.8656,0.8714,0.8797,0.8869,0.8821,0.8695,0.2921,0.2943,0.3213,0.3859,0.4860,0.5994,0.6774,0.7395,0.7815,0.7998,0.8307,0.8235,0.8192,0.8140,0.8012,0.7835,0.5112,0.5119,0.5185,0.5381,0.5738,0.6226,0.6829,0.7282,0.7553,0.7774,0.7876,0.7752,0.7631,0.7399,0.7135,0.6964,0.6723,0.6726,0.6756,0.6795,0.6814,0.6958,0.7219,0.7424,0.7563,0.7678,0.7582,0.7400,0.7202,0.6971,0.6636,0.6302,0.7879,0.7880,0.7874,0.7856,0.7794,0.7678,0.7637,0.7656,0.7602,0.7558,0.7385,0.7166,0.6867,0.6535,0.6170,0.5754,0.8683,0.8683,0.8673,0.8633,0.8500,0.8322,0.8099,0.7900,0.7735,0.7541,0.7284,0.6987,0.6579,0.6179,0.5791,0.5314,0.9222,0.9222,0.9210,0.9154,0.9027,0.8802,0.8506,0.8170,0.7895,0.7594,0.7230,0.6854,0.6377,0.5921,0.5450,0.4928,0.9568,0.9568,0.9556,0.9510,0.9390,0.9180,0.8833,0.8453,0.8043,0.7627,0.7199,0.6750,0.6238,0.5681,0.5138,0.4614,0.9779,0.9778,0.9768,0.9728,0.9627,0.9416,0.9094,0.8683,0.8191,0.7721,0.7198,0.6628,0.6067,0.5490,0.4929,0.4358,0.9898,0.9897,0.9888,0.9856,0.9762,0.9587,0.9274,0.8867,0.8324,0.7806,0.7187,0.6589,0.5929,0.5311,0.4638,0.4093,0.9959,0.9958,0.9951,0.9924,0.9850,0.9693,0.9411,0.8985,0.8482,0.7869,0.7238,0.6536,0.5869,0.5161,0.4519,0.3881,0.9986,0.9986,0.9981,0.9957,0.9893,0.9750,0.9510,0.9117,0.8580,0.7953,0.7233,0.6517,0.5756,0.5030,0.4335,0.3692,0.9997,0.9996,0.9993,0.9973,0.9916,0.9802,0.9565,0.9204,0.8685,0.8040,0.7284,0.6479,0.5692,0.4901,0.4189,0.3516,1.0000,1.0000,0.9996,0.9980,0.9930,0.9824,0.9612,0.9282,0.8761,0.8105,0.7336,0.6485,0.5615,0.4814,0.4038,0.3342,1.0000,1.0000,0.9997,0.9983,0.9941,0.9839,0.9653,0.9326,0.8839,0.8182,0.7373,0.6509,0.5578,0.4716,0.3902,0.3204,1.0000,1.0000,0.9997,0.9984,0.9944,0.9852,0.9678,0.9372,0.8893,0.8245,0.7430,0.6506,0.5555,0.4612,0.3789,0.3067);
+var<private> ENV_BB: array<f32, 256> = array<f32, 256>(0.9002,0.8638,0.6936,0.5729,0.4539,0.3505,0.2683,0.2057,0.1588,0.1244,0.0977,0.0790,0.0643,0.0535,0.0458,0.0396,0.7077,0.7024,0.6416,0.5156,0.4006,0.3095,0.2353,0.1789,0.1360,0.1045,0.0815,0.0642,0.0514,0.0419,0.0345,0.0291,0.4888,0.4874,0.4696,0.4134,0.3305,0.2535,0.1919,0.1441,0.1078,0.0818,0.0629,0.0488,0.0379,0.0304,0.0247,0.0198,0.3276,0.3271,0.3205,0.2971,0.2517,0.1989,0.1515,0.1137,0.0849,0.0639,0.0482,0.0367,0.0284,0.0223,0.0176,0.0140,0.2121,0.2119,0.2095,0.1999,0.1783,0.1472,0.1150,0.0872,0.0652,0.0489,0.0368,0.0279,0.0213,0.0164,0.0126,0.0099,0.1317,0.1316,0.1310,0.1277,0.1185,0.1027,0.0831,0.0643,0.0485,0.0366,0.0274,0.0206,0.0157,0.0120,0.0091,0.0071,0.0778,0.0778,0.0779,0.0773,0.0743,0.0672,0.0571,0.0457,0.0352,0.0267,0.0202,0.0152,0.0114,0.0086,0.0067,0.0051,0.0432,0.0432,0.0435,0.0440,0.0437,0.0415,0.0369,0.0307,0.0245,0.0188,0.0144,0.0108,0.0082,0.0062,0.0047,0.0036,0.0221,0.0222,0.0225,0.0232,0.0239,0.0239,0.0224,0.0197,0.0161,0.0128,0.0099,0.0076,0.0057,0.0043,0.0033,0.0025,0.0102,0.0103,0.0105,0.0111,0.0120,0.0126,0.0126,0.0116,0.0101,0.0083,0.0065,0.0051,0.0039,0.0030,0.0022,0.0017,0.0041,0.0041,0.0043,0.0047,0.0054,0.0061,0.0065,0.0065,0.0059,0.0051,0.0041,0.0033,0.0025,0.0019,0.0015,0.0011,0.0013,0.0014,0.0014,0.0017,0.0021,0.0026,0.0030,0.0032,0.0032,0.0029,0.0024,0.0020,0.0016,0.0012,0.0009,0.0007,0.0003,0.0003,0.0004,0.0005,0.0007,0.0009,0.0012,0.0014,0.0015,0.0015,0.0013,0.0011,0.0009,0.0007,0.0006,0.0004,0.0000,0.0000,0.0001,0.0001,0.0002,0.0003,0.0004,0.0005,0.0006,0.0006,0.0006,0.0005,0.0005,0.0004,0.0003,0.0002,0.0000,0.0000,0.0000,0.0000,0.0000,0.0001,0.0001,0.0002,0.0002,0.0002,0.0002,0.0002,0.0002,0.0002,0.0001,0.0001,0.0000,0.0000,0.0000,0.0000,0.0000,0.0000,0.0000,0.0000,0.0000,0.0000,0.0000,0.0000,0.0000,0.0000,0.0000,0.0000);
+fn envLookup(mu: f32, rE: f32) -> vec2<f32> {
+  let u = clamp(mu, 0.0, 1.0) * 15.0;
+  let v = clamp(rE, 0.0, 1.0) * 15.0;
+  let i = min(14u, u32(floor(u)));
+  let j = min(14u, u32(floor(v)));
+  let fu = u - f32(i);
+  let fv = v - f32(j);
+  let o00 = i * 16u + j;
+  let a = mix(mix(ENV_AA[o00], ENV_AA[o00 + 1u], fv), mix(ENV_AA[o00 + 16u], ENV_AA[o00 + 17u], fv), fu);
+  let b = mix(mix(ENV_BB[o00], ENV_BB[o00 + 1u], fv), mix(ENV_BB[o00 + 16u], ENV_BB[o00 + 17u], fv), fu);
+  return vec2<f32>(a, b);
+}
 fn srgbLinear(c: f32) -> f32 {
   if (c <= 0.04045) { return c / 12.92; }
   return pow((c + 0.055) / 1.055, 2.4);
@@ -11550,6 +11640,7 @@ fn tracePath(pixel: u32, sampleIndex: u32) -> PathResult {
   var aovA = vec3<f32>(1.0);
   var aovN = vec3<f32>(0.0);
   var aovD = 1e9;
+  var minPdf = 1e30;
   var diffuseBounces = 0u;
   var glossyBounces = 0u;
   for (var bounce = 0u; bounce <= params.path.x; bounce = bounce + 1u) {
@@ -11587,12 +11678,22 @@ fn tracePath(pixel: u32, sampleIndex: u32) -> PathResult {
     if (bounce == 0u) { aovA = albedo; aovN = n; aovD = t; }
     let metal = clamp(baseMetal.w, 0.0, 1.0);
     let rough = max(0.035, roughSpecEmitTex.x);
-    let a = rough * rough;
-    let diffuse = albedo * (1.0 - metal);
+    var a = rough * rough;
+    if (bounce > 0u && params.cameraMisc.w > 0.0) {
+      let bp = params.cameraMisc.w * minPdf;
+      if (bp < 1.0) { a = max(a, sqrt(1.0 - bp) * 0.5); }
+    }
+    var diffuse = albedo * (1.0 - metal);
     let f0s = 0.08 * roughSpecEmitTex.y;
     let f0 = vec3<f32>(f0s) * (1.0 - metal) + albedo * metal;
     let wo = -rd;
     let noV = max(dot(n, wo), 1e-4);
+    let envAB = envLookup(noV, sqrt(a));
+    let envA = envAB.x; let envB = envAB.y;
+    let invEss = 1.0 / max(envA + envB, 0.05);
+    let mf = vec3<f32>(1.0) + f0 * (invEss - 1.0);
+    let dFac = 1.0 - min(0.95, max(0.0, f0s * envA + envB));
+    diffuse = diffuse * dFac;
     if (roughSpecEmitTex.z > 0.0) {
       var emission = throughput * albedo * roughSpecEmitTex.z;
       let cl = select(params.clampNoise.x, params.clampNoise.y, bounce > 0u);
@@ -11603,17 +11704,19 @@ fn tracePath(pixel: u32, sampleIndex: u32) -> PathResult {
     let shadowOrigin = pos + gn * (1e-4 * (1.0 + t * 0.002));
     if (params.counts.z > 0u) {
       let li = min(params.counts.z - 1u, u32(rand(&seed) * f32(params.counts.z)));
-      let lp = lightData[li * 4u];
-      let ld = lightData[li * 4u + 1u];
-      let lc = lightData[li * 4u + 2u];
-      let ls = lightData[li * 4u + 3u];
+      let lp = lightData[li * 8u];
+      let ld = lightData[li * 8u + 1u];
+      let lc = lightData[li * 8u + 2u];
+      let ls = lightData[li * 8u + 3u];
+      let lau = lightData[li * 8u + 4u];
+      let lav = lightData[li * 8u + 5u];
       let ltype = u32(max(0.0, lc.w) + 0.5);
       var wi = vec3<f32>(0.0, 1.0, 0.0);
       var energy = 0.0;
       var dist = 1e30;
       if (ltype == 1u) {
         let sunDir = safeNorm(lp.xyz);
-        let radius = sqrt(rand(&seed)) * 0.0092;
+        let radius = sqrt(rand(&seed)) * ld.w;
         let phi = rand(&seed) * 2.0 * PI;
         var tangent = select(vec3<f32>(0.0, sunDir.z, -sunDir.y), vec3<f32>(sunDir.y, -sunDir.x, 0.0), abs(sunDir.z) < 0.99);
         tangent = safeNorm(tangent);
@@ -11623,8 +11726,18 @@ fn tracePath(pixel: u32, sampleIndex: u32) -> PathResult {
       } else {
         var lightPos = lp.xyz;
         let toLight = lightPos - pos;
-        let baseDist = max(length(toLight), 1e-4);
-        if (ld.w > 0.0) {
+        if (ltype == 3u) {
+          // Blender area light: sample the emitter shape (rectangle / ellipse) uniformly by area
+          let s1 = rand(&seed); let s2 = rand(&seed);
+          var ss = (2.0 * s1 - 1.0) * 0.5 * ls.z;
+          var tt = (2.0 * s2 - 1.0) * 0.5 * ls.w;
+          if (lau.w > 0.5) {
+            let rr = sqrt(s1); let ph = 2.0 * PI * s2;
+            ss = rr * cos(ph) * 0.5 * ls.z;
+            tt = rr * sin(ph) * 0.5 * ls.w;
+          }
+          lightPos = lightPos + lau.xyz * ss + lav.xyz * tt;
+        } else if (ld.w > 0.0) {
           let axis = safeNorm(toLight);
           let radius = sqrt(rand(&seed)) * ld.w;
           let phi = rand(&seed) * 2.0 * PI;
@@ -11638,8 +11751,9 @@ fn tracePath(pixel: u32, sampleIndex: u32) -> PathResult {
         wi = delta / dist;
         let d2 = max(dist * dist, 0.0025);
         if (ltype == 3u) {
+          // radiance = P / (pi A); irradiance contribution = L * A * cos_light / d^2 = P * cos_light / (pi d^2)
           let cone = max(-dot(wi, ld.xyz), 0.0);
-          energy = (lp.w / (PI * PI)) * cone / d2;
+          energy = (lp.w / PI) * cone / d2;
         } else {
           energy = lp.w / (4.0 * PI * PI) / d2;
           if (ltype == 2u) {
@@ -11649,6 +11763,7 @@ fn tracePath(pixel: u32, sampleIndex: u32) -> PathResult {
           }
         }
       }
+
       let noL = dot(n, wi);
       if (energy > 0.0 && noL > 0.0) {
         let sh = hitScene(shadowOrigin, wi, dist - 2e-4, true);
@@ -11660,7 +11775,7 @@ fn tracePath(pixel: u32, sampleIndex: u32) -> PathResult {
           let f = 1.0 - voH; let f2 = f * f; let fw = f2 * f2 * f;
           let fresnel = f0 + (vec3<f32>(1.0) - f0) * fw;
           let scale = energy * noL * f32(params.counts.z);
-          var direct = throughput * lc.xyz * scale * (diffuse / PI + fresnel * spec);
+          var direct = throughput * lc.xyz * scale * (diffuse / PI + fresnel * spec * mf);
           let cl = select(params.clampNoise.x, params.clampNoise.y, bounce > 0u);
           let mx = max(max(direct.x, direct.y), direct.z);
           if (cl > 0.0 && mx > cl) { direct *= cl / mx; }
@@ -11707,7 +11822,8 @@ fn tracePath(pixel: u32, sampleIndex: u32) -> PathResult {
     let pdf = ps * (d * noH / (4.0 * voH)) + (1.0 - ps) * (noLi / PI);
     if (pdf < 1e-8) { break; }
     let k = noLi / pdf;
-    throughput *= (diffuse / PI + fresnel * spec) * k;
+    minPdf = min(minPdf, pdf);
+    throughput *= (diffuse / PI + fresnel * spec * mf) * k;
     if (any(throughput < vec3<f32>(0.0)) || !finiteV3(throughput)) { break; }
     if (bounce >= 3u) {
       let pr = min(max(max(throughput.x, throughput.y), throughput.z), 0.95);
@@ -11910,13 +12026,15 @@ function cycGPUPackScene(packet, bvh) {
   sceneWords.set(new Uint32Array(tri.buffer, tri.byteOffset, tri.length), triOffset);
   sceneWords.set(new Uint32Array(mats.buffer, mats.byteOffset, mats.length), matOffset);
 
-  const lights = new Float32Array(Math.max(1, packet.lights.length) * 16);
+  const lights = new Float32Array(Math.max(1, packet.lights.length) * 32);
   packet.lights.forEach((l, i) => {
-    const q = i * 16;
+    const q = i * 32;
     lights[q] = l.pos[0]; lights[q + 1] = l.pos[1]; lights[q + 2] = l.pos[2]; lights[q + 3] = l.power;
     lights[q + 4] = l.dir[0]; lights[q + 5] = l.dir[1]; lights[q + 6] = l.dir[2]; lights[q + 7] = l.radius;
     lights[q + 8] = l.color[0]; lights[q + 9] = l.color[1]; lights[q + 10] = l.color[2]; lights[q + 11] = l.type;
-    lights[q + 12] = l.spot[0]; lights[q + 13] = l.spot[1];
+    lights[q + 12] = l.spot[0]; lights[q + 13] = l.spot[1]; lights[q + 14] = l.sx ?? 1; lights[q + 15] = l.sy ?? 1;
+    lights[q + 16] = (l.au || [1, 0, 0])[0]; lights[q + 17] = (l.au || [1, 0, 0])[1]; lights[q + 18] = (l.au || [1, 0, 0])[2]; lights[q + 19] = l.shape || 0;
+    lights[q + 20] = (l.av || [0, 1, 0])[0]; lights[q + 21] = (l.av || [0, 1, 0])[1]; lights[q + 22] = (l.av || [0, 1, 0])[2];
   });
   const metaWords = packet.texs.length * 4;
   const maxWords = Math.floor((CycGPU.device.limits.maxStorageBufferBindingSize / 4) * 0.9) - metaWords;
@@ -12010,7 +12128,7 @@ async function cycGPUExecute(packet, bvh) {
     u4(packed.nodeInfoOffset, packed.triOffset, packed.matOffset, 0);
     f4(...cam.eye, 1); f4(...cam.fwd, 0); f4(...cam.right, 0); f4(...cam.up, 0);
     f4(cam.ortho ? 1 : 0, cam.orthoH, cam.tanX, cam.tanY);
-    f4(cam.aspect, settings.filter || 1.5, settings.filterType ?? 1, 0);
+    f4(cam.aspect, settings.filter || 1.5, settings.filterType ?? 1, settings.filterGlossy ?? 0);
     f4(settings.clampDirect || 0, settings.clampIndirect ?? 10, settings.adaptiveSampling ? settings.noiseThreshold : 0, 0);
     f4(...packet.world, 1);
     dev.queue.writeBuffer(paramBuffer, 0, params);
@@ -14920,7 +15038,7 @@ function buildRendering(body){
   const engSel=select([['EEVEE','Eevee'],['WORKBENCH','Workbench'],['CYCLES','Cycles']],()=>re.engine,v=>{setRenderEngine(v);});
   const left=[
     sec('Render',engSel&&row('Engine',engSel),h('div',{class:'w2-grid'},btn('Render Image',()=>renderSnapshot(),'pri'),btn('Animation',()=>{if(window.openAnimRender)openAnimRender();else showToast('Render Animation is in the File menu');}))),
-    sec('Sampling',P({label:'Render',key:'renderSamples'},1,512,1),P({label:'Viewport',key:'viewportSamples'},1,128,1),check('Viewport denoise',()=>re.viewportDenoise,v=>updateRenderEngineParam('viewportDenoise',v)),check('Adaptive viewport sampling',()=>re.viewportNoiseThresholdEnabled,v=>updateRenderEngineParam('viewportNoiseThresholdEnabled',v)),P({label:'Viewport noise threshold',key:'viewportNoiseThreshold'},0,1,0.001),check('Adaptive render sampling',()=>re.renderNoiseThresholdEnabled,v=>updateRenderEngineParam('renderNoiseThresholdEnabled',v)),P({label:'Render noise threshold',key:'renderNoiseThreshold'},0,1,0.001),check('Render denoise',()=>re.cyclesRenderDenoise,v=>updateRenderEngineParam('cyclesRenderDenoise',v))),
+    sec('Sampling',P({label:'Render',key:'renderSamples'},1,16384,1),P({label:'Viewport',key:'viewportSamples'},1,4096,1),check('Viewport denoise',()=>re.viewportDenoise,v=>updateRenderEngineParam('viewportDenoise',v)),check('Adaptive viewport sampling',()=>re.viewportNoiseThresholdEnabled,v=>updateRenderEngineParam('viewportNoiseThresholdEnabled',v)),P({label:'Viewport noise threshold',key:'viewportNoiseThreshold'},0,1,0.001),check('Adaptive render sampling',()=>re.renderNoiseThresholdEnabled,v=>updateRenderEngineParam('renderNoiseThresholdEnabled',v)),P({label:'Render noise threshold',key:'renderNoiseThreshold'},0,1,0.001),check('Render denoise',()=>re.cyclesRenderDenoise,v=>updateRenderEngineParam('cyclesRenderDenoise',v))),
     sec('Light Paths (Cycles)',P({label:'Bounces',key:'cyclesBounces'},1,16,1),P({label:'Diffuse',key:'cyclesDiffuse'},0,12,1),P({label:'Glossy',key:'cyclesGlossy'},0,12,1),note('Adjust scene light intensity in the Light properties panel.')),
     sec('Effects (Eevee)',check('Ambient Occlusion',()=>re.aoEnabled,v=>updateRenderEngineParam('aoEnabled',v)),P({label:'AO distance',key:'aoDistance'},0.05,5,0.05),check('Bloom',()=>re.bloomEnabled,v=>updateRenderEngineParam('bloomEnabled',v)),P({label:'Threshold',key:'bloomThreshold'},0,5,0.05),P({label:'Intensity',key:'bloomIntensity'},0,1,0.01)),
     sec('Output',row('Res X',num(()=>re.resX,v=>updateRenderEngineParam('resX',v),{min:16,max:16384,step:10})),row('Res Y',num(()=>re.resY,v=>updateRenderEngineParam('resY',v),{min:16,max:16384,step:10})),P({label:'Percent',key:'resPct'},1,1000,1)),
@@ -18529,7 +18647,7 @@ function build(){
   sec('Workspace',row('Mode',sel([['OBJECT','Object Mode'],['EDIT','Edit Mode'],['SCULPT','Sculpt Mode']],'OBJECT',"setInteractionMode(this.value)",'bp-mode'))+`<div class="blue-note">Switch to <b>Sculpting</b> workspace or Sculpt Mode to see Brush, Dyntopo, Falloff and Symmetry settings.</div>`+btn('Enter Sculpt Mode',"setInteractionMode('SCULPT')",'primary'));
  // OUTPUT
  P('OUTPUT').innerHTML=sec('Format',row('Resolution X',nm('re-res-x',1920,'','updateRenderEngineParam(\'resX\', this.value)')+'<span style="width:0"></span>')+row('Y',nm('re-res-y',1080,'','updateRenderEngineParam(\'resY\', this.value)'))+row('%',`<div class="blender-num-row" style="flex:1"><input type="number" min="1" max="1000" value="100" class="blender-num-input" data-re="resPct" onchange="updateRenderEngineParam('resPct', this.value)"></div>`)+row('Aspect X',nm('',1,'step="0.1"'))+row('Y',nm('',1,'step="0.1"'))+note('Render Region and Crop to Render Region are not implemented in this browser build because no viewport region-selection bounds are available.')+row('Frame Rate',sel(['23.98','24','25','29.97','30','50','59.94','60'],'24','','bp-fps')))+
-  sec('Render Quality',row('Preset',`<select class=\"blender-select\" data-re=\"qualityPreset\" onchange=\"applyRenderQualityPreset(this.value)\"><option value=\"LOW\">Low</option><option value=\"MEDIUM\">Medium</option><option value=\"HIGH\">High</option><option value=\"ULTRA\">Ultra</option><option value=\"CUSTOM\">Custom</option></select>`)+note('Final render (F12)')+row('Samples',`<div class=\"blender-num-row\" style=\"flex:1\"><input type=\"number\" min=\"1\" step=\"1\" class=\"blender-num-input\" data-re=\"renderSamples\" onchange=\"updateRenderEngineParam('renderSamples', this.value)\"></div>`)+row('Noise Thr.',`<div class=\"blender-num-row\" style=\"flex:1\"><input type=\"number\" min=\"0\" max=\"1\" step=\"0.001\" class=\"blender-num-input\" data-re=\"renderNoiseThreshold\" onchange=\"updateRenderEngineParam('renderNoiseThreshold', this.value)\"></div>`)+row('Anti-Aliasing',`<select class=\"blender-select\" data-re=\"filterType\" onchange=\"updateRenderEngineParam('filterType', this.value)\"><option value=\"BLACKMAN_HARRIS\">Blackman-Harris (sharp)</option><option value=\"GAUSSIAN\">Gaussian (very sharp)</option><option value=\"BOX\">Box</option><option value=\"TENT\">Tent (soft)</option></select>`)+row('Filter Width',`<div class=\"blender-num-row\" style=\"flex:1\"><input type=\"number\" min=\"0.5\" max=\"5\" step=\"0.05\" class=\"blender-num-input\" data-re=\"filterSize\" onchange=\"updateRenderEngineParam('filterSize', this.value)\"></div>`)+row('Denoise',`<label class=\"bp-chk\"><input type=\"checkbox\" data-re=\"cyclesRenderDenoise\" onchange=\"updateRenderEngineParam('cyclesRenderDenoise', this.checked)\">Final render</label>`)+row('Denoise Quality',`<select class=\"blender-select\" data-re=\"cyclesDenoiseQuality\" onchange=\"updateRenderEngineParam('cyclesDenoiseQuality', this.value)\"><option value=\"LOW\">Low</option><option value=\"MEDIUM\">Medium</option><option value=\"HIGH\">High</option></select>`)+row('Texture Filter',`<select class=\"blender-select\" data-re=\"texFilter\" onchange=\"updateRenderEngineParam('texFilter', this.value)\"><option value=\"CLOSEST\">Closest</option><option value=\"LINEAR\">Linear</option><option value=\"CUBIC\">Cubic (sharpest)</option></select>`)+row('Max Texture',`<select class=\"blender-select\" data-re=\"texMaxSize\" onchange=\"updateRenderEngineParam('texMaxSize', this.value)\"><option value=\"1024\">1024</option><option value=\"2048\">2048</option><option value=\"4096\">4096</option><option value=\"8192\">8192</option><option value=\"16384\">Original</option></select>`)+note('Viewport (separate, keeps editing fast)')+row('Viewport Samples',`<div class=\"blender-num-row\" style=\"flex:1\"><input type=\"number\" min=\"1\" step=\"1\" class=\"blender-num-input\" data-re=\"viewportSamples\" onchange=\"updateRenderEngineParam('viewportSamples', this.value)\"></div>`)+row('Viewport Sharpness',`<select class=\"blender-select\" data-re=\"viewportQuality\" onchange=\"updateRenderEngineParam('viewportQuality', this.value)\"><option value=\"FAST\">Fast</option><option value=\"BALANCED\">Balanced</option><option value=\"SHARP\">Sharp</option><option value=\"NATIVE\">Native</option></select>`)+row('Viewport Denoise',`<label class=\"bp-chk\"><input type=\"checkbox\" data-re=\"viewportDenoise\" onchange=\"updateRenderEngineParam('viewportDenoise', this.checked)\">Denoise viewport</label>`))+
+  sec('Render Quality',row('Preset',`<select class=\"blender-select\" data-re=\"qualityPreset\" onchange=\"applyRenderQualityPreset(this.value)\"><option value=\"LOW\">Low</option><option value=\"MEDIUM\">Medium</option><option value=\"HIGH\">High</option><option value=\"ULTRA\">Ultra</option><option value=\"BLENDER\">Blender Default</option><option value=\"CUSTOM\">Custom</option></select>`)+note('Final render (F12)')+row('Samples',`<div class=\"blender-num-row\" style=\"flex:1\"><input type=\"number\" min=\"1\" step=\"1\" class=\"blender-num-input\" data-re=\"renderSamples\" onchange=\"updateRenderEngineParam('renderSamples', this.value)\"></div>`)+row('Noise Thr.',`<div class=\"blender-num-row\" style=\"flex:1\"><input type=\"number\" min=\"0\" max=\"1\" step=\"0.001\" class=\"blender-num-input\" data-re=\"renderNoiseThreshold\" onchange=\"updateRenderEngineParam('renderNoiseThreshold', this.value)\"></div>`)+row('Anti-Aliasing',`<select class=\"blender-select\" data-re=\"filterType\" onchange=\"updateRenderEngineParam('filterType', this.value)\"><option value=\"BLACKMAN_HARRIS\">Blackman-Harris (sharp)</option><option value=\"GAUSSIAN\">Gaussian (very sharp)</option><option value=\"BOX\">Box</option><option value=\"TENT\">Tent (soft)</option></select>`)+row('Filter Width',`<div class=\"blender-num-row\" style=\"flex:1\"><input type=\"number\" min=\"0.5\" max=\"5\" step=\"0.05\" class=\"blender-num-input\" data-re=\"filterSize\" onchange=\"updateRenderEngineParam('filterSize', this.value)\"></div>`)+row('Max Bounces',`<div class=\"blender-num-row\" style=\"flex:1\"><input type=\"number\" min=\"0\" max=\"64\" step=\"1\" class=\"blender-num-input\" data-re=\"cyclesBounces\" onchange=\"updateRenderEngineParam('cyclesBounces', this.value)\"></div>`)+row('Filter Glossy',`<div class=\"blender-num-row\" style=\"flex:1\"><input type=\"number\" min=\"0\" max=\"10\" step=\"0.1\" class=\"blender-num-input\" data-re=\"cyclesFilterGlossy\" onchange=\"updateRenderEngineParam('cyclesFilterGlossy', this.value)\"></div>`)+row('Denoise',`<label class=\"bp-chk\"><input type=\"checkbox\" data-re=\"cyclesRenderDenoise\" onchange=\"updateRenderEngineParam('cyclesRenderDenoise', this.checked)\">Final render</label>`)+row('Denoise Quality',`<select class=\"blender-select\" data-re=\"cyclesDenoiseQuality\" onchange=\"updateRenderEngineParam('cyclesDenoiseQuality', this.value)\"><option value=\"LOW\">Low</option><option value=\"MEDIUM\">Medium</option><option value=\"HIGH\">High</option></select>`)+row('Texture Filter',`<select class=\"blender-select\" data-re=\"texFilter\" onchange=\"updateRenderEngineParam('texFilter', this.value)\"><option value=\"CLOSEST\">Closest</option><option value=\"LINEAR\">Linear</option><option value=\"CUBIC\">Cubic (sharpest)</option></select>`)+row('Max Texture',`<select class=\"blender-select\" data-re=\"texMaxSize\" onchange=\"updateRenderEngineParam('texMaxSize', this.value)\"><option value=\"1024\">1024</option><option value=\"2048\">2048</option><option value=\"4096\">4096</option><option value=\"8192\">8192</option><option value=\"16384\">Original</option></select>`)+note('Viewport (separate, keeps editing fast)')+row('Viewport Samples',`<div class=\"blender-num-row\" style=\"flex:1\"><input type=\"number\" min=\"1\" step=\"1\" class=\"blender-num-input\" data-re=\"viewportSamples\" onchange=\"updateRenderEngineParam('viewportSamples', this.value)\"></div>`)+row('Viewport Sharpness',`<select class=\"blender-select\" data-re=\"viewportQuality\" onchange=\"updateRenderEngineParam('viewportQuality', this.value)\"><option value=\"FAST\">Fast</option><option value=\"BALANCED\">Balanced</option><option value=\"SHARP\">Sharp</option><option value=\"NATIVE\">Native</option></select>`)+row('Viewport Denoise',`<label class=\"bp-chk\"><input type=\"checkbox\" data-re=\"viewportDenoise\" onchange=\"updateRenderEngineParam('viewportDenoise', this.checked)\">Denoise viewport</label>`))+
   sec('Frame Range',row('Frame Start',nm('bp-fs',1))+row('End',nm('bp-fe',250))+row('Step',nm('',1)))+
   sec('Time Stretching',row('Old',nm('',100))+row('New',nm('',100)),false)+
   sec('Stereoscopy',chk('Stereoscopy',false),false)+
