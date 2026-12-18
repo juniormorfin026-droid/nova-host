@@ -11105,7 +11105,7 @@ function cycDenoiseCore(P) {
   const out = new Float32Array(n * 3);
   for (let i = 0; i < n; i++) {
     const k = i * 3, r = R[i], t = r <= 0.01 ? 0 : (r >= 0.10 ? 1 : (r - 0.01) / 0.09), s = t * t * (3 - 2 * t);
-    for (let c = 0; c < 3; c++) { const den = E[k + c] * Math.max(A[k + c], albMin); out[k + c] = avg[k + c] + (den - avg[k + c]) * s; }
+    for (let c = 0; c < 3; c++) { const den = E[k + c] * Math.max(A[k + c], albMin); let v = avg[k + c] + (den - avg[k + c]) * s; if (!isFinite(v)) v = isFinite(avg[k + c]) ? avg[k + c] : 0; out[k + c] = v; }
   }
   return out;
 }
@@ -11166,6 +11166,7 @@ function cycResolve(denoise) {
   for (let p = 0, k = 0; p < n; p++, k += 3) {
     const inv = counts && counts[p] > 0 ? 1 / counts[p] : 0;
     avg[k] = Cyc.sum[k] * inv; avg[k + 1] = Cyc.sum[k + 1] * inv; avg[k + 2] = Cyc.sum[k + 2] * inv;
+    if (!isFinite(avg[k] + avg[k + 1] + avg[k + 2])) { avg[k] = avg[k + 1] = avg[k + 2] = 0; }
   }
   if (denoise && Cyc.samples >= 2) avg = cycDenoise(avg, Cyc.w, Cyc.h, Cyc.samples, state.renderEngine.cyclesDenoisePasses || 'ALBEDO_NORMAL');
   return avg;
@@ -11973,6 +11974,8 @@ async function cycGPUExecute(packet, bvh) {
   // readback is performed, avoiding dozens of full-frame GPU->CPU transfers.
   const readback = dev.createBuffer({ size: n * 64, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
   const paramBuffer = dev.createBuffer({ size: 208, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+  const previewBuf = dev.createBuffer({ size: n * 16, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
+  let prevBusy = false, lastPrev = performance.now() - 600;
   const wgTotal = Math.ceil(n / 64), maxWG = dev.limits.maxComputeWorkgroupsPerDimension || 65535;
   const wgX = Math.min(wgTotal, maxWG), wgY = Math.ceil(wgTotal / wgX), wgStride = wgX * 64;
   const statsInit = new Uint32Array(n * 4);
@@ -12042,6 +12045,20 @@ async function cycGPUExecute(packet, bvh) {
         const limitMs = Math.max(0, Number(state.renderEngine.renderTimeLimit) || 0) * 1000;
         if (limitMs > 0 && performance.now() - RW.t0 >= limitMs) { timedOut = true; break; }
         Cyc.samples = submittedSamples;
+        // progressive preview: copy the running accumulation back every ~1.2 s so the render window shows the image refining
+        if (!prevBusy && performance.now() - lastPrev > 1200 && submittedSamples < target) {
+          prevBusy = true; lastPrev = performance.now();
+          const pe = dev.createCommandEncoder(); pe.copyBufferToBuffer(accum, 0, previewBuf, 0, n * 16); dev.queue.submit([pe.finish()]);
+          previewBuf.mapAsync(GPUMapMode.READ).then(() => {
+            try {
+              const f = new Float32Array(previewBuf.getMappedRange().slice(0)); previewBuf.unmap();
+              const avg = new Float32Array(n * 3);
+              for (let i = 0; i < n; i++) { const wg = f[i * 4 + 3], inv = wg > 0 ? 1 / wg : 0, r = f[i * 4] * inv, g = f[i * 4 + 1] * inv, b = f[i * 4 + 2] * inv; avg[i * 3] = isFinite(r) ? r : 0; avg[i * 3 + 1] = isFinite(g) ? g : 0; avg[i * 3 + 2] = isFinite(b) ? b : 0; }
+              if (RW.active && Cyc.active) { cycUpload(avg, w, h); tonemapTexToCanvas(Cyc.tex, w, h, document.getElementById('cycles-render-canvas')); }
+            } catch (_) { try { previewBuf.unmap(); } catch (__) {} }
+            prevBusy = false;
+          }).catch(() => { prevBusy = false; });
+        }
         const prog = document.getElementById('cycles-render-progress');
         if (prog) prog.textContent = `Path Tracing \u00b7 WebGPU ${CycGPU.info}: ${submittedSamples} / ${target} sample steps queued \u00b7 GPU compute \u00b7 ${fmtTime(performance.now() - RW.t0)} \u00b7 ${Cyc.tris.toLocaleString()} tris`;
         await new Promise(resolve => setTimeout(resolve, 0));
@@ -12083,13 +12100,16 @@ async function cycGPUExecute(packet, bvh) {
       Cyc.aovN[p] = nd[q]; Cyc.aovN[p + 1] = nd[q + 1]; Cyc.aovN[p + 2] = nd[q + 2]; Cyc.aovD[i] = nd[q + 3];
     }
     Cyc.samples = maxCount; Cyc.avgPixelSamples = total / Math.max(1, n); Cyc.activePixels = active;
+    // safety net: some GPU drivers return an all-zero / NaN buffer; fall back to the CPU renderer instead of showing black
+    let chk = 0; for (let i = 0; i < Cyc.sum.length; i += 37) chk += Cyc.sum[i];
+    if (!(chk > 0) || !isFinite(chk)) throw new Error('WebGPU returned a blank image (driver problem) - switching to the CPU renderer');
     Cyc.dirty = true;
     if (Cyc.active && RW.active) cycFinishRender();
   } finally {
     const completedOnGPU = Cyc.gpuActive && Cyc.doneFlag;
     Cyc.gpuActive = false; Cyc.gpuWanted = false; Cyc.gpuStartPromise = null;
     if (completedOnGPU) setCycGPUStatus('completed', CycGPU.info);
-    try { Object.values(buffers).forEach(b => b.destroy()); [accum, stats, albedo, normalDepth, readback, paramBuffer].forEach(b => b.destroy()); } catch (_) {}
+    try { Object.values(buffers).forEach(b => b.destroy()); [accum, stats, albedo, normalDepth, readback, paramBuffer].forEach(b => b.destroy()); setTimeout(() => { try { previewBuf.destroy(); } catch (_) {} }, 1500); } catch (_) {}
   }
 }
 async function cycStartRenderBackend(packet) {
