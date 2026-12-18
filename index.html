@@ -18238,500 +18238,419 @@ if(document.readyState==='complete')setTimeout(init,300);else window.addEventLis
 </script>
 
 <script>
-/* ===== Add-on: FBX import (binary + ASCII, ZIP, textures, skeleton/skin) ===== */
+/* ===== Nova FBX importer v2 (rewritten from scratch): binary+ASCII FBX, Sketchfab ZIPs (nested), embedded/external textures, skeleton + skin weights ===== */
 (function(){
 'use strict';
 const TD=new TextDecoder('utf-8');
 const toast=m=>{try{showToast(m);}catch(e){console.log(m);}};
-
-const LB=[3,4,5,6,7,8,9,10,11,13,15,17,19,23,27,31,35,43,51,59,67,83,99,115,131,163,195,227,258],
-      LE=[0,0,0,0,0,0,0,0,1,1,1,1,2,2,2,2,3,3,3,3,4,4,4,4,5,5,5,5,0],
-      DB=[1,2,3,4,5,7,9,13,17,25,33,49,65,97,129,193,257,385,513,769,1025,1537,2049,3073,4097,6145,8193,12289,16385,24577],
-      DE=[0,0,0,0,1,1,2,2,3,3,4,4,5,5,6,6,7,7,8,8,9,9,10,10,11,11,12,12,13,13],
-      CO=[16,17,18,0,8,7,9,6,10,5,11,4,12,3,13,2,14,1,15];
-function huff(lens,n){const count=new Uint16Array(16),sym=new Uint16Array(n),offs=new Uint16Array(16);
-  for(let i=0;i<n;i++)count[lens[i]]++;count[0]=0;
-  for(let i=1;i<15;i++)offs[i+1]=offs[i]+count[i];
-  for(let i=0;i<n;i++)if(lens[i])sym[offs[lens[i]]++]=i;
-  return {count,sym};}
-function inflate(src,outLen,rawDeflate){
-  const out=new Uint8Array(outLen);let op=0,pos=rawDeflate?0:2,bb=0,bc=0;
-  const bits=n=>{if(!n)return 0;while(bc<n){bb|=(pos<src.length?src[pos]:0)<<bc;pos++;bc+=8;}const v=bb&((1<<n)-1);bb>>>=n;bc-=n;return v;};
-  const dec=h=>{let code=0,first=0,index=0;for(let l=1;l<=15;l++){code|=bits(1);const c=h.count[l];if(code-c<first)return h.sym[index+(code-first)];index+=c;first+=c;first<<=1;code<<=1;}throw new Error('FBX: corrupt compressed data');};
-  let fixedL=null,fixedD=null,last;
-  do{
-    last=bits(1);const type=bits(2);
-    if(type===0){bb=0;bc=0;const len=src[pos]|(src[pos+1]<<8);pos+=4;for(let i=0;i<len&&op<outLen;i++)out[op++]=src[pos++];}
-    else if(type===1||type===2){
-      let hl,hd;
-      if(type===1){if(!fixedL){const l=new Uint8Array(288);for(let i=0;i<144;i++)l[i]=8;for(let i=144;i<256;i++)l[i]=9;for(let i=256;i<280;i++)l[i]=7;for(let i=280;i<288;i++)l[i]=8;fixedL=huff(l,288);fixedD=huff(new Uint8Array(30).fill(5),30);}hl=fixedL;hd=fixedD;}
-      else{const nl=bits(5)+257,nd=bits(5)+1,nc=bits(4)+4;const lens=new Uint8Array(320);
-        for(let i=0;i<nc;i++)lens[CO[i]]=bits(3);
-        const cl=new Uint8Array(19);for(let i=0;i<19;i++)cl[i]=lens[i];const ch=huff(cl,19);
-        const all=new Uint8Array(nl+nd);let i=0;
-        while(i<nl+nd){const s=dec(ch);if(s<16)all[i++]=s;else{let rep,v=0;if(s===16){v=all[i-1];rep=3+bits(2);}else if(s===17)rep=3+bits(3);else rep=11+bits(7);while(rep--&&i<nl+nd)all[i++]=v;}}
-        hl=huff(all.subarray(0,nl),nl);hd=huff(all.subarray(nl),nd);}
-      for(;;){const s=dec(hl);
-        if(s<256){if(op<outLen)out[op++]=s;}
-        else if(s===256)break;
-        else{const si=s-257;const len=LB[si]+bits(LE[si]);const ds=dec(hd);const dist=DB[ds]+bits(DE[ds]);
-          for(let k=0;k<len;k++){if(op<outLen){out[op]=out[op-dist];op++;}}}}
-    } else throw new Error('FBX: bad deflate block');
-  }while(!last);
-  return out;
-}
-function unzip(buf){
-  const dv=new DataView(buf),u8=new Uint8Array(buf);let e=-1;
-  for(let i=u8.length-22;i>=Math.max(0,u8.length-70000);i--){if(dv.getUint32(i,true)===0x06054b50){e=i;break;}}
-  if(e<0)throw new Error('not a valid ZIP file');
-  const n=dv.getUint16(e+10,true);let p=dv.getUint32(e+16,true);const out=[];
-  for(let k=0;k<n;k++){
-    if(dv.getUint32(p,true)!==0x02014b50)break;
-    const method=dv.getUint16(p+10,true),cs=dv.getUint32(p+20,true),us=dv.getUint32(p+24,true),nl=dv.getUint16(p+28,true),el=dv.getUint16(p+30,true),cl=dv.getUint16(p+32,true),lo=dv.getUint32(p+42,true);
-    const name=TD.decode(u8.subarray(p+46,p+46+nl));p+=46+nl+el+cl;
-    if(name.endsWith('/')||/(^|\/)__MACOSX\//.test(name)||/(^|\/)\._/.test(name))continue;
-    if(cs===0xFFFFFFFF||us===0xFFFFFFFF)throw new Error('ZIP64 archives are not supported - re-zip with normal compression');
-    const ds=lo+30+dv.getUint16(lo+26,true)+dv.getUint16(lo+28,true);
-    out.push({name,async arrayBuffer(){let d;
-      if(method===0)d=u8.slice(ds,ds+us);else if(method===8)d=inflate(u8.subarray(ds,ds+cs),us,true);else throw new Error('unsupported ZIP compression');
-      return d.buffer.slice(d.byteOffset,d.byteOffset+d.byteLength);}});}
-  return out;}
-
-function parseBinary(buf){
-  const dv=new DataView(buf),u8=new Uint8Array(buf);const ver=dv.getUint32(23,true),big=ver>=7500;let p=27;
-  const rd64=o=>dv.getUint32(o+4,true)*4294967296+dv.getUint32(o,true);
-  const nm=s=>{const k=s.indexOf('\u0000\u0001');return k>=0?s.slice(0,k):s;};
-  function prop(){const t=String.fromCharCode(u8[p++]);let v;
-    switch(t){
-      case 'Y':v=dv.getInt16(p,true);p+=2;break;
-      case 'C':v=u8[p]!==0;p+=1;break;
-      case 'I':v=dv.getInt32(p,true);p+=4;break;
-      case 'F':v=dv.getFloat32(p,true);p+=4;break;
-      case 'D':v=dv.getFloat64(p,true);p+=8;break;
-      case 'L':{const b=dv.getBigInt64(p,true);const n=Number(b);v=Number.isSafeInteger(n)?n:b.toString();p+=8;break;}
-      case 'S':{const l=dv.getUint32(p,true);p+=4;v=nm(TD.decode(u8.subarray(p,p+l)));p+=l;break;}
-      case 'R':{const l=dv.getUint32(p,true);p+=4;v=u8.slice(p,p+l);p+=l;break;}
-      case 'f':case 'd':case 'i':case 'l':case 'b':{
-        const len=dv.getUint32(p,true),enc=dv.getUint32(p+4,true),cl=dv.getUint32(p+8,true);p+=12;
-        const es={f:4,d:8,i:4,l:8,b:1}[t];let raw;
-        if(enc){raw=inflate(u8.subarray(p,p+cl),len*es);p+=cl;}else{raw=u8.slice(p,p+len*es);p+=len*es;}
-        const ab=raw.buffer;
-        if(t==='f')v=new Float32Array(ab,raw.byteOffset,len);else if(t==='d')v=new Float64Array(ab,raw.byteOffset,len);
-        else if(t==='i')v=new Int32Array(ab,raw.byteOffset,len);else if(t==='b')v=raw;
-        else{const b=new BigInt64Array(ab,raw.byteOffset,len);v=Array.from(b,x=>Number(x));}
-        break;}
-      default:throw new Error('FBX: unknown property type '+t);}
-    return v;}
-  function node(){let end,np,pl,nl;
-    if(big){end=rd64(p);np=rd64(p+8);pl=rd64(p+16);nl=u8[p+24];p+=25;}else{end=dv.getUint32(p,true);np=dv.getUint32(p+4,true);pl=dv.getUint32(p+8,true);nl=u8[p+12];p+=13;}
-    if(end===0)return null;
-    const name=TD.decode(u8.subarray(p,p+nl));p+=nl;const pend=p+pl;const props=[];
-    for(let i=0;i<np;i++)props.push(prop());p=pend;
-    const children=[];while(p<end){const c=node();if(!c)break;children.push(c);}
-    p=end;return {name,props,children};}
-  const roots=[];const hdr=big?25:13;
-  while(p+hdr<=u8.length){const n=node();if(!n)break;roots.push(n);}
-  return {version:ver,children:roots};
-}
-function parseAscii(text){
-  let i=0;const n=text.length;
-  const ws=()=>{for(;;){while(i<n&&text.charCodeAt(i)<=32)i++;if(text[i]===';'){while(i<n&&text[i]!=='\n')i++;}else break;}};
-  const nameRe=/[^\s:{}",*]+(?=\s*:)/y;
-  function value(){const c=text[i];
-    if(c==='"'){let j=i+1;while(j<n&&text[j]!=='"')j++;const s=text.slice(i+1,j);i=j+1;return s;}
-    if(c==='*'){i++;let j=i;while(j<n&&/\d/.test(text[j]))j++;i=j;return {__arr:true};}
-    let j=i;while(j<n){const cc=text.charCodeAt(j);if(cc===44||cc<=32||cc===123||cc===125)break;j++;}const t=text.slice(i,j);i=j;
-    if(/^[-+]?(\d|\.\d)/.test(t)){const v=Number(t);if(!isNaN(v))return v;}return t;}
-  function nodes(list){
-    for(;;){ws();if(i>=n)return;if(text[i]==='}'){i++;return;}
-      nameRe.lastIndex=i;const m=nameRe.exec(text);if(!m){i++;continue;}
-      const name=m[0];i=nameRe.lastIndex;ws();if(text[i]===':')i++;
-      const props=[];const children=[];
-      for(;;){while(i<n&&(text[i]===' '||text[i]==='\t'||text[i]==='\r'))i++;
-        const c=text[i];if(c==='{'||c==='\n'||i>=n||c==='}')break;
-        if(c===','){i++;ws();continue;}
-        props.push(value());}
-      if(text[i]==='{'){i++;nodes(children);}
-      const nd={name,props,children};
-      if(props.length&&props[0]&&props[0].__arr){const a=children.find(c=>c.name==='a');nd.props=[a?Float64Array.from(a.props.map(Number)):new Float64Array(0)];nd.children=[];}
-      list.push(nd);}}
-  const roots=[];nodes(roots);return {version:0,children:roots};
-}
-const I4=()=>new Float64Array([1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]);
-function mul(a,b){const o=new Float64Array(16);for(let c=0;c<4;c++)for(let r=0;r<4;r++){let s=0;for(let k=0;k<4;k++)s+=a[k*4+r]*b[c*4+k];o[c*4+r]=s;}return o;}
-const inv=m=>window.BS&&BS.minv?BS.minv(m):I4();
-const rad=d=>d*Math.PI/180;
-function rotAxis(ax,deg){const c=Math.cos(rad(deg)),s=Math.sin(rad(deg));const m=I4();
-  if(ax==='X'){m[5]=c;m[6]=s;m[9]=-s;m[10]=c;}else if(ax==='Y'){m[0]=c;m[2]=-s;m[8]=s;m[10]=c;}else{m[0]=c;m[1]=s;m[4]=-s;m[5]=c;}return m;}
-const ORD=['XYZ','XZY','YZX','YXZ','ZXY','ZYX','XYZ'];
-function euler(r,order){const a=order.split('');const g=ax=>r[['X','Y','Z'].indexOf(ax)];return mul(rotAxis(a[2],g(a[2])),mul(rotAxis(a[1],g(a[1])),rotAxis(a[0],g(a[0]))));}
-const trans=t=>{const m=I4();m[12]=t[0];m[13]=t[1];m[14]=t[2];return m;};
-const scal=s=>{const m=I4();m[0]=s[0];m[5]=s[1];m[10]=s[2];return m;};
-const transposeRot=m=>{const o=I4();for(let r=0;r<3;r++)for(let c=0;c<3;c++)o[c*4+r]=m[r*4+c];return o;};
-const det3=m=>m[0]*(m[5]*m[10]-m[6]*m[9])-m[4]*(m[1]*m[10]-m[2]*m[9])+m[8]*(m[1]*m[6]-m[2]*m[5]);
-const kid=(n,name)=>n.children.find(c=>c.name===name);
-const kids=(n,name)=>n.children.filter(c=>c.name===name);
-const clean=s=>typeof s==='string'?(s.indexOf('::')>=0?s.split('::').pop():s):String(s);
-function props70(n){const o={};const p=n&&kid(n,'Properties70');if(!p)return o;p.children.forEach(P=>{if(P.name==='P'&&P.props.length>=5)o[P.props[0]]=P.props.slice(4);});return o;}
+const tick=()=>new Promise(r=>setTimeout(r,0));
 const baseName=f=>String(f||'').split(/[\\/]/).pop();
 const stem=f=>baseName(f).replace(/\.[^.]*$/,'').toLowerCase();
 const normN=s=>stem(s).replace(/[^a-z0-9]/g,'');
-function readScene(doc){
-  const objsN=kid(doc,'Objects');if(!objsN)throw new Error('FBX has no Objects section');
-  const O=new Map();
-  objsN.children.forEach(n=>{const id=n.props[0];if(id===undefined)return;
-    O.set(id,{id,type:n.name,name:clean(n.props[1]),sub:n.props[2],node:n,P:props70(n)});});
-  const out=new Map(),inn=new Map();const cn=kid(doc,'Connections');
-  if(cn)cn.children.forEach(c=>{if(c.name!=='C')return;const [kind,a,b,prop]=c.props;
-    const e={kind,child:a,parent:b,prop:prop};
-    if(!out.has(a))out.set(a,[]);out.get(a).push(e);if(!inn.has(b))inn.set(b,[]);inn.get(b).push(e);});
-  const gs=kid(doc,'GlobalSettings');const G=gs?props70(gs):{};
-  return {O,out,inn,G};
-}
+const IMG=/\.(png|jpe?g|webp|gif|bmp|tga|dds|tiff?)$/i;
+const I4=()=>new Float64Array([1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]);
+function mul(a,b){const o=new Float64Array(16);for(let c=0;c<4;c++)for(let r=0;r<4;r++){let s=0;for(let k=0;k<4;k++)s+=a[k*4+r]*b[c*4+k];o[c*4+r]=s;}return o;}
+function inv4(m){const a=m,o=new Float64Array(16);
+  const b00=a[0]*a[5]-a[1]*a[4],b01=a[0]*a[6]-a[2]*a[4],b02=a[0]*a[7]-a[3]*a[4],b03=a[1]*a[6]-a[2]*a[5],b04=a[1]*a[7]-a[3]*a[5],b05=a[2]*a[7]-a[3]*a[6],
+        b06=a[8]*a[13]-a[9]*a[12],b07=a[8]*a[14]-a[10]*a[12],b08=a[8]*a[15]-a[11]*a[12],b09=a[9]*a[14]-a[10]*a[13],b10=a[9]*a[15]-a[11]*a[13],b11=a[10]*a[15]-a[11]*a[14];
+  let d=b00*b11-b01*b10+b02*b09+b03*b08-b04*b07+b05*b06;if(!d)return I4();d=1/d;
+  o[0]=(a[5]*b11-a[6]*b10+a[7]*b09)*d;o[1]=(a[2]*b10-a[1]*b11-a[3]*b09)*d;o[2]=(a[13]*b05-a[14]*b04+a[15]*b03)*d;o[3]=(a[10]*b04-a[9]*b05-a[11]*b03)*d;
+  o[4]=(a[6]*b08-a[4]*b11-a[7]*b07)*d;o[5]=(a[0]*b11-a[2]*b08+a[3]*b07)*d;o[6]=(a[14]*b02-a[12]*b05-a[15]*b01)*d;o[7]=(a[8]*b05-a[10]*b02+a[11]*b01)*d;
+  o[8]=(a[4]*b10-a[5]*b08+a[7]*b06)*d;o[9]=(a[1]*b08-a[0]*b10-a[3]*b06)*d;o[10]=(a[12]*b04-a[13]*b02+a[15]*b00)*d;o[11]=(a[9]*b02-a[8]*b04-a[11]*b00)*d;
+  o[12]=(a[5]*b07-a[4]*b09-a[6]*b06)*d;o[13]=(a[0]*b09-a[1]*b07+a[2]*b06)*d;o[14]=(a[13]*b01-a[12]*b03-a[14]*b00)*d;o[15]=(a[8]*b03-a[9]*b01+a[10]*b00)*d;return o;}
+const trans=t=>{const m=I4();m[12]=t[0];m[13]=t[1];m[14]=t[2];return m;};
+const scal=s=>{const m=I4();m[0]=s[0];m[5]=s[1];m[10]=s[2];return m;};
+function rotAx(ax,deg){const a=deg*Math.PI/180,c=Math.cos(a),s=Math.sin(a),m=I4();
+  if(ax==='X'){m[5]=c;m[6]=s;m[9]=-s;m[10]=c;}else if(ax==='Y'){m[0]=c;m[2]=-s;m[8]=s;m[10]=c;}else{m[0]=c;m[1]=s;m[4]=-s;m[5]=c;}return m;}
+const ORD=['XYZ','XZY','YZX','YXZ','ZXY','ZYX'];
+function euler(r,order){let M=I4();for(let i=0;i<3;i++){const ch=order[i];M=mul(rotAx(ch,r['XYZ'.indexOf(ch)]),M);}return M;}
+function transposeRot(m){const o=new Float64Array(m);o[1]=m[4];o[4]=m[1];o[2]=m[8];o[8]=m[2];o[6]=m[9];o[9]=m[6];return o;}
+const det3=M=>M[0]*(M[5]*M[10]-M[6]*M[9])-M[4]*(M[1]*M[10]-M[2]*M[9])+M[8]*(M[1]*M[6]-M[2]*M[5]);
+const ptM=(M,p)=>[M[0]*p[0]+M[4]*p[1]+M[8]*p[2]+M[12],M[1]*p[0]+M[5]*p[1]+M[9]*p[2]+M[13],M[2]*p[0]+M[6]*p[1]+M[10]*p[2]+M[14]];
 
-async function importFBX(buf,fname,extra){
-  const u8=new Uint8Array(buf,0,Math.min(20,buf.byteLength));
-  const bin=TD.decode(u8).startsWith('Kaydara FBX Binary');
-  const doc=bin?parseBinary(buf):parseAscii(TD.decode(buf));
-  {const hv=kid(doc,'FBXHeaderExtension');const fv=hv&&kid(hv,'FBXVersion')?kid(hv,'FBXVersion').props[0]:doc.version;if(fv&&fv<7000)throw new Error('FBX version '+fv+' is too old - re-export as FBX 7.4 or newer');}
-  const S=readScene(doc);const {O,out,inn,G}=S;
-  const rep={meshes:0,tris:0,bones:0,texOK:0,texMissing:[],texBad:[],noUV:0,noWeights:0,skinnedMeshes:0,warnings:[],texList:[],guessed:[],autoBound:0};
+function mkFile(name,bytes){return {name,size:bytes.length,bytes,arrayBuffer:async()=>bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength)};}
+async function fromAny(f){if(f&&f.bytes)return f;return mkFile(f.name,new Uint8Array(await f.arrayBuffer()));}
+async function inflate(u8,raw){
+  if(typeof DecompressionStream==='undefined')throw new Error('This browser has no DecompressionStream - use a current Chrome, Edge or Firefox');
+  const st=new Blob([u8]).stream().pipeThrough(new DecompressionStream(raw?'deflate-raw':'deflate'));
+  return new Uint8Array(await new Response(st).arrayBuffer());}
+async function readZip(u8,depth,warn){
+  const dv=new DataView(u8.buffer,u8.byteOffset,u8.byteLength);let e=-1;
+  for(let i=u8.length-22;i>=Math.max(0,u8.length-66000);i--){if(dv.getUint32(i,true)===0x06054b50){e=i;break;}}
+  if(e<0)throw new Error('not a valid ZIP file');
+  let n=dv.getUint16(e+10,true),p=dv.getUint32(e+16,true);
+  if((n===0xFFFF||p===0xFFFFFFFF)&&e>=20&&dv.getUint32(e-20,true)===0x07064b50){const z=Number(dv.getBigUint64(e-12,true));
+    if(dv.getUint32(z,true)===0x06064b50){n=Number(dv.getBigUint64(z+32,true));p=Number(dv.getBigUint64(z+48,true));}}
+  const out=[];
+  for(let k=0;k<n;k++){
+    if(dv.getUint32(p,true)!==0x02014b50)break;
+    const method=dv.getUint16(p+10,true);let cs=dv.getUint32(p+20,true),us=dv.getUint32(p+24,true);
+    const nl=dv.getUint16(p+28,true),el=dv.getUint16(p+30,true),cl=dv.getUint16(p+32,true);let lo=dv.getUint32(p+42,true);
+    const name=TD.decode(u8.subarray(p+46,p+46+nl)).replace(/\\/g,'/');
+    if(cs===0xFFFFFFFF||us===0xFFFFFFFF||lo===0xFFFFFFFF){let q=p+46+nl;const end=q+el;
+      while(q+4<=end){const id=dv.getUint16(q,true),sz=dv.getUint16(q+2,true);
+        if(id===1){let r=q+4;if(us===0xFFFFFFFF){us=Number(dv.getBigUint64(r,true));r+=8;}if(cs===0xFFFFFFFF){cs=Number(dv.getBigUint64(r,true));r+=8;}if(lo===0xFFFFFFFF){lo=Number(dv.getBigUint64(r,true));}}
+        q+=4+sz;}}
+    p+=46+nl+el+cl;
+    if(name.endsWith('/')||/(^|\/)__MACOSX\//.test(name)||/(^|\/)\.DS_Store$/.test(name))continue;
+    try{
+      const lnl=dv.getUint16(lo+26,true),lel=dv.getUint16(lo+28,true),ds=lo+30+lnl+lel,raw=u8.subarray(ds,ds+cs);
+      let bytes;if(method===0)bytes=raw.slice();else if(method===8)bytes=await inflate(raw,true);else{warn.push(name+': unsupported ZIP method '+method);continue;}
+      if(/\.zip$/i.test(name)&&depth<4){try{const inner=await readZip(bytes,depth+1,warn);out.push(...inner);continue;}catch(err){warn.push(name+': '+err.message);}}
+      out.push(mkFile(name,bytes));
+    }catch(err){warn.push(name+': '+err.message);}
+    if(k%20===19)await tick();
+  }
+  return out;}
+
+const clean=s=>{s=String(s);const i=s.indexOf('\u0000\u0001');return i>=0?s.slice(0,i):s;};
+async function parseBinary(u8){
+  const dv=new DataView(u8.buffer,u8.byteOffset,u8.byteLength);
+  const version=dv.getUint32(23,true),big=version>=7500,hs=big?25:13;const jobs=[];let pos=27;
+  const mk=(t,b,len)=>{const ab=b.buffer.slice(b.byteOffset,b.byteOffset+b.byteLength);
+    if(t==='f')return new Float32Array(ab,0,len);if(t==='d')return new Float64Array(ab,0,len);if(t==='i')return new Int32Array(ab,0,len);
+    if(t==='l')return Array.from(new BigInt64Array(ab,0,len),Number);return new Uint8Array(ab,0,len);};
+  const SZ={f:4,d:8,i:4,l:8,b:1};
+  function readNode(at){
+    let end,np,pl,nl;
+    if(big){end=Number(dv.getBigUint64(at,true));np=Number(dv.getBigUint64(at+8,true));pl=Number(dv.getBigUint64(at+16,true));nl=dv.getUint8(at+24);}
+    else{end=dv.getUint32(at,true);np=dv.getUint32(at+4,true);pl=dv.getUint32(at+8,true);nl=dv.getUint8(at+12);}
+    if(end===0){pos=at+hs;return null;}
+    const name=TD.decode(u8.subarray(at+hs,at+hs+nl));let p=at+hs+nl;const props=[];
+    for(let i=0;i<np;i++){
+      const t=String.fromCharCode(u8[p]);p++;
+      switch(t){
+        case 'Y':props.push(dv.getInt16(p,true));p+=2;break;
+        case 'C':props.push(dv.getUint8(p)!==0);p+=1;break;
+        case 'I':props.push(dv.getInt32(p,true));p+=4;break;
+        case 'F':props.push(dv.getFloat32(p,true));p+=4;break;
+        case 'D':props.push(dv.getFloat64(p,true));p+=8;break;
+        case 'L':{const v=dv.getBigInt64(p,true);props.push(v>=-9007199254740991n&&v<=9007199254740991n?Number(v):v.toString());p+=8;break;}
+        case 'S':{const l=dv.getUint32(p,true);props.push(clean(TD.decode(u8.subarray(p+4,p+4+l))));p+=4+l;break;}
+        case 'R':{const l=dv.getUint32(p,true);props.push(u8.slice(p+4,p+4+l));p+=4+l;break;}
+        case 'f':case 'd':case 'i':case 'l':case 'b':{
+          const len=dv.getUint32(p,true),enc=dv.getUint32(p+4,true),cl=dv.getUint32(p+8,true);p+=12;
+          if(enc===0){props.push(mk(t,u8.subarray(p,p+len*SZ[t]),len));p+=len*SZ[t];}
+          else{const idx=props.length;props.push(null);const sub=u8.subarray(p,p+cl);jobs.push(inflate(sub,false).then(b=>{props[idx]=mk(t,b,len);}));p+=cl;}
+          break;}
+        default:throw new Error('FBX: unknown property type "'+t+'" at byte '+p);
+      }}
+    const node={name,props,children:[]};
+    let c=at+hs+nl+pl;
+    while(c<end){const ch=readNode(c);c=pos;if(ch)node.children.push(ch);else break;}
+    pos=end;return node;}
+  const root=[];
+  while(pos+hs<=u8.length){const n=readNode(pos);if(!n)break;root.push(n);}
+  await Promise.all(jobs);
+  return {version,children:root};}
+function parseAscii(text){
+  const m=/FBX\s+(\d+)\.(\d+)\.(\d+)/.exec(text.slice(0,300));const version=m?(+m[1])*1000+(+m[2])*100+(+m[3]):0;
+  const root={children:[]},stack=[];let cur=root;const lines=text.split(/\r?\n/);
+  const tok=rest=>{const out=[];const re=/"((?:[^"\\]|\\.)*)"|([^,\s][^,]*)/g;let mm;
+    while((mm=re.exec(rest))){if(mm[1]!==undefined)out.push(mm[1]);else{const t=mm[2].trim();out.push(/^-?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?$/.test(t)?(Math.abs(+t)<=9007199254740991?+t:t):t);}}return out;};
+  for(let li=0;li<lines.length;li++){
+    const ln=lines[li].trim();if(!ln||ln[0]===';')continue;
+    if(ln==='}'){cur=stack.pop()||root;continue;}
+    const ci=ln.indexOf(':');if(ci<0)continue;
+    const name=ln.slice(0,ci).trim();let rest=ln.slice(ci+1).trim();let opens=false;
+    if(rest.endsWith('{')){opens=true;rest=rest.slice(0,-1).trim();}
+    const node={name,props:[],children:[]};
+    if(opens&&/^\*\d+$/.test(rest)){
+      const buf=[];for(li++;li<lines.length;li++){const t=lines[li].trim();if(t==='}')break;buf.push(t);}
+      const body=buf.join('').replace(/^a:\s*/,'');const parts=body.split(',').filter(x=>x.trim()!=='');
+      const arr=new Float64Array(parts.length);for(let i=0;i<parts.length;i++)arr[i]=parseFloat(parts[i]);
+      node.props=[arr];cur.children.push(node);continue;}
+    node.props=tok(rest);cur.children.push(node);
+    if(opens){stack.push(cur);cur=node;}}
+  return {version,children:root.children};}
+const kid=(n,name)=>n&&n.children.find(c=>c.name===name);
+const kidsOf=(n,name)=>n?n.children.filter(c=>c.name===name):[];
+function props70(node){const P={};const p7=kid(node,'Properties70');if(!p7)return P;p7.children.forEach(c=>{if(c.name==='P')P[c.props[0]]=c.props.slice(4);});return P;}
+function readScene(doc){
+  const O=new Map();const objs=doc.children.find(c=>c.name==='Objects');
+  if(!objs)throw new Error('FBX has no Objects section');
+  objs.children.forEach(n=>{const id=String(n.props[0]);O.set(id,{id,type:n.name,name:String(n.props[1]===undefined?'':n.props[1]).replace(/^\w+::/,''),sub:String(n.props[2]===undefined?'':n.props[2]),node:n,P:props70(n)});});
+  const kids=new Map(),pars=new Map();const cn=doc.children.find(c=>c.name==='Connections');
+  if(cn)cn.children.forEach(c=>{if(c.name!=='C')return;const [kind,a,b,prop]=c.props;const ch=String(a),pa=String(b);
+    if(!kids.has(pa))kids.set(pa,[]);kids.get(pa).push({id:ch,kind,prop});if(!pars.has(ch))pars.set(ch,[]);pars.get(ch).push({id:pa,kind,prop});});
+  const gs=doc.children.find(c=>c.name==='GlobalSettings');
+  return {O,kids,pars,G:gs?props70(gs):{}};}
+
+const sniff=b=>{if(b[0]===0x89&&b[1]===0x50)return 'image/png';if(b[0]===0xFF&&b[1]===0xD8)return 'image/jpeg';if(b[0]===0x52&&b[1]===0x49&&b[8]===0x57)return 'image/webp';
+  if(b[0]===0x47&&b[1]===0x49)return 'image/gif';if(b[0]===0x42&&b[1]===0x4D)return 'image/bmp';if(b[0]===0x44&&b[1]===0x44&&b[2]===0x53)return 'dds';
+  if((b[0]===0x49&&b[1]===0x49&&b[2]===0x2A)||(b[0]===0x4D&&b[1]===0x4D&&b[3]===0x2A))return 'tiff';return null;};
+const toDataURL=blob=>new Promise((res,rej)=>{const fr=new FileReader();fr.onload=()=>res(fr.result);fr.onerror=()=>rej(new Error('could not read image'));fr.readAsDataURL(blob);});
+function tgaURL(b){
+  const idl=b[0],cm=b[1],ty=b[2],w=b[12]|(b[13]<<8),h=b[14]|(b[15]<<8),bpp=b[16],desc=b[17];
+  if(!(ty===2||ty===3||ty===10||ty===11)||!w||!h)throw new Error('unsupported TGA');
+  const Bp=bpp>>3;let p=18+idl+(cm?((b[5]|(b[6]<<8))*((b[7]+7)>>3)):0);
+  const px=new Uint8ClampedArray(w*h*4),rle=ty>=9,top=(desc&0x20)!==0;
+  const put=(i,o)=>{const y=Math.floor(i/w),x=i%w,row=top?y:h-1-y,q=(row*w+x)*4;let r,g,bl,a=255;
+    if(Bp===4){bl=b[o];g=b[o+1];r=b[o+2];a=b[o+3];}else if(Bp===3){bl=b[o];g=b[o+1];r=b[o+2];}else{r=g=bl=b[o];}
+    px[q]=r;px[q+1]=g;px[q+2]=bl;px[q+3]=a;};
+  let i=0;const tot=w*h;
+  if(!rle){while(i<tot&&p+Bp<=b.length){put(i++,p);p+=Bp;}}
+  else{while(i<tot&&p<b.length){const hd=b[p++],n=(hd&127)+1;if(hd&128){for(let k=0;k<n&&i<tot;k++)put(i++,p);p+=Bp;}else{for(let k=0;k<n&&i<tot;k++){put(i++,p);p+=Bp;}}}}
+  const cv=document.createElement('canvas');cv.width=w;cv.height=h;cv.getContext('2d').putImageData(new ImageData(px,w,h),0,0);return cv.toDataURL('image/png');}
+async function toURL(src){
+  const bytes=src.bytes||new Uint8Array(await src.file.arrayBuffer());const mime=sniff(bytes);
+  if(!mime&&/\.tga$/i.test(src.name||''))return tgaURL(bytes);
+  if(mime==='dds'||mime==='tiff')throw new Error((mime==='dds'?'DDS':'TIFF')+' cannot be decoded by browsers - convert it to PNG/JPG');
+  if(!mime&&!/\.(png|jpe?g|webp|gif|bmp)$/i.test(src.name||'')){try{return tgaURL(bytes);}catch(e){}}
+  return toDataURL(new Blob([bytes],{type:mime||'image/png'}));}
+function setWrap(obj,w,h){try{const p2=(w&(w-1))===0&&(h&(h-1))===0;const w2=(typeof WebGL2RenderingContext!=='undefined'&&gl instanceof WebGL2RenderingContext);
+  if(p2||w2){gl.bindTexture(gl.TEXTURE_2D,obj.texture);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.REPEAT);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.REPEAT);}}catch(e){}}
+async function assignTo(obj,src){
+  const url=await toURL(src);
+  await new Promise((res,rej)=>{const img=new Image();
+    img.onload=()=>{try{applyTextureToObjectFromImage(obj,img,url);setWrap(obj,img.width,img.height);try{setShadingMode('MATERIAL');}catch(e){}
+      obj.colorHex='#ffffff';try{obj.colorRgb=hexToRgb('#ffffff');}catch(e){}state.needsRender=true;res();}catch(e){rej(e);}};
+    img.onerror=()=>rej(new Error('browser could not decode image'));img.src=url;});}
+
+const BAD=/normal|_n\b|bump|spec|emis|ambient|occl|_ao\b|rough|metal|opac|alpha|displac|height|gloss|orm|mask/i;
+const GOOD=/base.?colou?r|diffuse|albedo|colou?r|_d\b|_bc\b|_col\b/i;
+const EXC=/normal|bump|spec|emis|ambient|occl|\bao\b|rough|metal|opac|transp|displac|reflect|shin|height|gloss|mask/i;
+const INC=/diffuse|base.?colou?r|colou?r.?map|albedo|^color$|^tex_color|^diffusecolor$/i;
+const pending=[];window.__fbxPending=pending;
+async function importFBX(bytes,fname,extra){
+  const warnings=[];const rep={meshes:0,tris:0,bones:0,texOK:0,texMissing:[],texBad:[],noUV:0,skinnedMeshes:0,warnings,texList:[],guessed:[],format:''};
+  toast('Parsing '+fname+'.fbx ('+(bytes.length/1048576).toFixed(1)+' MB)...');await tick();
+  const bin=TD.decode(bytes.subarray(0,18))==='Kaydara FBX Binary';rep.format=bin?'binary':'ASCII';
+  const doc=bin?await parseBinary(bytes):parseAscii(TD.decode(bytes));
+  if(doc.version&&doc.version<7000)throw new Error('FBX version '+doc.version+' is too old - re-export as FBX 7.4 or newer');
+  const {O,kids,pars,G}=readScene(doc);
   const upAx=G.UpAxis?G.UpAxis[0]:1;
   const C=(upAx===2)?I4():new Float64Array([1,0,0,0, 0,0,1,0, 0,-1,0,0, 0,0,0,1]);
-  const models=[...O.values()].filter(o=>o.type==='Model');
-  const parentOf=id=>{const e=(out.get(id)||[]).find(x=>x.kind==='OO'&&O.has(x.parent)&&O.get(x.parent).type==='Model');return e?e.parent:null;};
-  const localCache=new Map(),globCache=new Map();
-  function local(id){if(localCache.has(id))return localCache.get(id);const P=O.get(id).P;
-    const g=(k,d)=>P[k]?P[k].slice(0,3):d;
-    const T=g('Lcl Translation',[0,0,0]),R=g('Lcl Rotation',[0,0,0]),Sc=g('Lcl Scaling',[1,1,1]);
-    const pre=g('PreRotation',[0,0,0]),post=g('PostRotation',[0,0,0]);
+  const objs=[...O.values()];const models=objs.filter(o=>o.type==='Model');
+  const isModel=id=>O.has(id)&&O.get(id).type==='Model';
+  const parentOf=id=>{const e=(pars.get(id)||[]).find(x=>x.kind==='OO'&&isModel(x.id));return e?e.id:null;};
+  const childrenOfType=(id,type,sub)=>(kids.get(id)||[]).filter(x=>O.has(x.id)&&O.get(x.id).type===type&&(!sub||O.get(x.id).sub===sub));
+  const lc=new Map(),gc=new Map();
+  function local(id){if(lc.has(id))return lc.get(id);const P=O.get(id).P;const g=(k,d)=>P[k]?P[k].slice(0,3).map(Number):d;
+    const T=g('Lcl Translation',[0,0,0]),R=g('Lcl Rotation',[0,0,0]),S=g('Lcl Scaling',[1,1,1]),pre=g('PreRotation',[0,0,0]),post=g('PostRotation',[0,0,0]);
     const rp=g('RotationPivot',[0,0,0]),ro=g('RotationOffset',[0,0,0]),sp=g('ScalingPivot',[0,0,0]),so=g('ScalingOffset',[0,0,0]);
-    const order=ORD[P.RotationOrder?P.RotationOrder[0]:0]||'XYZ';
-    const neg=v=>[-v[0],-v[1],-v[2]];
-    let M=trans(T);M=mul(M,trans(ro));M=mul(M,trans(rp));M=mul(M,euler(pre,'XYZ'));M=mul(M,euler(R,order));
-    M=mul(M,transposeRot(euler(post,'XYZ')));M=mul(M,trans(neg(rp)));M=mul(M,trans(so));M=mul(M,trans(sp));M=mul(M,scal(Sc));M=mul(M,trans(neg(sp)));
-    localCache.set(id,M);return M;}
-  function glob(id,depth){if(globCache.has(id))return globCache.get(id);const p=parentOf(id);
-    const M=(p!==null&&(depth||0)<512)?mul(glob(p,(depth||0)+1),local(id)):local(id);globCache.set(id,M);return M;}
-  function geomM(P){const g=(k,d)=>P[k]?P[k].slice(0,3):d;
-    return mul(trans(g('GeometricTranslation',[0,0,0])),mul(euler(g('GeometricRotation',[0,0,0]),'XYZ'),scal(g('GeometricScaling',[1,1,1]))));}
-  const clusters=[...O.values()].filter(o=>o.type==='Deformer'&&o.sub==='Cluster');
-  const clusterBone=new Map();
-  clusters.forEach(c=>{const e=(inn.get(c.id)||[]).find(x=>x.kind==='OO'&&O.has(x.child)&&O.get(x.child).type==='Model');if(e)clusterBone.set(c.id,e.child);});
+    const order=ORD[P.RotationOrder?P.RotationOrder[0]:0]||'XYZ';const neg=v=>[-v[0],-v[1],-v[2]];
+    let M=trans(T);M=mul(M,trans(ro));M=mul(M,trans(rp));M=mul(M,euler(pre,'XYZ'));M=mul(M,euler(R,order));M=mul(M,transposeRot(euler(post,'XYZ')));
+    M=mul(M,trans(neg(rp)));M=mul(M,trans(so));M=mul(M,trans(sp));M=mul(M,scal(S));M=mul(M,trans(neg(sp)));lc.set(id,M);return M;}
+  function glob(id,d){if(gc.has(id))return gc.get(id);const p=parentOf(id);const M=(p!==null&&(d||0)<512)?mul(glob(p,(d||0)+1),local(id)):local(id);gc.set(id,M);return M;}
+  const geomM=P=>{const g=(k,d)=>P[k]?P[k].slice(0,3).map(Number):d;return mul(trans(g('GeometricTranslation',[0,0,0])),mul(euler(g('GeometricRotation',[0,0,0]),'XYZ'),scal(g('GeometricScaling',[1,1,1]))));};
+
+  const clusters=objs.filter(o=>o.type==='Deformer'&&o.sub==='Cluster');
+  const clusterBone=new Map();clusters.forEach(c=>{const e=(kids.get(c.id)||[]).find(x=>isModel(x.id));if(e)clusterBone.set(c.id,e.id);});
   const boneSet=new Set(clusterBone.values());
-  models.forEach(m=>{if(m.sub==='LimbNode'||m.sub==='Limb'||m.sub==='Root')boneSet.add(m.id);});
-  const attrSub=m=>{const e=(inn.get(m.id)||[]).map(x=>O.get(x.child)).find(o=>o&&o.type==='NodeAttribute');return e?String(e.sub||''):'';};
-  models.forEach(m=>{if(m.sub==='Mesh'||m.sub==='Camera'||m.sub==='Light')return;
-    if(/Limb|Skeleton|Root/i.test(attrSub(m)))boneSet.add(m.id);
-    else if(m.sub==='Null'&&/mixamorig|^bip\d*|bone|joint|(^|[_:. ])jnt|skel/i.test(m.name))boneSet.add(m.id);});
-  [...boneSet].forEach(id=>{let p=parentOf(id),g=0;while(p!==null&&g++<64){const m=O.get(p);if(!m||m.sub==='Mesh'||m.sub==='Camera'||m.sub==='Light')break;boneSet.add(p);p=parentOf(p);}});
+  const nodeAttrSub=m=>{const e=(kids.get(m.id)||[]).map(x=>O.get(x.id)).find(o=>o&&o.type==='NodeAttribute');return e?e.sub:'';};
+  models.forEach(m=>{if(m.sub==='LimbNode'||m.sub==='Limb'||m.sub==='Root')boneSet.add(m.id);
+    else if(m.sub!=='Mesh'&&m.sub!=='Camera'&&m.sub!=='Light'&&/Limb|Skeleton|Root/i.test(nodeAttrSub(m)))boneSet.add(m.id);});
+  [...boneSet].forEach(id=>{let p=parentOf(id),g=0;while(p!==null&&g++<128){const m=O.get(p);if(!m||m.sub==='Mesh'||m.sub==='Camera'||m.sub==='Light')break;boneSet.add(p);p=parentOf(p);}});
   const depthOf=id=>{let d=0,p=parentOf(id);while(p!==null&&d<512){d++;p=parentOf(p);}return d;};
-  const boneIds=[...boneSet].sort((a,b)=>depthOf(a)-depthOf(b));
-  const boneIdx=new Map();boneIds.forEach((id,i)=>boneIdx.set(id,i));
-  const tl=new Map();
-  clusters.forEach(c=>{const b=clusterBone.get(c.id);const t=kid(c.node,'TransformLink');if(b!==undefined&&t&&t.props[0]&&t.props[0].length===16&&!tl.has(b))tl.set(b,Float64Array.from(t.props[0]));});
+  const boneIds=[...boneSet].sort((a,b)=>depthOf(a)-depthOf(b));const boneIdx=new Map();boneIds.forEach((id,i)=>boneIdx.set(id,i));
+  const tl=new Map();clusters.forEach(c=>{const b=clusterBone.get(c.id),t=kid(c.node,'TransformLink');if(b!==undefined&&t&&t.props[0]&&t.props[0].length===16&&!tl.has(b))tl.set(b,Float64Array.from(t.props[0]));});
   const bindCache=new Map();
-  function bindG(id){if(bindCache.has(id))return bindCache.get(id);let M;
-    if(tl.has(id))M=tl.get(id);else{const p=parentOf(id);M=(p!==null&&boneSet.has(p))?mul(bindG(p),local(id)):glob(id);}
-    bindCache.set(id,M);return M;}
+  function bindG(id){if(bindCache.has(id))return bindCache.get(id);let M;if(tl.has(id))M=tl.get(id);else{const p=parentOf(id);M=(p!==null&&boneSet.has(p))?mul(bindG(p),local(id)):glob(id);}bindCache.set(id,M);return M;}
+
   const meshes=[];
   models.filter(m=>m.sub==='Mesh').forEach(m=>{
-    const ge=(inn.get(m.id)||[]).find(x=>x.kind==='OO'&&O.has(x.child)&&O.get(x.child).type==='Geometry'&&O.get(x.child).sub==='Mesh');
-    if(!ge)return;
-    const mats=(inn.get(m.id)||[]).filter(x=>x.kind==='OO'&&O.has(x.child)&&O.get(x.child).type==='Material').map(x=>x.child);
-    meshes.push({model:m,geo:O.get(ge.child),mats});});
+    const ge=(kids.get(m.id)||[]).find(x=>O.has(x.id)&&O.get(x.id).type==='Geometry'&&O.get(x.id).sub==='Mesh');if(!ge)return;
+    const mats=(kids.get(m.id)||[]).filter(x=>O.has(x.id)&&O.get(x.id).type==='Material').map(x=>x.id);
+    const geo=O.get(ge.id);const skin=childrenOfType(geo.id,'Deformer','Skin')[0];
+    const cl=skin?childrenOfType(skin.id,'Deformer','Cluster').map(x=>x.id).filter(id=>clusterBone.has(id)):[];
+    let Mbind=null;for(const cid of cl){const t=kid(O.get(cid).node,'Transform');if(t&&t.props[0]&&t.props[0].length===16){Mbind=Float64Array.from(t.props[0]);break;}}
+    meshes.push({model:m,geo,mats,cl,Mbind});});
   if(!meshes.length)throw new Error('No mesh geometry found in this FBX');
-
-  let meshOpt=0,boneMode='tl',fitFix=null;const fitInfo={};
-  const ptC=(M,p)=>[M[0]*p[0]+M[4]*p[1]+M[8]*p[2]+M[12],M[1]*p[0]+M[5]*p[1]+M[9]*p[2]+M[13],M[2]*p[0]+M[6]*p[1]+M[10]*p[2]+M[14]];
-  if(boneIds.length){
-    const skinIdOf=ms=>(inn.get(ms.geo.id)||[]).map(e=>e.child).find(id=>O.has(id)&&O.get(id).type==='Deformer'&&O.get(id).sub==='Skin');
-    const msBind=ms=>{const sk=skinIdOf(ms);if(sk===undefined)return null;for(const cid of (inn.get(sk)||[]).map(e=>e.child)){const c=O.get(cid);if(!c||c.sub!=='Cluster')continue;const tr=kid(c.node,'Transform');if(tr&&tr.props[0]&&tr.props[0].length===16)return Float64Array.from(tr.props[0]);}return null;};
-    const bboxFor=opt=>{const mn=[1e30,1e30,1e30],mx=[-1e30,-1e30,-1e30];
-      meshes.forEach(ms=>{const vN=kid(ms.geo.node,'Vertices');if(!vN)return;const V=vN.props[0];const Mb=msBind(ms);const W0=(opt===0&&Mb)?Mb:glob(ms.model.id);
+  rep.skinnedMeshes=meshes.filter(m=>m.cl.length).length;
+  let meshMode=0,boneMode=0;
+  if(boneIds.length&&rep.skinnedMeshes){
+    const ptsOf=mode=>{const mn=[1e30,1e30,1e30],mx=[-1e30,-1e30,-1e30];
+      meshes.forEach(ms=>{const vN=kid(ms.geo.node,'Vertices');if(!vN)return;const V=vN.props[0];const W0=(mode===0&&ms.Mbind)?ms.Mbind:glob(ms.model.id);
         const MC=mul(C,mul(W0,geomM(ms.model.P)));const n=V.length/3,step=Math.max(1,Math.floor(n/3000));
-        for(let i=0;i<n;i+=step){const q=ptC(MC,[V[i*3],V[i*3+1],V[i*3+2]]);for(let j=0;j<3;j++){if(q[j]<mn[j])mn[j]=q[j];if(q[j]>mx[j])mx[j]=q[j];}}});return {mn,mx};};
-    const headsFor=mode=>boneIds.map(id=>{const G=mode==='tl'?bindG(id):glob(id);return ptC(C,[G[12],G[13],G[14]]);});
+        for(let i=0;i<n;i+=step){const q=ptM(MC,[V[i*3],V[i*3+1],V[i*3+2]]);for(let j=0;j<3;j++){if(q[j]<mn[j])mn[j]=q[j];if(q[j]>mx[j])mx[j]=q[j];}}});return {mn,mx};};
     let best=null;
-    [[0,'tl'],[0,'glob'],[1,'tl'],[1,'glob']].forEach(([mo,bm])=>{const bb=bboxFor(mo),pad=0.12*Math.max(bb.mx[0]-bb.mn[0],bb.mx[1]-bb.mn[1],bb.mx[2]-bb.mn[2]);
-      let n=0;const hs=headsFor(bm);hs.forEach(h=>{if(h.every((v,j)=>v>=bb.mn[j]-pad&&v<=bb.mx[j]+pad))n++;});
-      const sc=n/Math.max(1,hs.length);fitInfo[(mo?'node':'bind')+'+'+(bm==='tl'?'bindpose':'nodepose')]=Math.round(sc*100);
-      if(!best||sc>best.sc+0.02)best={mo,bm,sc};});
-    meshOpt=best.mo;boneMode=best.bm;fitInfo.chosen=best;
-    if(best.sc<0.5){const bb=bboxFor(best.mo),hs=headsFor(best.bm);const bm=[1e30,1e30,1e30],bM=[-1e30,-1e30,-1e30];
-      hs.forEach(h=>{for(let j=0;j<3;j++){if(h[j]<bm[j])bm[j]=h[j];if(h[j]>bM[j])bM[j]=h[j];}});
-      const bs=Math.max(bM[0]-bm[0],bM[1]-bm[1],bM[2]-bm[2]),msz=Math.max(bb.mx[0]-bb.mn[0],bb.mx[1]-bb.mn[1],bb.mx[2]-bb.mn[2]);
-      if(bs>1e-9&&msz>1e-9){const s=msz/bs;const cB=[(bm[0]+bM[0])/2,(bm[1]+bM[1])/2,bm[2]],cM=[(bb.mn[0]+bb.mx[0])/2,(bb.mn[1]+bb.mx[1])/2,bb.mn[2]];
-        fitFix=new Float64Array([s,0,0,0,0,s,0,0,0,0,s,0,cM[0]-s*cB[0],cM[1]-s*cB[1],cM[2]-s*cB[2],1]);fitInfo.autoFix=true;}}
-  }
+    for(const [mo,bo] of [[0,0],[1,1],[0,1],[1,0]]){const bb=ptsOf(mo),pad=0.15*Math.max(bb.mx[0]-bb.mn[0],bb.mx[1]-bb.mn[1],bb.mx[2]-bb.mn[2]);let n=0;
+      boneIds.forEach(id=>{const M=bo===0?bindG(id):glob(id);const h=ptM(C,[M[12],M[13],M[14]]);if(h.every((v,j)=>v>=bb.mn[j]-pad&&v<=bb.mx[j]+pad))n++;});
+      const sc=n/boneIds.length;if(!best||sc>best.sc+0.02)best={mo,bo,sc};if(best.sc>=0.95)break;}
+    meshMode=best.mo;boneMode=best.bo;rep.fit=Math.round(best.sc*100);}
+
+  await tick();toast('Building meshes...');
   const buckets=[];
-  meshes.forEach(ms=>{try{
-    const geo=ms.geo,gn=geo.node;
-    const vN=kid(gn,'Vertices'),pN=kid(gn,'PolygonVertexIndex');if(!vN||!pN)return;
-    const V=vN.props[0],PI=pN.props[0];const ncp=V.length/3;
-    const skin=(inn.get(geo.id)||[]).map(e=>e.child).find(id=>O.has(id)&&O.get(id).type==='Deformer'&&O.get(id).sub==='Skin');
-    let cpJ=null,cpW=null,Mbind=null;
-    if(skin!==undefined){
-      const cl=(inn.get(skin)||[]).map(e=>e.child).filter(id=>clusterBone.has(id));
-      if(cl.length){cpJ=new Int32Array(ncp*4).fill(-1);cpW=new Float32Array(ncp*4);
-        cl.forEach(cid=>{const c=O.get(cid),bi=boneIdx.get(clusterBone.get(cid));if(bi===undefined)return;
-          const ix=kid(c.node,'Indexes'),wt=kid(c.node,'Weights');if(!ix||!wt)return;
-          const tr=kid(c.node,'Transform');if(tr&&tr.props[0]&&tr.props[0].length===16&&!Mbind)Mbind=Float64Array.from(tr.props[0]);
-          const I=ix.props[0],W=wt.props[0];
-          for(let k=0;k<I.length;k++){const cp=I[k],w=W[k];if(!(w>0)||cp<0||cp>=ncp)continue;
-            let slot=-1,minw=w;for(let q=0;q<4;q++){if(cpJ[cp*4+q]<0){slot=q;break;}if(cpW[cp*4+q]<minw){minw=cpW[cp*4+q];slot=q;}}
-            if(slot>=0){cpJ[cp*4+slot]=bi;cpW[cp*4+slot]=w;}}});
-        for(let cp=0;cp<ncp;cp++){let s=0;for(let q=0;q<4;q++)s+=cpW[cp*4+q];if(s>0){for(let q=0;q<4;q++)cpW[cp*4+q]/=s;}}
-        rep.skinnedMeshes++;}}
-    const W0=(meshOpt===0&&Mbind&&cpJ)?Mbind:glob(ms.model.id);
-    const MC=mul(C,mul(W0,geomM(ms.model.P)));
-    const flip=det3(MC)<0;
-    const layerN=(L,dn,ixn,st)=>{const d=kid(L,dn);if(!d)return null;
-      const mp=kid(L,'MappingInformationType'),rf=kid(L,'ReferenceInformationType'),ix=kid(L,ixn);
-      return {map:mp?mp.props[0]:'ByPolygonVertex',ref:rf?rf.props[0]:'Direct',data:d.props[0],index:ix?ix.props[0]:null,st};};
-    const layer=(nm,dn,ixn,st)=>{const L=kid(gn,nm);return L?layerN(L,dn,ixn,st):null;};
-    const LN=layer('LayerElementNormal','Normals','NormalsIndex',3);
-    const LUs=kids(gn,'LayerElementUV').map(L=>{const o=layerN(L,'UV','UVIndex',2);if(o){const nn=kid(L,'Name');o.name=nn&&nn.props[0]?String(nn.props[0]):'';}return o;}).filter(Boolean);const LU=LUs[0]||null;
-    const LM=kid(gn,'LayerElementMaterial');
-    const matMap=LM?(kid(LM,'MappingInformationType')||{props:['AllSame']}).props[0]:'AllSame';
+  for(const ms of meshes){try{
+    const gn=ms.geo.node,vN=kid(gn,'Vertices'),pN=kid(gn,'PolygonVertexIndex');if(!vN||!pN)continue;
+    const V=vN.props[0],PI=pN.props[0],ncp=V.length/3;
+    let cpJ=null,cpW=null;
+    if(ms.cl.length){cpJ=new Int32Array(ncp*4).fill(-1);cpW=new Float32Array(ncp*4);
+      ms.cl.forEach(cid=>{const c=O.get(cid),bi=boneIdx.get(clusterBone.get(cid));if(bi===undefined)return;const ix=kid(c.node,'Indexes'),wt=kid(c.node,'Weights');if(!ix||!wt)return;
+        const I=ix.props[0],W=wt.props[0];
+        for(let k=0;k<I.length;k++){const cp=I[k],w=W[k];if(!(w>0)||cp<0||cp>=ncp)continue;let slot=-1,mw=w;
+          for(let q=0;q<4;q++){if(cpJ[cp*4+q]<0){slot=q;break;}if(cpW[cp*4+q]<mw){mw=cpW[cp*4+q];slot=q;}}
+          if(slot>=0){cpJ[cp*4+slot]=bi;cpW[cp*4+slot]=w;}}});
+      for(let cp=0;cp<ncp;cp++){let t=0;for(let q=0;q<4;q++)t+=cpW[cp*4+q];if(t>0)for(let q=0;q<4;q++)cpW[cp*4+q]/=t;}}
+    const W0=(meshMode===0&&ms.Mbind&&cpJ)?ms.Mbind:glob(ms.model.id);
+    const MC=mul(C,mul(W0,geomM(ms.model.P)));const flip=det3(MC)<0;
+    const layerN=(L,dn,ixn)=>{const d=kid(L,dn);if(!d)return null;const mp=kid(L,'MappingInformationType'),rf=kid(L,'ReferenceInformationType'),ix=kid(L,ixn);
+      return {map:mp?mp.props[0]:'ByPolygonVertex',ref:rf?rf.props[0]:'Direct',data:d.props[0],index:ix?ix.props[0]:null,name:(kid(L,'Name')&&kid(L,'Name').props[0])||''};};
+    const LN=kid(gn,'LayerElementNormal')?layerN(kid(gn,'LayerElementNormal'),'Normals','NormalsIndex'):null;
+    const LUs=kidsOf(gn,'LayerElementUV').map(L=>layerN(L,'UV','UVIndex')).filter(Boolean);const LU=LUs[0]||null;
+    const LM=kid(gn,'LayerElementMaterial');const matMap=LM?(kid(LM,'MappingInformationType')||{props:['AllSame']}).props[0]:'AllSame';
     const matArr=LM&&kid(LM,'Materials')?kid(LM,'Materials').props[0]:null;
     const pick=(L,s,cp,f)=>{let k;switch(L.map){case 'ByPolygonVertex':k=s;break;case 'ByVertice':case 'ByVertex':k=cp;break;case 'ByPolygon':k=f;break;default:k=0;}
       if(L.index&&(L.ref==='IndexToDirect'||L.ref==='Index'))k=L.index[k];return k;};
-    const bk=new Map();
-    const getB=key=>{let b=bk.get(key);if(!b){b={P:[],N:[],Us:LUs.map(()=>[]),LUs,J:[],W:[],hasN:!!LN,hasU:!!LU,key,ms,skinned:!!cpJ};bk.set(key,b);}return b;};
+    const bk=new Map();const getB=key=>{let b=bk.get(key);if(!b){b={P:[],N:[],U:[],J:[],W:[],hasN:!!LN,hasU:!!LU,key,ms,skinned:!!cpJ,LUs};bk.set(key,b);}return b;};
     const nl=[MC[0],MC[1],MC[2],MC[4],MC[5],MC[6],MC[8],MC[9],MC[10]];
-    let start=0,f=0,cornerF=0;
-    const corner=(b,s)=>{const cp=PI[s]<0?~PI[s]:PI[s];
-      const x=V[cp*3],y=V[cp*3+1],z=V[cp*3+2];
+    let start=0,f=0,cf=0;
+    const corner=(b,s)=>{const cp=PI[s]<0?~PI[s]:PI[s];const x=V[cp*3],y=V[cp*3+1],z=V[cp*3+2];
       b.P.push(MC[0]*x+MC[4]*y+MC[8]*z+MC[12],MC[1]*x+MC[5]*y+MC[9]*z+MC[13],MC[2]*x+MC[6]*y+MC[10]*z+MC[14]);
-      if(LN){const k=pick(LN,s,cp,cornerF);const a=LN.data[k*3],c=LN.data[k*3+1],d=LN.data[k*3+2];
-        let nx=nl[0]*a+nl[3]*c+nl[6]*d,ny=nl[1]*a+nl[4]*c+nl[7]*d,nz=nl[2]*a+nl[5]*c+nl[8]*d;const l=Math.hypot(nx,ny,nz)||1;
-        b.N.push(nx/l,ny/l,nz/l);}
-      if(LU){for(let li=0;li<LUs.length;li++){const L=LUs[li],k=pick(L,s,cp,cornerF);b.Us[li].push(L.data[k*2]||0,L.data[k*2+1]||0);}}
-      if(cpJ){let ws=0;for(let q=0;q<4;q++){b.J.push(cpJ[cp*4+q]);b.W.push(cpW[cp*4+q]);ws+=cpW[cp*4+q];}if(ws<=0)rep.noWeights++;}};
-    for(let s=0;s<PI.length;s++){
-      if(PI[s]>=0)continue;
-      const cnt=s-start+1;
+      if(LN){const k=pick(LN,s,cp,cf);const a=LN.data[k*3],c=LN.data[k*3+1],d=LN.data[k*3+2];
+        const nx=nl[0]*a+nl[3]*c+nl[6]*d,ny=nl[1]*a+nl[4]*c+nl[7]*d,nz=nl[2]*a+nl[5]*c+nl[8]*d,l=Math.hypot(nx,ny,nz)||1;b.N.push(nx/l,ny/l,nz/l);}
+      if(LU){const k=pick(LU,s,cp,cf);b.U.push(LU.data[k*2]||0,LU.data[k*2+1]||0);}
+      if(cpJ){for(let q=0;q<4;q++){b.J.push(cpJ[cp*4+q]);b.W.push(cpW[cp*4+q]);}}};
+    for(let s=0;s<PI.length;s++){if(PI[s]>=0)continue;const cnt=s-start+1;
       let mi=0;if(matArr)mi=matMap==='ByPolygon'?matArr[f]:matArr[0];if(mi===undefined||mi===null)mi=0;
-      const b=getB(mi);cornerF=f;
-      for(let k=1;k+1<cnt;k++){const a=start,c=flip?start+k+1:start+k,d=flip?start+k:start+k+1;corner(b,a);corner(b,c);corner(b,d);}
+      const b=getB(mi);cf=f;
+      for(let k=1;k+1<cnt;k++){corner(b,start);corner(b,flip?start+k+1:start+k);corner(b,flip?start+k:start+k+1);}
       start=s+1;f++;}
     bk.forEach(b=>buckets.push(b));
-  }catch(err){rep.warnings.push('mesh '+ms.model.name+': '+err.message);console.error(err);}});
+  }catch(err){warnings.push('mesh '+ms.model.name+': '+err.message);console.error(err);}}
   if(!buckets.length)throw new Error('FBX contained no triangles');
-  let mn=[1e30,1e30,1e30],mx=[-1e30,-1e30,-1e30];
+  const mn=[1e30,1e30,1e30],mx=[-1e30,-1e30,-1e30];
   buckets.forEach(b=>{for(let i=0;i<b.P.length;i+=3)for(let j=0;j<3;j++){const v=b.P[i+j];if(v<mn[j])mn[j]=v;if(v>mx[j])mx[j]=v;}});
   const maxDim=Math.max(mx[0]-mn[0],mx[1]-mn[1],mx[2]-mn[2])||1,sf=2.6/maxDim,cx=(mn[0]+mx[0])/2,cy=(mn[1]+mx[1])/2,cz=mn[2];
   const Nm=new Float64Array([sf,0,0,0,0,sf,0,0,0,0,sf,0,-sf*cx,-sf*cy,-sf*cz,1]);
+
   let boneBase=0;
   if(boneIds.length&&window.BS){
     boneBase=BS.bones.length;
-    const stripScale=M=>{const o=new Float64Array(M);for(let c=0;c<3;c++){const l=Math.hypot(o[c*4],o[c*4+1],o[c*4+2])||1;o[c*4]/=l;o[c*4+1]/=l;o[c*4+2]/=l;}return o;};
+    const strip=M=>{const o=new Float64Array(M);for(let c=0;c<3;c++){const l=Math.hypot(o[c*4],o[c*4+1],o[c*4+2])||1;o[c*4]/=l;o[c*4+1]/=l;o[c*4+2]/=l;}return o;};
     boneIds.forEach(id=>{let p=parentOf(id);while(p!==null&&!boneIdx.has(p))p=parentOf(p);
-      const G=stripScale(mul(Nm,mul(fitFix||I4(),mul(C,boneMode==='tl'?bindG(id):glob(id)))));
-      BS.bones.push({name:O.get(id).name||('Bone'+id),parent:p!==null?boneBase+boneIdx.get(p):-1,restG:G,restLocal:null,bindInv:inv(G),tailLocal:null,rot:[0,0,0],removed:false,G:I4()});});
-    for(let i=boneBase;i<BS.bones.length;i++){const b=BS.bones[i];b.restLocal=b.parent>=0?mul(inv(BS.bones[b.parent].restG),b.restG):b.restG;}
-    BS.finishTails(boneBase);rep.bones=boneIds.length;
-  }
-  const files=new Map(),stems=new Map();
-  (extra||[]).forEach(f=>{files.set(baseName(f.name).toLowerCase(),f);const s=stem(f.name);if(!stems.has(s))stems.set(s,f);});
-  function findFile(nme){let bn=baseName(nme).toLowerCase();let f=files.get(bn);if(f)return f;try{f=files.get(decodeURIComponent(bn));if(f)return f;}catch(e){}
+      const Gm=strip(mul(Nm,mul(C,boneMode===0?bindG(id):glob(id))));
+      BS.bones.push({name:O.get(id).name||('Bone'+id),parent:p!==null?boneBase+boneIdx.get(p):-1,restG:Gm,restLocal:null,bindInv:inv4(Gm),tailLocal:null,rot:[0,0,0],removed:false,G:I4()});});
+    for(let i=boneBase;i<BS.bones.length;i++){const b=BS.bones[i];b.restLocal=b.parent>=0?mul(inv4(BS.bones[b.parent].restG),b.restG):b.restG;}
+    BS.finishTails(boneBase);rep.bones=boneIds.length;}
+
+  const files=new Map(),stems=new Map();(extra||[]).forEach(f=>{files.set(baseName(f.name).toLowerCase(),f);const s=stem(f.name);if(!stems.has(s))stems.set(s,f);});
+  function findFile(nme){const bn=baseName(nme).toLowerCase();let f=files.get(bn);if(f)return f;try{f=files.get(decodeURIComponent(bn));if(f)return f;}catch(e){}
     f=stems.get(stem(nme));if(f)return f;const n=normN(nme);if(!n)return null;const arr=extra||[];f=arr.find(x=>normN(x.name)===n);if(f)return f;
     if(n.length>=5)f=arr.find(x=>{const m=normN(x.name);return m.length>=5&&(m.includes(n)||n.includes(m));});return f||null;}
-  const EXC=/normal|bump|spec|emis|ambient|occl|\bao\b|rough|metal|opac|transp|displac|reflect|shin|height|gloss/i,INC=/diffuse|base.?color|color.?map|albedo|texmap_diffuse|^color$|^tex_color/i;
-  function texOf(matId){
-    const list=(inn.get(matId)||[]).filter(e=>O.has(e.child)&&O.get(e.child).type==='Texture');
-    let e=list.find(x=>x.prop&&INC.test(x.prop)&&!EXC.test(x.prop))||list.find(x=>!x.prop||!EXC.test(x.prop));
-    return e?O.get(e.child):null;}
-  function imageSource(tex){
-    const vids=(inn.get(tex.id)||[]).filter(e=>O.has(e.child)&&O.get(e.child).type==='Video').map(e=>O.get(e.child));
-    for(const v of vids){const c=kid(v.node,'Content');let bytes=null;
-      if(c&&c.props[0]){const raw=c.props[0];if(raw instanceof Uint8Array&&raw.length>16)bytes=raw;else if(typeof raw==='string'&&raw.length>16){try{const bs=atob(raw);bytes=new Uint8Array(bs.length);for(let i=0;i<bs.length;i++)bytes[i]=bs.charCodeAt(i);}catch(e){}}}
-      if(bytes)return {bytes,name:(kid(v.node,'RelativeFilename')||kid(v.node,'FileName')||{props:[v.name]}).props[0]};}
-    const cand=[kid(tex.node,'RelativeFilename'),kid(tex.node,'FileName'),...vids.map(v=>kid(v.node,'RelativeFilename')),...vids.map(v=>kid(v.node,'FileName'))].filter(Boolean).map(n=>n.props[0]).filter(Boolean);
-    for(const nme of cand){const f=findFile(nme);if(f)return {file:f,name:nme};}
-    return {missing:cand.length?baseName(cand[0]):tex.name};}
-  const sniff=b=>{if(b[0]===0x89&&b[1]===0x50)return 'image/png';if(b[0]===0xFF&&b[1]===0xD8)return 'image/jpeg';if(b[0]===0x52&&b[1]===0x49&&b[8]===0x57)return 'image/webp';if(b[0]===0x47&&b[1]===0x49)return 'image/gif';if(b[0]===0x42&&b[1]===0x4D)return 'image/bmp';if(b[0]===0x44&&b[1]===0x44&&b[2]===0x53)return 'dds';if((b[0]===0x49&&b[1]===0x49&&b[2]===0x2A)||(b[0]===0x4D&&b[1]===0x4D&&b[3]===0x2A))return 'tiff';return null;};
-  const toDataURL=blob=>new Promise((res,rej)=>{const fr=new FileReader();fr.onload=()=>res(fr.result);fr.onerror=rej;fr.readAsDataURL(blob);});
-  function tgaURL(b){const idl=b[0],cm=b[1],ty=b[2],w=b[12]|(b[13]<<8),h=b[14]|(b[15]<<8),bpp=b[16],desc=b[17];
-    if(!(ty===2||ty===3||ty===10||ty===11)||!w||!h)throw new Error('unsupported TGA');
-    const Bp=bpp>>3;let p=18+idl+(cm?((b[5]|(b[6]<<8))*((b[7]+7)>>3)):0);const px=new Uint8ClampedArray(w*h*4),rle=ty>=9,top=(desc&0x20)!==0;
-    const put=(i,o)=>{const y=Math.floor(i/w),x=i%w,row=top?y:h-1-y,q=(row*w+x)*4;let r,g,bl,a=255;
-      if(Bp===4){bl=b[o];g=b[o+1];r=b[o+2];a=b[o+3];}else if(Bp===3){bl=b[o];g=b[o+1];r=b[o+2];}else if(Bp===1){r=g=bl=b[o];}else{const v=b[o]|(b[o+1]<<8);r=((v>>10)&31)*255/31;g=((v>>5)&31)*255/31;bl=(v&31)*255/31;}
-      px[q]=r;px[q+1]=g;px[q+2]=bl;px[q+3]=a;};
-    let i=0;const tot=w*h;
-    if(!rle){while(i<tot&&p+Bp<=b.length){put(i++,p);p+=Bp;}}
-    else{while(i<tot&&p<b.length){const hd=b[p++],n=(hd&127)+1;if(hd&128){for(let k=0;k<n&&i<tot;k++)put(i++,p);p+=Bp;}else{for(let k=0;k<n&&i<tot;k++){put(i++,p);p+=Bp;}}}}
-    const cv=document.createElement('canvas');cv.width=w;cv.height=h;cv.getContext('2d').putImageData(new ImageData(px,w,h),0,0);return cv.toDataURL('image/png');}
-  async function toURL(src){
-    let bytes;if(src.bytes)bytes=src.bytes;else bytes=new Uint8Array(await src.file.arrayBuffer());
-    let mime=sniff(bytes);
-    if(!mime&&/\.tga$/i.test(src.name||''))return tgaURL(bytes);
-    if(!mime&&!/\.(png|jpe?g|webp|gif|bmp)$/i.test(src.name||'')){try{return tgaURL(bytes);}catch(e){}}
-    if(mime==='dds'||mime==='tiff')throw new Error((mime==='dds'?'DDS':'TIFF')+' is not decodable in browsers - convert to PNG/JPG');
-    return toDataURL(new Blob([bytes],{type:mime||'image/png'}));}
   const texCache=new Map();
-  async function assignTo(obj,src){const url=await toURL(src);await new Promise((res,rej)=>{const img=new Image();img.onload=()=>{try{applyTextureToObjectFromImage(obj,img,url);setWrap(obj,img.width,img.height);try{setShadingMode('MATERIAL');}catch(e){}obj.colorHex='#ffffff';try{obj.colorRgb=hexToRgb('#ffffff');}catch(e){}state.needsRender=true;res();}catch(e){rej(e);}};img.onerror=()=>rej(new Error('browser could not decode image'));img.src=url;});}
-  const pending=[];window.__fbxPending=pending;
-  async function applyTexture(obj,tex,guess){
-    let src;if(guess)src=guess;else if(texCache.has(tex.id))src=texCache.get(tex.id);else{src=imageSource(tex);texCache.set(tex.id,src);}
-    if(src.missing){rep.texMissing.push(src.missing);pending.push({obj,names:[src.missing]});return;}
-    try{await assignTo(obj,src);obj.__fbxTex=src.name?baseName(src.name):'embedded';obj.__fbxFile=src.file||null;rep.texOK++;rep.texList.push(obj.name+' <- '+obj.__fbxTex+(src.guessed?' (guessed by name)':''));}
-    catch(e){rep.texBad.push((src.name?baseName(src.name):(tex?tex.name:'?'))+' ('+e.message+')');}}
-  const GOOD=/base.?colou?r|diffuse|albedo|colou?r|_d\b|_bc\b|_col\b/i,BAD=/normal|_n\b|bump|spec|emis|ambient|occl|_ao\b|rough|metal|opac|alpha|displac|height|gloss|orm|mask/i;
-  const totalMats=[...O.values()].filter(o=>o.type==='Material').length;
-  function guessTex(matName){const imgs=(extra||[]);if(!imgs.length)return null;
-    const mn=(matName||'').toLowerCase().replace(/[^a-z0-9]/g,'');const cand=imgs.filter(f=>!BAD.test(baseName(f.name)));const one=totalMats<=1;
-    const f=cand.find(x=>mn.length>=3&&normN(x.name).includes(mn)&&GOOD.test(x.name))||cand.find(x=>mn.length>=3&&normN(x.name).includes(mn))||(one?(cand.find(x=>GOOD.test(baseName(x.name)))||(cand.length===1?cand[0]:null)):null);
+  function texOfMaterial(matId){
+    const texs=(kids.get(matId)||[]).filter(e=>O.has(e.id)&&O.get(e.id).type==='Texture');
+    const e=texs.find(x=>x.prop&&INC.test(x.prop)&&!EXC.test(x.prop))||texs.find(x=>x.prop&&/color|colour/i.test(x.prop)&&!EXC.test(x.prop))||texs.find(x=>!x.prop||!EXC.test(x.prop));
+    return e?O.get(e.id):null;}
+  function imageSource(tex){if(texCache.has(tex.id))return texCache.get(tex.id);
+    const vids=(kids.get(tex.id)||[]).filter(e=>O.has(e.id)&&O.get(e.id).type==='Video').map(e=>O.get(e.id));let res=null;
+    for(const v of vids){const c=kid(v.node,'Content');let bytes=null;
+      if(c&&c.props[0]){const raw=c.props[0];if(raw instanceof Uint8Array&&raw.length>16)bytes=raw;
+        else if(typeof raw==='string'&&raw.length>16){try{const bs=atob(raw);bytes=new Uint8Array(bs.length);for(let i=0;i<bs.length;i++)bytes[i]=bs.charCodeAt(i);}catch(e){}}}
+      if(bytes&&sniff(bytes)){res={bytes,name:String((kid(v.node,'RelativeFilename')||kid(v.node,'FileName')||{props:[v.name]}).props[0]||v.name),embedded:true};break;}}
+    if(!res){const cand=[kid(tex.node,'RelativeFilename'),kid(tex.node,'FileName'),...vids.map(v=>kid(v.node,'RelativeFilename')),...vids.map(v=>kid(v.node,'FileName'))].filter(Boolean).map(n=>n.props[0]).filter(Boolean).map(String);
+      for(const nme of cand){const f=findFile(nme);if(f){res={file:f,name:nme};break;}}
+      if(!res)res={missing:cand.length?baseName(cand[0]):tex.name};}
+    texCache.set(tex.id,res);return res;}
+  const totalMats=objs.filter(o=>o.type==='Material').length;
+  function guessTex(matName,meshName){const imgs=(extra||[]).filter(f=>IMG.test(f.name)&&!BAD.test(baseName(f.name)));if(!imgs.length)return null;
+    const mn=(matName||'').toLowerCase().replace(/[^a-z0-9]/g,''),xn=(meshName||'').toLowerCase().replace(/[^a-z0-9]/g,'');
+    const f=imgs.find(x=>mn.length>=3&&normN(x.name).includes(mn))||imgs.find(x=>xn.length>=3&&normN(x.name).includes(xn))||(totalMats<=1||meshes.length===1?(imgs.find(x=>GOOD.test(baseName(x.name)))||(imgs.length===1?imgs[0]:null)):null);
     return f?{file:f,name:f.name,guessed:true}:null;}
-  const GENERIC=new Set(['tex','texture','textures','color','colour','diffuse','base','albedo','map','png','jpg','jpeg','tga','mat','material','mesh','default','the','fbx','source','srgb','rgb']);
-  const tokOf=s=>String(s||'').replace(/([a-z])([A-Z])/g,'$1 $2').toLowerCase().split(/[^a-z0-9]+/).filter(t=>t.length>=3&&!GENERIC.has(t));
-  async function autoTexture(objs,imgs,force){
-    const color=imgs.filter(f=>IMG.test(f.name)&&!BAD.test(baseName(f.name)));if(!color.length)return 0;
-    const used=new Set();objs.forEach(o=>{if(o.__fbxFile)used.add(o.__fbxFile);});let n=0;
-    for(const o of objs){if(o.texture&&!force)continue;
-      const ot=new Set([...tokOf(o.name),...tokOf(o.__fbxMat||'')]);let best=null,bs=-1;
-      color.forEach(f=>{let sc=0;tokOf(stem(f.name)).forEach(t=>{if(ot.has(t))sc+=10;});if(GOOD.test(baseName(f.name)))sc+=2;if(!used.has(f))sc+=1;if(sc>bs){bs=sc;best=f;}});
-      if(best){try{await assignTo(o,{file:best,name:best.name});o.__fbxTex=baseName(best.name);o.__fbxFile=best;used.add(best);n++;rep.guessed.push(o.name);}catch(e){rep.texBad.push(baseName(best.name)+' ('+e.message+')');}}}
-    return n;}
-  pushUndoSnapshot();
-  const created=[];
-  const perModel=new Map();buckets.forEach(b=>perModel.set(b.ms.model.id,(perModel.get(b.ms.model.id)||0)+1));
+
+  pushUndoSnapshot();await tick();toast('Creating objects and loading textures...');
+  const created=[];const perModel=new Map();buckets.forEach(b=>perModel.set(b.ms.model.id,(perModel.get(b.ms.model.id)||0)+1));
   for(const b of buckets){
     const P=new Float32Array(b.P.length);for(let i=0;i<P.length;i+=3){P[i]=b.P[i]*sf-sf*cx;P[i+1]=b.P[i+1]*sf-sf*cy;P[i+2]=b.P[i+2]*sf-sf*cz;}
     const N=b.hasN?new Float32Array(b.N):recomputeNormals(P);
-    const matId=b.key>=0?b.ms.mats[b.key]:undefined;const mat=matId!==undefined?O.get(matId):null;
-    let hex='#b8b8b8',tex=null,alpha=1;
+    const matId=b.ms.mats[b.key];const mat=matId!==undefined?O.get(matId):null;let hex='#b8b8b8',alpha=1,tex=null;
     if(mat){const mp=mat.P;const col=mp.DiffuseColor||mp.Diffuse||mp['Maya|baseColor']||mp['Maya|base_color']||mp['3dsMax|Parameters|base_color'];
-      if(col&&col.length>=3)hex='#'+col.slice(0,3).map(v=>Math.round(Math.max(0,Math.min(1,v))*255).toString(16).padStart(2,'0')).join('');
-      if(mp.Opacity)alpha=mp.Opacity[0];else if(mp.TransparencyFactor)alpha=1-mp.TransparencyFactor[0];
-      tex=texOf(mat.id);}
-    const guess=tex?null:guessTex(mat&&mat.name);
-    let U;{let li=0;if(tex&&b.LUs.length>1){const want=(tex.P.UVSet&&tex.P.UVSet[0])||(kid(tex.node,'UVSet')?kid(tex.node,'UVSet').props[0]:'');const fi=b.LUs.findIndex(L=>L.name&&L.name===want);if(fi>=0)li=fi;}
-      if(b.hasU)U=new Float32Array(b.Us[li]);else{U=new Float32Array(0);rep.noUV++;}}
-    let nm=b.ms.model.name||fname;if(perModel.get(b.ms.model.id)>1)nm+='.'+((mat&&mat.name)||('mat'+b.key));
-    const obj=createSceneObject(nm,P,N,U,(tex||guess)?'#ffffff':hex,'MESH');
-    if(alpha<0.99)obj.alphaCut=0.4;
+      if(col&&col.length>=3)hex='#'+col.slice(0,3).map(v=>Math.round(Math.max(0,Math.min(1,+v))*255).toString(16).padStart(2,'0')).join('');
+      if(mp.Opacity)alpha=+mp.Opacity[0];else if(mp.TransparencyFactor)alpha=1-mp.TransparencyFactor[0];tex=texOfMaterial(mat.id);}
+    let src=tex?imageSource(tex):null;
+    if(!src||src.missing){const g=guessTex(mat&&mat.name,b.ms.model.name);if(g){src=g;rep.guessed.push(b.ms.model.name);}}
+    const nm=(b.ms.model.name||fname)+(perModel.get(b.ms.model.id)>1?'.'+((mat&&mat.name)||('mat'+b.key)):'');
+    if(!b.hasU)rep.noUV++;
+    const obj=createSceneObject(nm,P,N,b.hasU?new Float32Array(b.U):new Float32Array(0),(src&&!src.missing)?'#ffffff':hex,'MESH');
+    if(alpha<0.99)obj.alphaCut=0.4;obj.__fbxMat=mat?mat.name:'';
     if(b.skinned&&boneIds.length&&window.BS){const J=new Int32Array(b.J.length);for(let k=0;k<J.length;k++)J[k]=b.J[k]<0?-1:boneBase+b.J[k];BS.bind(obj,P,N,J,new Float32Array(b.W));}
-    obj.__fbxMat=mat?mat.name:'';rep.meshes++;rep.tris+=obj.triCount||P.length/9;created.push(obj);
-    if(!b.skinned&&boneIds.length&&window.BS&&BS.autoBind&&rep.skinnedMeshes===0){try{if(!BS.autoBind(obj))rep.autoBound++;}catch(e){}}
-    if(tex)await applyTexture(obj,tex);else if(guess){rep.guessed.push(obj.name);await applyTexture(obj,null,guess);}
+    rep.meshes++;rep.tris+=obj.triCount||P.length/9;created.push(obj);
+    if(src&&src.missing){rep.texMissing.push(src.missing);pending.push({obj,names:[src.missing]});}
+    else if(src){try{await assignTo(obj,src);obj.__fbxTex=src.embedded?('embedded: '+baseName(src.name)):baseName(src.name);obj.__fbxFile=src.file||null;rep.texOK++;rep.texList.push(obj.name+' <- '+obj.__fbxTex);}
+      catch(e){rep.texBad.push(baseName(src.name||'?')+' ('+e.message+')');}}
   }
-  if((extra||[]).length){try{const n=await autoTexture(created,extra);if(n)rep.autoTex=n;}catch(e){rep.warnings.push('auto texture: '+e.message);}}
   if(created.length&&created.every(o=>o.texture))rep.texMissing=[];
-  try{window.__makeGroup(fname,created,(boneIds.length&&window.BS)?[boneBase,boneBase+boneIds.length]:null);}catch(e){rep.warnings.push('group: '+e.message);}
-  if(boneIds.length&&window.BS){try{BS.update();}catch(e){rep.warnings.push('bone update: '+e.message);}try{BS.openPanel();}catch(e){}if(window.RIG&&RIG.redraw)RIG.redraw();}
+  try{window.__makeGroup(fname,created,(boneIds.length&&window.BS)?[boneBase,boneBase+boneIds.length]:null);}catch(e){warnings.push('group: '+e.message);}
+  if(boneIds.length&&window.BS){try{BS.update();}catch(e){warnings.push('bone update: '+e.message);}try{BS.openPanel();}catch(e){}if(window.RIG&&RIG.redraw)RIG.redraw();}
   try{fitViewportFull();}catch(e){}
   window.__fbxReport=rep;console.log('FBX import',rep);
+  const withTex=created.filter(o=>o.texture).length;
   const bits=[fname+': '+rep.meshes+' mesh part(s), '+rep.tris.toLocaleString()+' tris'];
   if(rep.bones)bits.push(rep.bones+' bones'+(rep.skinnedMeshes?' ('+rep.skinnedMeshes+' skinned)':' (no skin weights found)'));
-  const withTex=created.filter(o=>o.texture).length;bits.push(withTex+'/'+created.length+' parts textured');
-  if(rep.texMissing.length){const u=[...new Set(rep.texMissing)];bits.push('MISSING textures: '+u.slice(0,4).join(', ')+(u.length>4?' +'+(u.length-4)+' more':'')+' - see the report box');}
-  if(rep.texBad.length)bits.push('texture problem: '+rep.texBad.slice(0,2).join('; '));
+  bits.push(withTex+'/'+created.length+' parts textured');
+  if(rep.texMissing.length)bits.push('MISSING textures: '+[...new Set(rep.texMissing)].slice(0,4).join(', '));
   toast(bits.join(' | '));
   try{
-    const texAll=[...O.values()].filter(o=>o.type==='Texture').map(x=>{let s=texCache.get(x.id);if(!s){s=imageSource(x);texCache.set(x.id,s);}return '  '+x.name+'  ->  '+(s.bytes?'embedded in FBX':s.file?'found: '+baseName(s.name):'NOT FOUND: '+s.missing);});
-    const L=['FBX IMPORT REPORT: '+fname,'FBX format: '+(bin?'binary':'ASCII')+' v'+(doc.version||'?')+'   up-axis: '+(upAx===2?'Z':'Y'),
-      'Models: '+models.length+'   mesh parts built: '+rep.meshes+'   triangles: '+rep.tris,
-      'Materials: '+totalMats+'   Texture nodes: '+texAll.length+'   image files supplied: '+(extra||[]).length,
-      'Skin clusters: '+clusters.length+'   bones created: '+rep.bones+'   skinned meshes: '+rep.skinnedMeshes+(rep.autoBound?'   auto-weighted: '+rep.autoBound:''),
-      (boneIds.length?'Skeleton fit % ('+Object.keys(fitInfo).filter(k=>k!=='chosen').map(k=>k+'='+fitInfo[k]).join(', ')+') -> using '+(meshOpt?'node':'bind')+' mesh matrix + '+(boneMode==='tl'?'bind-pose':'node-pose')+' bones'+(fitInfo.autoFix?' (skeleton did not overlap the mesh, so it was auto-scaled onto it)':''):'No skeleton'),
-      'Textured parts: '+withTex+' of '+created.length+(rep.guessed.length?'   (matched by filename: '+rep.guessed.length+')':''),'','Texture lookup:'].concat(texAll.length?texAll:['  (this FBX has no texture nodes)']);
-    if((extra||[]).length)L.push('','Image files provided:','  '+extra.map(f=>baseName(f.name)).join(', '));
+    const texAll=objs.filter(o=>o.type==='Texture').map(x=>{const s=imageSource(x);return '  '+x.name+'  ->  '+(s.embedded?'embedded in FBX':s.file?'found: '+baseName(s.name):'NOT FOUND: '+s.missing);});
+    const L=['FBX IMPORT REPORT: '+fname,'Format: '+rep.format+' v'+(doc.version||'?')+'   up-axis: '+(upAx===2?'Z':'Y'),
+      'Mesh parts: '+rep.meshes+'   triangles: '+rep.tris,'Bones: '+rep.bones+'   skinned meshes: '+rep.skinnedMeshes+(rep.fit!==undefined?'   skeleton fit: '+rep.fit+'%':''),
+      'Textured parts: '+withTex+' of '+created.length+'   image files supplied: '+(extra||[]).length,'','Texture lookup:'].concat(texAll.length?texAll:['  (this FBX has no texture nodes)']);
+    if(rep.guessed.length)L.push('','Matched by file name: '+rep.guessed.join(', '));
     if(rep.texBad.length){L.push('','Texture errors:');rep.texBad.forEach(x=>L.push('  '+x));}
-    if(rep.warnings.length){L.push('','Warnings:');rep.warnings.forEach(x=>L.push('  '+x));}
-    if(!rep.bones)L.push('','No bones found in this file (no LimbNode models or skin clusters).');
-    else if(!rep.skinnedMeshes)L.push('','Bones found but no skin weights - meshes were auto-weighted to nearest bones.');
+    if(warnings.length){L.push('','Warnings:');warnings.forEach(x=>L.push('  '+x));}
     const old=document.getElementById('fbx-report');if(old)old.remove();
     const d=document.createElement('div');d.id='fbx-report';d.style.cssText='position:fixed;right:12px;bottom:34px;width:470px;max-width:92vw;max-height:55vh;overflow:auto;background:#222f;color:#ddd;border:1px solid #111;border-radius:5px;z-index:99998;font:11px Consolas,monospace;box-shadow:0 8px 30px #000a';
     d.innerHTML='<div style="display:flex;justify-content:space-between;padding:5px 8px;background:#2d2d2d;position:sticky;top:0"><b>FBX Import Report</b><span style="cursor:pointer" onclick="this.parentNode.parentNode.remove()">&#10005;</span></div><pre style="margin:0;padding:8px;white-space:pre-wrap;user-select:text"></pre>';
     d.querySelector('pre').textContent=L.join('\n');
-    const bar=document.createElement('div');bar.style.cssText='padding:6px 8px;display:flex;gap:6px;flex-wrap:wrap;border-bottom:1px solid #111;background:#262626';
-    const mkBtn=(label,fn)=>{const b=document.createElement('button');b.textContent=label;b.style.cssText='background:#3d5a80;color:#fff;border:1px solid #111;border-radius:3px;padding:3px 8px;cursor:pointer;font:11px sans-serif';b.onclick=fn;bar.appendChild(b);};
-    const pickTex=dir=>{const i=document.createElement('input');i.type='file';i.multiple=true;if(dir)i.webkitdirectory=true;else i.accept='image/*,.tga,.zip';i.style.display='none';document.body.appendChild(i);
-      i.onchange=async()=>{const out=[];for(const f of [...i.files]){if(/\.zip$/i.test(f.name)){try{out.push(...unzip(await f.arrayBuffer()));}catch(e){}}else out.push(f);}i.remove();
-        const imgs=out.filter(f=>IMG.test(f.name));if(!imgs.length){toast('No image files in that selection');return;}
-        const n=await autoTexture(created,imgs,!created.some(o=>!o.texture));toast(n?('Textured '+n+' part(s) automatically'):'Nothing to texture');};i.click();};
-    mkBtn('Pick texture files / ZIP...',()=>pickTex(false));mkBtn('Pick texture folder...',()=>pickTex(true));
-    mkBtn('Flip texture V (if upside-down)',()=>{created.forEach(o=>{if(!o.baseUvs)return;for(let k=1;k<o.baseUvs.length;k+=2)o.baseUvs[k]=1-o.baseUvs[k];try{evaluateModifiers(o);}catch(e){}});state.needsRender=true;toast('Flipped texture V on all parts');});
-    d.insertBefore(bar,d.querySelector('pre'));
-    const choices=[];const seen=new Set();
-    [...O.values()].filter(o=>o.type==='Texture').forEach(x=>{const s=texCache.get(x.id)||imageSource(x);if(s.bytes||s.file){const lb=baseName(s.name||x.name);if(!seen.has(lb)){seen.add(lb);choices.push({label:lb,src:s.bytes?{bytes:s.bytes,name:s.name||x.name}:s});}}});
-    (extra||[]).forEach(f=>{const lb=baseName(f.name);if(!seen.has(lb)){seen.add(lb);choices.push({label:lb,src:{file:f,name:f.name}});}});
-    if(choices.length&&created.length){
-      const sec=document.createElement('div');sec.style.cssText='padding:6px 8px;border-top:1px solid #111';
-      const hd=document.createElement('div');hd.style.cssText='margin-bottom:4px;font-weight:bold';hd.textContent='Change the texture of a part (optional):';sec.appendChild(hd);
-      created.slice(0,60).forEach(obj=>{const row=document.createElement('div');row.style.cssText='display:flex;gap:6px;margin:3px 0;align-items:center';
-        const lab=document.createElement('span');lab.style.cssText='flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap';lab.textContent=obj.name;lab.title=obj.name;
-        const sel=document.createElement('select');sel.style.cssText='max-width:200px;background:#333;color:#eee;border:1px solid #111';
-        sel.add(new Option('(keep)',''));choices.forEach((c,i)=>sel.add(new Option(c.label,String(i))));
-        const cur=choices.findIndex(c=>c.label===obj.__fbxTex);if(cur>=0)sel.value=String(cur);
-        sel.onchange=async()=>{if(sel.value==='')return;try{await assignTo(obj,choices[+sel.value].src);obj.__fbxTex=choices[+sel.value].label;toast('Applied '+choices[+sel.value].label+' to '+obj.name);}catch(e){toast('Texture error: '+e.message);}};
-        row.appendChild(lab);row.appendChild(sel);sec.appendChild(row);});
-      d.appendChild(sec);}
+    if(rep.texMissing.length){const bar=document.createElement('div');bar.style.cssText='padding:6px 8px;background:#262626;border-bottom:1px solid #111';
+      const bt=document.createElement('button');bt.textContent='Pick texture files / folder...';bt.style.cssText='background:#3d5a80;color:#fff;border:1px solid #111;border-radius:3px;padding:3px 8px;cursor:pointer';
+      bt.onclick=()=>{const i=document.createElement('input');i.type='file';i.multiple=true;i.style.display='none';document.body.appendChild(i);i.onchange=()=>{const fl=[...i.files];i.remove();attachImages(fl,created);};i.click();};
+      bar.appendChild(bt);d.insertBefore(bar,d.querySelector('pre'));}
     document.body.appendChild(d);
   }catch(e){console.warn('report',e);}
-  return rep;
-}
-function setWrap(obj,w,h){try{const p2=(w&(w-1))===0&&(h&(h-1))===0;const w2=(typeof WebGL2RenderingContext!=='undefined'&&gl instanceof WebGL2RenderingContext);
-  if(p2||w2){gl.bindTexture(gl.TEXTURE_2D,obj.texture);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.REPEAT);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.REPEAT);}}catch(e){}}
-async function attachImages(files){
-  const pend=window.__fbxPending||[];let ok=0;
-  for(const f of files){const key=baseName(f.name).toLowerCase(),st=stem(f.name);
-    for(const p of pend.slice()){if(!p.names.some(n=>baseName(n).toLowerCase()===key||stem(n)===st))continue;
-      try{const bytes=new Uint8Array(await f.arrayBuffer());const mime=bytes[0]===0x89?'image/png':bytes[0]===0xFF?'image/jpeg':'image/png';
-        const url=await new Promise((res,rej)=>{const fr=new FileReader();fr.onload=()=>res(fr.result);fr.onerror=rej;fr.readAsDataURL(new Blob([bytes],{type:mime}));});
-        await new Promise((res,rej)=>{const img=new Image();img.onload=()=>{applyTextureToObjectFromImage(p.obj,img,url);setWrap(p.obj,img.width,img.height);res();};img.onerror=()=>rej(new Error('decode failed'));img.src=url;});
-        pend.splice(pend.indexOf(p),1);ok++;}catch(e){toast('Texture '+f.name+': '+e.message);}}}
-  toast(ok?('Attached '+ok+' texture(s)'):'No pending FBX texture matches those file names');
-}
-const IMG=/\.(png|jpe?g|webp|gif|bmp|tga|dds|tiff?)$/i;
+  return rep;}
+
+async function attachImages(files,objs){
+  const imgs=[];for(const f of files){if(IMG.test(f.name))imgs.push(await fromAny(f));}
+  let ok=0;const targets=pending.slice();
+  for(const p of targets){const f=imgs.find(f=>{const k=baseName(f.name).toLowerCase(),st=stem(f.name);return p.names.some(n=>baseName(n).toLowerCase()===k||stem(n)===st||normN(n)===normN(f.name));});
+    if(!f)continue;try{await assignTo(p.obj,{file:f,name:f.name});pending.splice(pending.indexOf(p),1);ok++;}catch(e){toast('Texture '+f.name+': '+e.message);}}
+  if(!ok&&objs&&imgs.length===1){const o=objs.find(o=>!o.texture);if(o){try{await assignTo(o,{file:imgs[0],name:imgs[0].name});ok++;}catch(e){}}}
+  toast(ok?('Attached '+ok+' texture(s)'):'No pending texture matches those file names');}
 function showErr(title,err){
   console.error(err);const msg=(err&&err.message)?err.message:String(err);
   try{const old=document.getElementById('import-error');if(old)old.remove();
     const d=document.createElement('div');d.id='import-error';d.style.cssText='position:fixed;left:50%;top:22%;transform:translateX(-50%);width:460px;max-width:92vw;background:#2a1d1d;color:#fdd;border:1px solid #a33;border-radius:6px;z-index:100000;font:12px sans-serif;box-shadow:0 10px 40px #000c';
     d.innerHTML='<div style="padding:8px 12px;background:#4a2222;font-weight:bold;display:flex;justify-content:space-between"><span></span><span style="cursor:pointer" onclick="this.parentNode.parentNode.remove()">&#10005;</span></div><div style="padding:12px;white-space:pre-wrap;user-select:text"></div>';
-    d.children[0].children[0].textContent=title;d.children[1].textContent=msg+'\n\nIf this keeps happening, send me this message.';document.body.appendChild(d);}catch(e){}
+    d.children[0].children[0].textContent=title;d.children[1].textContent=msg;document.body.appendChild(d);}catch(e){}
   toast(title+': '+msg);}
 async function handleFiles(list,format){
-  let files=[];
-  for(const f of [...list]){
-    if(/\.zip$/i.test(f.name)){try{const z=unzip(await f.arrayBuffer());files.push(...z);toast('Opened '+f.name+': '+z.length+' file(s) inside');}catch(err){showErr('ZIP error',err);return;}}
-    else files.push(f);}
-  const fbx=files.filter(f=>/\.fbx$/i.test(f.name)).sort((a,b)=>a.name.localeCompare(b.name))[0];
-  const blend=files.filter(f=>/\.blend$/i.test(f.name)).sort((a,b)=>a.name.localeCompare(b.name))[0];
+  const files=[];const warn=[];
+  try{for(const f of [...list]){
+      if(/\.zip$/i.test(f.name)){toast('Opening '+f.name+'...');await tick();const z=await readZip(new Uint8Array(await f.arrayBuffer()),0,warn);files.push(...z);toast('Opened '+f.name+': '+z.length+' file(s) inside');}
+      else files.push(await fromAny(f));}}
+  catch(err){showErr('ZIP error',err);return;}
+  const rank=f=>(/(^|\/)source\//i.test(f.name)?0:1);
+  const byName=(a,b)=>rank(a)-rank(b)||b.size-a.size;
+  const fbx=files.filter(f=>/\.fbx$/i.test(f.name)).sort(byName)[0];
+  const blend=files.filter(f=>/\.blend$/i.test(f.name)).sort(byName)[0];
   const imgs=files.filter(f=>IMG.test(f.name));
-  if(format==='blend'&&!blend || format==='fbx'&&!fbx&&!imgs.length){showErr('Requested model not found','Expected '+format+'; found: '+files.slice(0,20).map(f=>f.name).join(', '));return;}
+  if(format==='blend'&&!blend||format==='fbx'&&!fbx&&!imgs.length){showErr('Requested model not found','Expected '+format+'; found: '+files.slice(0,20).map(f=>f.name).join(', '));return;}
   if(blend&&(format==='blend'||!fbx)&&format!=='fbx'){
     if(!window.__blendImport){showErr('Blend import unavailable','The .blend importer did not load.');return;}
     toast('Importing '+blend.name+' ...');
-    try{const buf=await blend.arrayBuffer();await new Promise(r=>setTimeout(r,30));await window.__blendImport(buf,baseName(blend.name).replace(/\.blend$/i,''),imgs);}
-    catch(err){showErr('Blender (.blend) import failed',err);}
-    return;}
+    try{await new Promise(r=>setTimeout(r,30));await window.__blendImport(await blend.arrayBuffer(),baseName(blend.name).replace(/\.blend$/i,''),imgs);}
+    catch(err){showErr('Blender (.blend) import failed',err);}return;}
   if(!fbx){
     if(files.some(f=>/\.(obj|glb|gltf)$/i.test(f.name))){toast('No .fbx or .blend found - this ZIP only has OBJ/GLB. Use File > Import > Wavefront or glTF.');return;}
     if(imgs.length)return attachImages(imgs);
     showErr('Nothing to import','Pick a .fbx, a .blend, or a .zip that contains one (you can add texture images in the same selection).');return;}
-  toast('Importing '+fbx.name+' ...');
-  try{const buf=await fbx.arrayBuffer();await new Promise(r=>setTimeout(r,30));await importFBX(buf,baseName(fbx.name).replace(/\.fbx$/i,''),imgs);}
-  catch(err){showErr('FBX import failed',err);}
-}
-function pickModel(format){const i=document.createElement('input');i.type='file';i.multiple=true;i.style.display='none';document.body.appendChild(i);i.oncancel=()=>i.remove();i.onchange=()=>{const files=[...i.files];i.remove();if(files.length)handleFiles(files,format);};i.click();}
+  try{await importFBX(fbx.bytes,baseName(fbx.name).replace(/\.fbx$/i,''),imgs);if(warn.length)console.warn('zip warnings',warn);}
+  catch(err){showErr('FBX import failed',err);}}
+function pickModel(format){const i=document.createElement('input');i.type='file';i.multiple=true;i.style.display='none';document.body.appendChild(i);i.oncancel=()=>i.remove();
+  i.onchange=()=>{const files=[...i.files];i.remove();if(files.length)handleFiles(files,format);};i.click();}
 window.triggerFBXImport=()=>pickModel('fbx');window.triggerModelImport=()=>pickModel();window.triggerBlendImport=()=>pickModel('blend');
 window.__makeGroup=function(name,parts,armRange){
   const root=createSceneObject(name,new Float32Array(0),new Float32Array(0),new Float32Array(0),'#90caf9','EMPTY');
   root.pos=[0,0,0];root.rot=[0,0,0];root.scl=[1,1,1];root.__isGroup=true;root.__armRange=armRange||null;try{if(armRange&&window.RIG){RIG.active=false;RIG.expanded=false;}}catch(e){}
-  parts.forEach(o=>{o.parentId=root.id;});
-  try{selectObject(root.id);}catch(e){}
-  return root;};
+  parts.forEach(o=>{o.parentId=root.id;});try{selectObject(root.id);}catch(e){}return root;};
 window.importFBXFiles=handleFiles;
-window.__fbxImporter={unzip,importFBX,parseBinary,parseAscii,inflate};
-if(window.addEventListener){
-  window.addEventListener('dragover',e=>{if(e.dataTransfer&&[...e.dataTransfer.types].includes('Files'))e.preventDefault();});
-  window.addEventListener('drop',e=>{const fl=e.dataTransfer&&e.dataTransfer.files;if(!fl||!fl.length)return;const a=[...fl];
-    if(a.some(f=>/\.(fbx|zip|blend)$/i.test(f.name))||(a.every(f=>IMG.test(f.name))&&(window.__fbxPending||[]).length)){e.preventDefault();handleFiles(a);}});
-}
-
+window.__fbxImporter={readZip,importFBX,parseBinary,parseAscii};
+window.addEventListener('dragover',e=>{if(e.dataTransfer&&[...e.dataTransfer.types].includes('Files'))e.preventDefault();});
+window.addEventListener('drop',e=>{const fl=e.dataTransfer&&e.dataTransfer.files;if(!fl||!fl.length)return;const a=[...fl];
+  if(a.some(f=>/\.(fbx|zip|blend)$/i.test(f.name))||(a.every(f=>IMG.test(f.name))&&pending.length)){e.preventDefault();handleFiles(a);}});
 })();
 </script>
 
