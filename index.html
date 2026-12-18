@@ -18238,7 +18238,7 @@ if(document.readyState==='complete')setTimeout(init,300);else window.addEventLis
 </script>
 
 <script>
-/* ===== Nova FBX importer v2 (rewritten from scratch): binary+ASCII FBX, Sketchfab ZIPs (nested), embedded/external textures, skeleton + skin weights ===== */
+/* ===== Nova FBX importer v2.1 (rewritten from scratch): binary+ASCII FBX (7.x, plus ASCII 6.x), Sketchfab ZIPs (nested), embedded/external textures, skeleton + skin weights ===== */
 (function(){
 'use strict';
 const TD=new TextDecoder('utf-8');
@@ -18344,7 +18344,7 @@ async function parseBinary(u8){
   await Promise.all(jobs);
   return {version,children:root};}
 function parseAscii(text){
-  const m=/FBX\s+(\d+)\.(\d+)\.(\d+)/.exec(text.slice(0,300));const version=m?(+m[1])*1000+(+m[2])*100+(+m[3]):0;
+  const m=/FBX\s+(\d+)\.(\d+)\.(\d+)/.exec(text.slice(0,400));let version=m?(+m[1])*1000+(+m[2])*100+(+m[3]):0;
   const root={children:[]},stack=[];let cur=root;const lines=text.split(/\r?\n/);
   const tok=rest=>{const out=[];const re=/"((?:[^"\\]|\\.)*)"|([^,\s][^,]*)/g;let mm;
     while((mm=re.exec(rest))){if(mm[1]!==undefined)out.push(mm[1]);else{const t=mm[2].trim();out.push(/^-?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?$/.test(t)?(Math.abs(+t)<=9007199254740991?+t:t):t);}}return out;};
@@ -18362,9 +18362,43 @@ function parseAscii(text){
       node.props=[arr];cur.children.push(node);continue;}
     node.props=tok(rest);cur.children.push(node);
     if(opens){stack.push(cur);cur=node;}}
-  return {version,children:root.children};}
+  const fv=root.children.find(c=>c.name==='FBXHeaderExtension');const fvn=fv&&fv.children.find(c=>c.name==='FBXVersion');
+  if(fvn&&typeof fvn.props[0]==='number')version=fvn.props[0];
+  return {version,children:root.children,ascii:true};}
 const kid=(n,name)=>n&&n.children.find(c=>c.name===name);
 const kidsOf=(n,name)=>n?n.children.filter(c=>c.name===name):[];
+
+/* FBX 6.x ASCII -> same node shape as 7.x */
+const ARR6=new Set(['Vertices','PolygonVertexIndex','Edges','Normals','NormalsIndex','UV','UVIndex','Materials','Indexes','Weights','Transform','TransformLink']);
+function arr6(n){if(ARR6.has(n.name)&&n.props.every(x=>typeof x==='number')&&n.children.length===0)n.props=[Float64Array.from(n.props)];n.children.forEach(arr6);return n;}
+function convert61(doc){
+  doc.children.forEach(arr6);
+  const root=doc.children;const objsN=root.find(c=>c.name==='Objects'),cnN=root.find(c=>c.name==='Connections');
+  if(!objsN)throw new Error('FBX '+doc.version+' has no Objects section');
+  const p70=n=>{const p6=kid(n,'Properties60');return {name:'Properties70',props:[],children:p6?p6.children.filter(c=>c.name==='Property').map(c=>({name:'P',props:[c.props[0],c.props[1],'',c.props[2],...c.props.slice(3)],children:[]})):[]}};
+  const out=[],conns=[],isMesh=new Map(),geoOf=new Map();
+  objsN.children.forEach(n=>{
+    const id=String(n.props[0]);
+    if(n.name==='Model'){
+      const sub=String(n.props[1]||'');
+      const geoKids=n.children.filter(c=>/^(Vertices|PolygonVertexIndex|Edges|GeometryVersion|Layer|LayerElement\w*)$/.test(c.name));
+      out.push({name:'Model',props:[id,id,sub],children:[p70(n)],});
+      if(geoKids.length&&kid(n,'Vertices')){const gid=id+'#geo';out.push({name:'Geometry',props:[gid,id,'Mesh'],children:geoKids});conns.push(['OO',gid,id]);geoOf.set(id,gid);}
+    }else if(n.name==='Material'||n.name==='Texture'||n.name==='Video'){
+      out.push({name:n.name,props:[id,id,String(n.props[1]||'')],children:[p70(n),...n.children.filter(c=>c.name!=='Properties60')]});
+    }else if(n.name==='Deformer'){
+      out.push({name:'Deformer',props:[id,id,String(n.props[1]||'')],children:n.children.slice()});
+    }else if(n.name==='NodeAttribute'){
+      out.push({name:n.name,props:[id,id,String(n.props[1]||'')],children:n.children.slice()});}
+  });
+  if(cnN)cnN.children.forEach(c=>{if(c.name!=='Connect'&&c.name!=='C')return;const [k,a,b,pr]=c.props;
+    const fix=s=>String(s)==='Model::Scene'?'0':String(s);let ch=fix(a),pa=fix(b);
+    if(geoOf.has(pa)&&/^Deformer::/.test(ch))pa=geoOf.get(pa);
+    conns.push([k,ch,pa,pr]);});
+  const gs=root.find(c=>c.name==='GlobalSettings');
+  const res=[{name:'Objects',props:[],children:out},{name:'Connections',props:[],children:conns.map(c=>({name:'C',props:c.filter(x=>x!==undefined),children:[]}))}];
+  if(gs)res.push({name:'GlobalSettings',props:[],children:[p70(gs)]});
+  return {version:doc.version,children:res};}
 function props70(node){const P={};const p7=kid(node,'Properties70');if(!p7)return P;p7.children.forEach(c=>{if(c.name==='P')P[c.props[0]]=c.props.slice(4);});return P;}
 function readScene(doc){
   const O=new Map();const objs=doc.children.find(c=>c.name==='Objects');
@@ -18416,8 +18450,11 @@ async function importFBX(bytes,fname,extra){
   const warnings=[];const rep={meshes:0,tris:0,bones:0,texOK:0,texMissing:[],texBad:[],noUV:0,skinnedMeshes:0,warnings,texList:[],guessed:[],format:''};
   toast('Parsing '+fname+'.fbx ('+(bytes.length/1048576).toFixed(1)+' MB)...');await tick();
   const bin=TD.decode(bytes.subarray(0,18))==='Kaydara FBX Binary';rep.format=bin?'binary':'ASCII';
-  const doc=bin?await parseBinary(bytes):parseAscii(TD.decode(bytes));
-  if(doc.version&&doc.version<7000)throw new Error('FBX version '+doc.version+' is too old - re-export as FBX 7.4 or newer');
+  let doc=bin?await parseBinary(bytes):parseAscii(TD.decode(bytes));
+  const ver=doc.version;
+  if(ver&&ver<7000){
+    if(bin||ver<6000)throw new Error('This is a '+(bin?'binary ':'')+'FBX version '+ver+' file. Only ASCII FBX 6.x and any FBX 7.x are supported here (Blender also refuses anything below 7100). Re-save it as FBX 2014 or newer, or convert it with Autodesk FBX Converter.');
+    doc=convert61(doc);rep.format+=' (old '+ver+', converted)';}
   const {O,kids,pars,G}=readScene(doc);
   const upAx=G.UpAxis?G.UpAxis[0]:1;
   const C=(upAx===2)?I4():new Float64Array([1,0,0,0, 0,0,1,0, 0,-1,0,0, 0,0,0,1]);
@@ -18584,7 +18621,7 @@ async function importFBX(bytes,fname,extra){
   toast(bits.join(' | '));
   try{
     const texAll=objs.filter(o=>o.type==='Texture').map(x=>{const s=imageSource(x);return '  '+x.name+'  ->  '+(s.embedded?'embedded in FBX':s.file?'found: '+baseName(s.name):'NOT FOUND: '+s.missing);});
-    const L=['FBX IMPORT REPORT: '+fname,'Format: '+rep.format+' v'+(doc.version||'?')+'   up-axis: '+(upAx===2?'Z':'Y'),
+    const L=['FBX IMPORT REPORT: '+fname,'Format: '+rep.format+' v'+(ver||'?')+'   up-axis: '+(upAx===2?'Z':'Y'),
       'Mesh parts: '+rep.meshes+'   triangles: '+rep.tris,'Bones: '+rep.bones+'   skinned meshes: '+rep.skinnedMeshes+(rep.fit!==undefined?'   skeleton fit: '+rep.fit+'%':''),
       'Textured parts: '+withTex+' of '+created.length+'   image files supplied: '+(extra||[]).length,'','Texture lookup:'].concat(texAll.length?texAll:['  (this FBX has no texture nodes)']);
     if(rep.guessed.length)L.push('','Matched by file name: '+rep.guessed.join(', '));
