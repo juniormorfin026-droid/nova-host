@@ -12403,18 +12403,18 @@ requestAnimationFrame(mainLoop);
     let mn=[1e30,1e30,1e30],mx=[-1e30,-1e30,-1e30];
     buckets.forEach(B=>{for(let i=0;i<B.P.length;i+=3)for(let j=0;j<3;j++){mn[j]=Math.min(mn[j],B.P[i+j]);mx[j]=Math.max(mx[j],B.P[i+j]);}});
     const maxDim=Math.max(mx[0]-mn[0],mx[1]-mn[1],mx[2]-mn[2])||1,sf=2.6/maxDim,cx=(mn[0]+mx[0])/2,cy=(mn[1]+mx[1])/2;
-    let skinMap=null,boneCount=0;
+    let skinMap=null,boneCount=0,armBase=-1;
     if(json.skins&&json.skins.length&&window.BoneSys){
       const A=BoneSys.makeA(sf,cx,cy,mn[2]);const nodeSet=new Set();json.skins.forEach(s=>s.joints.forEach(j=>nodeSet.add(j)));
       const list=[...nodeSet];const idxOf=new Map();list.forEach((nd,i)=>idxOf.set(nd,i));
       const info=list.map(nd=>{let p=nodeParent[nd];if(p===undefined)p=-1;while(p>=0&&!idxOf.has(p)){p=nodeParent[p];if(p===undefined)p=-1;}
         return {name:json.nodes[nd].name||('Bone'+nd),parent:p>=0?idxOf.get(p):-1,G:nodeG[nd]||Mat4.identity(),ibm:null};});
       json.skins.forEach(s=>{if(s.inverseBindMatrices!=null){const ib=readAcc(s.inverseBindMatrices);s.joints.forEach((j,k)=>{const e=info[idxOf.get(j)];if(!e.ibm)e.ibm=Array.from(ib.slice(k*16,k*16+16));});}});
-      const base=BoneSys.addFromGLB(info,A);boneCount=info.length;
+      const base=BoneSys.addFromGLB(info,A);boneCount=info.length;armBase=base;
       skinMap=json.skins.map(s=>s.joints.map(j=>base+idxOf.get(j)));
     }
     pushUndoSnapshot();
-    let n=0,texCount=0;const total=buckets.size;
+    let n=0,texCount=0;const total=buckets.size;const created=[];
     buckets.forEach(B=>{
       const P=new Float32Array(B.P.length);for(let i=0;i<P.length;i+=3){P[i]=(B.P[i]-cx)*sf;P[i+1]=(B.P[i+1]-cy)*sf;P[i+2]=(B.P[i+2]-mn[2])*sf;}
       const N=B.hasN?new Float32Array(B.N):recomputeNormals(P);
@@ -12425,7 +12425,7 @@ requestAnimationFrame(mainLoop);
       const cf=pbr.baseColorFactor||[1,1,1,1];
       const hex=imgIdx!=null?'#ffffff':'#'+cf.slice(0,3).map(v=>Math.round(Math.min(1,Math.pow(v,1/2.2))*255).toString(16).padStart(2,'0')).join('');
       const nm=(m&&m.name)||(total>1?name+'_'+(++n):name);
-      const obj=createSceneObject(nm,P,N,new Float32Array(B.U),hex,'MESH');
+      const obj=createSceneObject(nm,P,N,new Float32Array(B.U),hex,'MESH');created.push(obj);
       if(B.skin>=0&&skinMap){const J=new Int32Array(B.J.length);for(let k=0;k<J.length;k++){const mm2=skinMap[B.skin][B.J[k]];J[k]=mm2==null?-1:mm2;}BoneSys.bind(obj,P,N,J,new Float32Array(B.W));}
       if(m&&(m.alphaMode==='MASK'||m.alphaMode==='BLEND'))obj.alphaCut=m.alphaMode==='MASK'?(m.alphaCutoff!=null?m.alphaCutoff:0.5):0.4;if(pbr.metallicFactor!=null)obj.metallic=pbr.metallicFactor;if(pbr.roughnessFactor!=null)obj.roughness=pbr.roughnessFactor;
       if(imgIdx!=null){const im=json.images[imgIdx];let url=null;
@@ -12436,6 +12436,8 @@ requestAnimationFrame(mainLoop);
         else showToast('Texture "'+im.uri+'" is external; use a .glb with embedded textures');
         texCount++;}
     });
+    /* put every piece under ONE parent group (same as the FBX / .blend importers) */
+    try{if(created.length&&window.__makeGroup)window.__makeGroup(name,created,(skinMap&&armBase>=0)?[armBase,armBase+boneCount]:null);}catch(e){console.warn('GLB group',e);}
     if(skinMap){BoneSys.update();BoneSys.openPanel();}
     fitViewportFull();
     console.log('GLB import',diag,json);
