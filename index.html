@@ -5317,6 +5317,15 @@ function deleteSelected() {
       if (obj.texture) gl.deleteTexture(obj.texture);
     }
     state.objects.splice(idx, 1);
+    const bs = window.BS || window.BoneSystem;
+    if (bs) {
+      if (Array.isArray(bs.bound)) bs.bound = bs.bound.filter(e => e && e.obj !== obj && state.objects.includes(e.obj));
+      if (bs.parentObj === obj) {
+        const nextLive = Array.isArray(bs.bound) && bs.bound.find(e => e && e.obj && state.objects.includes(e.obj));
+        bs.parentObj = nextLive ? nextLive.obj : null;
+      }
+      if (typeof bs.update === 'function') { try { bs.update(); } catch (_) {} }
+    }
   }
   state.selectedId = state.objects.length > 0 ? state.objects[0].id : null;
   updateUI();
@@ -13095,7 +13104,7 @@ BS.computePose=()=>{const done=new Array(BS.bones.length).fill(false);
     const R=b.rotM||eulerM(b.rot[0],b.rot[1],b.rot[2]);const lc=b.loc||[0,0,0];const Tm=M_id();Tm[12]=lc[0];Tm[13]=lc[1];Tm[14]=lc[2];const sc=b.scl;const RS=sc?mmul(R,new Float64Array([sc[0],0,0,0,0,sc[1],0,0,0,0,sc[2],0,0,0,0,1])):R;const L=mmul(b.restLocal,mmul(Tm,RS));
     b.G=b.parent>=0&&!BS.bones[b.parent].removed?mmul(go(b.parent,depth+1),L):L;done[i]=true;return b.G;};
   for(let i=0;i<BS.bones.length;i++)go(i,0);};
-BS.worldM=()=>{const o=BS.parentObj;if(o&&typeof state!=='undefined'&&state.objects.includes(o))return new Float64Array(Mat4.compose(o.pos,o.rot,o.scl));return M_id();};
+BS.worldM=()=>{let o=BS.parentObj;if((!o||typeof state==='undefined'||!state.objects.includes(o))&&typeof state!=='undefined'&&BS.bound&&BS.bound.length){const live=BS.bound.find(e=>e&&e.obj&&state.objects.includes(e.obj));if(live){o=BS.parentObj=live.obj;}}if(o&&typeof state!=='undefined'&&state.objects.includes(o))return new Float64Array(Mat4.compose(o.pos,o.rot,o.scl));return M_id();};
 BS.bind=(obj,P,N,J,W)=>{if(!BS.parentObj||(typeof state!=='undefined'&&!state.objects.includes(BS.parentObj)))BS.parentObj=obj;BS.bound=BS.bound.filter(e=>e.obj!==obj);BS.bound.push({obj,rest:new Float32Array(P),restN:new Float32Array(N),J,W});};
 BS.update=()=>{BS.ver=(BS.ver||0)+1;BS.computePose();
   const SM=BS.bones.map(b=>b.removed?M_id():mmul(b.G,b.bindInv));
