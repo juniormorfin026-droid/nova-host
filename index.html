@@ -6901,7 +6901,7 @@ function handleSceneFileSelected(event) {
   const file = event.target.files[0];
   if (!file) return;
   const reader = new FileReader();
-  reader.onload = (e) => {
+  reader.onload = async (e) => {
     try {
       const data = JSON.parse(e.target.result);
       if (!data.objects || !Array.isArray(data.objects)) { showToast('Invalid project JSON'); return; }
@@ -6930,12 +6930,17 @@ function handleSceneFileSelected(event) {
       if (typeof data.camPitch === 'number') state.camPitch = data.camPitch;
       if (window.WorldBG) WorldBG.restore(data.worldBg);
 
-      data.objects.forEach(item => {
+      const items = data.objects;
+      let sliceT0 = performance.now();
+      for (let idx = 0; idx < items.length; idx++) {
+        const item = items[idx];
+        const bp = new Float32Array(item.basePositions || []);
+        const bn = new Float32Array(item.baseNormals || []);
+        const bu = new Float32Array(item.baseUvs || []);
+        item.basePositions = item.baseNormals = item.baseUvs = null;
         const obj = createSceneObject(
           item.name || 'Object',
-          new Float32Array(item.basePositions || []),
-          new Float32Array(item.baseNormals || []),
-          new Float32Array(item.baseUvs || []),
+          bp, bn, bu,
           item.colorHex || '#b8b8b8',
           item.entityType || null
         );
@@ -6994,15 +6999,24 @@ function handleSceneFileSelected(event) {
             }
             state.needsRender = true;
           };
-          img.src = item.textureDataUrl;
+          const texSrc = item.textureDataUrl;
+          item.textureDataUrl = null;
+          img.src = texSrc;
         }
-      });
+        items[idx] = null;
+        if (bp.length > 30000 || performance.now() - sliceT0 > 18) {
+          state.needsRender = true;
+          if (items.length > 8) showToast('Loading project: ' + (idx + 1) + ' / ' + items.length + ' shapes...');
+          await new Promise(r => setTimeout(r, 0));
+          sliceT0 = performance.now();
+        }
+      }
 
       {const ids=new Map(state.objects.map(o=>[o.__savedSourceId,o.id]));state.objects.forEach(o=>{o.parentId=ids.get(o.__savedParentId)||null;o._pm=null;});}
       setFrame(data.frame || 1);
       updateUI();
       state.needsRender = true;
-      showToast('Loaded project: ' + file.name);
+      showToast('Loaded project: ' + file.name + ' (' + state.objects.length + ' objects)');
     } catch (err) {
       console.error(err);
       showToast('Error loading project JSON');
