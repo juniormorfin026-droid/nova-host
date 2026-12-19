@@ -11517,6 +11517,39 @@ function cyclesDisplayTexture(W, H) {
 function cyclesViewportHasImage() { return Cyc.samples > 0 && Cyc.mode === 'viewport' && !!Cyc.tex; }
 
 // ---------------- Float texture -> tonemapped RGBA8 canvas (Render window)
+function tonemapFloatToCanvas(avg, w, h, cv) {
+  if (!avg || !cv || !w || !h) return;
+  if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
+  const ctx = cv.getContext('2d');
+  const id = ctx.createImageData(w, h), out = id.data;
+  const re = state.renderEngine || {};
+  const exp = Math.pow(2, Number(re.exposure) || 0);
+  const vt = re.viewTransform || 'AgX';
+  const isRaw = vt === 'Raw';
+  const isStd = vt === 'Standard';
+  const n = w * h;
+  for (let i = 0, s = 0, d = 0; i < n; i++, s += 3, d += 4) {
+    let r = avg[s] * exp, g = avg[s + 1] * exp, b = avg[s + 2] * exp;
+    if (!(r >= 0)) r = 0; if (!(g >= 0)) g = 0; if (!(b >= 0)) b = 0;
+    if (!isRaw && !isStd) {
+      // ACES / AgX-style filmic curve
+      r = (r * (2.51 * r + 0.03)) / (r * (2.43 * r + 0.59) + 0.14);
+      g = (g * (2.51 * g + 0.03)) / (g * (2.43 * g + 0.59) + 0.14);
+      b = (b * (2.51 * b + 0.03)) / (b * (2.43 * b + 0.59) + 0.14);
+    }
+    if (!isRaw) {
+      r = r <= 0.0031308 ? 12.92 * r : 1.055 * Math.pow(Math.min(1, r), 1 / 2.4) - 0.055;
+      g = g <= 0.0031308 ? 12.92 * g : 1.055 * Math.pow(Math.min(1, g), 1 / 2.4) - 0.055;
+      b = b <= 0.0031308 ? 12.92 * b : 1.055 * Math.pow(Math.min(1, b), 1 / 2.4) - 0.055;
+    }
+    out[d] = r <= 0 ? 0 : (r >= 1 ? 255 : (r * 255 + 0.5) | 0);
+    out[d + 1] = g <= 0 ? 0 : (g >= 1 ? 255 : (g * 255 + 0.5) | 0);
+    out[d + 2] = b <= 0 ? 0 : (b >= 1 ? 255 : (b * 255 + 0.5) | 0);
+    out[d + 3] = 255;
+  }
+  ctx.putImageData(id, 0, 0);
+}
+
 function tonemapTexToCanvas(srcTex, w, h, cv) {
   const rt = createRT(w, h, { type: gl.UNSIGNED_BYTE, linear: false });
   const re = state.renderEngine;
@@ -12354,19 +12387,32 @@ async function cycGPUExecute(packet, bvh) {
         const limitMs = Math.max(0, Number(state.renderEngine.renderTimeLimit) || 0) * 1000;
         if (limitMs > 0 && performance.now() - RW.t0 >= limitMs) { timedOut = true; break; }
         Cyc.samples = submittedSamples;
-        // progressive preview: copy the running accumulation back every ~1.2 s so the render window shows the image refining
-        if (!prevBusy && performance.now() - lastPrev > 1200 && submittedSamples < target) {
-          prevBusy = true; lastPrev = performance.now();
+        // progressive preview: copy the running accumulation back every ~1.2 s and draw directly to the 2D canvas
+        if (performance.now() - lastPrev > 1200 && submittedSamples < target) {
+          lastPrev = performance.now();
           const pe = dev.createCommandEncoder(); pe.copyBufferToBuffer(accum, 0, previewBuf, 0, n * 16); dev.queue.submit([pe.finish()]);
-          previewBuf.mapAsync(GPUMapMode.READ).then(() => {
-            try {
-              const f = new Float32Array(previewBuf.getMappedRange().slice(0)); previewBuf.unmap();
-              const avg = new Float32Array(n * 3);
-              for (let i = 0; i < n; i++) { const wg = f[i * 4 + 3], inv = wg > 0 ? 1 / wg : 0, r = f[i * 4] * inv, g = f[i * 4 + 1] * inv, b = f[i * 4 + 2] * inv; avg[i * 3] = isFinite(r) ? r : 0; avg[i * 3 + 1] = isFinite(g) ? g : 0; avg[i * 3 + 2] = isFinite(b) ? b : 0; }
-              if (RW.active && Cyc.active) { cycUpload(avg, w, h); tonemapTexToCanvas(Cyc.tex, w, h, document.getElementById('cycles-render-canvas')); }
-            } catch (_) { try { previewBuf.unmap(); } catch (__) {} }
-            prevBusy = false;
-          }).catch(() => { prevBusy = false; });
+          await previewBuf.mapAsync(GPUMapMode.READ);
+          let blankCheck = 0;
+          try {
+            const f = new Float32Array(previewBuf.getMappedRange());
+            const avg = new Float32Array(n * 3);
+            for (let i = 0; i < n; i++) {
+              const q = i * 4, wg = f[q + 3], inv = wg > 0 ? 1 / wg : 0;
+              const r = f[q] * inv, g = f[q + 1] * inv, b = f[q + 2] * inv;
+              avg[i * 3] = isFinite(r) ? r : 0; avg[i * 3 + 1] = isFinite(g) ? g : 0; avg[i * 3 + 2] = isFinite(b) ? b : 0;
+              if (i % 37 === 0) blankCheck += avg[i * 3] + avg[i * 3 + 1] + avg[i * 3 + 2];
+            }
+            previewBuf.unmap();
+            if (!(blankCheck > 0) || !isFinite(blankCheck)) {
+              throw new Error('WebGPU returned a blank preview (driver issue) — switching to CPU renderer');
+            }
+            if (RW.active && Cyc.active) {
+              tonemapFloatToCanvas(avg, w, h, document.getElementById('cycles-render-canvas'));
+            }
+          } catch (err) {
+            try { previewBuf.unmap(); } catch (_) {}
+            if (err && /blank preview/.test(err.message)) throw err;
+          }
         }
         const prog = document.getElementById('cycles-render-progress');
         if (prog) prog.textContent = `Path Tracing \u00b7 WebGPU ${CycGPU.info}: ${submittedSamples} / ${target} sample steps queued \u00b7 GPU compute \u00b7 ${fmtTime(performance.now() - RW.t0)} \u00b7 ${Cyc.tris.toLocaleString()} tris`;
@@ -12540,8 +12586,7 @@ function cycRWUpdate() {
   prog.textContent = `Path Tracing · ${backendLabel}: ${Cyc.samples} / ${Cyc.target} max spp • ${Cyc.avgPixelSamples.toFixed(1)} avg spp • ${activePct}% pixels refining • ${elapsed} • ${Cyc.gpuActive ? 'GPU compute' : Cyc.nW + ' workers'} • ${Cyc.tris.toLocaleString()} tris`;
   if (now - cycRWLastDraw > 250 && Cyc.samples > 0) {
     cycRWLastDraw = now;
-    cycUpload(cycResolve(false), Cyc.w, Cyc.h);
-    tonemapTexToCanvas(Cyc.tex, Cyc.w, Cyc.h, document.getElementById('cycles-render-canvas'));
+    tonemapFloatToCanvas(cycResolve(false), Cyc.w, Cyc.h, document.getElementById('cycles-render-canvas'));
   }
 }
 async function cycRWDone() {
@@ -12572,7 +12617,7 @@ async function cycRWDone() {
   const elapsedPath = performance.now() - RW.t0;
   RW.active = false;
   try {
-    if (avg) { cycUpload(avg, Cyc.w, Cyc.h); tonemapTexToCanvas(Cyc.tex, Cyc.w, Cyc.h, cvOut); }
+    if (avg) { tonemapFloatToCanvas(avg, Cyc.w, Cyc.h, cvOut); }
   } catch (e) {
     console.warn('final display failed', e);
     try { const c2 = cvOut.getContext('2d'); c2.fillStyle = '#1c1c1c'; c2.fillRect(0, 0, cvOut.width, cvOut.height); } catch (_) {}
