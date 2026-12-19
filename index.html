@@ -12067,7 +12067,7 @@ fn tracePath(pixel: u32, sampleIndex: u32) -> PathResult {
 }
 @compute @workgroup_size(64)
 fn main(@builtin(global_invocation_id) gid: vec3<u32>) {
-  let pixel = gid.x + gid.y * params.path.w;
+  let pixel = gid.x + (gid.y + params.offsets.w) * params.path.w;
   let pixelCount = params.dims.x * params.dims.y;
   if (pixel >= pixelCount) { return; }
   var stat = stats[pixel];
@@ -12342,7 +12342,7 @@ async function cycGPUExecute(packet, bvh) {
   const cam = Cyc.camPacket, settings = Cyc.settingsPacket;
   const params = new ArrayBuffer(208);
   const paramsView = new DataView(params);
-  const putParams = (batch) => {
+  const putParams = (batch, yOff = 0) => {
     const dv = paramsView; let o = 0;
     const u4 = (...vals) => vals.forEach(v => { dv.setUint32(o, v >>> 0, true); o += 4; });
     const f4 = (...vals) => vals.forEach(v => { dv.setFloat32(o, Number(v) || 0, true); o += 4; });
@@ -12350,7 +12350,7 @@ async function cycGPUExecute(packet, bvh) {
     u4(packet.M.length, bvh.ni.length / 3, packet.lights.length, packet.mats.length);
     u4(packet.texs.length, Math.max(8, settings.minSamples || Math.ceil(Math.sqrt(target))), settings.adaptiveSampling ? 1 : 0, settings.texFilter ?? 1);
     u4(settings.maxBounces, settings.maxDiffuse, settings.maxGlossy, wgStride);
-    u4(packed.nodeInfoOffset, packed.triOffset, packed.matOffset, 0);
+    u4(packed.nodeInfoOffset, packed.triOffset, packed.matOffset, yOff);
     f4(...cam.eye, 1); f4(...cam.fwd, 0); f4(...cam.right, 0); f4(...cam.up, 0);
     f4(cam.ortho ? 1 : 0, cam.orthoH, cam.tanX, cam.tanY);
     f4(cam.aspect, settings.filter || 1.5, settings.filterType ?? 1, settings.filterGlossy ?? 0);
@@ -12371,12 +12371,20 @@ async function cycGPUExecute(packet, bvh) {
   try {
     while (Cyc.active && RW.active && submittedSamples < target) {
       const batch = Math.min(batchSamples, target - submittedSamples);
-      putParams(batch);
-      const encoder = dev.createCommandEncoder();
-      const pass = encoder.beginComputePass();
-      pass.setPipeline(CycGPU.pipeline); pass.setBindGroup(0, bind);
-      pass.dispatchWorkgroups(wgX, wgY); pass.end();
-      dev.queue.submit([encoder.finish()]);
+      const bandWgY = isIntegrated ? Math.max(1, Math.min(wgY, Math.ceil(wgY / 8))) : wgY;
+      for (let tileY = 0; tileY < wgY && Cyc.active && RW.active; tileY += bandWgY) {
+        const tileH = Math.min(bandWgY, wgY - tileY);
+        putParams(batch, tileY);
+        const encoder = dev.createCommandEncoder();
+        const pass = encoder.beginComputePass();
+        pass.setPipeline(CycGPU.pipeline); pass.setBindGroup(0, bind);
+        pass.dispatchWorkgroups(wgX, tileH); pass.end();
+        dev.queue.submit([encoder.finish()]);
+        if (tileY + bandWgY < wgY) {
+          await dev.queue.onSubmittedWorkDone();
+          await new Promise(resolve => setTimeout(resolve, 2));
+        }
+      }
       submittedSamples += batch; pendingDispatches++;
 
       // Yield regularly so the browser stays responsive and cancellation / time-limit controls remain usable.
