@@ -6973,7 +6973,7 @@ function handleSceneFileSelected(event) {
     obj.keyframes = item.keyframes || [];
     obj.spinAnim = !!item.spinAnim;
     obj.alphaCut = item.alphaCut || 0;
-    evaluateModifiers(obj);
+    if (obj.modifiers && obj.modifiers.length > 0) evaluateModifiers(obj);
     if (item.textureDataUrl) {
       const texSrc = item.textureDataUrl;
       item.textureDataUrl = null;
@@ -7013,24 +7013,32 @@ function handleSceneFileSelected(event) {
 
   try {
     const workerSrc = `
+      let objs = null, cur = 0, doneFrame = 1;
+      const sendNext = () => {
+        if (!objs || cur >= objs.length) {
+          objs = null;
+          self.postMessage({ type: 'done', frame: doneFrame });
+          return;
+        }
+        const i = cur++;
+        const it = objs[i];
+        objs[i] = null;
+        const bp = new Float32Array(it.basePositions || []);
+        const bn = new Float32Array(it.baseNormals || []);
+        const bu = new Float32Array(it.baseUvs || []);
+        it.basePositions = bp; it.baseNormals = bn; it.baseUvs = bu;
+        self.postMessage({ type: 'item', item: it, idx: i, total: objs.length }, [bp.buffer, bn.buffer, bu.buffer]);
+      };
       self.onmessage = async (ev) => {
         try {
+          if (ev.data && ev.data.type === 'next') { sendNext(); return; }
           const text = await ev.data.text();
           const data = JSON.parse(text);
           if (!data || !Array.isArray(data.objects)) { self.postMessage({ type: 'error', msg: 'Invalid project JSON' }); return; }
-          const objs = data.objects;
+          objs = data.objects; cur = 0; doneFrame = data.frame || 1;
           data.objects = [];
           self.postMessage({ type: 'header', data, total: objs.length });
-          for (let i = 0; i < objs.length; i++) {
-            const it = objs[i];
-            const bp = new Float32Array(it.basePositions || []);
-            const bn = new Float32Array(it.baseNormals || []);
-            const bu = new Float32Array(it.baseUvs || []);
-            it.basePositions = bp; it.baseNormals = bn; it.baseUvs = bu;
-            objs[i] = null;
-            self.postMessage({ type: 'item', item: it, idx: i, total: objs.length }, [bp.buffer, bn.buffer, bu.buffer]);
-          }
-          self.postMessage({ type: 'done', frame: data.frame || 1 });
+          sendNext();
         } catch (err) {
           self.postMessage({ type: 'error', msg: String(err && err.message || err) });
         }
@@ -7038,41 +7046,26 @@ function handleSceneFileSelected(event) {
     `;
     const wUrl = URL.createObjectURL(new Blob([workerSrc], { type: 'application/javascript' }));
     const worker = new Worker(wUrl);
-    const queue = [];
-    let draining = false, doneFrame = null, totalShapes = 0, loadedShapes = 0;
-    const drain = async () => {
-      if (draining) return;
-      draining = true;
-      let sliceT0 = performance.now();
-      while (queue.length) {
-        const it = queue.shift();
-        const vLen = addItem(it);
-        loadedShapes++;
-        if (vLen > 30000 || performance.now() - sliceT0 > 14) {
-          state.needsRender = true;
-          if (totalShapes > 5) showToast('Loading project: ' + loadedShapes + ' / ' + totalShapes + ' shapes...');
-          await new Promise(r => setTimeout(r, 4));
-          sliceT0 = performance.now();
-        }
-      }
-      draining = false;
-      if (doneFrame !== null) {
-        const f = doneFrame; doneFrame = null;
-        try { worker.terminate(); URL.revokeObjectURL(wUrl); } catch (_) {}
-        finishLoad(f);
-      }
-    };
-    worker.onmessage = (ev) => {
+    let totalShapes = 0, loadedShapes = 0, sliceT0 = performance.now();
+    worker.onmessage = async (ev) => {
       const m = ev.data;
       if (m.type === 'header') {
         totalShapes = m.total;
         applyHeader(m.data);
+        sliceT0 = performance.now();
       } else if (m.type === 'item') {
-        queue.push(m.item);
-        drain();
+        const vLen = addItem(m.item);
+        loadedShapes++;
+        if (vLen > 20000 || performance.now() - sliceT0 > 12) {
+          state.needsRender = true;
+          if (totalShapes > 5) showToast('Loading project: ' + loadedShapes + ' / ' + totalShapes + ' shapes...');
+          await new Promise(r => requestAnimationFrame(r));
+          sliceT0 = performance.now();
+        }
+        worker.postMessage({ type: 'next' });
       } else if (m.type === 'done') {
-        doneFrame = m.frame || 1;
-        if (!draining && queue.length === 0) drain();
+        try { worker.terminate(); URL.revokeObjectURL(wUrl); } catch (_) {}
+        finishLoad(m.frame || 1);
       } else if (m.type === 'error') {
         try { worker.terminate(); URL.revokeObjectURL(wUrl); } catch (_) {}
         showToast('Error loading project JSON: ' + m.msg);
