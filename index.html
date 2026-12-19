@@ -9,6 +9,7 @@ URL.revokeObjectURL=function(u){setTimeout(function(){try{rv(u);}catch(e){}},600
 var oc=HTMLAnchorElement.prototype.click;
 HTMLAnchorElement.prototype.click=function(){
   var a=this;
+  if(a.download){a.download=String(a.download).replace(/^.*[\\\/]/,'').replace(/[<>:"|?*\x00-\x1f]/g,'_')||'download';}
   if(a.download&&/^data:/.test(a.href)&&!a.__conv){
     try{
       var h=a.href,c=h.indexOf(','),meta=h.slice(5,c),mime=(meta.split(';')[0]||'application/octet-stream'),b64=/;base64/.test(meta),raw=h.slice(c+1);
@@ -11249,8 +11250,10 @@ function cycSendScene(packet) {
   // each CPU worker keeps its own copy of the textures, so cap the total (the GPU path always uses the full-size packet)
   const cpuPix = Math.max(4e6, Math.min(32e6, 768e6 / 4 / Math.max(1, Cyc.workers.length)));
   const cpuTexs = cycFitTexBudget(packet.texs || [], cpuPix);
+  Cyc.gpuOnlyW0 = !!Cyc.gpuWanted;
   Cyc.workers.forEach((w, i) => {
-    // Only worker zero exports the extra BVH copy used by WebGPU.
+    // GPU render: only worker zero builds the BVH (so the laptop isn't hit by N copies of the scene at once).
+    if (Cyc.gpuWanted && i > 0) return;
     const msg = Object.assign({}, packet, { texs: cpuTexs }, Cyc.gpuWanted ? { requestBVH: i === 0 } : {});
     w.postMessage(msg);
   });
@@ -12299,7 +12302,8 @@ async function cycGPUFallback(reason) {
     Cyc.sum = new Float32Array(Cyc.w * Cyc.h * 3);
     Cyc.samples = 0; Cyc.aovA = Cyc.aovN = Cyc.aovD = null;
     cycResetNoiseStats(Cyc.w, Cyc.h);
-    if (Cyc.ready.every(Boolean)) cycDispatchBatch();
+    if (Cyc.gpuOnlyW0 && Cyc.gpuPacket) { Cyc.gpuOnlyW0 = false; cycSendScene(Cyc.gpuPacket); }
+    else if (Cyc.ready.every(Boolean)) cycDispatchBatch();
   }
 }
 
@@ -12323,7 +12327,7 @@ async function cycGPUExecute(packet, bvh) {
   const previewBuf = dev.createBuffer({ size: n * 16, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ });
   let prevBusy = false, lastPrev = performance.now() - 600;
   const wgTotal = Math.ceil(n / 64), maxWG = dev.limits.maxComputeWorkgroupsPerDimension || 65535;
-  const wgX = Math.min(wgTotal, maxWG), wgY = Math.ceil(wgTotal / wgX), wgStride = wgX * 64;
+  const wgX = Math.min(wgTotal, Math.min(maxWG, 256)), wgY = Math.ceil(wgTotal / wgX), wgStride = wgX * 64;
   const statsInit = new Uint32Array(n * 4);
   for (let i = 0; i < n; i++) statsInit[i * 4 + 3] = 1;
   dev.queue.writeBuffer(stats, 0, statsInit);
