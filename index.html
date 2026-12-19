@@ -6900,130 +6900,194 @@ function triggerSceneLoad() { document.getElementById('scene-file-input').click(
 function handleSceneFileSelected(event) {
   const file = event.target.files[0];
   if (!file) return;
-  const reader = new FileReader();
-  reader.onload = async (e) => {
-    try {
-      const data = JSON.parse(e.target.result);
-      if (!data.objects || !Array.isArray(data.objects)) { showToast('Invalid project JSON'); return; }
-      pushUndoSnapshot();
-      if (gl) {
-        state.objects.forEach(o => {
-          [o.posBuf, o.normBuf, o.uvBuf, o.wireBuf].forEach(b => { if (b) gl.deleteBuffer(b); });
-          if (o.texture) gl.deleteTexture(o.texture);
-        });
-      }
-      state.objects = [];
-      state.selectedId = null;
-      objIdCounter = 1;
-      if (data.bgColor) state.bgColor = data.bgColor;
-      if (typeof data.sunPower === 'number') state.sunPower = data.sunPower;
-      if (typeof data.ambientPower === 'number') state.ambientPower = data.ambientPower;
-      if (data.renderEngine && typeof data.renderEngine === 'object') {
-        state.renderEngine = { ...state.renderEngine, ...data.renderEngine };
-        syncRenderEngineUI();
-      }
-      if (data.typeVisibility) state.typeVisibility = { MESH: true, CURVE: true, EMPTY: true, CAMERA: true, LIGHT: true, ...data.typeVisibility };
-      if (data.typeSelectable) state.typeSelectable = { MESH: true, CURVE: true, EMPTY: true, CAMERA: true, LIGHT: true, ...data.typeSelectable };
-      if (data.camTarget) state.camTarget = data.camTarget;
-      if (data.camDistance) state.camDistance = data.camDistance;
-      if (typeof data.camYaw === 'number') state.camYaw = data.camYaw;
-      if (typeof data.camPitch === 'number') state.camPitch = data.camPitch;
-      if (window.WorldBG) WorldBG.restore(data.worldBg);
+  event.target.value = '';
+  showToast('Reading project: ' + file.name + '...');
 
-      const items = data.objects;
-      let sliceT0 = performance.now();
-      for (let idx = 0; idx < items.length; idx++) {
-        const item = items[idx];
-        const bp = new Float32Array(item.basePositions || []);
-        const bn = new Float32Array(item.baseNormals || []);
-        const bu = new Float32Array(item.baseUvs || []);
-        item.basePositions = item.baseNormals = item.baseUvs = null;
-        const obj = createSceneObject(
-          item.name || 'Object',
-          bp, bn, bu,
-          item.colorHex || '#b8b8b8',
-          item.entityType || null
-        );
-        obj.lightType = item.lightType || 'POINT';
-        obj.lightColor = item.lightColor || '#fff2cc';
-        obj.lightEnergy = item.lightEnergy ?? 1000;
-        obj.lightRadius = item.lightRadius ?? 0.25; obj.spotSize = item.spotSize; obj.spotBlend = item.spotBlend;
-        obj.softFalloff = item.softFalloff !== false;
-        obj.useShadow = item.useShadow !== false;
-        obj.useJitter = !!item.useJitter;
-        obj.overblur = item.overblur ?? 0.10;
-        obj.shadowFilter = item.shadowFilter ?? 1.5;
-        obj.resolutionLimit = item.resolutionLimit ?? 0.001;
-        obj.absoluteResolution = !!item.absoluteResolution;
-        obj.useCustomDistance = !!item.useCustomDistance;
-        obj.customDistance = item.customDistance ?? 40;
-        obj.infDiffuse = item.infDiffuse ?? 1.0;
-        obj.infGlossy = item.infGlossy ?? 1.0;
-        obj.infTransmission = item.infTransmission ?? 1.0;
-        obj.infVolume = item.infVolume ?? 1.0;
-        obj.visible = item.visible !== false;
-        obj.renderVisible = item.renderVisible !== false;
-        obj.__savedSourceId = item.sourceId; obj.__savedParentId = item.parentId; obj.__isGroup = !!item.__isGroup;
-        obj.selectable = item.selectable !== false;
-        obj.pos = item.pos || [0,0,0];
-        obj.rot = item.rot || [0,0,0];
-        obj.scl = item.scl || [1,1,1];
-        obj.metallic = item.metallic || 0;
-        obj.roughness = item.roughness || 0.5;
-        obj.specular = item.specular ?? 0.5;
-        obj.emission = item.emission || 0;
-        obj.modifiers = item.modifiers || [];
-        obj.keyframes = item.keyframes || [];
-        obj.spinAnim = !!item.spinAnim;
-        obj.alphaCut = item.alphaCut || 0;
-        evaluateModifiers(obj);
-        if (item.textureDataUrl) {
-          const img = new Image();
-          img.onload = () => {
-            applyTextureToObjectFromImage(obj, img, item.textureDataUrl);
-            const w = img.width, h = img.height;
-            if (gl && (w & (w - 1)) === 0 && (h & (h - 1)) === 0) {
-              gl.bindTexture(gl.TEXTURE_2D, obj.texture);
-              gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
-              gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
-            }
-            if (item.alphaCut === undefined) {
-              try {
-                const c = document.createElement('canvas'); c.width = c.height = 64;
-                const cx = c.getContext('2d'); cx.drawImage(img, 0, 0, 64, 64);
-                const d = cx.getImageData(0, 0, 64, 64).data; let clear = 0;
-                for (let q = 3; q < d.length; q += 4) if (d[q] < 128) clear++;
-                const fr = clear / (64 * 64);
-                if (fr > 0.05 && fr < 0.97) { obj.alphaCut = 0.5; }
-              } catch (_) {}
-            }
-            state.needsRender = true;
-          };
-          const texSrc = item.textureDataUrl;
-          item.textureDataUrl = null;
-          img.src = texSrc;
+  const applyHeader = (data) => {
+    pushUndoSnapshot();
+    if (gl) {
+      state.objects.forEach(o => {
+        [o.posBuf, o.normBuf, o.uvBuf, o.wireBuf].forEach(b => { if (b) gl.deleteBuffer(b); });
+        if (o.texture) gl.deleteTexture(o.texture);
+      });
+    }
+    state.objects = [];
+    state.selectedId = null;
+    objIdCounter = 1;
+    if (data.bgColor) state.bgColor = data.bgColor;
+    if (typeof data.sunPower === 'number') state.sunPower = data.sunPower;
+    if (typeof data.ambientPower === 'number') state.ambientPower = data.ambientPower;
+    if (data.renderEngine && typeof data.renderEngine === 'object') {
+      state.renderEngine = { ...state.renderEngine, ...data.renderEngine };
+      syncRenderEngineUI();
+    }
+    if (data.typeVisibility) state.typeVisibility = { MESH: true, CURVE: true, EMPTY: true, CAMERA: true, LIGHT: true, ...data.typeVisibility };
+    if (data.typeSelectable) state.typeSelectable = { MESH: true, CURVE: true, EMPTY: true, CAMERA: true, LIGHT: true, ...data.typeSelectable };
+    if (data.camTarget) state.camTarget = data.camTarget;
+    if (data.camDistance) state.camDistance = data.camDistance;
+    if (typeof data.camYaw === 'number') state.camYaw = data.camYaw;
+    if (typeof data.camPitch === 'number') state.camPitch = data.camPitch;
+    if (window.WorldBG) WorldBG.restore(data.worldBg);
+  };
+
+  const addItem = (item) => {
+    const bp = item.basePositions instanceof Float32Array ? item.basePositions : new Float32Array(item.basePositions || []);
+    const bn = item.baseNormals instanceof Float32Array ? item.baseNormals : new Float32Array(item.baseNormals || []);
+    const bu = item.baseUvs instanceof Float32Array ? item.baseUvs : new Float32Array(item.baseUvs || []);
+    item.basePositions = item.baseNormals = item.baseUvs = null;
+    const obj = createSceneObject(
+      item.name || 'Object',
+      bp, bn, bu,
+      item.colorHex || '#b8b8b8',
+      item.entityType || null
+    );
+    obj.lightType = item.lightType || 'POINT';
+    obj.lightColor = item.lightColor || '#fff2cc';
+    obj.lightEnergy = item.lightEnergy ?? 1000;
+    obj.lightRadius = item.lightRadius ?? 0.25; obj.spotSize = item.spotSize; obj.spotBlend = item.spotBlend;
+    obj.softFalloff = item.softFalloff !== false;
+    obj.useShadow = item.useShadow !== false;
+    obj.useJitter = !!item.useJitter;
+    obj.overblur = item.overblur ?? 0.10;
+    obj.shadowFilter = item.shadowFilter ?? 1.5;
+    obj.resolutionLimit = item.resolutionLimit ?? 0.001;
+    obj.absoluteResolution = !!item.absoluteResolution;
+    obj.useCustomDistance = !!item.useCustomDistance;
+    obj.customDistance = item.customDistance ?? 40;
+    obj.infDiffuse = item.infDiffuse ?? 1.0;
+    obj.infGlossy = item.infGlossy ?? 1.0;
+    obj.infTransmission = item.infTransmission ?? 1.0;
+    obj.infVolume = item.infVolume ?? 1.0;
+    obj.visible = item.visible !== false;
+    obj.renderVisible = item.renderVisible !== false;
+    obj.__savedSourceId = item.sourceId; obj.__savedParentId = item.parentId; obj.__isGroup = !!item.__isGroup;
+    obj.selectable = item.selectable !== false;
+    obj.pos = item.pos || [0,0,0];
+    obj.rot = item.rot || [0,0,0];
+    obj.scl = item.scl || [1,1,1];
+    obj.metallic = item.metallic || 0;
+    obj.roughness = item.roughness || 0.5;
+    obj.specular = item.specular ?? 0.5;
+    obj.emission = item.emission || 0;
+    obj.modifiers = item.modifiers || [];
+    obj.keyframes = item.keyframes || [];
+    obj.spinAnim = !!item.spinAnim;
+    obj.alphaCut = item.alphaCut || 0;
+    evaluateModifiers(obj);
+    if (item.textureDataUrl) {
+      const texSrc = item.textureDataUrl;
+      item.textureDataUrl = null;
+      const img = new Image();
+      img.onload = () => {
+        applyTextureToObjectFromImage(obj, img, texSrc);
+        const w = img.width, h = img.height;
+        if (gl && (w & (w - 1)) === 0 && (h & (h - 1)) === 0) {
+          gl.bindTexture(gl.TEXTURE_2D, obj.texture);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
+          gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
         }
-        items[idx] = null;
-        if (bp.length > 30000 || performance.now() - sliceT0 > 18) {
+        if (item.alphaCut === undefined) {
+          try {
+            const c = document.createElement('canvas'); c.width = c.height = 64;
+            const cx = c.getContext('2d'); cx.drawImage(img, 0, 0, 64, 64);
+            const d = cx.getImageData(0, 0, 64, 64).data; let clear = 0;
+            for (let q = 3; q < d.length; q += 4) if (d[q] < 128) clear++;
+            const fr = clear / (64 * 64);
+            if (fr > 0.05 && fr < 0.97) { obj.alphaCut = 0.5; }
+          } catch (_) {}
+        }
+        state.needsRender = true;
+      };
+      img.src = texSrc;
+    }
+    return bp.length;
+  };
+
+  const finishLoad = (frameNum) => {
+    {const ids=new Map(state.objects.map(o=>[o.__savedSourceId,o.id]));state.objects.forEach(o=>{o.parentId=ids.get(o.__savedParentId)||null;o._pm=null;});}
+    setFrame(frameNum || 1);
+    updateUI();
+    state.needsRender = true;
+    showToast('Loaded project: ' + file.name + ' (' + state.objects.length + ' objects)');
+  };
+
+  try {
+    const workerSrc = `
+      self.onmessage = async (ev) => {
+        try {
+          const text = await ev.data.text();
+          const data = JSON.parse(text);
+          if (!data || !Array.isArray(data.objects)) { self.postMessage({ type: 'error', msg: 'Invalid project JSON' }); return; }
+          const objs = data.objects;
+          data.objects = [];
+          self.postMessage({ type: 'header', data, total: objs.length });
+          for (let i = 0; i < objs.length; i++) {
+            const it = objs[i];
+            const bp = new Float32Array(it.basePositions || []);
+            const bn = new Float32Array(it.baseNormals || []);
+            const bu = new Float32Array(it.baseUvs || []);
+            it.basePositions = bp; it.baseNormals = bn; it.baseUvs = bu;
+            objs[i] = null;
+            self.postMessage({ type: 'item', item: it, idx: i, total: objs.length }, [bp.buffer, bn.buffer, bu.buffer]);
+          }
+          self.postMessage({ type: 'done', frame: data.frame || 1 });
+        } catch (err) {
+          self.postMessage({ type: 'error', msg: String(err && err.message || err) });
+        }
+      };
+    `;
+    const wUrl = URL.createObjectURL(new Blob([workerSrc], { type: 'application/javascript' }));
+    const worker = new Worker(wUrl);
+    const queue = [];
+    let draining = false, doneFrame = null, totalShapes = 0, loadedShapes = 0;
+    const drain = async () => {
+      if (draining) return;
+      draining = true;
+      let sliceT0 = performance.now();
+      while (queue.length) {
+        const it = queue.shift();
+        const vLen = addItem(it);
+        loadedShapes++;
+        if (vLen > 30000 || performance.now() - sliceT0 > 14) {
           state.needsRender = true;
-          if (items.length > 8) showToast('Loading project: ' + (idx + 1) + ' / ' + items.length + ' shapes...');
-          await new Promise(r => setTimeout(r, 0));
+          if (totalShapes > 5) showToast('Loading project: ' + loadedShapes + ' / ' + totalShapes + ' shapes...');
+          await new Promise(r => setTimeout(r, 4));
           sliceT0 = performance.now();
         }
       }
-
-      {const ids=new Map(state.objects.map(o=>[o.__savedSourceId,o.id]));state.objects.forEach(o=>{o.parentId=ids.get(o.__savedParentId)||null;o._pm=null;});}
-      setFrame(data.frame || 1);
-      updateUI();
-      state.needsRender = true;
-      showToast('Loaded project: ' + file.name + ' (' + state.objects.length + ' objects)');
-    } catch (err) {
+      draining = false;
+      if (doneFrame !== null) {
+        const f = doneFrame; doneFrame = null;
+        try { worker.terminate(); URL.revokeObjectURL(wUrl); } catch (_) {}
+        finishLoad(f);
+      }
+    };
+    worker.onmessage = (ev) => {
+      const m = ev.data;
+      if (m.type === 'header') {
+        totalShapes = m.total;
+        applyHeader(m.data);
+      } else if (m.type === 'item') {
+        queue.push(m.item);
+        drain();
+      } else if (m.type === 'done') {
+        doneFrame = m.frame || 1;
+        if (!draining && queue.length === 0) drain();
+      } else if (m.type === 'error') {
+        try { worker.terminate(); URL.revokeObjectURL(wUrl); } catch (_) {}
+        showToast('Error loading project JSON: ' + m.msg);
+      }
+    };
+    worker.onerror = (err) => {
+      try { worker.terminate(); URL.revokeObjectURL(wUrl); } catch (_) {}
       console.error(err);
       showToast('Error loading project JSON');
-    }
-  };
-  reader.readAsText(file);
-  event.target.value = '';
+    };
+    worker.postMessage(file);
+  } catch (err) {
+    console.error(err);
+    showToast('Error loading project JSON');
+  }
 }
 
 function insertKeyframe(mode) {
