@@ -11480,6 +11480,8 @@ let cycViewCamSig = '';
 // returns true when a Cycles image for the current view is available
 function cyclesViewportFrame(cam, W, H) { return cyclesViewportUpdate(cam, W, H); }
 function cyclesViewportUpdate(cam, W, H) {
+  // Final render owns the shared buffers through async denoising, not just sampling.
+  if (Cyc.mode === 'final' && RW.active) return false;
   if (!cycEnsureWorkers() || !Cyc.floatOK) return false;
   const re = state.renderEngine;
   const s = cycViewportScale(W, H);
@@ -11487,7 +11489,6 @@ function cyclesViewportUpdate(cam, W, H) {
   const sSig = cycSceneSignature();
   const cSig = [cam.eye.map(v => v.toFixed(4)), cam.forward.map(v => v.toFixed(4)), cam.ortho, cam.orthoH.toFixed(3), cam.tanX.toFixed(4), cw, ch, re.viewportSamples, re.cyclesBounces].join('|');
   const sceneChanged = sSig !== Cyc.sceneSig;
-  if (Cyc.mode === 'final' && Cyc.active) return Cyc.samples > 0 && Cyc.tex && Cyc.texW === Cyc.w;
   if (sceneChanged) {
     Cyc.sceneSig = sSig; Cyc.camSig = cSig;
     Cyc.mode = 'viewport'; Cyc.w = cw; Cyc.h = ch; Cyc.target = Math.max(1, re.viewportSamples);
@@ -12596,6 +12597,7 @@ function cycRWUpdate() {
 }
 async function cycRWDone() {
   if (!RW.active) return;
+  const job = Cyc.sceneId;
   const re = state.renderEngine;
   const den = re.cyclesRenderDenoise !== false;
   const prog = document.getElementById('cycles-render-progress');
@@ -12618,7 +12620,7 @@ async function cycRWDone() {
       } catch (e) { console.warn('denoise failed', e); note = ' \u2022 denoise skipped'; }
     }
   } catch (e) { console.warn('resolve failed', e); try { avg = cycResolve(false); } catch (_) {} }
-  if (!RW.active) return;
+  if (!RW.active || Cyc.sceneId !== job) return;
   const elapsedPath = performance.now() - RW.t0;
   RW.active = false;
   try {
