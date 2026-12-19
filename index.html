@@ -12414,14 +12414,16 @@ async function cycGPUExecute(packet, bvh) {
             }
             if (RW.active && Cyc.active) {
               tonemapFloatToCanvas(avg, w, h, document.getElementById('cycles-render-canvas'));
+              window.__lastGPUPreviewStats = `min=${pMin.toFixed(3)} max=${pMax.toFixed(3)} sum=${blankCheck.toFixed(1)}`;
             }
           } catch (err) {
             try { previewBuf.unmap(); } catch (_) {}
-            if (err && /blank preview/.test(err.message)) throw err;
+            if (err && /blank preview|flat\/blank/.test(err.message)) throw err;
+            window.__lastGPUPreviewStats = 'preview err: ' + (err && err.message || err);
           }
         }
         const prog = document.getElementById('cycles-render-progress');
-        if (prog) prog.textContent = `Path Tracing \u00b7 WebGPU ${CycGPU.info}: ${submittedSamples} / ${target} sample steps queued \u00b7 GPU compute \u00b7 ${fmtTime(performance.now() - RW.t0)} \u00b7 ${Cyc.tris.toLocaleString()} tris`;
+        if (prog) prog.textContent = `Path Tracing \u00b7 WebGPU ${CycGPU.info}: ${submittedSamples} / ${target} sample steps queued \u00b7 GPU compute \u00b7 ${fmtTime(performance.now() - RW.t0)} \u00b7 ${Cyc.tris.toLocaleString()} tris` + (window.__lastGPUPreviewStats ? ` \u00b7 [${window.__lastGPUPreviewStats}]` : '');
         await new Promise(resolve => setTimeout(resolve, 0));
         chunkStart = performance.now();
       }
