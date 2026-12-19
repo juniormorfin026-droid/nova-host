@@ -2,6 +2,26 @@
 <html lang="en">
 <head>
 <script>
+/* Download reliability: keep blob URLs alive long enough for big renders/videos; turn huge data: URLs into blobs */
+(function(){
+var rv=URL.revokeObjectURL.bind(URL);
+URL.revokeObjectURL=function(u){setTimeout(function(){try{rv(u);}catch(e){}},600000);};
+var oc=HTMLAnchorElement.prototype.click;
+HTMLAnchorElement.prototype.click=function(){
+  var a=this;
+  if(a.download&&/^data:/.test(a.href)&&a.href.length>60000&&!a.__conv){
+    a.__conv=1;var name=a.download;
+    fetch(a.href).then(function(r){return r.blob();}).then(function(b){
+      var n=document.createElement('a');n.href=URL.createObjectURL(b);n.download=name;n.style.display='none';document.body.appendChild(n);oc.call(n);setTimeout(function(){n.remove();},2000);
+    }).catch(function(){a.__conv=0;oc.call(a);});
+    return;
+  }
+  return oc.apply(this,arguments);
+};
+})();
+</script>
+
+<script>
 /* ===== Blender-style area maximize (Ctrl+Space) and fullscreen (Ctrl+Alt+Space) for any editor ===== */
 (function(){
 'use strict';
@@ -11395,9 +11415,10 @@ function cycDenoiseAsync(avg) {
       if (!CYC_DN.worker) CYC_DN.worker = new Worker(URL.createObjectURL(new Blob([cycDenoiseCore.toString() + '\nself.onmessage=e=>{const o=cycDenoiseCore(e.data);self.postMessage(o,[o.buffer]);};'], { type: 'text/javascript' })));
       const wk = CYC_DN.worker;
       wk.onmessage = e => resolve(e.data);
-      wk.onerror = () => { try { resolve(cycDenoiseCore(P)); } catch (_) { resolve(avg); } };
+      wk.onerror = () => { if (avg.length > 3 * 1500000) { resolve(avg); return; } try { resolve(cycDenoiseCore(P)); } catch (_) { resolve(avg); } };
+      setTimeout(() => resolve(avg), 45000);
       wk.postMessage(P);
-    } catch (_) { resolve(cycDenoiseCore(P)); }
+    } catch (_) { if (avg.length > 3 * 1500000) resolve(avg); else { try { resolve(cycDenoiseCore(P)); } catch (__) { resolve(avg); } } }
   });
 }
 function cycWantAlbedo() {
@@ -12364,9 +12385,7 @@ async function cycGPUExecute(packet, bvh) {
     for (let i = 0; i < outputBuffers.length; i++) encoder.copyBufferToBuffer(outputBuffers[i], 0, readback, offsets[i], sizes[i]);
     dev.queue.submit([encoder.finish()]);
     await readback.mapAsync(GPUMapMode.READ);
-    const mapped = readback.getMappedRange();
-    const copy = mapped.slice(0);
-    readback.unmap();
+    const copy = readback.getMappedRange(); // read in place (no second full-size copy)
     const accumView = new Float32Array(copy, offsets[0], n * 4);
     const statsF = new Float32Array(copy, offsets[1], n * 4);
     const statsU = new Uint32Array(copy, offsets[1], n * 4);
@@ -12388,6 +12407,7 @@ async function cycGPUExecute(packet, bvh) {
       Cyc.aovN[p] = nd[q]; Cyc.aovN[p + 1] = nd[q + 1]; Cyc.aovN[p + 2] = nd[q + 2]; Cyc.aovD[i] = nd[q + 3];
     }
     Cyc.samples = maxCount; Cyc.avgPixelSamples = total / Math.max(1, n); Cyc.activePixels = active;
+    try { readback.unmap(); } catch (_) {}
     // safety net: some GPU drivers return an all-zero / NaN buffer; fall back to the CPU renderer instead of showing black
     let chk = 0; for (let i = 0; i < Cyc.sum.length; i += 37) chk += Cyc.sum[i];
     if (!(chk > 0) || !isFinite(chk)) throw new Error('WebGPU returned a blank image (driver problem) - switching to the CPU renderer');
@@ -12529,19 +12549,39 @@ async function cycRWDone() {
   const re = state.renderEngine;
   const den = re.cyclesRenderDenoise !== false;
   const prog = document.getElementById('cycles-render-progress');
+  const cvOut = document.getElementById('cycles-render-canvas');
   if (den && prog) prog.textContent = 'Denoising ' + Cyc.w + '\u00d7' + Cyc.h + '...';
-  const elapsedPath = performance.now() - RW.t0;
-  let avg;
-  try { avg = await cycResolveAsync(den); } catch (e) { console.warn('denoise failed', e); avg = cycResolve(false); }
+  const stats = a => { let s = 0, bad = 0; const n = a.length; for (let i = 0; i < n; i += 7) { const v = a[i]; if (isFinite(v)) s += v; else bad++; } return { mean: s / Math.max(1, n / 7), bad }; };
+  let avg = null, denoised = false, note = '';
+  try {
+    const raw = cycResolve(false);
+    const rawS = stats(raw);
+    avg = raw;
+    if (den && Cyc.samples >= 2) {
+      try {
+        const d = await cycResolveAsync(true);
+        if (d && d.length === raw.length) {
+          for (let i = 0; i < d.length; i++) if (!isFinite(d[i])) d[i] = raw[i];
+          const dS = stats(d);
+          if (dS.mean > 0 || !(rawS.mean > 0)) { avg = d; denoised = true; } else note = ' \u2022 denoiser gave a blank image, showing raw result';
+        }
+      } catch (e) { console.warn('denoise failed', e); note = ' \u2022 denoise skipped'; }
+    }
+  } catch (e) { console.warn('resolve failed', e); try { avg = cycResolve(false); } catch (_) {} }
   if (!RW.active) return;
+  const elapsedPath = performance.now() - RW.t0;
   RW.active = false;
-  cycUpload(avg, Cyc.w, Cyc.h);
-  tonemapTexToCanvas(Cyc.tex, Cyc.w, Cyc.h, document.getElementById('cycles-render-canvas'));
-  prog.textContent = `Finished: ${Cyc.samples} max spp \u2022 ${Cyc.avgPixelSamples.toFixed(1)} average spp per pixel \u2022 ${fmtTime(performance.now() - RW.t0)}` + (den ? ' \u2022 Denoised (variance-guided \u00e0-trous)' : '');
+  try {
+    if (avg) { cycUpload(avg, Cyc.w, Cyc.h); tonemapTexToCanvas(Cyc.tex, Cyc.w, Cyc.h, cvOut); }
+  } catch (e) {
+    console.warn('final display failed', e);
+    try { const c2 = cvOut.getContext('2d'); c2.fillStyle = '#1c1c1c'; c2.fillRect(0, 0, cvOut.width, cvOut.height); } catch (_) {}
+    note += ' \u2022 display error: ' + (e && e.message || e);
+  }
+  if (prog) prog.textContent = `Finished: ${Cyc.samples} max spp \u2022 ${Cyc.avgPixelSamples.toFixed(1)} average spp per pixel \u2022 ${fmtTime(performance.now() - RW.t0)}` + (denoised ? ' \u2022 Denoised (variance-guided \u00e0-trous)' : '') + note;
   Cyc.onProgress = null; Cyc.onDone = null; Cyc.mode = 'viewport'; Cyc.sceneSig = '';
-  state.needsRender = true;
+  setTimeout(() => { state.needsRender = true; }, 200);
 }
-
 function closeCyclesRenderModal(silent) {
   if (RW.active) {
     RW.cancelled = true; RW.active = false; cancelAnimationFrame(RW.raf);
@@ -21262,6 +21302,30 @@ window.addEventListener('keydown',e=>{if(e.ctrlKey&&e.altKey&&e.key.toLowerCase(
 
 
 
+
+
+<script>
+/* ===== Menu reliability: recover lost clicks and report/neutralise invisible overlays that swallow clicks ===== */
+(function(){
+'use strict';
+let down=null;
+function trig(el){return el&&el.closest&&el.closest('#ws-pro-modal .m, #ws-pro-modal .t[data-m], #ws-pro-modal [id^="m-"], #ws-pro-modal #cl, #ws-pro-modal [id^="a1-"]');}
+window.addEventListener('pointerdown',e=>{
+  const t=e.target,modal=document.getElementById('ws-pro-modal');
+  if(modal&&modal.classList.contains('show')&&t&&t.closest&&!t.closest('#ws-pro-modal')&&!t.closest('.bcm,#mt-pop,#render-out-dlg,#access-gate,#studio-lib,#cycles-render-modal')){
+    const c=getComputedStyle(t);
+    if(c.opacity==='0'||c.visibility==='hidden'||(t.offsetWidth>innerWidth*0.5&&!t.textContent.trim())){t.style.pointerEvents='none';console.warn('Click blocked by overlay, neutralised:',t.id||t.className||t.tagName);}
+  }
+  down={el:trig(t),time:performance.now(),n:document.querySelectorAll('.bcm').length};
+},true);
+window.addEventListener('pointerup',e=>{
+  if(!down||!down.el)return;const d=down;down=null;
+  const up=trig(e.target);if(!up||up!==d.el)return;
+  const before=d.n;
+  setTimeout(()=>{if(document.querySelectorAll('.bcm').length===0&&before===0&&performance.now()-d.time<2000){try{d.el.click();}catch(err){console.warn(err);}}},60);
+},true);
+})();
+</script>
 
 </body>
 </html>
