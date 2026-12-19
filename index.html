@@ -12474,6 +12474,24 @@ async function cycGPUExecute(packet, bvh) {
           const dt = performance.now() - t0b;
           if (dt < 40 && bandWgY < wgY) bandWgY = Math.min(wgY, bandWgY * 2);
           else if (dt > 150 && bandWgY > 1) bandWgY = Math.max(1, bandWgY >> 1);
+          const prog = document.getElementById('cycles-render-progress');
+          if (prog) prog.textContent = `Path Tracing \u00b7 WebGPU ${CycGPU.info}: sample ${submittedSamples + 1}/${target} (tile ${Math.min(tileY, wgY)}/${wgY}) \u00b7 ${fmtTime(performance.now() - RW.t0)} \u00b7 ${Cyc.tris.toLocaleString()} tris`;
+          if (performance.now() - lastPrev > 1500 && RW.active && Cyc.active) {
+            lastPrev = performance.now();
+            try {
+              const pe = dev.createCommandEncoder(); pe.copyBufferToBuffer(accum, 0, previewBuf, 0, n * 16); dev.queue.submit([pe.finish()]);
+              await previewBuf.mapAsync(GPUMapMode.READ);
+              const f = new Float32Array(previewBuf.getMappedRange());
+              const avg = new Float32Array(n * 3);
+              for (let i = 0; i < n; i++) {
+                const q = i * 4, wg = f[q + 3], inv = wg > 0 ? 1 / wg : 0;
+                const r = f[q] * inv, g = f[q + 1] * inv, b = f[q + 2] * inv;
+                avg[i * 3] = isFinite(r) ? r : 0; avg[i * 3 + 1] = isFinite(g) ? g : 0; avg[i * 3 + 2] = isFinite(b) ? b : 0;
+              }
+              previewBuf.unmap();
+              if (RW.active && Cyc.active) tonemapFloatToCanvas(avg, w, h, document.getElementById('cycles-render-canvas'));
+            } catch (_) { try { previewBuf.unmap(); } catch (__) {} }
+          }
           await new Promise(resolve => setTimeout(resolve, 1));
         }
       }
