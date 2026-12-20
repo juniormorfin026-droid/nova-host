@@ -19393,12 +19393,45 @@ function syncRange(){$('mt-s').textContent=S.start;$('mt-e').textContent=S.end;r
   [['mt-fr',v=>setF(v)],['mt-s',v=>{S.start=Math.max(0,v);if(S.end<=S.start)S.end=S.start+1;syncRange();}],['mt-e',v=>{S.end=Math.max(S.start+1,v);syncRange();}]].forEach(([id,fn])=>$(id).onclick=()=>{const el=$(id);const old=el.textContent;const i=_el('input','numin');i.value=old;el.textContent='';el.append(i);i.focus();i.select();let done=false;const fin=ok=>{if(done)return;done=true;const v=parseFloat(i.value);try{i.remove();}catch(e){}el.textContent=old;if(ok&&!isNaN(v))fn(v);};i.onkeydown=ev=>{ev.stopPropagation();if(ev.key==='Enter')fin(true);else if(ev.key==='Escape')fin(false);};i.onblur=()=>fin(true);});
   setF0(S.frame);}
  function jumpKey(d){const fs=[...new Set(S.tracks.flatMap(t=>Object.keys(t.kf||{}).map(Number)))].sort((a,b)=>a-b);const f=d>0?fs.find(x=>x>S.frame):[...fs].reverse().find(x=>x<S.frame);if(f!==undefined)setF(f);else setF(d>0?S.end:S.start);}
- function buildGraphCh(){const ch=$('a4-ch');if(!ch)return;ch.innerHTML='';S.gch=S.gch||{x:true,y:true,e:false};const L=visTracks().filter(t=>t.sel||t===S.selT);ch.append(_el('div','chs','Channels'));[['X Location','x','#e05050'],['Y Location','y','#50c050'],['Error','e','#6aa0ff']].forEach(([l,k,c])=>{const r=_el('div','chr'+(S.gch[k]?' s':''));r.innerHTML=`<span class="sw" style="background:${c}"></span><span class="nm">${l}</span><span class="tg">${S.gch[k]?'●':'○'}</span>`;r.onclick=()=>{S.gch[k]=!S.gch[k];buildGraphCh();};ch.append(r);});ch.append(_el('div','chr dim',L.length?L.length+' track(s)':'No selected tracks'));}
- function drawGraph(){const cv2=$('a4-cv');if(!cv2)return;const[w,h]=fitCanvas(cv2);const c=cv2.getContext('2d');c.fillStyle='#282828';c.fillRect(0,0,w,h);const span=S.view[1]-S.view[0],st=niceStep(span,w);c.strokeStyle='#333';for(let f=Math.ceil(S.view[0]/st)*st;f<=S.view[1];f+=st){const x=xOf(f,w);c.beginPath();c.moveTo(x,22);c.lineTo(x,h);c.stroke();}for(let i=1;i<6;i++){const y=22+(h-22)*i/6;c.beginPath();c.moveTo(0,y);c.lineTo(w,y);c.stroke();}
-  if(S.areaG==='Graph'){const L=visTracks().filter(t=>t.sel||t===S.selT);const cc=S.clip||{w:1920,h:1080};S.gch=S.gch||{x:true,y:true,e:false};L.forEach(t=>{const fs=Object.keys(t.path).map(Number).sort((a,b)=>a-b);[['x','#e05050',p=>p[0]/cc.w],['y','#50c050',p=>p[1]/cc.h],['e','#6aa0ff',(p,f)=>Math.min(1,(t.errs&&t.errs[f]!=null?t.errs[f]:0)/ (S.set.err*2||1))]].forEach(([k,col,fn])=>{if(!S.gch[k])return;c.strokeStyle=col;c.lineWidth=1.4;c.beginPath();let first=true;fs.forEach(f=>{const v=fn(t.path[f],f);const x=xOf(f,w),y=22+(h-22)*(1-clamp(v,-0.2,1.2)/1.4-0.14);if(first){c.moveTo(x,y);first=false;}else c.lineTo(x,y);});c.stroke();fs.forEach(f=>{if(t.kf&&t.kf[f]){const v=fn(t.path[f],f);c.fillStyle='#fff';c.fillRect(xOf(f,w)-2,22+(h-22)*(1-clamp(v,-0.2,1.2)/1.4-0.14)-2,4,4);}});});});}
-  else if(S.areaG==='Dope Sheet'){S.tracks.forEach((t,i)=>{segs(t).forEach(([a,b])=>{c.fillStyle=t.sel?'#8aa8d8':'#6c6c78';c.fillRect(xOf(a,w),30+i*14,Math.max(2,xOf(b+1,w)-xOf(a,w)),6);});});}
-  else{c.fillStyle='#aaa';c.font='12px sans-serif';c.fillText('Clip view is shown in the main clip editor above',12,44);}
-  drawRuler(c,w,22);drawPlayhead(c,w,h);}
+ function buildGraphCh(){const ch=$('a4-ch');if(!ch)return;ch.innerHTML='';S.gch=S.gch||{x:true,y:true,e:false};const L=visTracks().filter(t=>t.sel||t===S.selT);ch.append(_el('div','chs','Channels'));[['X Motion','x','#e05050'],['Y Motion','y','#50c050'],['Match Error','e','#6aa0ff']].forEach(([l,k,c])=>{const r=_el('div','chr'+(S.gch[k]?' s':''));r.innerHTML=`<span class="sw" style="background:${c}"></span><span class="nm">${l}</span><span class="tg">${S.gch[k]?'●':'○'}</span>`;r.onclick=()=>{S.gch[k]=!S.gch[k];buildGraphCh();};ch.append(r);});ch.append(_el('div','chr dim',L.length?L.length+' track(s)':'No selected tracks'));}
+ function drawGraph(){
+  const cv2=$('a4-cv');if(!cv2)return;const[w,h]=fitCanvas(cv2);const c=cv2.getContext('2d');
+  c.fillStyle='#282828';c.fillRect(0,0,w,h);
+  const span=S.view[1]-S.view[0],st=niceStep(span,w);c.strokeStyle='#333';
+  for(let f=Math.ceil(S.view[0]/st)*st;f<=S.view[1];f+=st){const x=xOf(f,w);c.beginPath();c.moveTo(x,22);c.lineTo(x,h);c.stroke();}
+  for(let i=1;i<6;i++){const y=22+(h-22)*i/6;c.beginPath();c.moveTo(0,y);c.lineTo(w,y);c.stroke();}
+  if(S.areaG==='Graph'){
+    const L=visTracks().filter(t=>t.sel||t===S.selT);S.gch=S.gch||{x:true,y:true,e:false};
+    const curves=[];let maxSpeed=1,maxErr=1;
+    L.forEach(t=>{
+      const fs=Object.keys(t.path).map(Number).sort((a,b)=>a-b),xs=[],ys=[],es=[];let prev=null;
+      fs.forEach(f=>{
+        const p=t.path[f];let vx=0,vy=0;
+        if(prev){const dt=Math.max(1,f-prev.f);vx=(p[0]-prev.p[0])/dt;vy=(p[1]-prev.p[1])/dt;}
+        xs.push([f,vx]);ys.push([f,vy]);
+        const err=t.errs&&Number.isFinite(t.errs[f])?t.errs[f]:null;if(err!==null){es.push([f,err]);maxErr=Math.max(maxErr,err);}
+        maxSpeed=Math.max(maxSpeed,Math.abs(vx),Math.abs(vy));prev={f,p};
+      });
+      curves.push({t,xs,ys,es});
+    });
+    const top=30,bottom=Math.max(top+10,h-10),mid=(top+bottom)/2,amp=(bottom-top)*.43;
+    c.strokeStyle='#666';c.lineWidth=1;c.beginPath();c.moveTo(0,mid);c.lineTo(w,mid);c.stroke();
+    const drawCurve=(arr,color,kind)=>{
+      if(!arr.length)return;c.strokeStyle=color;c.lineWidth=1.35;c.beginPath();let first=true;
+      arr.forEach(([f,v])=>{const x=xOf(f,w),y=kind==='speed'?mid-(v/maxSpeed)*amp:bottom-(v/maxErr)*(bottom-top)*.28;if(first){c.moveTo(x,y);first=false;}else c.lineTo(x,y);});c.stroke();
+    };
+    curves.forEach(({t,xs,ys,es})=>{
+      if(S.gch.x)drawCurve(xs,'#e05050','speed');
+      if(S.gch.y)drawCurve(ys,'#50c050','speed');
+      if(S.gch.e)drawCurve(es,'#6aa0ff','error');
+      if(t.kf){const values=S.gch.x?xs:S.gch.y?ys:[];values.forEach(([f,v])=>{if(!t.kf[f])return;const y=mid-(v/maxSpeed)*amp;c.fillStyle='#fff';c.fillRect(xOf(f,w)-2,y-2,4,4);});}
+    });
+    c.fillStyle='#aaa';c.font='10px sans-serif';c.fillText('0 px/frame',6,mid-4);
+  }else if(S.areaG==='Dope Sheet'){
+    S.tracks.forEach((t,i)=>{segs(t).forEach(([a,b])=>{c.fillStyle=t.sel?'#8aa8d8':'#6c6c78';c.fillRect(xOf(a,w),30+i*14,Math.max(2,xOf(b+1,w)-xOf(a,w)),6);});});
+  }else{c.fillStyle='#aaa';c.font='12px sans-serif';c.fillText('Clip view is shown in the main clip editor above',12,44);}
+  drawRuler(c,w,22);drawPlayhead(c,w,h);
+ }
 
  // ---- top menus (File / Edit / Render / Window / Help)
  const G_=n=>typeof window[n]==='function'?window[n]:null;const call=(n,...a)=>{const f=G_(n);if(f)return f(...a);toast2(n+' is not available');};
@@ -19532,6 +19565,9 @@ function syncRange(){$('mt-s').textContent=S.start;$('mt-e').textContent=S.end;r
   // Spatial-hash non-maximum suppression, using the user-set minimum distance.
   const minDist=Math.max(4,(Number(S.det.dist)||120)*sc),minD2=minDist*minDist;
   const cell=minDist,grid=new Map(),chosen=[],limit=Math.max(50,Math.min(800,Number(S.det.count)||600));
+  // Keep new detections separated from markers that already exist on this frame.
+  const addToGrid=(x,y)=>{const gx=Math.floor(x/cell),gy=Math.floor(y/cell),key=gx+':'+gy;if(!grid.has(key))grid.set(key,[]);grid.get(key).push({x,y});};
+  for(const t of S.tracks){const p=t.path&&t.path[S.frame];if(p)addToGrid(p[0]*sc,p[1]*sc);}
   for(const q of candidates){
     const inArea=insideAnnotated(q.x,q.y);
     if(mode==='Inside Annotated Area'&&!inArea)continue;
@@ -19561,9 +19597,10 @@ function syncRange(){$('mt-s').textContent=S.start;$('mt-e').textContent=S.end;r
   return{w,h,sc:g.sc,gray};
  }
 
- function matchStep(A,B,p,P,R){
+ function matchStep(A,B,p,P,R,guess){
   const w=A.w,h=A.h,px=Math.round(p[0]),py=Math.round(p[1]);
   P=Math.max(3,Math.round(P));R=Math.max(2,Math.round(R));
+  const gx=Array.isArray(guess)?Number(guess[0])||0:0,gy=Array.isArray(guess)?Number(guess[1])||0:0;
   const step=Math.max(1,Math.floor(P/6)),samples=[];
   let sumA=0,sumAA=0;
   for(let y=-P;y<=P;y+=step)for(let x=-P;x<=P;x+=step){
@@ -19573,22 +19610,29 @@ function syncRange(){$('mt-s').textContent=S.start;$('mt-e').textContent=S.end;r
   const count=samples.length,varA=count*sumAA-sumA*sumA;
   if(varA<1)return{dx:0,dy:0,score:-1};
   const scoreAt=(dx,dy)=>{
-    const tx=px+dx,ty=py+dy;if(tx-P<1||ty-P<1||tx+P>=w-1||ty+P>=h-1)return-1;
+    const tx=Math.round(px+dx),ty=Math.round(py+dy);
+    if(tx-P<1||ty-P<1||tx+P>=w-1||ty+P>=h-1)return-1;
     let sumB=0,sumBB=0,sumAB=0;
     for(const [x,y,a] of samples){const b=B.gray[(ty+y)*w+tx+x];sumB+=b;sumBB+=b*b;sumAB+=a*b;}
     const varB=count*sumBB-sumB*sumB;if(varB<1)return-1;
     return(count*sumAB-sumA*sumB)/Math.sqrt(varA*varB);
   };
-  let best={dx:0,dy:0,score:-2};
+  let best={dx:gx,dy:gy,score:-2};
   const scan=(cx,cy,range,inc)=>{
     for(let dy=-range;dy<=range;dy+=inc)for(let dx=-range;dx<=range;dx+=inc){
-      const s=scoreAt(cx+dx,cy+dy);if(s>best.score)best={dx:cx+dx,dy:cy+dy,score:s};
+      const xx=cx+dx,yy=cy+dy,s=scoreAt(xx,yy);if(s>best.score)best={dx:xx,dy:yy,score:s};
     }
   };
-  // Coarse-to-fine search keeps large searches responsive while retaining pixel accuracy.
-  scan(0,0,R,4);scan(best.dx,best.dy,4,2);scan(best.dx,best.dy,2,1);
-  return best;
+  // Coarse-to-fine search, centered on the last motion estimate when available.
+  scan(gx,gy,R,4);scan(best.dx,best.dy,4,2);scan(best.dx,best.dy,2,1);
+  // Parabolic peak fitting gives a subpixel estimate instead of snapping every marker to integer pixels.
+  const center=best.score;
+  const parabola=(minus,plus)=>{const den=minus-2*center+plus;if(!Number.isFinite(den)||Math.abs(den)<1e-7)return 0;return Math.max(-0.5,Math.min(0.5,0.5*(minus-plus)/den));};
+  const sx=parabola(scoreAt(best.dx-1,best.dy),scoreAt(best.dx+1,best.dy));
+  const sy=parabola(scoreAt(best.dx,best.dy-1),scoreAt(best.dx,best.dy+1));
+  return{dx:best.dx+sx,dy:best.dy+sy,score:best.score};
  }
+
  async function trackRange(dir,once){
   if(!S.video){toast2('Open a video clip first');return;}
   if(S.tracking)return;
@@ -19599,6 +19643,8 @@ function syncRange(){$('mt-s').textContent=S.start;$('mt-e').textContent=S.end;r
   const confidence=Math.max(.25,Math.min(.98,Number(S.set.corr)||.72));
   try{
     await seek(f);frameA=grabTrackingFrame();
+    const keyFrame=frameA;
+    const keyAnchors=new Map(active.map(t=>[t,[...t.path[f]]]));
     while(S.tracking){
       const next=f+dir;if(next<S.start||next>S.end)break;
       await seek(next);const frameB=grabTrackingFrame();if(!frameA||!frameB)break;
@@ -19607,12 +19653,25 @@ function syncRange(){$('mt-s').textContent=S.start;$('mt-e').textContent=S.end;r
         const p=t.path[f];if(!p)continue;
         const P=Math.max(3,Math.round((Number(t.pat)||S.set.pat)*frameA.sc/2));
         const R=Math.max(3,Math.min(90,Math.round(((Number(t.srch)||S.set.srch)-(Number(t.pat)||S.set.pat))*frameA.sc/2)));
-        const r=matchStep(frameA,frameB,[p[0]*frameA.sc,p[1]*frameA.sc],P,R);
+        const keyframeMode=(t.match||S.set.match)==='Keyframe';
+        const anchor=keyframeMode?(keyAnchors.get(t)||p):p;
+        const baseFrame=keyframeMode?keyFrame:frameA;
+        const previous=t.path[f-dir];
+        const guess=keyframeMode
+          ?[(p[0]-anchor[0])*baseFrame.sc,(p[1]-anchor[1])*baseFrame.sc]
+          :(previous?[(p[0]-previous[0])*frameA.sc,(p[1]-previous[1])*frameA.sc]:[0,0]);
+        let r=matchStep(baseFrame,frameB,[anchor[0]*baseFrame.sc,anchor[1]*baseFrame.sc],P,R,guess);
+        let point=[anchor[0]+r.dx/baseFrame.sc,anchor[1]+r.dy/baseFrame.sc];
         const minCorr=Math.max(.2,Math.min(.98,Number(t.corr)||confidence));
+        // If keyframe matching loses the feature, retry against the immediately previous frame.
+        if((!isFinite(r.score)||r.score<minCorr)&&keyframeMode){
+          const pg=previous?[(p[0]-previous[0])*frameA.sc,(p[1]-previous[1])*frameA.sc]:[0,0];
+          const retry=matchStep(frameA,frameB,[p[0]*frameA.sc,p[1]*frameA.sc],P,R,pg);
+          if(retry.score>r.score){r=retry;point=[p[0]+r.dx/frameA.sc,p[1]+r.dy/frameA.sc];}
+        }
         if(!isFinite(r.score)||r.score<minCorr){
           t.dis=t.dis||{};t.dis[next]=true;failed.add(t);continue;
         }
-        const point=[p[0]+r.dx/frameA.sc,p[1]+r.dy/frameA.sc];
         t.path[next]=point;t.dis=t.dis||{};delete t.dis[next];
         t.errs=t.errs||{};t.errs[next]=Math.max(0,(1-r.score)*10);
         const errVals=Object.values(t.errs).filter(Number.isFinite);
