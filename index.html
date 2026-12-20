@@ -19378,7 +19378,8 @@ function syncRange(){$('mt-s').textContent=S.start;$('mt-e').textContent=S.end;r
  // ---- playback / frame control
  function setF(f){S.frame=clamp(Math.round(f),S.start,S.end);const e=$('mt-fr');if(e)e.textContent=S.frame;if(S.video&&!S.tracking){const o=S.foot.offset||0;S.video.currentTime=Math.max(0,(S.frame-1+o)/S.fps);}if(window.setFrame&&state.frame!==S.frame)try{setFrame(S.frame);}catch(e){}if(S.rtab==='Footage'&&!S.fDirty){}}
  function setF0(f){const e=$('mt-fr');if(e)e.textContent=f;}
- let tm=null;const stop=()=>{if(tm){clearInterval(tm);tm=null;}if(S.video)S.video.pause();const pb=$('mt-f4');if(pb)pb.textContent='▶';};
+ let tm=null;
+ const stop=()=>{S.tracking=false;if(tm){clearInterval(tm);tm=null;}if(S.video)S.video.pause();const pb=$('mt-f4');if(pb)pb.textContent='▶';};
  const run=d=>{stop();const pb=$('mt-f4');if(pb&&d>0)pb.textContent='⏸';tm=setInterval(()=>setF(S.frame+d>S.end?S.start:S.frame+d<S.start?S.end:S.frame+d),1000/S.fps);};
  function buildA4(){const a=$('mt-a4');
   a.innerHTML=`<div class="hd"><span class="m edb" id="a4-ed">${IC.ed} ▾</span><span class="b" id="a4-mode">${S.clipMode} ▾</span><span class="b" id="a4-view">${S.areaG} ▾</span><span class="m" id="a4-vm">View</span><span class="m" id="a4-sm">Select</span><span style="margin-left:auto;display:flex;gap:4px;align-items:center"><span class="tog${S.onlySel?' on':''}" id="a4-os" title="Only Show Selected">⌖</span><span class="tog${S.showHidden?' on':''}" id="a4-sh" title="Show Hidden">👁</span><span class="tog${S.gSliders?' on':''}" id="a4-sl" title="Show Sliders">≡</span></span></div>
@@ -19463,57 +19464,16 @@ function syncRange(){$('mt-s').textContent=S.start;$('mt-e').textContent=S.end;r
    at2($('a6-ed'),()=>edMenu('Properties',n=>toast2(n==='Properties'?'Editor already active':n+' is not available in this workspace')));
    $('a6-q').oninput=()=>{const qq=$('a6-q').value.toLowerCase();document.querySelectorAll('#mt-pp .psec').forEach(s=>{const hit=!qq||s.textContent.toLowerCase().includes(qq);s.style.display=hit?'':'none';if(qq&&hit){const b=s.querySelector(':scope>.psb');if(b)b.style.display='';}});document.querySelectorAll('#mt-pp .pr2').forEach(r=>{r.style.display=(!qq||r.textContent.toLowerCase().includes(qq)||!r.closest('.psec'))?'':'none';});};}
  async function seek(f){
-  const v=S.video;
-  if(!v)return false;
-  const fps=Math.max(1,Number(S.fps)||24);
-  const offset=Number(S.foot&&S.foot.offset)||0;
-  let targetT=Math.max(0,(f-1+offset)/fps);
-  if(Number.isFinite(v.duration)&&v.duration>0)targetT=Math.min(targetT,Math.max(0,v.duration-0.001));
-  const tolerance=Math.max(0.002,Math.min(0.012,0.35/Math.max(1,S.fps)));
-  const aligned=()=>Math.abs(v.currentTime-targetT)<=tolerance;
-  if(!v.seeking&&aligned()&&v.readyState>=2)return true;
-
-  // Wait for the requested decoded frame. A fixed 120ms delay can sample
-  // the previous frame on slower devices and make otherwise-good tracks fail.
-  const ready=await new Promise(resolve=>{
-    let settled=false,timer=0;
-    const cleanup=()=>{
-      clearTimeout(timer);
-      v.removeEventListener('seeked',check);
-      v.removeEventListener('loadeddata',check);
-      v.removeEventListener('canplay',check);
-    };
-    const finish=value=>{
-      if(settled)return;
-      settled=true;cleanup();resolve(!!value);
-    };
-    const check=()=>{
-      if(v.seeking||!aligned()||v.readyState<2)return;
-      finish(true);
-    };
-    v.addEventListener('seeked',check);
-    v.addEventListener('loadeddata',check);
-    v.addEventListener('canplay',check);
-    timer=setTimeout(()=>finish(!v.seeking&&aligned()&&v.readyState>=2),2500);
-    try{
-      if(!aligned()||v.seeking)v.currentTime=targetT;
-      check();
-    }catch(e){finish(false);}
+  if(!S.video)return;
+  const targetT=Math.max(0,(f-1)/S.fps);
+  if(Math.abs(S.video.currentTime-targetT)<0.008)return;
+  await new Promise(r=>{
+    let done=false;
+    const h=()=>{if(done)return;done=true;S.video.removeEventListener('seeked',h);r();};
+    S.video.addEventListener('seeked',h,{once:true});
+    S.video.currentTime=targetT;
+    setTimeout(h,120);
   });
-  if(!ready)return false;
-
-  // requestVideoFrameCallback confirms the new frame reached the compositor.
-  if(typeof v.requestVideoFrameCallback==='function'){
-    await new Promise(resolve=>{
-      let done=false;
-      const finish=()=>{if(done)return;done=true;clearTimeout(timer);resolve();};
-      const timer=setTimeout(finish,300);
-      try{v.requestVideoFrameCallback(()=>finish());}catch(e){finish();}
-    });
-  }else{
-    await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
-  }
-  return !v.seeking&&aligned()&&v.readyState>=2;
 }
  function gray(f){const c=document.createElement('canvas');c.width=S.clip.w;c.height=S.clip.h;c.getContext('2d',{willReadFrequently:true}).drawImage(S.video,0,0);return c.getContext('2d').getImageData(0,0,c.width,c.height);}
 
@@ -19527,19 +19487,19 @@ function syncRange(){$('mt-s').textContent=S.start;$('mt-e').textContent=S.end;r
   const gr=new Float32Array(w*h);
   for(let i=0;i<w*h;i++)gr[i]=0.299*d[i*4]+0.587*d[i*4+1]+0.114*d[i*4+2];
 
-  // Flat pass for gradients
+  // Gradients
   const ixx=new Float32Array(w*h),iyy=new Float32Array(w*h),ixy=new Float32Array(w*h);
   for(let y=1;y<h-1;y++){
     const yw=y*w;
     for(let x=1;x<w-1;x++){
       const k=yw+x;
-      const gx=gr[k+1]-gr[k-1],gy=gr[k+w]-gr[k-w];
+      const gx=(gr[k+1]-gr[k-1])*0.5,gy=(gr[k+w]-gr[k-w])*0.5;
       ixx[k]=gx*gx;iyy[k]=gy*gy;ixy[k]=gx*gy;
     }
   }
 
-  // 3x3 block corner score
-  const sc=new Float32Array(w*h);let maxScore=1;
+  // Shi-Tomasi minimum eigenvalue corner response
+  const sc=new Float32Array(w*h);
   for(let y=2;y<h-2;y+=2){
     const yw=y*w;
     for(let x=2;x<w-2;x+=2){
@@ -19548,181 +19508,180 @@ function syncRange(){$('mt-s').textContent=S.start;$('mt-e').textContent=S.end;r
       const c=iyy[k-w-1]+iyy[k-w]+iyy[k-w+1]+iyy[k-1]+iyy[k]+iyy[k+1]+iyy[k+w-1]+iyy[k+w]+iyy[k+w+1];
       const b=ixy[k-w-1]+ixy[k-w]+ixy[k-w+1]+ixy[k-1]+ixy[k]+ixy[k+1]+ixy[k+w-1]+ixy[k+w]+ixy[k+w+1];
       const tr=a+c,det=a*c-b*b;
-      const score=tr/2-Math.sqrt(Math.max(0,tr*tr/4-det));
-      sc[k]=score;if(score>maxScore)maxScore=score;
+      sc[k]=tr*0.5-Math.sqrt(Math.max(0,tr*tr*0.25-det));
     }
   }
 
-  const thrCut=Math.max(60,maxScore*Math.min(0.2,Math.max(0.003,(S.det&&S.det.thr!=null?S.det.thr*0.04:0.015))));
-  const pts=[];
-  for(let y=4;y<h-4;y+=2){
-    const yw=y*w;
-    for(let x=4;x<w-4;x+=2){
-      const v=sc[yw+x];
-      if(v>thrCut)pts.push([v,x,y]);
-    }
-  }
-  pts.sort((p,q)=>q[0]-p[0]);
-
-  // Spatial grid bucketing: O(1) suppression instead of O(N^2)
-  const targetCount=Math.max(60,Math.min(240,S.det.count||120));
-  const md=Math.max(10,Math.round((S.det.dist||60)*(w/(S.clip.w||640))));
-  const gridW=Math.ceil(w/md),gridH=Math.ceil(h/md);
-  const grid=new Uint8Array(gridW*gridH);
+  // Blender-style Tiled / Adaptive Grid Detection (distributes markers evenly across ground and buildings)
+  const targetCount=Math.max(40,Math.min(240,S.det.count||100));
+  const tilesX=8,tilesY=8;
+  const tileW=Math.floor((w-16)/tilesX),tileH=Math.floor((h-16)/tilesY);
+  const perTile=Math.max(2,Math.ceil(targetCount/(tilesX*tilesY)*1.5));
+  const minTileScore=Math.max(4,Number(S.det.thr!=null?S.det.thr*30:15));
   const chosen=[];
-  for(let i=0;i<pts.length;i++){
-    if(chosen.length>=targetCount)break;
-    const p=pts[i];
-    const gx=Math.floor(p[1]/md),gy=Math.floor(p[2]/md);
-    const gidx=gy*gridW+gx;
-    if(grid[gidx])continue;
-    grid[gidx]=1;
-    chosen.push(p);
+  const md=Math.max(14,Math.round((S.det.dist||60)*(w/(S.clip.w||640))*0.6));
+
+  for(let ty=0;ty<tilesY;ty++){
+    for(let tx=0;tx<tilesX;tx++){
+      const x0=8+tx*tileW,x1=Math.min(w-8,x0+tileW);
+      const y0=8+ty*tileH,y1=Math.min(h-8,y0+tileH);
+      const tilePts=[];
+      for(let y=y0;y<y1;y+=2){
+        const yw=y*w;
+        for(let x=x0;x<x1;x+=2){
+          const v=sc[yw+x];
+          if(v>minTileScore)tilePts.push([v,x,y]);
+        }
+      }
+      tilePts.sort((a,b)=>b[0]-a[0]);
+      let added=0;
+      for(let i=0;i<tilePts.length&&added<perTile;i++){
+        const p=tilePts[i];
+        let ok=true;
+        for(let j=0;j<chosen.length;j++){
+          const d2=(p[1]-chosen[j][1])**2+(p[2]-chosen[j][2])**2;
+          if(d2<md*md){ok=false;break;}
+        }
+        if(ok){chosen.push(p);added++;}
+      }
+    }
   }
 
   S.tracks.forEach(t=>t.sel=false);
-  chosen.forEach((p,idx)=>{
+  chosen.slice(0,targetCount).forEach((p,idx)=>{
     const t=addTrack(p[1]/g.sc,p[2]/g.sc,true);
     t.sel=true;if(idx===0)S.selT=t;
   });
   rebuildChannels();dsKeys();if(S.rtab==='Track')rbody();
-  toast2('Detected '+chosen.length+' features in '+(performance.now()-g.sc).toFixed(0)+'ms');
+  toast2('Detected '+Math.min(chosen.length,targetCount)+' features across ground and scene');
 }
-function matchStep(a,b,w,p,P,R,predDx,predDy){
+function matchStep(a,b,w,tPos,sPos,P,R,predDx,predDy){
   const aD=a.data,bD=b.data;
   const h=Math.round(aD.length/(w*4));
-  const px=p[0],py=p[1];
-  const ipx=Math.round(px),ipy=Math.round(py);
+  const tx=tPos[0],ty=tPos[1];
+  const sx=sPos[0],sy=sPos[1];
 
-  // Helper: bilinear sample luminance at float (x,y)
-  const bsample=(data,x,y)=>{
-    const x0=Math.floor(x),y0=Math.floor(y);
-    if(x0<1||y0<1||x0>=w-2||y0>=h-2)return 0;
-    const fx=x-x0,fy=y-y0;
-    const i00=(y0*w+x0)*4,i10=i00+4,i01=((y0+1)*w+x0)*4,i11=i01+4;
-    const l00=0.299*data[i00]+0.587*data[i00+1]+0.114*data[i00+2];
-    const l10=0.299*data[i10]+0.587*data[i10+1]+0.114*data[i10+2];
-    const l01=0.299*data[i01]+0.587*data[i01+1]+0.114*data[i01+2];
-    const l11=0.299*data[i11]+0.587*data[i11+1]+0.114*data[i11+2];
-    return (1-fx)*(1-fy)*l00 + fx*(1-fy)*l10 + (1-fx)*fy*l01 + fx*fy*l11;
+  const getLum=(d,x,y)=>{
+    if(x<0||y<0||x>=w||y>=h)return 0;
+    const idx=(Math.floor(y)*w+Math.floor(x))*4;
+    return 0.299*d[idx]+0.587*d[idx+1]+0.114*d[idx+2];
   };
 
-  // 1. Compute normalized zero-mean template patch values
-  const st=P>14?2:1;
-  const tVals=[],gradX=[],gradY=[];
-  let meanT=0,cntT=0;
-  for(let y=-P;y<=P;y+=st){
-    for(let x=-P;x<=P;x+=st){
-      const v=bsample(aD,px+x,py+y);
-      const gx=(bsample(aD,px+x+1,py+y)-bsample(aD,px+x-1,py+y))*0.5;
-      const gy=(bsample(aD,px+x,py+y+1)-bsample(aD,px+x,py+y-1))*0.5;
-      tVals.push(v);gradX.push(gx);gradY.push(gy);
-      meanT+=v;cntT++;
+  const bsample=(d,x,y)=>{
+    const x0=Math.floor(x),y0=Math.floor(y);
+    if(x0<1||y0<1||x0>=w-2||y0>=h-2)return getLum(d,x,y);
+    const fx=x-x0,fy=y-y0;
+    const i00=(y0*w+x0)*4,i10=i00+4,i01=((y0+1)*w+x0)*4,i11=i01+4;
+    const l00=0.299*d[i00]+0.587*d[i00+1]+0.114*d[i00+2];
+    const l10=0.299*d[i10]+0.587*d[i10+1]+0.114*d[i10+2];
+    const l01=0.299*d[i01]+0.587*d[i01+1]+0.114*d[i01+2];
+    const l11=0.299*d[i11]+0.587*d[i11+1]+0.114*d[i11+2];
+    return (1-fx)*(1-fy)*l00+fx*(1-fy)*l10+(1-fx)*fy*l01+fx*fy*l11;
+  };
+
+  // 1. Template sampled at template position (tx, ty) from image A
+  const rad=Math.max(4,Math.min(20,P));
+  const side=rad*2+1;
+  const tVals=new Float32Array(side*side);
+  let sumT=0,cntT=0;
+  for(let dy=-rad;dy<=rad;dy++){
+    for(let dx=-rad;dx<=rad;dx++){
+      const v=bsample(aD,tx+dx,ty+dy);
+      tVals[cntT++]=v;
+      sumT+=v;
     }
   }
-  if(!cntT)return{dx:0,dy:0,score:0};
-  meanT/=cntT;
-  for(let i=0;i<tVals.length;i++)tVals[i]-=meanT;
+  const meanT=sumT/(cntT||1);
+  let normT=0;
+  for(let i=0;i<cntT;i++){
+    tVals[i]-=meanT;
+    normT+=tVals[i]*tVals[i];
+  }
+  if(normT<1e-4)return{dx:predDx||0,dy:predDy||0,score:0};
 
-  // 2. Coarse + Fine Zero-Mean Normalized Cross-Correlation around predicted offset
+  // 2. Search centered at current position (sx, sy) in image B
   const cX=Math.round(predDx||0),cY=Math.round(predDy||0);
-  let bestScore=-1e9,bx=cX,by=cY;
-  const stepC=Math.max(1,Math.min(3,Math.round(R/24)));
+  const searchRad=Math.max(12,Math.min(48,R));
+  let bestScore=-1e9,bestDx=cX,bestDy=cY;
 
-  // Pass 1: Coarse search centered on predicted motion.
-// Index the flattened template by actual row and column. Incrementing the
-// flat index by two sampled the wrong pixels on alternating rows.
-   const templateCols=Math.floor((2*P)/st)+1;
-   const insidePatch=(cx,cy)=>cx-P>=1&&cy-P>=1&&cx+P<=w-3&&cy+P<=h-3;
-   for(let dy=-R+cY;dy<=R+cY;dy+=stepC){
-     for(let dx=-R+cX;dx<=R+cX;dx+=stepC){
-       const tcx=px+dx,tcy=py+dy;
-       if(!insidePatch(tcx,tcy))continue;
-       let sumB=0,sumT=0,k=0;
-       for(let row=0;row<templateCols;row+=3){
-         const y=-P+row*st;
-         for(let col=0;col<templateCols;col+=3){
-           const x=-P+col*st,idx=row*templateCols+col;
-           sumB+=bsample(bD,tcx+x,tcy+y);
-           sumT+=tVals[idx];
-           k++;
-         }
-       }
-       if(!k)continue;
-       const meanB=sumB/k,meanTCoarse=sumT/k;
-       let dot=0,normB=0,normT=0;
-       for(let row=0;row<templateCols;row+=3){
-         const y=-P+row*st;
-         for(let col=0;col<templateCols;col+=3){
-           const x=-P+col*st,idx=row*templateCols+col;
-           const vb=bsample(bD,tcx+x,tcy+y)-meanB;
-           const vt=tVals[idx]-meanTCoarse;
-           dot+=vt*vb;normB+=vb*vb;normT+=vt*vt;
-         }
-       }
-       const denom=Math.sqrt(normB*normT);
-       const zncc=denom>1e-3?dot/denom:-1;
-       if(zncc>bestScore){bestScore=zncc;bx=dx;by=dy;}
-     }
-   }
-
-  // Pass 2: Fine search (step = 1) around best coarse offset
-  const R2=stepC*2;
-  let fineBest=-1e9,fx=bx,fy=by;
-  for(let dy=-R2;dy<=R2;dy++){
-    for(let dx=-R2;dx<=R2;dx++){
-      const curX=bx+dx,curY=by+dy;
-      if(!insidePatch(px+curX,py+curY))continue;
-      let sumB=0,k=0;
-      for(let y=-P;y<=P;y+=st){
-        for(let x=-P;x<=P;x+=st){
-          sumB+=bsample(bD,px+curX+x,py+curY+y);
-          k++;
+  // Pass 1: Coarse grid (step = 2) around predicted position
+  for(let sdy=-searchRad+cY;sdy<=searchRad+cY;sdy+=2){
+    for(let sdx=-searchRad+cX;sdx<=searchRad+cX;sdx+=2){
+      let sumB=0;
+      for(let dy=-rad;dy<=rad;dy+=2){
+        for(let dx=-rad;dx<=rad;dx+=2){
+          sumB+=bsample(bD,sx+sdx+dx,sy+sdy+dy);
         }
       }
-      if(!k)continue;
-      const meanB=sumB/k;
-      let dot=0,normB=0,normT=0,idx=0;
-      for(let y=-P;y<=P;y+=st){
-        for(let x=-P;x<=P;x+=st){
-          const vb=bsample(bD,px+curX+x,py+curY+y)-meanB;
-          const vt=tVals[idx];
-          dot+=vt*vb;normB+=vb*vb;normT+=vt*vt;
-          idx++;
+      const k=Math.ceil(side/2)*Math.ceil(side/2);
+      const meanB=sumB/(k||1);
+      let dot=0,normB=0;
+      for(let dy=-rad;dy<=rad;dy+=2){
+        for(let dx=-rad;dx<=rad;dx+=2){
+          const tIdx=(dy+rad)*side+(dx+rad);
+          const vb=bsample(bD,sx+sdx+dx,sy+sdy+dy)-meanB;
+          const vt=tVals[tIdx];
+          dot+=vt*vb;normB+=vb*vb;
         }
       }
       const denom=Math.sqrt(normB*normT);
       const zncc=denom>1e-3?dot/denom:-1;
-      if(zncc>fineBest){fineBest=zncc;fx=curX;fy=curY;}
+      if(zncc>bestScore){bestScore=zncc;bestDx=sdx;bestDy=sdy;}
     }
   }
 
-  // 3. Iterative Lucas-Kanade (KLT) gradient descent for exact 0.05px sub-pixel convergence (like Blender)
-  let subX=fx,subY=fy;
-  for(let iter=0;iter<3;iter++){
-    let gxx=0,gyy=0,gxy=0,ex=0,ey=0,idx=0;
-    for(let y=-P;y<=P;y+=st){
-      for(let x=-P;x<=P;x+=st){
-        const curV=bsample(bD,px+subX+x,py+subY+y);
-        const diff=(tVals[idx]+meanT)-curV;
-        const gx=gradX[idx],gy=gradY[idx];
-        gxx+=gx*gx;gyy+=gy*gy;gxy+=gx*gy;
-        ex+=gx*diff;ey+=gy*diff;
-        idx++;
+  // Pass 2: Fine full-resolution search around best peak
+  let fineScore=bestScore,fx=bestDx,fy=bestDy;
+  for(let sdy=bestDy-2;sdy<=bestDy+2;sdy++){
+    for(let sdx=bestDx-2;sdx<=bestDx+2;sdx++){
+      let sumB=0;
+      for(let dy=-rad;dy<=rad;dy++){
+        for(let dx=-rad;dx<=rad;dx++){
+          sumB+=bsample(bD,sx+sdx+dx,sy+sdy+dy);
+        }
+      }
+      const meanB=sumB/(cntT||1);
+      let dot=0,normB=0,tIdx=0;
+      for(let dy=-rad;dy<=rad;dy++){
+        for(let dx=-rad;dx<=rad;dx++){
+          const vb=bsample(bD,sx+sdx+dx,sy+sdy+dy)-meanB;
+          const vt=tVals[tIdx++];
+          dot+=vt*vb;normB+=vb*vb;
+        }
+      }
+      const denom=Math.sqrt(normB*normT);
+      const zncc=denom>1e-3?dot/denom:-1;
+      if(zncc>fineScore){fineScore=zncc;fx=sdx;fy=sdy;}
+    }
+  }
+
+  // Pass 3: Parabolic sub-pixel peak refinement
+  const sampleScore=(ox,oy)=>{
+    let sumB=0;
+    for(let dy=-rad;dy<=rad;dy++){
+      for(let dx=-rad;dx<=rad;dx++){
+        sumB+=bsample(bD,sx+ox+dx,sy+oy+dy);
       }
     }
-    const det=gxx*gyy-gxy*gxy;
-    if(Math.abs(det)>1e-4){
-      const ddx=(gyy*ex-gxy*ey)/det;
-      const ddy=(gxx*ey-gxy*ex)/det;
-      subX+=Math.max(-0.8,Math.min(0.8,ddx));
-      subY+=Math.max(-0.8,Math.min(0.8,ddy));
-      if(Math.abs(ddx)<0.02&&Math.abs(ddy)<0.02)break;
-    }else break;
-  }
+    const meanB=sumB/(cntT||1);
+    let dot=0,normB=0,tIdx=0;
+    for(let dy=-rad;dy<=rad;dy++){
+      for(let dx=-rad;dx<=rad;dx++){
+        const vb=bsample(bD,sx+ox+dx,sy+oy+dy)-meanB;
+        const vt=tVals[tIdx++];
+        dot+=vt*vb;normB+=vb*vb;
+      }
+    }
+    const denom=Math.sqrt(normB*normT);
+    return denom>1e-3?dot/denom:-1;
+  };
 
-  const score=Math.max(0,Math.min(1,(fineBest+1)*0.5));
-  return{dx:subX,dy:subY,score};
+  const sL=sampleScore(fx-1,fy),sR=sampleScore(fx+1,fy);
+  const sU=sampleScore(fx,fy-1),sD=sampleScore(fx,fy+1);
+  const subDx=(sL+sR-2*fineScore!==0)?Math.max(-0.5,Math.min(0.5,(sL-sR)/(2*(sL+sR-2*fineScore)))):0;
+  const subDy=(sU+sD-2*fineScore!==0)?Math.max(-0.5,Math.min(0.5,(sU-sD)/(2*(sU+sD-2*fineScore)))):0;
+
+  return{dx:fx+subDx,dy:fy+subDy,score:fineScore};
 }
 async function trackRange(dir,once){
   if(!S.video){toast2('Open a video clip first');return;}
@@ -19730,121 +19689,67 @@ async function trackRange(dir,once){
   const _sel=S.tracks.filter(t=>t.sel||t===S.selT);
   const active=(_sel.length?_sel:S.tracks).filter(t=>t.path[S.frame]&&!t.locked&&!(t.dis&&t.dis[S.frame]));
   if(!active.length){toast2('No markers at this frame (Click Detect Features or Ctrl+click)');return;}
-
   S.tracking=true;
-  try{
-    try{S.video.pause();}catch(e){}
-    // Sync the initial capture with the displayed frame before caching patterns.
-    if(!await seek(S.frame)){
-      toast2('Could not decode the current clip frame. Try again.');
-      return;
+  active.forEach(t=>{
+    t.dead=false;
+    // Anchor keyframe template for drift prevention
+    if(!t.kfFrame||t.kfFrame===S.frame||!t.kfTemplate){
+      t.kfFrame=S.frame;
+      const initBuf=grabC(960);
+      if(initBuf)t.kfTemplate=initBuf;
     }
-    const firstBuf=grabC(960);
-    if(!firstBuf){toast2('Could not read the current clip frame.');return;}
+  });
+  const P=Math.round(S.set.pat/2);
+  let f=S.frame;
+  let prevFrameBuf=null;
+  while(S.tracking){
+    const nf2=f+dir;
+    if(nf2<S.start||nf2>S.end)break;
+    const A=prevFrameBuf||grabC(960);
+    await seek(nf2);
+    const Bm=grabC(960);
+    prevFrameBuf=Bm;
+    if(!A||!Bm)break;
+    const R=Math.max(14,Math.min(64,Math.round((S.set.srch||71)*A.sc*0.5)));
+    let alive=0;
+    for(const t of active){
+      const p=t.path[f];
+      if(!p||t.dead)continue;
+      // Motion prediction from previous frame
+      const prevP=t.path[f-dir];
+      const vx=prevP?(p[0]-prevP[0])*A.sc:0;
+      const vy=prevP?(p[1]-prevP[1])*A.sc:0;
+      const currP=[p[0]*A.sc,p[1]*A.sc];
+      const sP=Math.max(4,Math.round(P*A.sc));
 
-    active.forEach(t=>{
-      t.dead=false;
-      t.lostFrame=null;
-      if(!t.kfFrame||!t.kfTemplate||!t.path[t.kfFrame]){
-        t.kfFrame=S.frame;
-        t.kfTemplate=firstBuf;
+      // Choose reference template: keyframe or previous frame
+      const useKf=S.set.match==='Keyframe'&&t.kfTemplate&&t.path[t.kfFrame];
+      const refBuf=useKf?t.kfTemplate:A;
+      const tPos=useKf?[t.path[t.kfFrame][0]*refBuf.sc,t.path[t.kfFrame][1]*refBuf.sc]:currP;
+
+      // Always search centered on the CURRENT moving position currP in Bm!
+      const r=matchStep(refBuf.id,Bm.id,refBuf.c.width,tPos,currP,sP,R,vx,vy);
+
+      // Blender correlation threshold (default 0.75, tolerant to lighting changes)
+      const minScore=Math.max(0.20,Number(S.set.corr||0.75)-0.45);
+      if(!isFinite(r.score)||r.score<minScore){
+        // Mark disabled on this frame like Blender, but keep track history
+        t.dead=true;
+        t.dis=t.dis||{};t.dis[nf2]=true;
+        continue;
       }
-    });
-
-    const P=Math.round(S.set.pat/2);
-    let f=S.frame;
-    let prevFrameBuf=firstBuf;
-    while(S.tracking){
-      const nf2=f+dir;
-      if(nf2<S.start||nf2>S.end)break;
-      const A=prevFrameBuf||grabC(960);
-      if(!A)break;
-      if(!await seek(nf2)){
-        toast2('Tracking paused because the next video frame did not decode in time.');
-        break;
-      }
-      const Bm=grabC(960);
-      if(!Bm)break;
-      prevFrameBuf=Bm;
-
-      const Rprev=Math.max(14,Math.min(64,Math.round((S.set.srch||71)*A.sc*0.5)));
-      let alive=0;
-      for(const t of active){
-        const p=t.path[f];
-        if(!p||t.dead)continue;
-
-        // Predict one-frame motion in clip pixels.
-        const prevP=t.path[f-dir];
-        const velX=prevP?(p[0]-prevP[0]):0;
-        const velY=prevP?(p[1]-prevP[1]):0;
-        const vx=velX*A.sc,vy=velY*A.sc;
-        const sp=[p[0]*A.sc,p[1]*A.sc];
-        const sP=Math.max(4,Math.round(P*A.sc));
-
-        const keyPos=(t.path[t.kfFrame]&&t.kfTemplate)?t.path[t.kfFrame]:null;
-        const useKeyframe=S.set.match==='Keyframe'&&!!keyPos&&!!t.kfTemplate;
-        const refBuf=useKeyframe?t.kfTemplate:A;
-        const refP=useKeyframe?
-          [keyPos[0]*refBuf.sc,keyPos[1]*refBuf.sc]:sp;
-
-        // Keyframe matching searches around the cumulative offset from the
-        // original keyframe, plus the predicted next-frame movement.
-        const predDx=useKeyframe?
-          ((p[0]-keyPos[0]+velX)*refBuf.sc):vx;
-        const predDy=useKeyframe?
-          ((p[1]-keyPos[1]+velY)*refBuf.sc):vy;
-        const R=useKeyframe?
-          Math.max(14,Math.min(64,Math.round((S.set.srch||71)*refBuf.sc*0.5))):Rprev;
-
-        let r=matchStep(refBuf.id,Bm.id,refBuf.c.width,refP,sP,R,predDx,predDy);
-        const minScore=Math.max(0.18,Number(S.set.corr||0.75)-0.52);
-        let usedPreviousFrame=false;
-
-        // Keyframe templates resist drift but can fail under strong perspective
-        // or appearance change. Retry with the adjacent frame before declaring loss.
-        if((!isFinite(r.score)||r.score<minScore)&&useKeyframe){
-          r=matchStep(A.id,Bm.id,A.c.width,sp,sP,Rprev,vx,vy);
-          usedPreviousFrame=true;
-        }
-        if(!isFinite(r.score)||r.score<minScore){
-          t.dead=true;
-          t.lostFrame=nf2;
-          continue;
-        }
-
-        const foundX=usedPreviousFrame?
-          p[0]+r.dx/A.sc:keyPos[0]+r.dx/refBuf.sc;
-        const foundY=usedPreviousFrame?
-          p[1]+r.dy/A.sc:keyPos[1]+r.dy/refBuf.sc;
-        const margin=Math.max(0,Number(t.margin!=null?t.margin:S.set.margin)||0);
-        if(!isFinite(foundX)||!isFinite(foundY)||
-           foundX<margin||foundY<margin||
-           foundX>S.clip.w-margin||foundY>S.clip.h-margin){
-          t.dead=true;
-          t.lostFrame=nf2;
-          continue;
-        }
-
-        t.path[nf2]=[foundX,foundY];
-        t.errs=t.errs||{};t.errs[nf2]=(1-r.score)*12;
-        t._es=(t._es||0)+t.errs[nf2];t._en=(t._en||0)+1;t.err=t._es/t._en;
-        alive++;
-      }
-      f=nf2;S.frame=f;setF0(f);dsKeys();rebuildChannels();
-      await new Promise(resolve=>setTimeout(resolve,0));
-      if(once||!alive)break;
+      t.path[nf2]=[p[0]+r.dx/A.sc,p[1]+r.dy/A.sc];
+      t.errs=t.errs||{};t.errs[nf2]=(1-r.score)*10;
+      t._es=(t._es||0)+t.errs[nf2];t._en=(t._en||0)+1;t.err=t._es/t._en;
+      alive++;
     }
-  }catch(err){
-    console.error('Motion tracking error:',err);
-    toast2('Tracking stopped: '+(err&&err.message?err.message:'unexpected error'));
-  }finally{
-    S.tracking=false;
-    rbody();
+    f=nf2;S.frame=f;setF0(f);dsKeys();rebuildChannels();
+    await new Promise(r=>setTimeout(r,0));
+    if(once||!alive)break;
   }
+  S.tracking=false;rbody();
 }
-
- const track=d=>trackRange(d,false),stepTrack=d=>trackRange(d,true),refine=d=>trackRange(d,true);
- function cleanTracks(){const before=S.tracks.length;const bad=S.tracks.filter(t=>Object.keys(t.path).length<S.set.frames);if(S.set.cleanType==='Select')S.selT=bad[0]||null;else S.tracks=S.tracks.filter(t=>!bad.includes(t));dsKeys();rbody();toast2((S.set.cleanType==='Select'?'Selected ':'Removed ')+bad.length+' of '+before+' tracks');}
+function cleanTracks(){const before=S.tracks.length;const bad=S.tracks.filter(t=>Object.keys(t.path).length<S.set.frames);if(S.set.cleanType==='Select')S.selT=bad[0]||null;else S.tracks=S.tracks.filter(t=>!bad.includes(t));dsKeys();rbody();toast2((S.set.cleanType==='Select'?'Selected ':'Removed ')+bad.length+' of '+before+' tracks');}
  function solve(){const n=S.tracks.filter(t=>Object.keys(t.path).length>=2);if(n.length<(S.set.tripod?2:3)){toast2('Need at least '+(S.set.tripod?2:3)+' tracked markers');return;}
   const fpx=S.set.focal/S.set.sensor*(S.clip?S.clip.w:1920),frames=new Set();n.forEach(t=>Object.keys(t.path).forEach(f=>frames.add(+f)));const ref=Math.max(S.start,Math.min(...frames)),sol={};let errSum=0,cnt=0;
   [...frames].sort((a,b)=>a-b).forEach(f=>{const dxs=[],dys=[];n.forEach(t=>{if(t.path[f]&&t.path[ref]){dxs.push(t.path[f][0]-t.path[ref][0]);dys.push(t.path[f][1]-t.path[ref][1]);}});if(!dxs.length)return;const med=a=>{const s=[...a].sort((x,y)=>x-y);return s[Math.floor(s.length/2)];};const mx=med(dxs),my=med(dys);dxs.forEach((x,i)=>{errSum+=Math.hypot(x-mx,dys[i]-my);cnt++;});sol[f]={yaw:Math.atan(mx/fpx)*180/Math.PI,pitch:Math.atan(my/fpx)*180/Math.PI};});
@@ -20002,7 +19907,7 @@ const saved={};
   }
 }
  async function renderAnim(){if(!window.MediaRecorder){toast2('Video recording not supported in this browser');return;}if(!S.clip){toast2('Open a clip first');return;}stop();const w=Math.min(1280,S.clip.w)&~1,h=Math.round(w*S.clip.h/S.clip.w)&~1;const oc=document.createElement('canvas');oc.width=w;oc.height=h;const rec=new MediaRecorder(oc.captureStream(S.fps),{mimeType:MediaRecorder.isTypeSupported('video/webm;codecs=vp9')?'video/webm;codecs=vp9':'video/webm'});const chunks=[];rec.ondataavailable=e=>chunks.push(e.data);const done=new Promise(r=>rec.onstop=r);rec.start();S.tracking=true;
-  for(let f=S.start;f<=S.end&&S.tracking;f++){if(window.setFrame)setFrame(f);S.frame=f;setF0(f);if(!await seek(f)){toast2('Render stopped: a video frame could not be decoded.');break;}if(typeof state!=='undefined')state.needsRender=true;await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));composeTo(oc,w,h);toast2('Rendering frame '+f+' / '+S.end);await new Promise(r=>setTimeout(r,1000/S.fps));}
+  for(let f=S.start;f<=S.end&&S.tracking;f++){if(window.setFrame)setFrame(f);S.frame=f;setF0(f);await seek(f);if(typeof state!=='undefined')state.needsRender=true;await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));composeTo(oc,w,h);toast2('Rendering frame '+f+' / '+S.end);await new Promise(r=>setTimeout(r,1000/S.fps));}
   S.tracking=false;rec.stop();await done;const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(chunks,{type:'video/webm'}));a.download='render.webm';a.click();toast2('Render finished: render.webm');}
  S.renderAnim=renderAnim;
 
