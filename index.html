@@ -20904,6 +20904,47 @@ function encode(source,done){const fmt=(S().fmt==='JPEG')?'JPEG':'PNG';const out
 async function save(blob,name){
   if(!blob){if(typeof showToast==='function')showToast('Download failed: empty file');return;}
   const cleanName=String(name||'render.png').replace(/^.*[\\\/]/,'').replace(/[<>:"|?*\x00-\x1f]/g,'_')||'render.png';
+  const isEmbed=(window.self!==window.top)||/embed/i.test(location.href);
+  const openBlankDownload=()=>{
+    const w=window.open('about:blank','_blank');
+    if(!w)return false;
+    const fr=new FileReader();
+    fr.onload=()=>{
+      const dataUrl=fr.result;
+      const isImg=/^image\//.test(blob.type);
+      const safeName=cleanName.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');
+      const d=w.document;
+      d.open();
+      d.write('<!doctype html><html><head><meta charset="utf-8"><title>'+safeName+'</title></head>'
+        +'<body style="margin:0;min-height:100vh;background:#111;color:#fff;font-family:sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:20px">'
+        +'<div id="st" style="font-size:15px">Starting download: <b>'+safeName+'</b></div>'
+        +'<a id="dl" style="padding:10px 20px;background:#2f7cf6;color:#fff;text-decoration:none;border-radius:6px;font-weight:600;cursor:pointer">Download '+safeName+'</a>'
+        +(isImg?'<img id="pv" style="max-width:92vw;max-height:76vh;border:1px solid #444;background:#000">':'')
+        +'</body></html>');
+      d.close();
+      const a=d.getElementById('dl');
+      if(isImg){const img=d.getElementById('pv');if(img)img.src=dataUrl;}
+      const trigger=()=>{
+        try{
+          const parts=dataUrl.split(','),mime=(parts[0].match(/:(.*?);/)||[])[1]||blob.type||'application/octet-stream';
+          const bin=w.atob(parts[1]),u8=new Uint8Array(bin.length);
+          for(let i=0;i<bin.length;i++)u8[i]=bin.charCodeAt(i);
+          const b=new w.Blob([u8],{type:mime});
+          const u=w.URL.createObjectURL(b);
+          a.href=u;a.download=cleanName;a.click();
+          const st=d.getElementById('st');if(st)st.innerHTML='Downloaded: <b>'+safeName+'</b> (or click the button below / right-click image)';
+        }catch(_){
+          a.href=dataUrl;a.download=cleanName;a.click();
+        }
+      };
+      setTimeout(trigger,80);
+    };
+    fr.readAsDataURL(blob);
+    return true;
+  };
+  if(isEmbed){
+    if(openBlankDownload())return;
+  }
   if(typeof window.showSaveFilePicker==='function'){
     try{
       const handle=await window.showSaveFilePicker({suggestedName:cleanName});
@@ -20916,23 +20957,11 @@ async function save(blob,name){
       if(err&&err.name==='AbortError')return;
     }
   }
+  if(openBlankDownload())return;
   const u=URL.createObjectURL(blob);
   const a=document.createElement('a');a.style.display='none';a.rel='noopener';a.download=cleanName;a.href=u;
   document.body.appendChild(a);a.click();
   setTimeout(()=>{try{a.remove()}catch(_){}},1000);
-  if(/^image\//.test(blob.type)&&window.self!==window.top){
-    const fr=new FileReader();
-    fr.onload=()=>{
-      let box=document.getElementById('__save-fallback-box');if(box)box.remove();
-      box=document.createElement('div');box.id='__save-fallback-box';
-      box.style.cssText='position:fixed;inset:0;z-index:999999;background:rgba(0,0,0,.85);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:16px;color:#fff;font-family:sans-serif';
-      box.innerHTML='<div style="font-size:14px">If Chrome blocked the download, <b>right-click the image → Save image as...</b> ('+cleanName+')</div><img style="max-width:90vw;max-height:75vh;border:1px solid #555"><button style="padding:6px 16px;cursor:pointer">Close</button>';
-      box.querySelector('img').src=fr.result;
-      box.querySelector('button').onclick=()=>box.remove();
-      document.body.appendChild(box);
-    };
-    fr.readAsDataURL(blob);
-  }
 }
 window.downloadCyclesRenderCanvas=function(){const cv=$('cycles-render-canvas');if(!cv||!cv.width)return;if(S().fmt==='OpenEXR'){showToast('OpenEXR is not supported; saving PNG');S().fmt='PNG';sync()}if(/WebM|Video/.test(S().fmt)){S().fmt='PNG';sync()}encode(cv,(blob,fmt)=>{save(blob,'render_'+String(RW.kind||'cycles').toLowerCase()+'_f'+state.frame+(fmt==='JPEG'?'.jpg':'.png'));showToast('Saved render '+fmt)})};
 // ---- real pass export from the path-tracer guide buffers
@@ -21075,6 +21104,47 @@ function alphaAt(i){if(!FA)return 1;ensure();if(FA.X&&FA.X[i*8+7]===2)return 0;i
 async function save(blob,name){
   if(!blob){if(typeof showToast==='function')showToast('Download failed: empty file');return;}
   const cleanName=String(name||'render.png').replace(/^.*[\\\/]/,'').replace(/[<>:"|?*\x00-\x1f]/g,'_')||'render.png';
+  const isEmbed=(window.self!==window.top)||/embed/i.test(location.href);
+  const openBlankDownload=()=>{
+    const w=window.open('about:blank','_blank');
+    if(!w)return false;
+    const fr=new FileReader();
+    fr.onload=()=>{
+      const dataUrl=fr.result;
+      const isImg=/^image\//.test(blob.type);
+      const safeName=cleanName.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');
+      const d=w.document;
+      d.open();
+      d.write('<!doctype html><html><head><meta charset="utf-8"><title>'+safeName+'</title></head>'
+        +'<body style="margin:0;min-height:100vh;background:#111;color:#fff;font-family:sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:20px">'
+        +'<div id="st" style="font-size:15px">Starting download: <b>'+safeName+'</b></div>'
+        +'<a id="dl" style="padding:10px 20px;background:#2f7cf6;color:#fff;text-decoration:none;border-radius:6px;font-weight:600;cursor:pointer">Download '+safeName+'</a>'
+        +(isImg?'<img id="pv" style="max-width:92vw;max-height:76vh;border:1px solid #444;background:#000">':'')
+        +'</body></html>');
+      d.close();
+      const a=d.getElementById('dl');
+      if(isImg){const img=d.getElementById('pv');if(img)img.src=dataUrl;}
+      const trigger=()=>{
+        try{
+          const parts=dataUrl.split(','),mime=(parts[0].match(/:(.*?);/)||[])[1]||blob.type||'application/octet-stream';
+          const bin=w.atob(parts[1]),u8=new Uint8Array(bin.length);
+          for(let i=0;i<bin.length;i++)u8[i]=bin.charCodeAt(i);
+          const b=new w.Blob([u8],{type:mime});
+          const u=w.URL.createObjectURL(b);
+          a.href=u;a.download=cleanName;a.click();
+          const st=d.getElementById('st');if(st)st.innerHTML='Downloaded: <b>'+safeName+'</b> (or click the button below / right-click image)';
+        }catch(_){
+          a.href=dataUrl;a.download=cleanName;a.click();
+        }
+      };
+      setTimeout(trigger,80);
+    };
+    fr.readAsDataURL(blob);
+    return true;
+  };
+  if(isEmbed){
+    if(openBlankDownload())return;
+  }
   if(typeof window.showSaveFilePicker==='function'){
     try{
       const handle=await window.showSaveFilePicker({suggestedName:cleanName});
@@ -21087,23 +21157,11 @@ async function save(blob,name){
       if(err&&err.name==='AbortError')return;
     }
   }
+  if(openBlankDownload())return;
   const u=URL.createObjectURL(blob);
   const a=document.createElement('a');a.style.display='none';a.rel='noopener';a.download=cleanName;a.href=u;
   document.body.appendChild(a);a.click();
   setTimeout(()=>{try{a.remove()}catch(_){}},1000);
-  if(/^image\//.test(blob.type)&&window.self!==window.top){
-    const fr=new FileReader();
-    fr.onload=()=>{
-      let box=document.getElementById('__save-fallback-box');if(box)box.remove();
-      box=document.createElement('div');box.id='__save-fallback-box';
-      box.style.cssText='position:fixed;inset:0;z-index:999999;background:rgba(0,0,0,.85);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:16px;color:#fff;font-family:sans-serif';
-      box.innerHTML='<div style="font-size:14px">If Chrome blocked the download, <b>right-click the image → Save image as...</b> ('+cleanName+')</div><img style="max-width:90vw;max-height:75vh;border:1px solid #555"><button style="padding:6px 16px;cursor:pointer">Close</button>';
-      box.querySelector('img').src=fr.result;
-      box.querySelector('button').onclick=()=>box.remove();
-      document.body.appendChild(box);
-    };
-    fr.readAsDataURL(blob);
-  }
 }
 function fname(base,ext){const prefix=S().namePrefix||'';return (prefix?prefix:base)+(S().fileExt===false?'':ext)}
 function pngBytesForPass(kind,data){const def=PASSDEF[kind],c=def.ch.length,n=FA.w*FA.h,out=new Uint8Array(n*3);let mn=[1e30,1e30,1e30],mx=[-1e30,-1e30,-1e30];
