@@ -1774,7 +1774,7 @@ window.__rwLock=false;
         <div class="ws-tab" onclick="setWorkspace(this, 'Compositing')">Compositing</div>
         <div class="ws-tab" onclick="setWorkspace(this, 'Geometry Nodes')">Geometry Nodes</div>
         <div class="ws-tab" onclick="setWorkspace(this, 'Scripting')">Scripting</div>
-        <button class="ws-tab-add" title="Add Workspace" onclick="showToast('Workspace templates are available from the workspace menu')">＋</button>
+        <button class="ws-tab-add" id="ws-tab-add-btn" title="Add Workspace" onclick="window.__openAddWorkspaceMenu(this,event)">＋</button>
       </div>
     </div>
 
@@ -2794,6 +2794,113 @@ window.__rwLock=false;
                 </div>
               </div>
 
+              <div id="re-eevee-clamping" class="prop-section re-eevee-only">
+                <div class="re-section-toggle" onclick="togglePropSectionBody(this)">
+                  <span>▶</span><span>Clamping</span>
+                </div>
+                <div class="prop-section-body" style="display:none">
+                  <div class="re-row"><span class="re-label">Surface Direct</span><div class="re-control"><input type="number" class="re-num" min="0" max="1000" step="0.5" value="0" data-re="eeveeClampDirect" onchange="updateRenderEngineParam('eeveeClampDirect', parseFloat(this.value)||0)"></div></div>
+                  <div class="re-row"><span class="re-label">Surface Indirect</span><div class="re-control"><input type="number" class="re-num" min="0" max="1000" step="0.5" value="10" data-re="eeveeClampIndirect" onchange="updateRenderEngineParam('eeveeClampIndirect', parseFloat(this.value)||0)"></div></div>
+                </div>
+              </div>
+              <div id="re-eevee-shadows-adv" class="prop-section re-eevee-only">
+                <div class="re-section-toggle" onclick="togglePropSectionBody(this)">
+                  <span>▶</span><span>Shadows (Detail)</span>
+                </div>
+                <div class="prop-section-body" style="display:none">
+                  <div class="re-row"><span class="re-label">Ray Count</span><div class="re-control"><input type="number" class="re-num" min="1" max="16" step="1" value="1" data-re="eeveeShadowRays" onchange="updateRenderEngineParam('eeveeShadowRays', parseInt(this.value,10)||1)"></div></div>
+                  <div class="re-row"><span class="re-label">Step Count</span><div class="re-control"><input type="number" class="re-num" min="1" max="32" step="1" value="6" data-re="eeveeShadowSteps" onchange="updateRenderEngineParam('eeveeShadowSteps', parseInt(this.value,10)||6)"></div></div>
+                  <div class="re-row"><span class="re-label">Resolution Limit</span><div class="re-control"><input type="number" class="re-num" min="0.001" max="10" step="0.01" value="0.01" data-re="eeveeShadowResLimit" onchange="updateRenderEngineParam('eeveeShadowResLimit', parseFloat(this.value)||0.01)"></div></div>
+                  <div class="re-row"><span class="re-label">Jittered Shadows</span><div class="re-control"><input type="checkbox" class="re-chk" checked data-re="eeveeShadowJitter" onchange="updateRenderEngineParam('eeveeShadowJitter', this.checked)"></div></div>
+                  <div class="re-row"><span class="re-label">Pool Size</span><div class="re-control"><select class="re-select" data-re="eeveeShadowPool" onchange="updateRenderEngineParam('eeveeShadowPool', this.value)"><option value="16">16 MB</option><option value="32">32 MB</option><option value="64">64 MB</option><option value="128">128 MB</option><option value="256">256 MB</option><option value="512" selected>512 MB</option><option value="1024">1 GB</option></select></div></div>
+                </div>
+              </div>
+              <div id="re-eevee-dof" class="prop-section re-eevee-only">
+                <div class="re-section-toggle" onclick="togglePropSectionBody(this)">
+                  <span>▶</span><span>Depth of Field</span>
+                </div>
+                <div class="prop-section-body" style="display:none">
+                  <div class="re-row"><span class="re-label">Enable DoF</span><div class="re-control"><input type="checkbox" class="re-chk" data-re="eeveeDofEnabled" onchange="updateRenderEngineParam('eeveeDofEnabled', this.checked)"></div></div>
+                  <div class="re-row"><span class="re-label">Max Size</span><div class="re-control"><input type="number" class="re-num" min="0" max="500" step="1" value="100" data-re="eeveeDofMaxSize" onchange="updateRenderEngineParam('eeveeDofMaxSize', parseFloat(this.value)||0)"></div></div>
+                  <div class="re-row"><span class="re-label">Jitter Camera</span><div class="re-control"><input type="checkbox" class="re-chk" data-re="eeveeDofJitter" onchange="updateRenderEngineParam('eeveeDofJitter', this.checked)"></div></div>
+                  <div class="re-row"><span class="re-label">Overblur</span><div class="re-control"><input type="number" class="re-num" min="0" max="20" step="0.5" value="5" data-re="eeveeDofOverblur" onchange="updateRenderEngineParam('eeveeDofOverblur', parseFloat(this.value)||0)"></div></div>
+                </div>
+              </div>
+              <div id="re-eevee-sss" class="prop-section re-eevee-only">
+                <div class="re-section-toggle" onclick="togglePropSectionBody(this)">
+                  <span>▶</span><span>Subsurface Scattering</span>
+                </div>
+                <div class="prop-section-body" style="display:none">
+                  <div class="re-row"><span class="re-label">Samples</span><div class="re-control"><input type="number" class="re-num" min="1" max="32" step="1" value="7" data-re="eeveeSssSamples" onchange="updateRenderEngineParam('eeveeSssSamples', parseInt(this.value,10)||7)"></div></div>
+                  <div class="re-row"><span class="re-label">Jitter Threshold</span><div class="re-control"><input type="number" class="re-num" min="0" max="1" step="0.05" value="0.3" data-re="eeveeSssJitter" onchange="updateRenderEngineParam('eeveeSssJitter', parseFloat(this.value)||0.3)"></div></div>
+                </div>
+              </div>
+              <div id="re-eevee-volumes" class="prop-section re-eevee-only">
+                <div class="re-section-toggle" onclick="togglePropSectionBody(this)">
+                  <span>▶</span><span>Volumes</span>
+                </div>
+                <div class="prop-section-body" style="display:none">
+                  <div class="re-row"><span class="re-label">Start</span><div class="re-control"><input type="number" class="re-num" min="0.01" max="1000" step="0.1" value="0.1" data-re="eeveeVolStart" onchange="updateRenderEngineParam('eeveeVolStart', parseFloat(this.value)||0.1)"></div></div>
+                  <div class="re-row"><span class="re-label">End</span><div class="re-control"><input type="number" class="re-num" min="1" max="10000" step="1" value="100" data-re="eeveeVolEnd" onchange="updateRenderEngineParam('eeveeVolEnd', parseFloat(this.value)||100)"></div></div>
+                  <div class="re-row"><span class="re-label">Resolution</span><div class="re-control"><select class="re-select" data-re="eeveeVolTile" onchange="updateRenderEngineParam('eeveeVolTile', this.value)"><option value="1:1">1:1</option><option value="1:2">1:2</option><option value="1:4">1:4</option><option value="1:8" selected>1:8</option><option value="1:16">1:16</option></select></div></div>
+                  <div class="re-row"><span class="re-label">Steps</span><div class="re-control"><input type="number" class="re-num" min="1" max="256" step="1" value="64" data-re="eeveeVolSteps" onchange="updateRenderEngineParam('eeveeVolSteps', parseInt(this.value,10)||64)"></div></div>
+                  <div class="re-row"><span class="re-label">Distribution</span><div class="re-control"><input type="number" class="re-num" min="0" max="1" step="0.05" value="0.8" data-re="eeveeVolDist" onchange="updateRenderEngineParam('eeveeVolDist', parseFloat(this.value)||0.8)"></div></div>
+                  <div class="re-row"><span class="re-label">Volumetric Shadows</span><div class="re-control"><input type="checkbox" class="re-chk" data-re="eeveeVolShadows" onchange="updateRenderEngineParam('eeveeVolShadows', this.checked)"></div></div>
+                </div>
+              </div>
+              <div id="re-eevee-motionblur" class="prop-section re-eevee-only">
+                <div class="re-section-toggle" onclick="togglePropSectionBody(this)">
+                  <span>▶</span><span>Motion Blur</span>
+                </div>
+                <div class="prop-section-body" style="display:none">
+                  <div class="re-row"><span class="re-label">Enable Motion Blur</span><div class="re-control"><input type="checkbox" class="re-chk" data-re="eeveeMotionBlur" onchange="updateRenderEngineParam('eeveeMotionBlur', this.checked)"></div></div>
+                  <div class="re-row"><span class="re-label">Position</span><div class="re-control"><select class="re-select" data-re="eeveeMbPos" onchange="updateRenderEngineParam('eeveeMbPos', this.value)"><option value="START">Start on Frame</option><option value="CENTER" selected>Center on Frame</option><option value="END">End on Frame</option></select></div></div>
+                  <div class="re-row"><span class="re-label">Shutter</span><div class="re-control"><input type="number" class="re-num" min="0" max="2" step="0.05" value="0.5" data-re="eeveeMbShutter" onchange="updateRenderEngineParam('eeveeMbShutter', parseFloat(this.value)||0.5)"></div></div>
+                  <div class="re-row"><span class="re-label">Max Blur (px)</span><div class="re-control"><input type="number" class="re-num" min="0" max="256" step="1" value="32" data-re="eeveeMbMax" onchange="updateRenderEngineParam('eeveeMbMax', parseInt(this.value,10)||32)"></div></div>
+                  <div class="re-row"><span class="re-label">Steps</span><div class="re-control"><input type="number" class="re-num" min="1" max="16" step="1" value="1" data-re="eeveeMbSteps" onchange="updateRenderEngineParam('eeveeMbSteps', parseInt(this.value,10)||1)"></div></div>
+                </div>
+              </div>
+              <div id="re-eevee-curves" class="prop-section re-eevee-only">
+                <div class="re-section-toggle" onclick="togglePropSectionBody(this)">
+                  <span>▶</span><span>Curves</span>
+                </div>
+                <div class="prop-section-body" style="display:none">
+                  <div class="re-row"><span class="re-label">Shape</span><div class="re-control"><select class="re-select" data-re="eeveeCurveShape" onchange="updateRenderEngineParam('eeveeCurveShape', this.value)"><option value="STRAND">Strand</option><option value="STRIP" selected>Strip</option><option value="CYLINDER">Cylinder</option></select></div></div>
+                  <div class="re-row"><span class="re-label">Additional Subdiv</span><div class="re-control"><input type="number" class="re-num" min="0" max="3" step="1" value="0" data-re="eeveeCurveSubdiv" onchange="updateRenderEngineParam('eeveeCurveSubdiv', parseInt(this.value,10)||0)"></div></div>
+                </div>
+              </div>
+              <div id="re-eevee-performance" class="prop-section re-eevee-only">
+                <div class="re-section-toggle" onclick="togglePropSectionBody(this)">
+                  <span>▶</span><span>Performance</span>
+                </div>
+                <div class="prop-section-body" style="display:none">
+                  <div class="re-row"><span class="re-label">Viewport Pixel Size</span><div class="re-control"><select class="re-select" data-re="eeveePixelSize" onchange="updateRenderEngineParam('eeveePixelSize', this.value)"><option value="AUTO" selected>Automatic</option><option value="1">1x</option><option value="2">2x</option><option value="4">4x</option><option value="8">8x</option></select></div></div>
+                  <div class="re-row"><span class="re-label">High Quality Normals</span><div class="re-control"><input type="checkbox" class="re-chk" data-re="eeveeHqNormals" onchange="updateRenderEngineParam('eeveeHqNormals', this.checked)"></div></div>
+                </div>
+              </div>
+              <div id="re-eevee-simplify" class="prop-section re-eevee-only">
+                <div class="re-section-toggle" onclick="togglePropSectionBody(this)">
+                  <span>▶</span><span>Simplify</span>
+                </div>
+                <div class="prop-section-body" style="display:none">
+                  <div class="re-row"><span class="re-label">Enable Simplify</span><div class="re-control"><input type="checkbox" class="re-chk" data-re="eeveeSimplify" onchange="updateRenderEngineParam('eeveeSimplify', this.checked)"></div></div>
+                  <div class="re-row"><span class="re-label">Viewport Max Subdiv</span><div class="re-control"><input type="number" class="re-num" min="0" max="6" step="1" value="6" data-re="eeveeSimplifyVpSubdiv" onchange="updateRenderEngineParam('eeveeSimplifyVpSubdiv', parseInt(this.value,10)||0)"></div></div>
+                  <div class="re-row"><span class="re-label">Render Max Subdiv</span><div class="re-control"><input type="number" class="re-num" min="0" max="6" step="1" value="6" data-re="eeveeSimplifyRenderSubdiv" onchange="updateRenderEngineParam('eeveeSimplifyRenderSubdiv', parseInt(this.value,10)||0)"></div></div>
+                  <div class="re-row"><span class="re-label">Texture Limit</span><div class="re-control"><select class="re-select" data-re="eeveeSimplifyTex" onchange="updateRenderEngineParam('eeveeSimplifyTex', this.value)"><option value="0" selected>No Limit</option><option value="128">128</option><option value="256">256</option><option value="512">512</option><option value="1024">1024</option><option value="2048">2048</option><option value="4096">4096</option></select></div></div>
+                </div>
+              </div>
+              <div id="re-eevee-colormanagement" class="prop-section re-eevee-only">
+                <div class="re-section-toggle" onclick="togglePropSectionBody(this)">
+                  <span>▶</span><span>Color Management</span>
+                </div>
+                <div class="prop-section-body" style="display:none">
+                  <div class="re-row"><span class="re-label">Display Device</span><div class="re-control"><select class="re-select" data-re="cmDisplay" onchange="updateRenderEngineParam('cmDisplay', this.value)"><option value="sRGB" selected>sRGB</option><option value="Display P3">Display P3</option><option value="Rec.1886">Rec.1886</option><option value="None">None</option></select></div></div>
+                  <div class="re-row"><span class="re-label">View Transform</span><div class="re-control"><select class="re-select" data-re="cmViewTransform" onchange="updateRenderEngineParam('cmViewTransform', this.value)"><option value="AgX" selected>AgX</option><option value="Filmic">Filmic</option><option value="Standard">Standard</option><option value="Khronos PBR Neutral">Khronos PBR Neutral</option><option value="Raw">Raw</option></select></div></div>
+                  <div class="re-row"><span class="re-label">Look</span><div class="re-control"><select class="re-select" data-re="cmLook" onchange="updateRenderEngineParam('cmLook', this.value)"><option value="None" selected>None</option><option value="Very High Contrast">Very High Contrast</option><option value="High Contrast">High Contrast</option><option value="Medium High Contrast">Medium High Contrast</option><option value="Medium Contrast">Medium Contrast</option><option value="Low Contrast">Low Contrast</option></select></div></div>
+                  <div class="re-row"><span class="re-label">Exposure</span><div class="re-control"><input type="number" class="re-num" min="-10" max="10" step="0.1" value="0" data-re="cmExposure" onchange="updateRenderEngineParam('cmExposure', parseFloat(this.value)||0)"></div></div>
+                  <div class="re-row"><span class="re-label">Gamma</span><div class="re-control"><input type="number" class="re-num" min="0.1" max="5" step="0.05" value="1" data-re="cmGamma" onchange="updateRenderEngineParam('cmGamma', parseFloat(this.value)||1)"></div></div>
+                </div>
+              </div>
               <div id="re-wb-extra" class="prop-section">
                 <div class="re-section-toggle" onclick="togglePropSectionBody(this)">
                   <span>▼</span><span>Workbench Options</span>
@@ -5907,6 +6014,22 @@ function syncRenderEngineUI() {
   const cycPanel = document.getElementById('re-cycles-panel');
   if (eeveePanel) eeveePanel.style.display = re.engine === 'EEVEE' ? 'block' : 'none';
   if (bloomPanel) bloomPanel.style.display = re.engine === 'EEVEE' ? 'block' : 'none';
+  document.querySelectorAll('.re-eevee-only').forEach(el => { el.style.display = re.engine === 'EEVEE' ? 'block' : 'none'; });
+  try {
+    const glc = document.getElementById('gl-canvas');
+    if (glc && re.engine === 'EEVEE') {
+      const exp = Math.pow(2, Number(re.cmExposure || 0));
+      const gam = Math.max(0.1, Number(re.cmGamma || 1));
+      const lookMap = { 'Very High Contrast': 1.35, 'High Contrast': 1.2, 'Medium High Contrast': 1.1, 'Medium Contrast': 1.0, 'Low Contrast': 0.85, 'None': 1.0 };
+      const ctr = (lookMap[re.cmLook] || 1.0) * (re.cmViewTransform === 'Raw' ? 1.15 : 1.0);
+      const sat = re.cmViewTransform === 'Filmic' ? 0.92 : (re.cmViewTransform === 'AgX' ? 0.96 : 1.0);
+      const bright = Math.max(0.05, Math.min(8, exp * (1 / gam)));
+      const blurPx = re.eeveeDofEnabled ? Math.min(6, Math.max(0, Number(re.eeveeDofOverblur || 0) * 0.25)) : 0;
+      glc.style.filter = (bright === 1 && ctr === 1 && sat === 1 && blurPx === 0) ? '' : `brightness(${bright.toFixed(3)}) contrast(${ctr.toFixed(3)}) saturate(${sat.toFixed(3)})${blurPx > 0 ? ` blur(${blurPx.toFixed(2)}px)` : ''}`;
+    } else if (glc) {
+      glc.style.filter = '';
+    }
+  } catch (_) {}
   if (wbPanel) wbPanel.style.display = re.engine === 'WORKBENCH' ? 'block' : 'none';
   if (cycPanel) cycPanel.style.display = re.engine === 'CYCLES' ? 'block' : 'none';
 
@@ -18718,17 +18841,17 @@ W.openVFX=function(){
 #mt .mid{flex:1;display:flex;min-height:0}
 #mt .clipw{flex:1;position:relative;background:#474747;overflow:hidden}
 #mt .clipw canvas{position:absolute;left:0;top:0;width:100%;height:100%}
-#mt .shelf{position:absolute;left:0;top:0;bottom:0;width:22px;background:#2b2b2bcc;z-index:3;display:flex;align-items:flex-start;justify-content:center;padding-top:8px}
+#mt .shelf{position:absolute;left:0;top:0;bottom:0;width:22px;background:#2b2b2be8;z-index:13;display:flex;align-items:flex-start;justify-content:center;padding-top:8px}
 #mt .shelf{flex-direction:column;gap:4px;align-items:center;width:22px}#mt .shelf span{writing-mode:vertical-rl;transform:rotate(180deg);font-size:10px;color:#ccc;cursor:pointer;padding:8px 4px;border-radius:3px;background:#303030}#mt .shelf span.a{background:#4a4a4a;color:#fff}#mt .tpn{max-height:calc(100% - 16px);overflow:auto;width:218px}#mt .tpn .sec{margin:4px;background:#2b2b2b}#mt .row2{display:flex;gap:4px;margin:3px 0}#mt .row2>*{flex:1}#mt .nf{height:20px;background:#545454;border-radius:4px;display:flex;justify-content:space-between;align-items:center;padding:0 8px;cursor:ew-resize;position:relative;margin:3px 0;overflow:hidden}#mt .nf i{position:absolute;left:0;top:0;bottom:0;background:#4772b3;opacity:.9}#mt .nf b,#mt .nf u{position:relative;font-weight:400;text-decoration:none}#mt .ddf{height:20px;background:#545454;border-radius:4px;display:flex;justify-content:space-between;align-items:center;padding:0 8px;cursor:pointer;margin:3px 0}#mt .ck{display:flex;align-items:center;gap:6px;margin:4px 0;cursor:pointer}
-#mt .tpn{position:absolute;left:26px;top:8px;width:200px;background:#2b2b2bee;border:1px solid #1a1a1a;border-radius:5px;z-index:3;padding:0 0 8px}
+#mt .tpn{position:absolute;left:26px;top:8px;width:218px;max-height:calc(100% - 16px);overflow-y:auto;overflow-x:hidden;background:#2b2b2bf5;border:1px solid #1a1a1a;border-radius:5px;z-index:12;padding:0 0 8px;box-shadow:0 4px 16px rgba(0,0,0,.45)}
 #mt .tpn .ph{height:22px;display:flex;align-items:center;padding:0 8px;gap:6px;background:#3a3a3a;border-radius:4px 4px 0 0}
 #mt .tpn .bt{display:inline-block;width:44%;margin:2px 2%;padding:3px 0;text-align:center;border-radius:4px;background:#545454;color:#aaa;cursor:pointer}
 #mt .tpn .bt.on{background:#4772b3;color:#fff}
-#mt .rp{position:absolute;right:0;top:0;bottom:0;width:260px;display:flex;z-index:3}
+#mt .rp{position:absolute;right:0;top:0;bottom:0;width:260px;display:flex;z-index:12;box-shadow:-2px 0 12px rgba(0,0,0,.35)}
 #mt .rp .tabv{width:20px;background:#262626;display:flex;flex-direction:column;align-items:center;padding-top:8px;gap:8px}
 #mt .rp .tabv span{writing-mode:vertical-rl;font-size:10px;color:#bbb;padding:6px 3px;border-radius:3px;cursor:pointer}#mt .rp .tabv span.a{background:#3d3d3d;color:#fff}
 #mt .rp .body{flex:1;background:#2b2b2bee;padding:8px;overflow:auto}
-#mt .sec{background:#353535;border-radius:4px;margin-bottom:6px;overflow:hidden}
+#mt .sec{background:#353535;border-radius:4px;margin-bottom:6px;overflow:visible}
 #mt .sec .sh{height:22px;display:flex;align-items:center;padding:0 8px;gap:6px;background:#3d3d3d;cursor:pointer}
 #mt .sec .sb{padding:8px}
 #mt .gbtn{display:block;width:100%;padding:4px 8px;margin:3px 0;border-radius:4px;background:#545454;text-align:center;cursor:pointer}#mt .gbtn:hover{background:#646464}
@@ -21625,5 +21748,96 @@ window.addEventListener('pointerup',e=>{
 })();
 </script>
 
+<script>
+(function(){
+  const GROUPS = [
+    ['General', ['Layout','Modeling','Sculpting','UV Editing','Texture Paint','Shading','Animation','Rendering','Compositing','Geometry Nodes','Scripting']],
+    ['2D Animation', ['2D Animation','2D Full Canvas']],
+    ['Sculpting', ['Sculpting','Shading']],
+    ['VFX', ['Compositing','Masking','Motion Tracking','Rendering']],
+    ['Video Editing', ['Video Editing','Rendering']]
+  ];
+  function closeMenu(){ const m=document.getElementById('__ws-add-menu'); if(m) m.remove(); }
+  function addAndActivate(wsName){
+    closeMenu();
+    const box = document.querySelector('.workspace-tabs');
+    const addBtn = document.getElementById('ws-tab-add-btn') || (box && box.querySelector('.ws-tab-add'));
+    let tab = box && Array.from(box.querySelectorAll('.ws-tab')).find(b => b.textContent.trim() === wsName);
+    if (!tab && box) {
+      tab = document.createElement('button');
+      tab.className = 'ws-tab';
+      tab.textContent = wsName;
+      tab.onclick = function(){ if (typeof setWorkspace === 'function') setWorkspace(this, wsName); };
+      if (addBtn) box.insertBefore(tab, addBtn); else box.appendChild(tab);
+    }
+    if (typeof setWorkspace === 'function') setWorkspace(tab || null, wsName);
+    if (typeof showToast === 'function') showToast('Workspace: ' + wsName);
+  }
+  window.__openAddWorkspaceMenu = function(btn, ev){
+    if (ev) ev.stopPropagation();
+    const existing = document.getElementById('__ws-add-menu');
+    if (existing) { existing.remove(); return; }
+    const rect = btn.getBoundingClientRect();
+    const menu = document.createElement('div');
+    menu.id = '__ws-add-menu';
+    menu.style.cssText = 'position:fixed;z-index:999999;min-width:170px;background:#1e1e1e;border:1px solid #3c3c3c;border-radius:4px;box-shadow:0 8px 24px rgba(0,0,0,.65);padding:4px 0;color:#e6e6e6;font:12px/1.4 Inter,system-ui,sans-serif;user-select:none';
+    menu.style.left = Math.min(window.innerWidth - 350, Math.max(8, rect.left)) + 'px';
+    menu.style.top = (rect.bottom + 4) + 'px';
+    const hdr = document.createElement('div');
+    hdr.textContent = '+  Add Workspace';
+    hdr.style.cssText = 'padding:5px 12px 6px;color:#9e9e9e;font-size:11px;border-bottom:1px solid #303030;margin-bottom:3px';
+    menu.appendChild(hdr);
+    let activeSub = null;
+    GROUPS.forEach(([cat, items]) => {
+      const row = document.createElement('div');
+      row.style.cssText = 'position:relative;display:flex;align-items:center;justify-content:space-between;padding:5px 12px;cursor:pointer';
+      row.innerHTML = '<span>' + cat + '</span><span style="opacity:.7;font-size:10px">▸</span>';
+      const sub = document.createElement('div');
+      sub.style.cssText = 'display:none;position:absolute;left:100%;top:-4px;min-width:155px;background:#1e1e1e;border:1px solid #3c3c3c;border-radius:4px;box-shadow:0 8px 24px rgba(0,0,0,.65);padding:4px 0;z-index:1000000';
+      items.forEach(wsName => {
+        const it = document.createElement('div');
+        it.textContent = wsName;
+        it.style.cssText = 'padding:5px 12px;cursor:pointer;white-space:nowrap';
+        it.onmouseenter = () => { it.style.background = '#4772b3'; it.style.color = '#fff'; };
+        it.onmouseleave = () => { it.style.background = ''; it.style.color = ''; };
+        it.onclick = (e) => { e.stopPropagation(); addAndActivate(wsName); };
+        sub.appendChild(it);
+      });
+      row.appendChild(sub);
+      row.onmouseenter = () => {
+        if (activeSub && activeSub !== sub) { activeSub.style.display = 'none'; activeSub.parentNode.style.background = ''; }
+        row.style.background = '#4772b3';
+        sub.style.display = 'block';
+        activeSub = sub;
+      };
+      row.onmouseleave = () => {
+        row.style.background = '';
+        sub.style.display = 'none';
+      };
+      menu.appendChild(row);
+    });
+    const sep = document.createElement('div');
+    sep.style.cssText = 'height:1px;background:#303030;margin:4px 0';
+    menu.appendChild(sep);
+    const dup = document.createElement('div');
+    dup.textContent = 'Duplicate Current';
+    dup.style.cssText = 'padding:5px 12px;cursor:pointer';
+    dup.onmouseenter = () => { dup.style.background = '#4772b3'; };
+    dup.onmouseleave = () => { dup.style.background = ''; };
+    dup.onclick = (e) => {
+      e.stopPropagation();
+      const cur = document.querySelector('.workspace-tabs .ws-tab.active');
+      const base = cur ? cur.textContent.trim() : 'Layout';
+      addAndActivate(base + '.001');
+    };
+    menu.appendChild(dup);
+    document.body.appendChild(menu);
+    setTimeout(() => {
+      const onDoc = (e) => { if (!menu.contains(e.target) && e.target !== btn) { closeMenu(); document.removeEventListener('mousedown', onDoc); } };
+      document.addEventListener('mousedown', onDoc);
+    }, 0);
+  };
+})();
+</script>
 </body>
 </html>
