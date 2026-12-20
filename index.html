@@ -19455,7 +19455,18 @@ function syncRange(){$('mt-s').textContent=S.start;$('mt-e').textContent=S.end;r
   function buildA6(){const a=$('mt-a6');a.innerHTML=`<div class="hd"><span class="m edb" id="a6-ed">▤ ▾</span><input class="srch" id="a6-q" placeholder="🔍 Search"><span class="m">▾</span></div><div class="pr"><div class="ptab" id="mt-pt"></div><div class="pp" id="mt-pp"></div></div>`;
    at2($('a6-ed'),()=>edMenu('Properties',n=>toast2(n==='Properties'?'Editor already active':n+' is not available in this workspace')));
    $('a6-q').oninput=()=>{const qq=$('a6-q').value.toLowerCase();document.querySelectorAll('#mt-pp .psec').forEach(s=>{const hit=!qq||s.textContent.toLowerCase().includes(qq);s.style.display=hit?'':'none';if(qq&&hit){const b=s.querySelector(':scope>.psb');if(b)b.style.display='';}});document.querySelectorAll('#mt-pp .pr2').forEach(r=>{r.style.display=(!qq||r.textContent.toLowerCase().includes(qq)||!r.closest('.psec'))?'':'none';});};}
- async function seek(f){if(!S.video)return;await new Promise(r=>{const h=()=>{S.video.removeEventListener('seeked',h);r();};S.video.addEventListener('seeked',h);S.video.currentTime=Math.max(0,(f-1)/S.fps);setTimeout(r,400);});}
+ async function seek(f){
+  if(!S.video)return;
+  const targetT=Math.max(0,(f-1)/S.fps);
+  if(Math.abs(S.video.currentTime-targetT)<0.008)return;
+  await new Promise(r=>{
+    let done=false;
+    const h=()=>{if(done)return;done=true;S.video.removeEventListener('seeked',h);r();};
+    S.video.addEventListener('seeked',h,{once:true});
+    S.video.currentTime=targetT;
+    setTimeout(h,120);
+  });
+}
  function gray(f){const c=document.createElement('canvas');c.width=S.clip.w;c.height=S.clip.h;c.getContext('2d',{willReadFrequently:true}).drawImage(S.video,0,0);return c.getContext('2d').getImageData(0,0,c.width,c.height);}
 
  const toast2=m=>window.showToast&&window.showToast(m);
@@ -19499,43 +19510,92 @@ function syncRange(){$('mt-s').textContent=S.start;$('mt-e').textContent=S.end;r
 }
  function matchStep(a,b,w,p,P,R){
   const px=Math.round(p[0]),py=Math.round(p[1]);
-  let best=1e18,bx=0,by=0,n=0;
-  const st=P>14?2:1;
+  const aD=a.data,bD=b.data;
+  const stA=P>12?2:1;
   let meanA=0,cntA=0;
-  for(let y=-P;y<=P;y+=st){
-    for(let x=-P;x<=P;x+=st){
+  for(let y=-P;y<=P;y+=stA){
+    for(let x=-P;x<=P;x+=stA){
       const idx=((py+y)*w+(px+x))*4;
-      if(idx>=0&&idx<a.data.length-4){meanA+=a.data[idx]+a.data[idx+1]+a.data[idx+2];cntA+=3;}
+      if(idx>=0&&idx<aD.length-4){meanA+=aD[idx]+aD[idx+1]+aD[idx+2];cntA+=3;}
     }
   }
   meanA=cntA?meanA/cntA:128;
-  for(let dy=-R;dy<=R;dy+=st){
-    for(let dx=-R;dx<=R;dx+=st){
+
+  // Pass 1: Coarse search (step = 3) over [-R, +R]
+  let best=1e18,bx=0,by=0,n=0;
+  const stepCoarse=Math.max(2,Math.min(4,Math.round(R/10)));
+  for(let dy=-R;dy<=R;dy+=stepCoarse){
+    for(let dx=-R;dx<=R;dx+=stepCoarse){
       let s=0,cnt=0,meanB=0;
-      for(let y=-P;y<=P;y+=st){
-        for(let x=-P;x<=P;x+=st){
+      for(let y=-P;y<=P;y+=stepCoarse*2){
+        for(let x=-P;x<=P;x+=stepCoarse*2){
           const i2=((py+dy+y)*w+(px+dx+x))*4;
-          if(i2>=0&&i2<b.data.length-4){meanB+=b.data[i2]+b.data[i2+1]+b.data[i2+2];cnt+=3;}
+          if(i2>=0&&i2<bD.length-4){meanB+=bD[i2]+bD[i2+1]+bD[i2+2];cnt+=3;}
         }
       }
-      if(cnt<12)continue;
+      if(cnt<8)continue;
       meanB/=cnt;
-      const dMean=meanB-meanA;
-      for(let y=-P;y<=P;y+=st){
-        for(let x=-P;x<=P;x+=st){
+      const dM=meanB-meanA;
+      for(let y=-P;y<=P;y+=stepCoarse*2){
+        for(let x=-P;x<=P;x+=stepCoarse*2){
           const i1=((py+y)*w+(px+x))*4,i2=((py+dy+y)*w+(px+dx+x))*4;
-          if(i1<0||i2<0||i2>=b.data.length-4||i1>=a.data.length-4)continue;
-          s+=Math.abs((a.data[i1]-b.data[i2])+dMean)+Math.abs((a.data[i1+1]-b.data[i2+1])+dMean)+Math.abs((a.data[i1+2]-b.data[i2+2])+dMean);
+          if(i1<0||i2<0||i2>=bD.length-4||i1>=aD.length-4)continue;
+          s+=Math.abs((aD[i1]-bD[i2])+dM)+Math.abs((aD[i1+1]-bD[i2+1])+dM)+Math.abs((aD[i1+2]-bD[i2+2])+dM);
         }
       }
       if(s<best){best=s;bx=dx;by=dy;n=cnt;}
     }
   }
-  const maxErr=Math.max(1,n*255);
-  const score=1-Math.min(1,best/maxErr);
-  return{dx:bx,dy:by,score};
+
+  // Pass 2: Fine search (step = 1) around coarse best in [-stepCoarse*2, +stepCoarse*2]
+  const R2=stepCoarse*2;
+  let best2=1e18,bx2=bx,by2=by,n2=0;
+  const errMap={};
+  for(let fdy=-R2;fdy<=R2;fdy++){
+    for(let fdx=-R2;fdx<=R2;fdx++){
+      const cx=bx+fdx,cy=by+fdy;
+      let s=0,cnt=0,meanB=0;
+      for(let y=-P;y<=P;y+=stA){
+        for(let x=-P;x<=P;x+=stA){
+          const i2=((py+cy+y)*w+(px+cx+x))*4;
+          if(i2>=0&&i2<bD.length-4){meanB+=bD[i2]+bD[i2+1]+bD[i2+2];cnt+=3;}
+        }
+      }
+      if(cnt<12)continue;
+      meanB/=cnt;
+      const dM=meanB-meanA;
+      for(let y=-P;y<=P;y+=stA){
+        for(let x=-P;x<=P;x+=stA){
+          const i1=((py+y)*w+(px+x))*4,i2=((py+cy+y)*w+(px+cx+x))*4;
+          if(i1<0||i2<0||i2>=bD.length-4||i1>=aD.length-4)continue;
+          s+=Math.abs((aD[i1]-bD[i2])+dM)+Math.abs((aD[i1+1]-bD[i2+1])+dM)+Math.abs((aD[i1+2]-bD[i2+2])+dM);
+        }
+      }
+      errMap[fdx+','+fdy]=s;
+      if(s<best2){best2=s;bx2=cx;by2=cy;n2=cnt;}
+    }
+  }
+
+  // Pass 3: Sub-pixel parabolic refinement (Blender sub-pixel accuracy)
+  let subX=bx2,subY=by2;
+  const relX=bx2-bx,relY=by2-by;
+  const c0=errMap[relX+','+relY]||best2;
+  const cL=errMap[(relX-1)+','+relY],cR=errMap[(relX+1)+','+relY];
+  const cU=errMap[relX+','+(relY-1)],cD=errMap[relX+','+(relY+1)];
+  if(cL!=null&&cR!=null){
+    const denom=2*(cL-2*c0+cR);
+    if(Math.abs(denom)>1e-4)subX+=Math.max(-0.5,Math.min(0.5,(cL-cR)/denom));
+  }
+  if(cU!=null&&cD!=null){
+    const denom=2*(cU-2*c0+cD);
+    if(Math.abs(denom)>1e-4)subY+=Math.max(-0.5,Math.min(0.5,(cU-cD)/denom));
+  }
+
+  const maxErr=Math.max(1,n2*255);
+  const score=1-Math.min(1,best2/maxErr);
+  return{dx:subX,dy:subY,score};
 }
- async function trackRange(dir,once){
+async function trackRange(dir,once){
   if(!S.video){toast2('Open a video clip first');return;}
   if(S.tracking)return;
   const _sel=S.tracks.filter(t=>t.sel||t===S.selT);
@@ -19545,12 +19605,14 @@ function syncRange(){$('mt-s').textContent=S.start;$('mt-e').textContent=S.end;r
   active.forEach(t=>{t.dead=false;});
   const P=Math.round(S.set.pat/2);
   let f=S.frame;
+  let prevFrameBuf=null;
   while(S.tracking){
     const nf2=f+dir;
     if(nf2<S.start||nf2>S.end)break;
-    const A=grabC(960);
+    const A=prevFrameBuf||grabC(960);
     await seek(nf2);
     const Bm=grabC(960);
+    prevFrameBuf=Bm;
     if(!A||!Bm)break;
     const R=Math.max(14,Math.min(64,Math.round((S.set.srch||71)*A.sc*0.5)));
     let alive=0;
