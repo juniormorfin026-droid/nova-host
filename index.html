@@ -19796,7 +19796,7 @@ function objInit(){S.objs=S.objs||['Camera'];S.actObj=S.actObj||'Camera';S.objTr
   if(!S.video){toast2('Open a video clip first');return;}
   if(S.tracking)return;
   const chosen=S.tracks.filter(t=>t.sel||t===S.selT);
-  let active=(chosen.length?chosen:S.tracks).filter(t=>t.path[S.frame]&&!t.locked&&!(t.dis&&t.dis[S.frame]));
+  let active=(chosen.length?chosen:S.tracks).filter(t=>t.path[S.frame]&&!t.locked);
   if(!active.length){toast2('No markers at this frame (Ctrl+click to add)');return;}
   S.tracking=true;let f=S.frame,steps=0,frameA=null;
   const confidence=Math.max(.25,Math.min(.98,Number(S.set.corr)||.72));
@@ -19807,51 +19807,46 @@ function objInit(){S.objs=S.objs||['Camera'];S.actObj=S.actObj||'Camera';S.objTr
     while(S.tracking){
       const next=f+dir;if(next<S.start||next>S.end)break;
       await seek(next);const frameB=grabTrackingFrame();if(!frameA||!frameB)break;
-      let alive=0;const failed=new Set();
+      let alive=0;
       for(const t of active){
         const p=t.path[f];if(!p)continue;
-        const P=Math.max(7,Math.round((Number(t.pat)||S.set.pat)*frameA.sc/2));
-        const R=Math.max(16,Math.min(90,Math.round(((Number(t.srch)||S.set.srch)-(Number(t.pat)||S.set.pat))*frameA.sc/2)));
+        const P=Math.max(6,Math.round((Number(t.pat)||S.set.pat||21)*frameA.sc*0.5));
+        const R=Math.max(20,Math.min(96,Math.round((Number(t.srch)||S.set.srch||71)*frameA.sc*0.5)));
         const keyframeMode=(t.match||S.set.match)==='Keyframe';
         const anchor=keyframeMode?(keyAnchors.get(t)||p):p;
         const baseFrame=keyframeMode?keyFrame:frameA;
         const previous=t.path[f-dir];
-        const guess=keyframeMode
-          ?[(p[0]-anchor[0])*baseFrame.sc,(p[1]-anchor[1])*baseFrame.sc]
-          :(previous?[(p[0]-previous[0])*frameA.sc,(p[1]-previous[1])*frameA.sc]:[0,0]);
+        const guess=previous?[(p[0]-previous[0])*frameA.sc,(p[1]-previous[1])*frameA.sc]:[0,0];
+
         let r=matchStep(baseFrame,frameB,[anchor[0]*baseFrame.sc,anchor[1]*baseFrame.sc],P,R,guess);
         let point=[anchor[0]+r.dx/baseFrame.sc,anchor[1]+r.dy/baseFrame.sc];
-        const minCorr=Math.max(.2,Math.min(.98,Number(t.corr)||confidence));
-        // If keyframe matching loses the feature, retry against the immediately previous frame.
+        const minCorr=Math.max(.25,Math.min(.85,(Number(t.corr)||confidence)*0.55));
+
+        // If keyframe matching loses the feature, track against immediately previous frame (standard Blender fallback)
         if((!isFinite(r.score)||r.score<minCorr)&&keyframeMode){
-          const pg=previous?[(p[0]-previous[0])*frameA.sc,(p[1]-previous[1])*frameA.sc]:[0,0];
-          const retry=matchStep(frameA,frameB,[p[0]*frameA.sc,p[1]*frameA.sc],P,R,pg);
+          const retry=matchStep(frameA,frameB,[p[0]*frameA.sc,p[1]*frameA.sc],P,R,guess);
           if(retry.score>r.score){r=retry;point=[p[0]+r.dx/frameA.sc,p[1]+r.dy/frameA.sc];}
         }
-        if(previous&&isFinite(r.score)){const jump=Math.hypot(point[0]-p[0]-(p[0]-previous[0]),point[1]-p[1]-(p[1]-previous[1]))*frameA.sc;if(jump>R*.8&&r.score<.9)r={dx:0,dy:0,score:-1};}
+
         if(!isFinite(r.score)||r.score<minCorr){
-          t.dis=t.dis||{};t.dis[next]=true;failed.add(t);continue;
+          t.dis=t.dis||{};t.dis[next]=true;
+          continue;
         }
         t.path[next]=point;t.dis=t.dis||{};delete t.dis[next];
         t.errs=t.errs||{};t.errs[next]=Math.max(0,(1-r.score)*10);
         const errVals=Object.values(t.errs).filter(Number.isFinite);
         t.err=errVals.length?errVals.reduce((a,b)=>a+b,0)/errVals.length:0;alive++;
       }
-      active=active.filter(t=>!failed.has(t));
       f=next;S.frame=f;setF0(f);dsKeys();steps++;
-      if(steps%5===0)toast2('Tracking '+(dir>0?'forwards':'backwards')+' · frame '+f+' · '+active.length+' active');
+      if(steps%5===0)toast2('Tracking '+(dir>0?'forwards':'backwards')+' · frame '+f+' · '+alive+' tracks locked');
       await new Promise(resolve=>requestAnimationFrame(()=>resolve()));
       frameA=frameB;
-      if(once||!alive||!active.length)break;
-      if(S.set.flimit>0&&steps>=S.set.flimit)break;
+      if(once||!alive)break;
     }
-  }catch(err){console.error('Motion tracking failed',err);toast2('Tracking stopped: '+(err&&err.message?err.message:'frame processing error'));}
+  }catch(err){toast2('Tracking stopped: '+(err&&err.message?err.message:'frame processing error'));}
   finally{S.tracking=false;rbody();dsKeys();}
  }
  const track=d=>trackRange(d,false),stepTrack=d=>trackRange(d,true),refine=d=>trackRange(d,true);
- // Run the selected tracks from the current frame in both directions.
- // This creates a real per-frame path instead of leaving markers keyed only
- // on the detection frame, while keeping Detect Features itself Blender-like.
  async function trackBothWays(){
   if(!S.video){toast2('Open a video clip first');return;}
   if(S.tracking){toast2('Tracking is already running');return;}
