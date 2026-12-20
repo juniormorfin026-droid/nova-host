@@ -20901,7 +20901,39 @@ function encode(source,done){const fmt=(S().fmt==='JPEG')?'JPEG':'PNG';const out
  if(S().color==='BW'){const id=x.getImageData(0,0,out.width,out.height),d=id.data;for(let i=0;i<d.length;i+=4){const y=Math.round(.2126*d[i]+.7152*d[i+1]+.0722*d[i+2]);d[i]=d[i+1]=d[i+2]=y}x.putImageData(id,0,0)}
  if(S().burn){const lines=stampLines();if(lines.length){const fs=Math.max(12,Math.round(out.height/45)),pad=Math.round(fs*.5),h=lines.length*(fs*1.25)+pad*2;x.fillStyle='rgba(0,0,0,.72)';x.fillRect(0,out.height-h,out.width,h);x.fillStyle='#fff';x.font=fs+'px monospace';x.textBaseline='top';lines.forEach((t,i)=>x.fillText(t,pad,out.height-h+pad+i*fs*1.25))}}
  out.toBlob(b=>done(b,fmt),fmt==='JPEG'?'image/jpeg':'image/png',(S().quality||90)/100)}
-function save(blob,name){if(!blob){if(typeof showToast==='function')showToast('Download failed: empty file');return}const u=URL.createObjectURL(blob);const a=document.createElement('a');a.style.display='none';a.rel='noopener';a.download=name;a.href=u;document.body.appendChild(a);a.click();setTimeout(()=>{try{a.remove()}catch(_){}},500);setTimeout(()=>{try{URL.revokeObjectURL(u)}catch(_){}},60000);}
+async function save(blob,name){
+  if(!blob){if(typeof showToast==='function')showToast('Download failed: empty file');return;}
+  const cleanName=String(name||'render.png').replace(/^.*[\\\/]/,'').replace(/[<>:"|?*\x00-\x1f]/g,'_')||'render.png';
+  if(typeof window.showSaveFilePicker==='function'){
+    try{
+      const handle=await window.showSaveFilePicker({suggestedName:cleanName});
+      const wr=await handle.createWritable();
+      await wr.write(blob);
+      await wr.close();
+      if(typeof showToast==='function')showToast('Saved '+cleanName);
+      return;
+    }catch(err){
+      if(err&&err.name==='AbortError')return;
+    }
+  }
+  const u=URL.createObjectURL(blob);
+  const a=document.createElement('a');a.style.display='none';a.rel='noopener';a.download=cleanName;a.href=u;
+  document.body.appendChild(a);a.click();
+  setTimeout(()=>{try{a.remove()}catch(_){}},1000);
+  if(/^image\//.test(blob.type)&&window.self!==window.top){
+    const fr=new FileReader();
+    fr.onload=()=>{
+      let box=document.getElementById('__save-fallback-box');if(box)box.remove();
+      box=document.createElement('div');box.id='__save-fallback-box';
+      box.style.cssText='position:fixed;inset:0;z-index:999999;background:rgba(0,0,0,.85);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:16px;color:#fff;font-family:sans-serif';
+      box.innerHTML='<div style="font-size:14px">If Chrome blocked the download, <b>right-click the image → Save image as...</b> ('+cleanName+')</div><img style="max-width:90vw;max-height:75vh;border:1px solid #555"><button style="padding:6px 16px;cursor:pointer">Close</button>';
+      box.querySelector('img').src=fr.result;
+      box.querySelector('button').onclick=()=>box.remove();
+      document.body.appendChild(box);
+    };
+    fr.readAsDataURL(blob);
+  }
+}
 window.downloadCyclesRenderCanvas=function(){const cv=$('cycles-render-canvas');if(!cv||!cv.width)return;if(S().fmt==='OpenEXR'){showToast('OpenEXR is not supported; saving PNG');S().fmt='PNG';sync()}if(/WebM|Video/.test(S().fmt)){S().fmt='PNG';sync()}encode(cv,(blob,fmt)=>{save(blob,'render_'+String(RW.kind||'cycles').toLowerCase()+'_f'+state.frame+(fmt==='JPEG'?'.jpg':'.png'));showToast('Saved render '+fmt)})};
 // ---- real pass export from the path-tracer guide buffers
 let FA=null;const grab=()=>{if(typeof Cyc!=='undefined'&&Cyc.mode==='final'&&Cyc.aovA&&Cyc.aovN&&Cyc.aovD&&Cyc.w>0&&Cyc.aovA.length===Cyc.w*Cyc.h*3)FA={A:Cyc.aovA,N:Cyc.aovN,D:Cyc.aovD,w:Cyc.w,h:Cyc.h}};
@@ -21040,7 +21072,39 @@ function encodeEXR(w,h,chans,half){ // chans: [{name,data}] data length w*h
 const f2=n=>String(n).padStart(2,'0');
 function srgb(v){v=Math.max(0,Math.min(1,v));return v<=.0031308?v*12.92:1.055*Math.pow(v,1/2.4)-.055}
 function alphaAt(i){if(!FA)return 1;ensure();if(FA.X&&FA.X[i*8+7]===2)return 0;if(S().filters.environment===false&&FA.D[i]>=1e8)return 0;return 1}
-function save(blob,name){if(!blob){if(typeof showToast==='function')showToast('Download failed: empty file');return}const u=URL.createObjectURL(blob);const a=document.createElement('a');a.style.display='none';a.rel='noopener';a.download=name;a.href=u;document.body.appendChild(a);a.click();setTimeout(()=>{try{a.remove()}catch(_){}},500);setTimeout(()=>{try{URL.revokeObjectURL(u)}catch(_){}},60000);}
+async function save(blob,name){
+  if(!blob){if(typeof showToast==='function')showToast('Download failed: empty file');return;}
+  const cleanName=String(name||'render.png').replace(/^.*[\\\/]/,'').replace(/[<>:"|?*\x00-\x1f]/g,'_')||'render.png';
+  if(typeof window.showSaveFilePicker==='function'){
+    try{
+      const handle=await window.showSaveFilePicker({suggestedName:cleanName});
+      const wr=await handle.createWritable();
+      await wr.write(blob);
+      await wr.close();
+      if(typeof showToast==='function')showToast('Saved '+cleanName);
+      return;
+    }catch(err){
+      if(err&&err.name==='AbortError')return;
+    }
+  }
+  const u=URL.createObjectURL(blob);
+  const a=document.createElement('a');a.style.display='none';a.rel='noopener';a.download=cleanName;a.href=u;
+  document.body.appendChild(a);a.click();
+  setTimeout(()=>{try{a.remove()}catch(_){}},1000);
+  if(/^image\//.test(blob.type)&&window.self!==window.top){
+    const fr=new FileReader();
+    fr.onload=()=>{
+      let box=document.getElementById('__save-fallback-box');if(box)box.remove();
+      box=document.createElement('div');box.id='__save-fallback-box';
+      box.style.cssText='position:fixed;inset:0;z-index:999999;background:rgba(0,0,0,.85);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:16px;color:#fff;font-family:sans-serif';
+      box.innerHTML='<div style="font-size:14px">If Chrome blocked the download, <b>right-click the image → Save image as...</b> ('+cleanName+')</div><img style="max-width:90vw;max-height:75vh;border:1px solid #555"><button style="padding:6px 16px;cursor:pointer">Close</button>';
+      box.querySelector('img').src=fr.result;
+      box.querySelector('button').onclick=()=>box.remove();
+      document.body.appendChild(box);
+    };
+    fr.readAsDataURL(blob);
+  }
+}
 function fname(base,ext){const prefix=S().namePrefix||'';return (prefix?prefix:base)+(S().fileExt===false?'':ext)}
 function pngBytesForPass(kind,data){const def=PASSDEF[kind],c=def.ch.length,n=FA.w*FA.h,out=new Uint8Array(n*3);let mn=[1e30,1e30,1e30],mx=[-1e30,-1e30,-1e30];
  if(kind==='z'){for(let i=0;i<n;i++){const v=data[i];if(v<1e9){mn[0]=Math.min(mn[0],v);mx[0]=Math.max(mx[0],v)}}}
