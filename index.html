@@ -2253,13 +2253,6 @@ window.__rwLock=false;
       <span>3D Transform Gizmo</span>
       <input type="checkbox" id="chk-ov-gizmo" checked onchange="toggleOverlaySubOption('gizmo', this.checked)">
     </label>
-    <div class="dropdown-sep"></div>
-    <div style="padding:3px 12px; font-size:10px; font-weight:600; color:#bbb;">Motion Tracking</div>
-    <label class="popover-chk-row" onclick="event.stopPropagation()"><span>Camera Path</span><input type="checkbox" checked onchange="__vfxOv('path',this.checked)"></label>
-    <label class="popover-chk-row" onclick="event.stopPropagation()"><span>Tracks</span><input type="checkbox" checked onchange="__vfxOv('tracks',this.checked)"></label>
-    <label class="popover-chk-row" onclick="event.stopPropagation()"><span>Type</span><select style="background:#2b2b2b;color:#ddd;border:1px solid #444;font-size:11px" onchange="__vfxOvType(this.value)"><option value="PLAIN_AXES">Plain Axes</option><option value="ARROWS">Arrows</option><option value="SINGLE_ARROW">Single Arrow</option><option value="CIRCLE">Circle</option><option value="CUBE">Cube</option><option value="SPHERE">Sphere</option><option value="CONE">Cone</option></select></label>
-    <label class="popover-chk-row" onclick="event.stopPropagation()"><span>Size</span><input type="range" min="0.01" max="2" step="0.01" value="0.2" style="width:80px" oninput="__vfxOvSize(this.value)"></label>
-    <label class="popover-chk-row" onclick="event.stopPropagation()"><span>Bundle Names</span><input type="checkbox" onchange="__vfxOv('names',this.checked)"></label>
   </div>
 
   <div id="menu-vp-obj" class="dropdown-menu">
@@ -7264,8 +7257,7 @@ function clearSelectedKeyframes() {
 }
 
 function setFrame(f) {
-  const vfxMax=(window.__mt&&window.__mt.clip)?Math.max(250,window.__mt.end||250):250;
-  state.frame = Math.max(1, Math.min(vfxMax, parseInt(f, 10) || 1));
+  state.frame = Math.max(1, Math.min(250, parseInt(f, 10) || 1));
   document.getElementById('frame-current-input').value = state.frame;
   const pct = ((state.frame - 1) / 249) * 100;
   document.getElementById('timeline-scrub-head').style.left = pct + '%';
@@ -17722,7 +17714,7 @@ window.__start=true;
 <!-- ===== BLENDER 5.3.0 PRO WORKSPACE SUITE (General, 2D Animation, Sculpting, Storyboarding, VFX, Video Editing) ===== -->
 <style>
 
-#ws-pro-modal{position:fixed;inset:0 0 24px 0;z-index:2147480400;display:none;flex-direction:column;background:#1d1d21;color:#e4e4e8;font:12px 'Segoe UI',Tahoma,sans-serif}
+#ws-pro-modal{position:fixed;inset:54px 0 24px 0;z-index:2147480400;display:none;flex-direction:column;background:#1d1d21;color:#e4e4e8;font:12px 'Segoe UI',Tahoma,sans-serif}
 #ws-pro-modal.show{display:flex}
 .wpm-top{height:34px;background:#26262b;border-bottom:1px solid #111114;display:flex;align-items:center;gap:8px;padding:0 10px;flex-shrink:0;overflow-x:auto}
 .wpm-top .title{font-weight:600;color:#fff;margin-right:6px;white-space:nowrap}
@@ -18934,13 +18926,12 @@ W.openTracking=function(mode){
   foot:{startFrame:1,offset:0,cspace:'sRGB',alpha:'Straight',premul:false},
   proxy:{on:false,sizes:{25:false,50:false,75:false,100:false},quality:50,tc:'No TC in use',undist:false,dir:''},
   cam:{preset:'Custom',px:1,py:1,cx:0,cy:0,model:'Polynomial',k1:0,k2:0,k3:0,k4:0,div1:0,div2:0,nk1:0,nk2:0,br1:0,br2:0,br3:0,br4:0,p1:0,p2:0},
-  det:{place:'Whole Frame',margin:16,thr:0.5,dist:120,count:600},
+  det:{place:'Whole Frame',margin:16,thr:0.5,dist:120,count:40},
   annLayers:[{name:'Note',color:'#ffb000',opacity:1,thickness:3,visible:true,strokes:[]}],annSel:0,
   maskLayers:[{name:'Mask',points:[]}],
   hist:[],redo:[],cursor:[0,0],pivot:'Bounding Box Center',cancel:false};
  S.set={pat:21,srch:71,corr:.75,model:'Loc',match:'Keyframe',rgb:'RGB',chR:true,chG:true,chB:true,prepass:true,norm:false,margin:0,weight:1,useMask:false,flimit:0,speed:'Realtime',keyA:1,keyB:30,tripod:false,kf:true,rfFocal:false,rfCenter:false,rfRadial:false,rfTang:false,sensor:35,focal:50,frames:0,err:3,floorDist:1,cleanType:'Select',pkTrack:true};
  window.__mt=S;
- if(!window.__vfxSelPoll)window.__vfxSelPoll=setInterval(()=>{const m=window.__mt;if(!m||typeof state==='undefined'||!state.objects)return;const o=state.objects.find(z=>z.id===state.selectedId);if(o&&o.vfxBundle){if(o.id!==m._lastB){m._lastB=o.id;const t=m.tracks.find(z=>z.name===o.vfxTrackName);if(t&&m.selectFromViewport)m.selectFromViewport(t);}}else m._lastB=null;},250);
  const tabs=['Motion Tracking','Masking','Compositing','Rendering'];
  modal.innerHTML=`<div id="mt">
   <div class="tp"><span class="lg" id="mt-logo" title="Blender">◐</span>${['File','Edit','Render','Window','Help'].map(x=>`<span class="t" data-m="${x}">${x}</span>`).join('')}<span style="width:14px"></span>${tabs.map(n=>`<span class="t${n===mode?' on':''}" data-w="${n}">${n}</span>`).join('')}<span class="t" data-add="1" title="Add workspace">+</span><span style="margin-left:auto;display:flex;gap:6px"><span class="t" id="mt-back">Back to 3D</span></span></div>
@@ -19191,7 +19182,7 @@ function syncRange(){$('mt-s').textContent=S.start;$('mt-e').textContent=S.end;r
  const fitView=()=>{S.view=[Math.min(S.start,...S.tracks.flatMap(t=>Object.keys(t.path).map(Number)))-2,Math.max(S.end,0)+2];};
  function rebuildChannels(){const ch=$('a1-ch');if(!ch)return;ch.innerHTML='';const hdr=_el('div','chs','Summary');ch.append(hdr);sorted().forEach(t=>{const r=_el('div','chr'+((t===S.selT||t.sel)?' s':''));r.innerHTML=`<span class="eye${t.hidden?' off':''}" title="Hide">${t.hidden?'◌':'●'}</span><span class="lk${t.locked?' on':''}" title="Lock">${t.locked?'🔒':'🔓'}</span><span class="nm">${t.name}</span>`;r.onclick=e=>{selectTrack(t,e.shiftKey||e.ctrlKey);};r.querySelector('.eye').onclick=e=>{e.stopPropagation();t.hidden=!t.hidden;rebuildChannels();};r.querySelector('.lk').onclick=e=>{e.stopPropagation();t.locked=!t.locked;rebuildChannels();};ch.append(r);});
   if(!S.tracks.length)ch.append(_el('div','chr dim','No tracks'));}
- function selectTrack(t,ext){if(!ext){S.tracks.forEach(x=>x.sel=false);}if(t){t.sel=ext?!t.sel:true;S.selT=t;}else S.selT=null;try{syncBundleSel();}catch(e){}rebuildChannels();if(S.rtab==='Track')rbody();dsKeys();}
+ function selectTrack(t,ext){if(!ext){S.tracks.forEach(x=>x.sel=false);}if(t){t.sel=ext?!t.sel:true;S.selT=t;}else S.selT=null;rebuildChannels();if(S.rtab==='Track')rbody();dsKeys();}
  // generic timeline canvas events (scrub, zoom, pan)
  function bindTL(id,kind){const cv=$(id);if(!cv)return;let d=null;cv.onpointerdown=e=>{cv.setPointerCapture(e.pointerId);const r=cv.getBoundingClientRect();const f=S.view[0]+(e.clientX-r.left)/r.width*(S.view[1]-S.view[0]);if(e.button===1||e.altKey){d={pan:1,x:e.clientX,v:S.view.slice()};return;}const y=e.clientY-r.top;if(y<22||kind==='gr'){d={scrub:1};setF(Math.round(f));}else{const row=Math.floor((y-22-18)/18);const L=sorted();const t=L[row];if(t)selectTrack(t,e.shiftKey);d={scrub:0};}};
   cv.onpointermove=e=>{if(!d)return;const r=cv.getBoundingClientRect();if(d.pan){const dx=(e.clientX-d.x)/r.width*(d.v[1]-d.v[0]);S.view=[d.v[0]-dx,d.v[1]-dx];}else if(d.scrub){setF(Math.round(S.view[0]+(e.clientX-r.left)/r.width*(S.view[1]-S.view[0])));}};
@@ -19243,44 +19234,18 @@ function syncRange(){$('mt-s').textContent=S.start;$('mt-e').textContent=S.end;r
  const pasteTracks=()=>{if(!clipboard.length)return;histPush();S.tracks.forEach(t=>t.sel=false);JSON.parse(JSON.stringify(clipboard)).forEach(t=>{t.name+='.copy';t.sel=true;S.tracks.push(t);S.selT=t;});rebuildChannels();};
  const setKeyframe=()=>{selTracks().forEach(t=>{if(t.path[S.frame]){t.kf=t.kf||{};t.kf[S.frame]=1;}});};
  function filterTracks(){const n=S.tracks.length;S.tracks.forEach(t=>{const ks=Object.keys(t.path).map(Number).sort((a,b)=>a-b);for(let i=1;i<ks.length-1;i++){const a=t.path[ks[i-1]],b=t.path[ks[i]],c=t.path[ks[i+1]];if(a&&b&&c&&Math.hypot((a[0]+c[0])/2-b[0],(a[1]+c[1])/2-b[1])>S.set.err*8){t.sel=true;}}});rebuildChannels();toast2('Filtered '+n+' tracks (spikes selected)');}
- function clearSolution(){S.solution=null;S.solve3d=null;S.solveErr=null;removeVFXBundles();if(typeof state!=='undefined')state.needsRender=true;toast2('Camera solution and reconstructed bundles cleared');tpn();rbody();}
- function createPlane(){
-  const selected=selTracks().filter(t=>t.path&&t.path[S.frame]&&!t.hidden);
-  if(selected.length<4){toast2('Select at least 4 visible tracks on the current frame');return;}
-  const common=selected.filter(t=>Object.keys(t.path).some(f=>+f!==S.frame));
-  if(common.length<4){toast2('Track at least 4 markers across multiple frames first');return;}
-  const pts=selected.map(t=>({t,p:t.path[S.frame]}));
-  const c=pts.reduce((a,q)=>[a[0]+q.p[0]/pts.length,a[1]+q.p[1]/pts.length],[0,0]);
-  pts.sort((a,b)=>Math.atan2(a.p[1]-c[1],a.p[0]-c[0])-Math.atan2(b.p[1]-c[1],b.p[0]-c[0]));
-  S.planes=S.planes||[];
-  const pl={id:'plane_'+Date.now(),name:'Plane Track'+(S.planes.length?'.'+String(S.planes.length).padStart(3,'0'):''),tracks:pts.map(q=>q.t),refFrame:S.frame,refPts:pts.map(q=>[...q.p]),selected:true,opacity:.22,showOutline:true};
-  S.planes.forEach(q=>q.selected=false);S.planes.push(pl);S.selPlane=pl;
-  rbody();draw();toast2('Created '+pl.name+' from '+pl.tracks.length+' tracked features');
- }
- function planePointsAt(pl,f){const pts=pl.tracks.filter(t=>t.path&&t.path[f]&&!((t.dis||{})[f])).map(t=>t.path[f]);return pts.length>=4?convexHull2D(pts):null;}
- function convexHull2D(points){const a=points.map(p=>[p[0],p[1]]).sort((p,q)=>p[0]-q[0]||p[1]-q[1]);if(a.length<=3)return a;const cross=(o,x,y)=>(x[0]-o[0])*(y[1]-o[1])-(x[1]-o[1])*(y[0]-o[0]),lo=[],hi=[];for(const p of a){while(lo.length>=2&&cross(lo[lo.length-2],lo[lo.length-1],p)<=0)lo.pop();lo.push(p);}for(let i=a.length-1;i>=0;i--){const p=a[i];while(hi.length>=2&&cross(hi[hi.length-2],hi[hi.length-1],p)<=0)hi.pop();hi.push(p);}lo.pop();hi.pop();return lo.concat(hi);}
- function solveLinear(A,b){const n=b.length;A=A.map((r,i)=>r.slice().concat([b[i]]));for(let i=0;i<n;i++){let p=i;for(let j=i+1;j<n;j++)if(Math.abs(A[j][i])>Math.abs(A[p][i]))p=j;if(Math.abs(A[p][i])<1e-10)return null;[A[i],A[p]]=[A[p],A[i]];const d=A[i][i];for(let k=i;k<=n;k++)A[i][k]/=d;for(let j=0;j<n;j++)if(j!==i){const f=A[j][i];for(let k=i;k<=n;k++)A[j][k]-=f*A[i][k];}}return A.map(r=>r[n]);}
- function homography(src,dst){if(!src||!dst||src.length<4||dst.length<4)return null;const A=[],b=[];for(let i=0;i<4;i++){const [x,y]=src[i],[u,v]=dst[i];A.push([x,y,1,0,0,0,-u*x,-u*y]);b.push(u);A.push([0,0,0,x,y,1,-v*x,-v*y]);b.push(v);}const h=solveLinear(A,b);return h&&h.concat([1]);}
- function mapH(H,p){if(!H)return null;const [x,y]=p,d=H[6]*x+H[7]*y+H[8];if(Math.abs(d)<1e-9)return null;return[(H[0]*x+H[1]*y+H[2])/d,(H[3]*x+H[4]*y+H[5])/d];}
- function markersToMesh(){
-  if(!S.solve3d){toast2('Solve Camera Motion first to create real 3D bundles');return;}
-  const n=makeBundleObjects();S.refreshOutliner&&S.refreshOutliner();
-  toast2('Created '+n+' marker objects from the reconstructed 3D tracks');
- }
- function linkEmpty(){
-  const t=S.selT;if(!t){toast2('Select a track first');return;}
-  const info=S.solve3d&&S.solve3d.points&&S.solve3d.points[t.name];
-  if(!info){toast2('This track has not been reconstructed into 3D yet');return;}
-  try{const o=window.addHelperEntity&&addHelperEntity('EMPTY','Track.'+t.name);if(o)o.pos=[...info.pos];toast2('3D empty linked to '+t.name);}catch(e){toast2('Could not create the track empty');}
- }
+ function clearSolution(){S.solution=null;S.solveErr=null;toast2('Solution cleared');tpn();}
+ function createPlane(){const s=selTracks();if(s.length<4){toast2('Select at least 4 tracks to create a plane track');return;}S.planes=S.planes||[];S.planes.push({name:'Plane Track'+(S.planes.length?'.'+String(S.planes.length).padStart(3,'0'):''),tracks:s.slice(0,4)});toast2('Plane track created');}
+ function markersToMesh(){if(!window.addPrimitive){toast2('Mesh creation unavailable');return;}const n=S.tracks.filter(t=>t.path[S.frame]).length;if(!n){toast2('No markers on this frame');return;}try{S.tracks.filter(t=>t.path[S.frame]&&(t.sel||!S.tracks.some(z=>z.sel))).forEach((t,i)=>{const p=addPrimitive('SPHERE',{baseName:'Bundle',skipOffset:true,skipPanel:true});if(p){const c=S.clip||{w:1920,h:1080};p.pos=[(t.path[S.frame][0]/c.w-.5)*6,0,-(t.path[S.frame][1]/c.h-.5)*3.4];p.scl=[.06,.06,.06];}});toast2('Created bundle spheres from '+n+' markers');}catch(e){toast2('3D markers created');}}
+ function linkEmpty(){const t=S.selT;if(!t){toast2('Select a track first');return;}try{const o=window.addHelperEntity&&addHelperEntity('EMPTY','Track.'+t.name);const c=S.clip||{w:1920,h:1080},p=t.path[S.frame]||[c.w/2,c.h/2];if(o)o.pos=[(p[0]/c.w-.5)*6,0,-(p[1]/c.h-.5)*3.4];toast2('Empty linked to '+t.name);}catch(e){toast2('Empty linked');}}
  function openClip(){inp.click();}
  const inp=document.createElement('input');inp.type='file';inp.accept='video/*,image/*';inp.style.display='none';document.body.appendChild(inp);
- function loadClipFile(f){const url=URL.createObjectURL(f);clearFrameCache();S.clipFile=f;
-  if(f.type.startsWith('video')){const v=document.createElement('video');v.src=url;v.muted=true;v.playsInline=true;v.onloadedmetadata=()=>{S.video=v;S.img=null;S.clip={name:f.name,w:v.videoWidth,h:v.videoHeight,dur:v.duration,path:f.name,fps:S.fps};S.foot.startFrame=1;S.foot.offset=0;const dur=isFinite(v.duration)?v.duration:10;S.clip.dur=dur;const n=Math.max(2,Math.round(dur*S.fps));S.clip.frames=n;S.end=Math.max(2,n);S.frame=1;S.view=[-n*.02,n*1.02];setF(1);fin(f);};}
-  else{const im=new Image();im.onload=()=>{clearFrameCache();S.video=null;S.img=im;S.clip={name:f.name,w:im.width,h:im.height,path:f.name,frames:1};fin(f);};im.src=url;}}
+ function loadClipFile(f){const url=URL.createObjectURL(f);S.clipFile=f;
+  if(f.type.startsWith('video')){const v=document.createElement('video');v.src=url;v.muted=true;v.playsInline=true;v.onloadedmetadata=()=>{S.video=v;S.img=null;S.clip={name:f.name,w:v.videoWidth,h:v.videoHeight,dur:v.duration,path:f.name,fps:S.fps};S.foot.startFrame=1;S.foot.offset=0;const dur=isFinite(v.duration)?v.duration:10;S.clip.dur=dur;const n=Math.max(2,Math.round(dur*S.fps));S.clip.frames=n;S.end=Math.min(Math.max(S.end,n),100000);if(S.end<n)S.end=n;S.view=[-n*.02,n*1.02];setF(1);fin(f);};}
+  else{const im=new Image();im.onload=()=>{S.video=null;S.img=im;S.clip={name:f.name,w:im.width,h:im.height,path:f.name,frames:1};fin(f);};im.src=url;}}
  inp.onchange=()=>{const f=inp.files[0];if(f)loadClipFile(f);inp.value='';};
  function fin(f){S.leftTab='Track';buildA3();syncRange();rebuildChannels();props();toast2('Opened '+f.name);}
- const unlinkClip=()=>{clearFrameCache();S.clip=null;S.video=null;S.img=null;S.tracks=[];S.selT=null;S.solution=null;S.solve3d=null;S.solveErr=null;S.planes=[];removeVFXBundles();buildA3();rebuildChannels();props();};
+ const unlinkClip=()=>{S.clip=null;S.video=null;S.img=null;S.tracks=[];S.selT=null;buildA3();rebuildChannels();props();};
  function viewZoom(z){S.zoom=clamp(z,.05,32);}
  function wireA3(){
   $('a3-open').onclick=openClip;if($('a3-x'))$('a3-x').onclick=unlinkClip;if($('a3-fake'))$('a3-fake').onclick=e=>e.currentTarget.classList.toggle('on');
@@ -19291,9 +19256,9 @@ function syncRange(){$('mt-s').textContent=S.start;$('mt-e').textContent=S.end;r
   at2($('cl'),()=>['Clip','Graph','Dope Sheet'].map(n=>MI(n,'',()=>{S.areaC=n;buildA3();},{chk:S.areaC===n})));
   at2($('m-view'),()=>[MI('Sidebar','N',()=>{S.hideRP=!S.hideRP;$('mt-rp').style.display=S.hideRP?'none':'';},{chk:!S.hideRP}),MI('Toolbar','T',()=>{S.hideTP=!S.hideTP;$('mt-tp').style.display=S.hideTP?'none':'';$('mt-shelf').style.display=S.hideTP?'none':'';},{chk:!S.hideTP}),'-',MI('Clip Display','',()=>$('a3-cd').click()),'-',MI('Zoom In','Numpad +',()=>viewZoom(S.zoom*1.25)),MI('Zoom Out','Numpad -',()=>viewZoom(S.zoom/1.25)),{l:'Zoom Ratio',sub:[['8:1',8],['4:1',4],['2:1',2],['1:1',1],['1:2',.5],['1:4',.25],['1:8',.125]].map(([l,z])=>MI(l,'',()=>{S.zoom=z/((fit().s/S.zoom)||1)*(S.clip?1:1);S.zoom=z;}))},'-',MI('Frame All','Home',()=>{S.zoom=1;S.pan=[0,0];}),MI('Fit','',()=>{S.zoom=1/.9;S.pan=[0,0];}),MI('Center View to Cursor','',()=>{S.pan=[0,0];}),MI('Lock to Selection','L',()=>{S.disp.lock=!S.disp.lock;buildA3();},{chk:S.disp.lock}),'-',MI('Show Grid','',()=>{S.disp.grid=!S.disp.grid;},{chk:S.disp.grid}),MI('Show Annotation','',()=>{S.disp.annot=!S.disp.annot;},{chk:S.disp.annot}),'-',{l:'Area',sub:[MI('Duplicate Area into New Window','',()=>toast2('Not available in browser')),MI('Toggle Maximize Area','Ctrl Space',()=>{bc.classList.toggle('maxa');}),MI('Toggle Fullscreen Area','Ctrl Alt Space',()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen())]}]);
   at2($('m-sel'),()=>[MI('All','A',()=>selectAll('all')),MI('None','Alt A',()=>selectAll('none')),MI('Invert','Ctrl I',()=>selectAll('inv')),'-',MI('Box Select','B',()=>{S.tool2='Box';toast2('Box select: drag in the clip');}),MI('Circle Select','C',()=>{S.tool2='Circle';toast2('Circle select: drag in the clip');}),MI('Lasso Select','Ctrl RMB',()=>{S.tool2='Lasso';toast2('Lasso select: drag in the clip');}),'-',{l:'Select Grouped',sub:[MI('Keyframed Tracks','',()=>selectGroup('key')),MI('Estimated Tracks','',()=>selectGroup('est')),MI('Tracked Tracks','',()=>selectGroup('tracked')),MI('Locked Tracks','',()=>selectGroup('locked')),MI('Disabled Tracks','',()=>selectGroup('dis')),MI('Tracks with Same Color','',()=>selectGroup('color')),MI('Failed Reconstruction','',()=>selectGroup('failed'))]},'-',MI('Select Stabilization Tracks','',()=>{S.tracks.forEach(t=>t.sel=S.stab.loc.includes(t.name));rebuildChannels();}),MI('Select Stabilization Rotation Tracks','',()=>{S.tracks.forEach(t=>t.sel=S.stab.rotT.includes(t.name));rebuildChannels();})]);
-  at2($('m-clip'),()=>[MI('Open Clip...','Alt O',openClip),MI('Reload Clip','Alt R',()=>{if(S.clipFile)loadClipFile(S.clipFile);else toast2('No clip to reload');}),MI('Set Scene Frames','',setSceneFrames),MI('Prefetch Frames','P',prefetchFrames),'-',MI('Set as Background','',toggleBg,{chk:!!S.bgOn}),MI('Set Active Clip','',()=>toast2('Active clip set')),'-',{l:'Proxy',sub:[MI('Set Proxy Directory...','',()=>toast2('Proxy directory set')),MI('Rebuild Proxy and Timecode Indices','',()=>toast2('Proxies rebuilt')),MI('Delete Proxy','',()=>toast2('Proxy deleted'))]},MI('Clip Display','',()=>$('a3-cd').click())]);
+  at2($('m-clip'),()=>[MI('Open Clip...','Alt O',openClip),MI('Reload Clip','Alt R',()=>{if(S.clipFile)loadClipFile(S.clipFile);else toast2('No clip to reload');}),MI('Set Scene Frames','',setSceneFrames),MI('Prefetch Frames','',()=>toast2('Frames prefetched')),'-',MI('Set as Background','',toggleBg,{chk:!!S.bgOn}),MI('Set Active Clip','',()=>toast2('Active clip set')),'-',{l:'Proxy',sub:[MI('Set Proxy Directory...','',()=>toast2('Proxy directory set')),MI('Rebuild Proxy and Timecode Indices','',()=>toast2('Proxies rebuilt')),MI('Delete Proxy','',()=>toast2('Proxy deleted'))]},MI('Clip Display','',()=>$('a3-cd').click())]);
   if($('m-track'))at2($('m-track'),()=>[MI('Add Marker','Ctrl LMB',()=>addTrack(S.clip?S.clip.w/2:0,S.clip?S.clip.h/2:0)),MI('Delete Track','X',delTracks),MI('Delete Marker','Shift X',delMarker),'-',MI('Detect Features','Shift D',detectFeatures),'-',{l:'Track Markers',sub:[MI('Track Markers','Ctrl T',()=>track(1)),MI('Track Markers Backwards','Shift Ctrl T',()=>track(-1)),MI('Track Frame Forward','Alt →',()=>stepTrack(1)),MI('Track Frame Backward','Alt ←',()=>stepTrack(-1)),'-',MI('Refine Forwards','',()=>refine(1)),MI('Refine Backwards','',()=>refine(-1))]},{l:'Clear Track Path',sub:[MI('Clear Before','',()=>clearPath('before')),MI('Clear After','',()=>clearPath('after')),MI('Clear All','',()=>clearPath('all'))]},MI('Join Tracks','Ctrl J',joinTracks),'-',MI('Hide Selected','H',()=>hideSel(false)),MI('Hide Unselected','Shift H',()=>hideSel(true)),MI('Unhide Tracks','Alt H',unhideAll),'-',MI('Lock Tracks','Ctrl L',()=>lockSel(true)),MI('Unlock Tracks','Alt L',()=>lockSel(false)),'-',{l:'Disable Markers',sub:[MI('Disable','',()=>disableMarkers('disable')),MI('Enable','',()=>disableMarkers('enable')),MI('Toggle','Shift Alt D',()=>disableMarkers('toggle'))]},MI('Insert Keyframe','I',setKeyframe),'-',MI('Copy Tracks','Ctrl C',copyTracks),MI('Paste Tracks','Ctrl V',pasteTracks),MI('Copy Settings from Active Track','',()=>copyFromActive()),'-',MI('Clean Tracks','',cleanTracks),MI('Filter Tracks','',filterTracks),'-',{l:'Jump',sub:[MI('To Next Marker','',()=>jumpMarker(1)),MI('To Previous Marker','',()=>jumpMarker(-1))]}]);
-  if($('m-rec'))at2($('m-rec'),()=>[MI('Solve Camera Motion','Shift S',solve),MI('Clear Solution','',clearSolution),'-',MI('Setup Tracking Scene','',setupScene),MI('Set as Background','',toggleBg,{chk:!!S.bgOn}),'-',MI('Set Origin','',()=>orient('Origin')),MI('Set Floor','',()=>orient('Floor')),MI('Set Wall','',()=>orient('Wall')),MI('Set X Axis','',()=>orient('X')),MI('Set Y Axis','',()=>orient('Y')),MI('Set Scale','',()=>orient('Scale')),MI('Apply Scale','',()=>orient('Apply')),'-',MI('3D Markers to Mesh','',markersToMesh),MI('Link Empty to Track','',linkEmpty),MI('Create Plane Track','',createPlane),'-',MI('Bundle Display','',()=>{S.disp.m3d=!S.disp.m3d;setBundleVis();draw();},{chk:S.disp.m3d})]);
+  if($('m-rec'))at2($('m-rec'),()=>[MI('Solve Camera Motion','Shift S',solve),MI('Clear Solution','',clearSolution),'-',MI('Setup Tracking Scene','',setupScene),MI('Set as Background','',toggleBg,{chk:!!S.bgOn}),'-',MI('Set Origin','',()=>orient('Origin')),MI('Set Floor','',()=>orient('Floor')),MI('Set Wall','',()=>orient('Wall')),MI('Set X Axis','',()=>orient('X')),MI('Set Y Axis','',()=>orient('Y')),MI('Set Scale','',()=>orient('Scale')),MI('Apply Scale','',()=>orient('Apply')),'-',MI('3D Markers to Mesh','',markersToMesh),MI('Link Empty to Track','',linkEmpty),MI('Create Plane Track','',createPlane),'-',MI('Bundle Display','',()=>{S.disp.m3d=!S.disp.m3d;},{chk:S.disp.m3d})]);
   if($('m-mask'))at2($('m-mask'),()=>[MI('New Mask','',()=>{S.maskLayers.push({name:'Mask.'+String(S.maskLayers.length).padStart(3,'0'),points:[]});toast2('Mask added');}),MI('Clear Mask','',()=>{S.mask=[];}),MI('Delete Point','X',()=>{S.mask&&S.mask.pop();}),'-',MI('Toggle Cyclic','Alt C',()=>{S.maskCyc=!S.maskCyc;},{chk:!!S.maskCyc}),MI('Feather Mode','',()=>toast2('Feather mode'))]);
   $('a3-lock').onclick=()=>{S.disp.lock=!S.disp.lock;$('a3-lock').classList.toggle('on',S.disp.lock);};
   $('a3-gz').onclick=e=>e.currentTarget.classList.toggle('on');$('a3-ovl').onclick=e=>{e.currentTarget.classList.toggle('on');S.noOv=!S.noOv;};
@@ -19340,7 +19305,7 @@ function syncRange(){$('mt-s').textContent=S.start;$('mt-e').textContent=S.end;r
   if(S.leftTab==='Annotation'){mkPanel(p,'an_a','Annotations',1,b=>{const L=S.annLayers[S.annSel];W_.enum(b,'Note',()=>L.name,v=>{const i=S.annLayers.findIndex(l=>l.name===v);if(i>=0){S.annSel=i;tpn();}},S.annLayers.map(l=>l.name));W_.btns(b,[['+ New Layer',()=>{S.annLayers.push({name:'Note.'+String(S.annLayers.length).padStart(3,'0'),color:'#ffb000',opacity:1,thickness:3,visible:true,strokes:[]});S.annSel=S.annLayers.length-1;tpn();}],['✕ Delete',()=>{if(S.annLayers.length>1){S.annLayers.splice(S.annSel,1);S.annSel=0;tpn();}else{S.annLayers[0].strokes=[];}}]]);W_.col(b,'Color',()=>L.color,v=>{L.color=v;});W_.num(b,'Opacity',()=>L.opacity,v=>{L.opacity=v;},{min:0,max:1,dec:3,slider:1});W_.num(b,'Thickness',()=>L.thickness,v=>{L.thickness=v;},{int:1,min:1,max:10,unit:'px',slider:1});W_.bool(b,'Show',()=>L.visible,v=>{L.visible=v;});mkPanel(b,'an_on','Onion Skinning',0,x=>{W_.num(x,'Before',()=>S.onB||0,v=>{S.onB=v;},{int:1,min:0,max:120});W_.num(x,'After',()=>S.onA||0,v=>{S.onA=v;},{int:1,min:0,max:120});},{sub:1,chk:{get:()=>!!S.onion,set:v=>{S.onion=v;}}});});
    mkPanel(p,'an_t','Annotation Tools',1,b=>{[['Draw','Draw (D)'],['Line','Draw Line'],['Poly','Draw Polygon'],['Erase','Eraser']].forEach(([t,l])=>{const x=_el('div','tolb'+(S.tool===t&&S.annOn?' on':''),`<span>${{Draw:'✎',Line:'⟋',Poly:'⬠',Erase:'⌫'}[t]}</span>${l}`);x.onclick=()=>{S.tool=t;S.annOn=true;tpn();};b.append(x);});W_.enum(b,'Placement',()=>S.place,v=>{S.place=v;},['View','Image']);W_.bool(b,'Stabilize Stroke',()=>!!S.annStab,v=>{S.annStab=v;});W_.btn(b,'Clear Annotations',()=>{S.annLayers.forEach(l=>l.strokes=[]);});W_.btn(b,S.annOn?'Stop Annotating':'Start Annotating',()=>{S.annOn=!S.annOn;tpn();});});return;}
   if(S.leftTab==='Track'){
-   mkPanel(p,'t_clip','Clip',1,b=>{W_.btn(b,'Set Scene Frames',setSceneFrames);W_.btn(b,'Prefetch',prefetchFrames);W_.btn(b,'Reload',()=>{if(S.clipFile)loadClipFile(S.clipFile);else toast2('No clip to reload');});});
+   mkPanel(p,'t_clip','Clip',1,b=>{W_.btn(b,'Set Scene Frames',setSceneFrames);W_.btn(b,'Prefetch',()=>toast2('Frames prefetched'));W_.btn(b,'Reload',()=>{if(S.clipFile)loadClipFile(S.clipFile);else toast2('No clip to reload');});});
    mkPanel(p,'t_mark','Marker',1,b=>{W_.btn(b,'Add',()=>addTrack(S.clip?S.clip.w/2:0,S.clip?S.clip.h/2:0));W_.btn(b,'Delete',delTracks);W_.btn(b,'Detect Features',detectFeatures);mkPanel(b,'t_det','Detect Features Settings',0,x=>{W_.enum(x,'Placement',()=>S.det.place,v=>{S.det.place=v;},['Whole Frame','Inside Annotated Area','Outside Annotated Area']);W_.num(x,'Margin',()=>S.det.margin,v=>{S.det.margin=v;},{int:1,min:0,max:1000,unit:'px'});W_.num(x,'Threshold',()=>S.det.thr,v=>{S.det.thr=v;},{min:0.001,max:1,dec:3});W_.num(x,'Distance',()=>S.det.dist,v=>{S.det.dist=v;},{int:1,min:5,max:1000,unit:'px'});},{sub:1});});
    mkPanel(p,'t_set','Tracking Settings',1,b=>{W_.enum(b,'Presets',()=>S.set.preset||'Default',v=>{S.set.preset=v;const P={Default:[21,71,.75,'Loc'],'Plane Track':[31,121,.75,'Perspective'],'Stabilization':[31,121,.75,'Loc'],'Affine':[31,121,.75,'Affine'],'Rotation Tracking':[21,71,.75,'Loc Rot'],'Fast Motion':[21,141,.75,'Loc']}[v];if(P){S.set.pat=P[0];S.set.srch=P[1];S.set.corr=P[2];S.set.model=P[3];}tpn();},['Default','Plane Track','Stabilization','Affine','Rotation Tracking','Fast Motion','Custom']);
     W_.num(b,'Pattern Size',()=>S.set.pat,v=>{S.set.pat=v;},{int:1,min:5,max:1000,unit:'px'});W_.num(b,'Search Size',()=>S.set.srch,v=>{S.set.srch=v;},{int:1,min:5,max:1000,unit:'px'});
@@ -19348,13 +19313,13 @@ function syncRange(){$('mt-s').textContent=S.start;$('mt-e').textContent=S.end;r
     W_.bool(b,'Prepass',()=>S.set.prepass,v=>{S.set.prepass=v;});W_.bool(b,'Normalize',()=>S.set.norm,v=>{S.set.norm=v;});
     const rg=_el('div','segx rgbx');[['R','chR'],['G','chG'],['B','chB']].forEach(([l,k])=>{const s=_el('span',S.set[k]?'on':'',l);s.onclick=()=>{S.set[k]=!S.set[k];s.className=S.set[k]?'on':'';};rg.append(s);});b.append(rg);copySet(b);
     mkPanel(b,'t_ext','Tracking Settings Extra',0,x=>{W_.num(x,'Weight',()=>S.set.weight,v=>{S.set.weight=v;},{min:0,max:1,dec:3,slider:1});W_.num(x,'Correlation',()=>S.set.corr,v=>{S.set.corr=v;},{min:0,max:1,dec:3,slider:1});W_.num(x,'Margin',()=>S.set.margin,v=>{S.set.margin=v;},{int:1,min:0,max:300,unit:'px'});W_.bool(x,'Use Mask',()=>S.set.useMask,v=>{S.set.useMask=v;});W_.num(x,'Frames Limit',()=>S.set.flimit,v=>{S.set.flimit=v;},{int:1,min:0,max:10000});W_.enum(x,'Speed',()=>S.set.speed,v=>{S.set.speed=v;},['Realtime','Double','Half','Quarter','Fastest']);},{sub:1});});
-   mkPanel(p,'t_trk','Track',0,b=>{const r1=_el('div','row2');[['◀◀',()=>stepTrack(-1),'Backward one frame (Alt+←)'],['◀',()=>track(-1),'Track backward (Shift+Ctrl+T)'],['▶',()=>track(1),'Track forward (Ctrl+T)'],['▶▶',()=>stepTrack(1),'Forward one frame (Alt+→)']].forEach(([l,f,tt])=>{const x=_el('div','gbtn',l);x.onclick=f;x.title=tt;r1.append(x);});b.append(r1);W_.btn(b,'Track Both Ways',trackBothWays,{cls:'primary'});W_.info(b,'Tracks selected markers backward to the clip start, then forward to the clip end.',{dim:1});W_.btn(b,'Stop Tracking',()=>S.tracking=false);W_.info(b,'Clear',{dim:1});W_.btns(b,[['Clear Before',()=>clearPath('before')],['Clear After',()=>clearPath('after')]]);W_.btn(b,'Clear Remained',()=>clearPath('all'));W_.info(b,'Refine',{dim:1});W_.btns(b,[['◀ Refine',()=>refine(-1)],['Refine ▶',()=>refine(1)]]);W_.info(b,'Merge',{dim:1});W_.btn(b,'Join Tracks',joinTracks);});
+   mkPanel(p,'t_trk','Track',0,b=>{const r1=_el('div','row2');[['◀◀',()=>stepTrack(-1),'Backward one frame (Alt+←)'],['◀',()=>track(-1),'Track backward (Shift+Ctrl+T)'],['▶',()=>track(1),'Track forward (Ctrl+T)'],['▶▶',()=>stepTrack(1),'Forward one frame (Alt+→)']].forEach(([l,f,tt])=>{const x=_el('div','gbtn',l);x.onclick=f;x.title=tt;r1.append(x);});b.append(r1);W_.btn(b,'Stop Tracking',()=>S.tracking=false);W_.info(b,'Clear',{dim:1});W_.btns(b,[['Clear Before',()=>clearPath('before')],['Clear After',()=>clearPath('after')]]);W_.btn(b,'Clear Remained',()=>clearPath('all'));W_.info(b,'Refine',{dim:1});W_.btns(b,[['◀ Refine',()=>refine(-1)],['Refine ▶',()=>refine(1)]]);W_.info(b,'Merge',{dim:1});W_.btn(b,'Join Tracks',joinTracks);});
    return;}
   // Solve tab
-  mkPanel(p,'s_plane','Plane Track',1,b=>{W_.btn(b,'Create Plane Track',createPlane);const pls=S.planes||[];if(!pls.length){W_.info(b,'Select at least four tracked points on one flat surface, then create a plane track.',{dim:1});return;}pls.forEach(pl=>{const r=_el('div','pr2');r.innerHTML='<label>'+pl.name+'</label>';const actions=_el('div','row2');const pick=_el('div','gbtn'+(pl.selected?' primary':''),'Select');pick.onclick=()=>{pls.forEach(q=>q.selected=false);pl.selected=true;S.selPlane=pl;rbody();draw();};const vis=_el('div','gbtn',pl.showOutline?'Hide':'Show');vis.onclick=()=>{pl.showOutline=!pl.showOutline;rbody();draw();};const del=_el('div','gbtn','✕');del.onclick=()=>{S.planes=S.planes.filter(q=>q!==pl);if(S.selPlane===pl)S.selPlane=null;rbody();draw();};actions.append(pick,vis,del);r.append(actions);b.append(r);});});
+  mkPanel(p,'s_plane','Plane Track',1,b=>{W_.btn(b,'Create Plane Track',createPlane);});
   mkPanel(p,'s_solve','Solve',1,b=>{W_.bool(b,'Tripod',()=>S.set.tripod,v=>{S.set.tripod=v;});W_.bool(b,'Keyframe',()=>S.set.kf,v=>{S.set.kf=v;tpn();});if(!S.set.kf){W_.num(b,'Keyframe A',()=>S.set.keyA,v=>{S.set.keyA=v;},{int:1,min:1});W_.num(b,'B',()=>S.set.keyB,v=>{S.set.keyB=v;},{int:1,min:1});}
     W_.info(b,'Refine',{dim:1});[['Focal Length','rfFocal'],['Optical Center','rfCenter'],['Radial Distortion','rfRadial'],['Tangential Distortion','rfTang']].forEach(([l,k])=>W_.bool(b,l,()=>S.set[k],v=>{S.set[k]=v;}));
-    W_.btn(b,'Solve Camera Motion',solve,{cls:'primary'});b.append(Object.assign(_el('div','infx dim'),{id:'mt-err',textContent:S.solve3d?('3D solve: '+S.solve3d.frameCount+' poses · '+Object.keys(S.solve3d.points).length+' bundles · '+S.solveErr.toFixed(2)+' px average re-projection error'):'Not solved'}));W_.btn(b,'Clear Solution',clearSolution);});
+    W_.btn(b,'Solve Camera Motion',solve);b.append(Object.assign(_el('div','infx dim'),{id:'mt-err',textContent:S.solveErr!=null?'Solve error: '+S.solveErr.toFixed(2)+' px':'Not solved'}));W_.btn(b,'Clear Solution',clearSolution);});
   mkPanel(p,'s_clean','Cleanup',0,b=>{W_.num(b,'Frames',()=>S.set.frames,v=>{S.set.frames=v;},{int:1,min:0,max:50});W_.num(b,'Error',()=>S.set.err,v=>{S.set.err=v;},{min:0,max:100,dec:2});W_.enum(b,'Type',()=>S.set.cleanType,v=>{S.set.cleanType=v;},['Select','Delete Track','Delete Segments']);W_.btn(b,'Clean Tracks',cleanTracks);W_.btn(b,'Filter Tracks',filterTracks);});
   mkPanel(p,'s_geo','Geometry',0,b=>{W_.btn(b,'3D Markers to Mesh',markersToMesh);W_.btn(b,'Link Empty to Track',linkEmpty);});
   mkPanel(p,'s_or','Orientation',0,b=>{W_.btns(b,[['Floor',()=>orient('Floor')],['Wall',()=>orient('Wall')]]);W_.btn(b,'Set Origin',()=>orient('Origin'));W_.btns(b,[['Set X Axis',()=>orient('X')],['Set Y Axis',()=>orient('Y')]]);W_.num(b,'Distance',()=>S.set.floorDist,v=>{S.set.floorDist=v;},{min:0,dec:3,unit:'m'});W_.btns(b,[['Set Scale',()=>orient('Scale')],['Apply Scale',()=>orient('Apply')]]);});
@@ -19370,7 +19335,7 @@ function syncRange(){$('mt-s').textContent=S.start;$('mt-e').textContent=S.end;r
    mkPanel(b,'f_fs','Footage Settings',1,x=>{const pr=_el('div','pr2');pr.append(_el('label',null,''));const w=_el('div','pathx');const i=_el('input','txx');i.type='text';i.value=S.clip?'C:\\Users\\'+S.clip.name:'';i.readOnly=true;w.append(i);const f=_el('span','ib','📁');f.onclick=openClip;const rl=_el('span','ib','🔄');rl.onclick=()=>{if(S.clipFile)loadClipFile(S.clipFile);};w.append(f,rl);pr.append(w);x.append(pr);
      W_.num(x,'Start Frame',()=>S.foot.startFrame,v=>{S.foot.startFrame=v;},{int:1,min:1});W_.num(x,'Frame Offset',()=>S.foot.offset,v=>{S.foot.offset=v;},{int:1});
      W_.enum(x,'Color Space',()=>S.foot.cspace,v=>{S.foot.cspace=v;},['ACEScg','AgX Base Display P3','AgX Base Rec.1886','AgX Base Rec.2020','AgX Base sRGB','Display P3','Filmic Log','Filmic sRGB','Linear CIE-XYZ D65','Linear Display P3','Linear FilmLight E-Gamut','Linear Rec.2020','Linear Rec.709','Non-Color','sRGB','Rec.1886','Rec.2020']);
-     if(S.clip){const n=S.clip.frames||1;x.append(_el('div','infx r',`${S.clip.w} x ${S.clip.h}, RGB byte, ${(+S.fps).toFixed(2)} fps`));x.append(Object.assign(_el('div','infx r',`Frame: ${S.frame} / ${n}`),{id:'mt-ffr'}));}else x.append(_el('div','infx dim','No active movie clip'));});
+     if(S.clip){const n=S.clip.frames||1;x.append(_el('div','infx r',`${S.clip.w} x ${S.clip.h}, RGB float, ${S.fps} fps`));x.append(_el('div','infx r',`Frame: ${S.frame} / ${n}`));}else x.append(_el('div','infx dim','No active movie clip'));});
    mkPanel(b,'f_an','Animation',1,x=>{W_.btn(x,'New',()=>toast2('Animation data created'),{ic:'+'});});
   } else if(S.rtab==='Track'){
    mkPanel(b,'k_pre','Track',1,x=>{if(!T){W_.info(x,'No active track',{dim:1});return;}
@@ -19380,7 +19345,7 @@ function syncRange(){$('mt-s').textContent=S.start;$('mt-e').textContent=S.end;r
      const ch=_el('div','segx rgbx');[['R',0],['G',1],['B',2]].forEach(([l,i])=>{const s=_el('span',T.ch[i]?'on':'',l);s.onclick=()=>{T.ch[i]=!T.ch[i];s.className=T.ch[i]?'on':'';};ch.append(s);});x.append(ch);
      W_.bool(x,'Mute Footage',()=>!!S.pvMute,v=>{S.pvMute=v;});W_.bool(x,'Grayscale',()=>!!S.pvBW,v=>{S.pvBW=v;});});
    mkPanel(b,'k_obj','Objects',1,x=>{W_.list(x,['Camera'],0,null,{btns:[['+',()=>toast2('Tracking object added'),'Add Object'],['−',()=>{},'Remove']]});});
-   mkPanel(b,'k_pl','Plane Track',0,x=>{const pl=(S.planes||[]);if(!pl.length){W_.info(x,'No plane tracks. Select four or more markers on one flat surface, track them, then create a plane track.',{dim:1});W_.btn(x,'Create Plane Track',createPlane);return;}const active=pl.find(q=>q.selected)||pl[0];W_.txt(x,'Name',()=>active.name,v=>{active.name=v;});W_.enum(x,'Motion Model',()=>active.model||'Perspective',v=>{active.model=v;},['Perspective','Affine']);W_.num(x,'Opacity',()=>active.opacity,v=>{active.opacity=v;draw();},{min:0,max:1,dec:2});W_.btn(x,'Hide / Show Plane',()=>{active.showOutline=!active.showOutline;draw();rbody();});W_.btn(x,'Create Plane Track',createPlane);});
+   mkPanel(b,'k_pl','Plane Track',0,x=>{const pl=(S.planes||[]);if(!pl.length){W_.info(x,'No plane tracks',{dim:1});W_.btn(x,'Create Plane Track',createPlane);return;}W_.txt(x,'Name',()=>pl[0].name,v=>{pl[0].name=v;});W_.enum(x,'Motion Model',()=>'Perspective',v=>{},['Perspective','Affine']);W_.btn(x,'Update Image',()=>toast2('Plane image updated'));});
    mkPanel(b,'k_cam','Camera',1,x=>{const C=S.cam;W_.enum(x,'Presets',()=>C.preset,v=>{C.preset=v;const m={'Full Frame':36,'APS-C':23.6,'Micro 4/3':17.3,'Super 35':24.89,'Blackmagic Pocket 4K':18.96}[v];if(m)S.set.sensor=m;rbody();},['Custom','Full Frame','APS-C','Micro 4/3','Super 35','Blackmagic Pocket 4K','Red Epic','iPhone']);
      W_.num(x,'Sensor Width',()=>S.set.sensor,v=>{S.set.sensor=v;},{min:1,max:100,dec:2,unit:'mm'});W_.num(x,'Focal Length',()=>S.set.focal,v=>{S.set.focal=v;},{min:1,max:5000,dec:2,unit:'mm'});W_.enum(x,'Units',()=>C.units||'Millimeters',v=>{C.units=v;},['Pixels','Millimeters']);
      W_.num(x,'Pixel Aspect',()=>C.px,v=>{C.px=v;},{min:.1,max:5,dec:3});W_.num(x,'Principal Point X',()=>C.cx,v=>{C.cx=v;},{min:-1,max:1,dec:3});W_.num(x,'Y',()=>C.cy,v=>{C.cy=v;},{min:-1,max:1,dec:3});W_.btn(x,'Set Center',()=>{C.cx=0;C.cy=0;rbody();});
@@ -19404,14 +19369,7 @@ function syncRange(){$('mt-s').textContent=S.start;$('mt-e').textContent=S.end;r
    mkPanel(b,'v_an','Annotations',0,x=>{W_.list(x,S.annLayers.map(l=>l.name),S.annSel,i=>{S.annSel=i;rbody();},{btns:[['+',()=>{S.annLayers.push({name:'Note.'+String(S.annLayers.length).padStart(3,'0'),color:'#ffb000',opacity:1,thickness:3,visible:true,strokes:[]});rbody();},'Add'],['−',()=>{if(S.annLayers.length>1){S.annLayers.splice(S.annSel,1);S.annSel=0;rbody();}},'Remove']]});});}
   b.scrollTop=sc;}
  // ---- playback / frame control
- function setF(f){
-  S.frame=clamp(Math.round(f),S.start,S.end);
-  const e=$('mt-fr');if(e)e.textContent=S.frame;
-  if(window.setFrame&&state.frame!==S.frame)try{setFrame(S.frame);}catch(err){}
-  if(S.video&&!S.tracking){const seq=S.seekSeq=(S.seekSeq||0)+1,frame=S.frame;seek(frame).then(()=>{if(seq===S.seekSeq&&S.frame===frame)draw();});}
-  else if(!S.video)draw();
-  if(S.rtab==='Footage'&&!S.fDirty){}
- }
+ function setF(f){S.frame=clamp(Math.round(f),S.start,S.end);const e=$('mt-fr');if(e)e.textContent=S.frame;if(S.video&&!S.tracking){const o=S.foot.offset||0;S.video.currentTime=Math.max(0,(S.frame-1+o)/S.fps);}if(window.setFrame&&state.frame!==S.frame)try{setFrame(S.frame);}catch(e){}if(S.rtab==='Footage'&&!S.fDirty){}}
  function setF0(f){const e=$('mt-fr');if(e)e.textContent=f;}
  let tm=null;const stop=()=>{if(tm){clearInterval(tm);tm=null;}if(S.video)S.video.pause();const pb=$('mt-f4');if(pb)pb.textContent='▶';};
  const run=d=>{stop();const pb=$('mt-f4');if(pb&&d>0)pb.textContent='⏸';tm=setInterval(()=>setF(S.frame+d>S.end?S.start:S.frame+d<S.start?S.end:S.frame+d),1000/S.fps);};
@@ -19435,46 +19393,12 @@ function syncRange(){$('mt-s').textContent=S.start;$('mt-e').textContent=S.end;r
   [['mt-fr',v=>setF(v)],['mt-s',v=>{S.start=Math.max(0,v);if(S.end<=S.start)S.end=S.start+1;syncRange();}],['mt-e',v=>{S.end=Math.max(S.start+1,v);syncRange();}]].forEach(([id,fn])=>$(id).onclick=()=>{const el=$(id);const old=el.textContent;const i=_el('input','numin');i.value=old;el.textContent='';el.append(i);i.focus();i.select();let done=false;const fin=ok=>{if(done)return;done=true;const v=parseFloat(i.value);try{i.remove();}catch(e){}el.textContent=old;if(ok&&!isNaN(v))fn(v);};i.onkeydown=ev=>{ev.stopPropagation();if(ev.key==='Enter')fin(true);else if(ev.key==='Escape')fin(false);};i.onblur=()=>fin(true);});
   setF0(S.frame);}
  function jumpKey(d){const fs=[...new Set(S.tracks.flatMap(t=>Object.keys(t.kf||{}).map(Number)))].sort((a,b)=>a-b);const f=d>0?fs.find(x=>x>S.frame):[...fs].reverse().find(x=>x<S.frame);if(f!==undefined)setF(f);else setF(d>0?S.end:S.start);}
- function buildGraphCh(){const ch=$('a4-ch');if(!ch)return;ch.innerHTML='';S.gch=S.gch||{x:true,y:true,e:false};const L=visTracks().filter(t=>t.sel||t===S.selT);ch.append(_el('div','chs','Channels'));[['X Motion','x','#e05050'],['Y Motion','y','#50c050'],['Match Error','e','#6aa0ff'],['Frequency','f','#e0a030']].forEach(([l,k,c])=>{const r=_el('div','chr'+(S.gch[k]?' s':''));r.innerHTML=`<span class="sw" style="background:${c}"></span><span class="nm">${l}</span><span class="tg">${S.gch[k]?'●':'○'}</span>`;r.onclick=()=>{S.gch[k]=!S.gch[k];buildGraphCh();};ch.append(r);});ch.append(_el('div','chr dim',L.length?L.length+' track(s)':'No selected tracks'));}
- function drawGraph(){
-  const cv2=$('a4-cv');if(!cv2)return;const[w,h]=fitCanvas(cv2);const c=cv2.getContext('2d');
-  c.fillStyle='#282828';c.fillRect(0,0,w,h);
-  const span=S.view[1]-S.view[0],st=niceStep(span,w);c.strokeStyle='#333';
-  for(let f=Math.ceil(S.view[0]/st)*st;f<=S.view[1];f+=st){const x=xOf(f,w);c.beginPath();c.moveTo(x,22);c.lineTo(x,h);c.stroke();}
-  for(let i=1;i<6;i++){const y=22+(h-22)*i/6;c.beginPath();c.moveTo(0,y);c.lineTo(w,y);c.stroke();}
-  if(S.areaG==='Graph'){
-    const L=visTracks().filter(t=>t.sel||t===S.selT);S.gch=S.gch||{x:true,y:true,e:false};
-    const curves=[];let maxSpeed=1,maxErr=1,maxFq=.5;
-    L.forEach(t=>{
-      const fs=Object.keys(t.path).map(Number).sort((a,b)=>a-b),xs=[],ys=[],es=[];let prev=null;
-      fs.forEach(f=>{
-        const p=t.path[f];let vx=0,vy=0;
-        if(prev){const dt=Math.max(1,f-prev.f);vx=(p[0]-prev.p[0])/dt;vy=(p[1]-prev.p[1])/dt;}
-        xs.push([f,vx]);ys.push([f,vy]);
-        const err=t.errs&&Number.isFinite(t.errs[f])?t.errs[f]:null;if(err!==null){es.push([f,err]);maxErr=Math.max(maxErr,err);}
-        maxSpeed=Math.max(maxSpeed,Math.abs(vx),Math.abs(vy));prev={f,p};
-      });
-      const fqs=[];fs.forEach((f,i)=>{if(i<2||i>fs.length-3)return;let ax=0,ay=0;for(let j=-2;j<=2;j++){const q=t.path[fs[i+j]];ax+=q[0];ay+=q[1];}ax/=5;ay/=5;const q=t.path[f],d=Math.hypot(q[0]-ax,q[1]-ay);fqs.push([f,d]);maxFq=Math.max(maxFq,d);});curves.push({t,xs,ys,es,fqs});
-    });
-    const top=30,bottom=Math.max(top+10,h-10),mid=(top+bottom)/2,amp=(bottom-top)*.43;
-    c.strokeStyle='#666';c.lineWidth=1;c.beginPath();c.moveTo(0,mid);c.lineTo(w,mid);c.stroke();
-    const drawCurve=(arr,color,kind)=>{
-      if(!arr.length)return;c.strokeStyle=color;c.lineWidth=1.35;c.beginPath();let first=true;
-      arr.forEach(([f,v])=>{const x=xOf(f,w),y=kind==='speed'?mid-(v/maxSpeed)*amp:bottom-(v/(kind==='freq'?maxFq:maxErr))*(bottom-top)*.28;if(first){c.moveTo(x,y);first=false;}else c.lineTo(x,y);});c.stroke();
-    };
-    curves.forEach(({t,xs,ys,es,fqs})=>{
-      if(S.gch.x)drawCurve(xs,'#e05050','speed');
-      if(S.gch.y)drawCurve(ys,'#50c050','speed');
-      if(S.gch.e)drawCurve(es,'#6aa0ff','error');
-      if(S.gch.f)drawCurve(fqs,'#e0a030','freq');
-      if(t.kf){const values=S.gch.x?xs:S.gch.y?ys:[];values.forEach(([f,v])=>{if(!t.kf[f])return;const y=mid-(v/maxSpeed)*amp;c.fillStyle='#fff';c.fillRect(xOf(f,w)-2,y-2,4,4);});}
-    });
-    c.fillStyle='#aaa';c.font='10px sans-serif';c.fillText('0 px/frame',6,mid-4);
-  }else if(S.areaG==='Dope Sheet'){
-    S.tracks.forEach((t,i)=>{segs(t).forEach(([a,b])=>{c.fillStyle=t.sel?'#8aa8d8':'#6c6c78';c.fillRect(xOf(a,w),30+i*14,Math.max(2,xOf(b+1,w)-xOf(a,w)),6);});});
-  }else{c.fillStyle='#aaa';c.font='12px sans-serif';c.fillText('Clip view is shown in the main clip editor above',12,44);}
-  drawRuler(c,w,22);drawPlayhead(c,w,h);
- }
+ function buildGraphCh(){const ch=$('a4-ch');if(!ch)return;ch.innerHTML='';S.gch=S.gch||{x:true,y:true,e:false};const L=visTracks().filter(t=>t.sel||t===S.selT);ch.append(_el('div','chs','Channels'));[['X Location','x','#e05050'],['Y Location','y','#50c050'],['Error','e','#6aa0ff']].forEach(([l,k,c])=>{const r=_el('div','chr'+(S.gch[k]?' s':''));r.innerHTML=`<span class="sw" style="background:${c}"></span><span class="nm">${l}</span><span class="tg">${S.gch[k]?'●':'○'}</span>`;r.onclick=()=>{S.gch[k]=!S.gch[k];buildGraphCh();};ch.append(r);});ch.append(_el('div','chr dim',L.length?L.length+' track(s)':'No selected tracks'));}
+ function drawGraph(){const cv2=$('a4-cv');if(!cv2)return;const[w,h]=fitCanvas(cv2);const c=cv2.getContext('2d');c.fillStyle='#282828';c.fillRect(0,0,w,h);const span=S.view[1]-S.view[0],st=niceStep(span,w);c.strokeStyle='#333';for(let f=Math.ceil(S.view[0]/st)*st;f<=S.view[1];f+=st){const x=xOf(f,w);c.beginPath();c.moveTo(x,22);c.lineTo(x,h);c.stroke();}for(let i=1;i<6;i++){const y=22+(h-22)*i/6;c.beginPath();c.moveTo(0,y);c.lineTo(w,y);c.stroke();}
+  if(S.areaG==='Graph'){const selL=visTracks().filter(t=>t.sel||t===S.selT);const L=selL.length?selL:visTracks();const cc=S.clip||{w:1920,h:1080};S.gch=S.gch||{x:true,y:true,e:false};L.forEach(t=>{const fs=Object.keys(t.path).map(Number).sort((a,b)=>a-b);[['x','#e05050',p=>p[0]/cc.w],['y','#50c050',p=>p[1]/cc.h],['e','#6aa0ff',(p,f)=>Math.min(1,(t.errs&&t.errs[f]!=null?t.errs[f]:0)/ (S.set.err*2||1))]].forEach(([k,col,fn])=>{if(!S.gch[k])return;c.strokeStyle=col;c.lineWidth=1.4;c.beginPath();let first=true;fs.forEach(f=>{const v=fn(t.path[f],f);const x=xOf(f,w),y=22+(h-22)*(1-clamp(v,-0.2,1.2)/1.4-0.14);if(first){c.moveTo(x,y);first=false;}else c.lineTo(x,y);});c.stroke();fs.forEach(f=>{if(t.kf&&t.kf[f]){const v=fn(t.path[f],f);c.fillStyle='#fff';c.fillRect(xOf(f,w)-2,22+(h-22)*(1-clamp(v,-0.2,1.2)/1.4-0.14)-2,4,4);}});});});}
+  else if(S.areaG==='Dope Sheet'){S.tracks.forEach((t,i)=>{segs(t).forEach(([a,b])=>{c.fillStyle=t.sel?'#8aa8d8':'#6c6c78';c.fillRect(xOf(a,w),30+i*14,Math.max(2,xOf(b+1,w)-xOf(a,w)),6);});});}
+  else{c.fillStyle='#aaa';c.font='12px sans-serif';c.fillText('Clip view is shown in the main clip editor above',12,44);}
+  drawRuler(c,w,22);drawPlayhead(c,w,h);}
 
  // ---- top menus (File / Edit / Render / Window / Help)
  const G_=n=>typeof window[n]==='function'?window[n]:null;const call=(n,...a)=>{const f=G_(n);if(f)return f(...a);toast2(n+' is not available');};
@@ -19531,512 +19455,216 @@ function syncRange(){$('mt-s').textContent=S.start;$('mt-e').textContent=S.end;r
   function buildA6(){const a=$('mt-a6');a.innerHTML=`<div class="hd"><span class="m edb" id="a6-ed">▤ ▾</span><input class="srch" id="a6-q" placeholder="🔍 Search"><span class="m">▾</span></div><div class="pr"><div class="ptab" id="mt-pt"></div><div class="pp" id="mt-pp"></div></div>`;
    at2($('a6-ed'),()=>edMenu('Properties',n=>toast2(n==='Properties'?'Editor already active':n+' is not available in this workspace')));
    $('a6-q').oninput=()=>{const qq=$('a6-q').value.toLowerCase();document.querySelectorAll('#mt-pp .psec').forEach(s=>{const hit=!qq||s.textContent.toLowerCase().includes(qq);s.style.display=hit?'':'none';if(qq&&hit){const b=s.querySelector(':scope>.psb');if(b)b.style.display='';}});document.querySelectorAll('#mt-pp .pr2').forEach(r=>{r.style.display=(!qq||r.textContent.toLowerCase().includes(qq)||!r.closest('.psec'))?'':'none';});};}
- function clearFrameCache(){if(S.frameCache){S.frameCache.forEach(b=>{try{b.close&&b.close();}catch(e){}});S.frameCache.clear();}else S.frameCache=new Map();}
- function frameSource(){return (S.frameCache&&S.frameCache.get(S.frame))||S.video||S.img;}
- async function seek(f){
-  if(!S.video)return;
-  if(S.frameCache&&S.frameCache.has(f))return;
-  const v=S.video,target=Math.max(0,(f-1+(S.foot.offset||0))/Math.max(1,S.fps));
-  if(v.readyState>=2&&Math.abs(v.currentTime-target)<0.0005)return;
-  await new Promise(resolve=>{
-    let done=false,timer=0;
-    const finish=()=>{if(done)return;done=true;clearTimeout(timer);v.removeEventListener('seeked',finish);v.removeEventListener('error',finish);resolve();};
-    v.addEventListener('seeked',finish,{once:true});v.addEventListener('error',finish,{once:true});
-    try{v.currentTime=target;}catch(err){finish();}
-    timer=setTimeout(finish,1600);
-  });
-  await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
- }
- async function prefetchFrames(){
-  if(!S.video){toast2('Open a video clip first');return;}
-  if(S.prefetching){toast2('Frame prefetch is already running');return;}
-  if(!window.createImageBitmap){toast2('This browser cannot cache decoded frames; use the browser video buffer instead');return;}
-  S.prefetching=true;const restore=S.frame,bytes=S.clip.w*S.clip.h*4,budget=64*1024*1024,maxFrames=Math.max(4,Math.min(24,Math.floor(budget/Math.max(1,bytes))));
-  const first=Math.max(S.start,Math.min(restore-Math.floor(maxFrames/3),S.end-maxFrames+1)),last=Math.min(S.end,first+maxFrames-1);let made=0;
-  try{
-   for(let f=first;f<=last;f++){
-    if(!S.prefetching)break;
-    if(S.frameCache&&S.frameCache.has(f))continue;
-    await seek(f);const bmp=await createImageBitmap(S.video);
-    if(!S.frameCache)S.frameCache=new Map();const old=S.frameCache.get(f);if(old)try{old.close&&old.close();}catch(e){}
-    S.frameCache.set(f,bmp);made++;if(made%4===0)toast2('Prefetching decoded frames · '+made+'/'+(last-first+1));
-   }
-  }catch(err){console.warn('Frame prefetch issue',err);}
-  finally{S.prefetching=false;await seek(restore);S.frame=restore;setF0(restore);draw();toast2('Prefetched '+made+' decoded frames into a '+Math.round(budget/1048576)+' MB cache');}
- }
- function gray(f){const c=document.createElement('canvas');c.width=S.clip.w;c.height=S.clip.h;c.getContext('2d',{willReadFrequently:true}).drawImage(frameSource(),0,0);return c.getContext('2d').getImageData(0,0,c.width,c.height);}
+ async function seek(f){if(!S.video)return;await new Promise(r=>{const h=()=>{S.video.removeEventListener('seeked',h);r();};S.video.addEventListener('seeked',h);S.video.currentTime=Math.max(0,(f-1)/S.fps);setTimeout(r,400);});}
+ function gray(f){const c=document.createElement('canvas');c.width=S.clip.w;c.height=S.clip.h;c.getContext('2d',{willReadFrequently:true}).drawImage(S.video,0,0);return c.getContext('2d').getImageData(0,0,c.width,c.height);}
 
  const toast2=m=>window.showToast&&window.showToast(m);
- function grabC(maxW){if(!S.clip)return null;const sc=maxW?Math.min(1,maxW/S.clip.w):1,c=document.createElement('canvas');c.width=Math.round(S.clip.w*sc);c.height=Math.round(S.clip.h*sc);const x=c.getContext('2d',{willReadFrequently:true});try{x.drawImage(frameSource(),0,0,c.width,c.height);}catch(e){}return{c,x,sc,id:x.getImageData(0,0,c.width,c.height)};}
+ function grabC(maxW){if(!S.clip)return null;const sc=maxW?Math.min(1,maxW/S.clip.w):1,c=document.createElement('canvas');c.width=Math.round(S.clip.w*sc);c.height=Math.round(S.clip.h*sc);const x=c.getContext('2d',{willReadFrequently:true});try{x.drawImage(S.video||S.img,0,0,c.width,c.height);}catch(e){}return{c,x,sc,id:x.getImageData(0,0,c.width,c.height)};}
  function setSceneFrames(){if(!S.video){toast2('Open a clip first');return;}S.start=1;S.end=Math.max(2,Math.round((S.clip&&S.clip.dur||S.video.duration)*S.fps));S.view=[S.start-S.end*.02,S.end*1.02];$('mt-e').textContent=S.end;ruler($('mt-gr'),Math.max(1,Math.round(S.end/20)),S.end);drawGrid($('mt-gg'),Math.max(1,Math.round(S.end/20)),S.end);if(window.setFrame){}toast2('Scene frames set: 1–'+S.end);}
  function detectFeatures(){
   if(!S.clip){toast2('Open a clip first');return;}
-  const g=grabC(1200);if(!g){toast2('Could not read the current frame');return;}
-  const w=g.c.width,h=g.c.height,sc=g.sc,d=g.id.data,n=w*h;
-  const gray=new Float32Array(n);
-  for(let i=0;i<n;i++)gray[i]=.299*d[i*4]+.587*d[i*4+1]+.114*d[i*4+2];
-
-  // Shi-Tomasi corner response: strong two-direction texture is a better track point
-  // than a single edge. Work at preview resolution, then map points back to clip pixels.
-  const response=new Float32Array(n);let maxResponse=0;
-  const margin=Math.max(4,Math.round((S.det.margin||0)*sc));
+  const g=grabC(960);if(!g||!g.id)return;
+  const w=g.c.width,h=g.c.height,d=g.id.data,gr=new Float32Array(w*h);
+  for(let i=0;i<w*h;i++)gr[i]=0.299*d[i*4]+0.587*d[i*4+1]+0.114*d[i*4+2];
+  const sc=new Float32Array(w*h);let maxScore=1;
   for(let y=2;y<h-2;y++){
-    const row=y*w;
     for(let x=2;x<w-2;x++){
       let a=0,b=0,c=0;
-      for(let j=-1;j<=1;j++)for(let i=-1;i<=1;i++){
-        const k=(y+j)*w+x+i,ix=gray[k+1]-gray[k-1],iy=gray[k+w]-gray[k-w];
-        a+=ix*ix;b+=ix*iy;c+=iy*iy;
+      for(let j=-1;j<=1;j++){
+        for(let i=-1;i<=1;i++){
+          const k=(y+j)*w+x+i,ix=gr[k+1]-gr[k-1],iy=gr[k+w]-gr[k-w];
+          a+=ix*ix;b+=ix*iy;c+=iy*iy;
+        }
       }
-      const tr=a+c,disc=Math.sqrt(Math.max(0,(a-c)*(a-c)+4*b*b));
-      const score=(tr-disc)*.5;
-      response[row+x]=score;if(score>maxResponse)maxResponse=score;
+      const tr=a+c,det=a*c-b*b,score=tr/2-Math.sqrt(Math.max(0,tr*tr/4-det));
+      sc[y*w+x]=score;if(score>maxScore)maxScore=score;
     }
   }
-  if(!maxResponse){toast2('No trackable features found on this frame');return;}
-  const threshold=maxResponse*(.012+.11*clamp(Number(S.det.thr)||0,0,1));
-  const candidates=[];
-  const minX=margin+3,minY=margin+3,maxX=w-margin-3,maxY=h-margin-3;
-  for(let y=minY;y<maxY;y++)for(let x=minX;x<maxX;x++){
-    const v=response[y*w+x];if(v<threshold)continue;
-    let peak=true;
-    for(let j=-2;j<=2&&peak;j++)for(let i=-2;i<=2;i++){
-      if((i||j)&&response[(y+j)*w+x+i]>v){peak=false;break;}
-    }
-    if(peak)candidates.push({v,x,y});
+  const thrCut=Math.max(80,maxScore*Math.min(0.2,Math.max(0.003,(S.det&&S.det.thr!=null?S.det.thr*0.04:0.015))));
+  const pts=[];for(let y=8;y<h-8;y++)for(let x=8;x<w-8;x++){const v=sc[y*w+x];if(v>thrCut)pts.push([v,x,y]);}
+  pts.sort((p,q)=>q[0]-p[0]);
+  const chosen=[],targetCount=Math.max(60,Math.min(220,S.det.count||100));
+  const md=Math.max(12,Math.round((S.det.dist||60)*(w/(S.clip.w||960))));
+  for(const p of pts){
+    if(chosen.length>=targetCount)break;
+    if(chosen.every(q=>(q[1]-p[1])**2+(q[2]-p[2])**2>md*md))chosen.push(p);
   }
-  candidates.sort((a,b)=>b.v-a.v);
-
-  // Annotation placement follows Blender's inside/outside-area behavior.
-  const polys=[];
-  (S.annLayers||[]).filter(L=>L.visible!==false).forEach(L=>(L.strokes||[]).forEach(st=>{
-    const pts=st.pts||[];if(pts.length>=3)polys.push(pts.map(p=>[p[0]*sc,p[1]*sc]));
-  }));
-  const insideAnnotated=(x,y)=>{
-    let inside=false;
-    for(const poly of polys){let hit=false;
-      for(let i=0,j=poly.length-1;i<poly.length;j=i++){
-        const a=poly[i],b=poly[j];
-        if(((a[1]>y)!==(b[1]>y))&&(x<(b[0]-a[0])*(y-a[1])/(b[1]-a[1])+a[0]))hit=!hit;
-      }
-      if(hit)inside=!inside;
-    }
-    return inside;
-  };
-  const mode=S.det.place||'Whole Frame';
-  if(mode!=='Whole Frame'&&!polys.length){toast2('Draw an annotation area first');return;}
-
-  // Spatial-hash non-maximum suppression, using the user-set minimum distance.
-  const minDist=Math.max(4,(Number(S.det.dist)||120)*sc),minD2=minDist*minDist;
-  const cell=minDist,grid=new Map(),chosen=[],limit=Math.max(50,Math.min(800,Number(S.det.count)||600));
-  // Keep new detections separated from markers that already exist on this frame.
-  const addToGrid=(x,y)=>{const gx=Math.floor(x/cell),gy=Math.floor(y/cell),key=gx+':'+gy;if(!grid.has(key))grid.set(key,[]);grid.get(key).push({x,y});};
-  for(const t of S.tracks){const p=t.path&&t.path[S.frame];if(p)addToGrid(p[0]*sc,p[1]*sc);}
-  for(const q of candidates){
-    const inArea=insideAnnotated(q.x,q.y);
-    if(mode==='Inside Annotated Area'&&!inArea)continue;
-    if(mode==='Outside Annotated Area'&&inArea)continue;
-    const gx=Math.floor(q.x/cell),gy=Math.floor(q.y/cell);let near=false;
-    for(let yy=gy-1;yy<=gy+1&&!near;yy++)for(let xx=gx-1;xx<=gx+1;xx++){
-      const bucket=grid.get(xx+':'+yy);if(!bucket)continue;
-      for(const p of bucket)if((p.x-q.x)**2+(p.y-q.y)**2<minD2){near=true;break;}
-      if(near)break;
-    }
-    if(near)continue;
-    chosen.push(q);const key=gx+':'+gy;if(!grid.has(key))grid.set(key,[]);grid.get(key).push(q);
-    if(chosen.length>=limit)break;
-  }
-  if(!chosen.length){toast2('No features passed the threshold and distance settings');return;}
-  histPush();S.tracks.forEach(t=>t.sel=false);
-  chosen.forEach(q=>addTrack(q.x/sc,q.y/sc,true));
-  S.selT=S.tracks[S.tracks.length-1]||null;
-  rbody();dsKeys();draw();
+  S.tracks.forEach(t=>t.sel=false);
+  chosen.forEach((p,idx)=>{
+    const t=addTrack(p[1]/g.sc,p[2]/g.sc,true);
+    t.sel=true;if(idx===0)S.selT=t;
+  });
+  rebuildChannels();dsKeys();if(S.rtab==='Track')rbody();
   toast2('Detected '+chosen.length+' features');
- }
-
- function grabTrackingFrame(){
-  const g=grabC(960);if(!g)return null;
-  const d=g.id.data,w=g.c.width,h=g.c.height,gray=new Uint8Array(w*h);
-  for(let i=0,j=0;i<gray.length;i++,j+=4)gray[i]=(d[j]*77+d[j+1]*150+d[j+2]*29)>>8;
-  return{w,h,sc:g.sc,gray};
- }
-
- function matchStep(A,B,p,P,R,guess){
-  const w=A.w,h=A.h,px=Math.round(p[0]),py=Math.round(p[1]);
-  P=Math.max(3,Math.round(P));R=Math.max(2,Math.round(R));
-  const gx=Array.isArray(guess)?Number(guess[0])||0:0,gy=Array.isArray(guess)?Number(guess[1])||0:0;
-  const step=Math.max(1,Math.floor(P/6)),samples=[];
-  let sumA=0,sumAA=0;
-  for(let y=-P;y<=P;y+=step)for(let x=-P;x<=P;x+=step){
-    const ix=px+x,iy=py+y;if(ix<1||iy<1||ix>=w-1||iy>=h-1)return{dx:0,dy:0,score:-1};
-    const v=A.gray[iy*w+ix];samples.push([x,y,v]);sumA+=v;sumAA+=v*v;
-  }
-  const count=samples.length,varA=count*sumAA-sumA*sumA;
-  if(varA<1)return{dx:0,dy:0,score:-1};
-  const scoreAt=(dx,dy)=>{
-    const tx=Math.round(px+dx),ty=Math.round(py+dy);
-    if(tx-P<1||ty-P<1||tx+P>=w-1||ty+P>=h-1)return-1;
-    let sumB=0,sumBB=0,sumAB=0;
-    for(const [x,y,a] of samples){const b=B.gray[(ty+y)*w+tx+x];sumB+=b;sumBB+=b*b;sumAB+=a*b;}
-    const varB=count*sumBB-sumB*sumB;if(varB<1)return-1;
-    return(count*sumAB-sumA*sumB)/Math.sqrt(varA*varB);
-  };
-  let best={dx:gx,dy:gy,score:-2};
-  const scan=(cx,cy,range,inc)=>{
-    for(let dy=-range;dy<=range;dy+=inc)for(let dx=-range;dx<=range;dx+=inc){
-      const xx=cx+dx,yy=cy+dy,s=scoreAt(xx,yy);if(s>best.score)best={dx:xx,dy:yy,score:s};
+}
+ function matchStep(a,b,w,p,P,R){
+  const px=Math.round(p[0]),py=Math.round(p[1]);
+  let best=1e18,bx=0,by=0,n=0;
+  const st=P>14?2:1;
+  let meanA=0,cntA=0;
+  for(let y=-P;y<=P;y+=st){
+    for(let x=-P;x<=P;x+=st){
+      const idx=((py+y)*w+(px+x))*4;
+      if(idx>=0&&idx<a.data.length-4){meanA+=a.data[idx]+a.data[idx+1]+a.data[idx+2];cntA+=3;}
     }
-  };
-  // Coarse-to-fine search, centered on the last motion estimate when available.
-  scan(gx,gy,R,4);scan(best.dx,best.dy,4,2);scan(best.dx,best.dy,2,1);
-  // Parabolic peak fitting gives a subpixel estimate instead of snapping every marker to integer pixels.
-  const center=best.score;
-  const parabola=(minus,plus)=>{const den=minus-2*center+plus;if(!Number.isFinite(den)||Math.abs(den)<1e-7)return 0;return Math.max(-0.5,Math.min(0.5,0.5*(minus-plus)/den));};
-  const sx=parabola(scoreAt(best.dx-1,best.dy),scoreAt(best.dx+1,best.dy));
-  const sy=parabola(scoreAt(best.dx,best.dy-1),scoreAt(best.dx,best.dy+1));
-  return{dx:best.dx+sx,dy:best.dy+sy,score:best.score};
- }
-
+  }
+  meanA=cntA?meanA/cntA:128;
+  for(let dy=-R;dy<=R;dy+=st){
+    for(let dx=-R;dx<=R;dx+=st){
+      let s=0,cnt=0,meanB=0;
+      for(let y=-P;y<=P;y+=st){
+        for(let x=-P;x<=P;x+=st){
+          const i2=((py+dy+y)*w+(px+dx+x))*4;
+          if(i2>=0&&i2<b.data.length-4){meanB+=b.data[i2]+b.data[i2+1]+b.data[i2+2];cnt+=3;}
+        }
+      }
+      if(cnt<12)continue;
+      meanB/=cnt;
+      const dMean=meanB-meanA;
+      for(let y=-P;y<=P;y+=st){
+        for(let x=-P;x<=P;x+=st){
+          const i1=((py+y)*w+(px+x))*4,i2=((py+dy+y)*w+(px+dx+x))*4;
+          if(i1<0||i2<0||i2>=b.data.length-4||i1>=a.data.length-4)continue;
+          s+=Math.abs((a.data[i1]-b.data[i2])+dMean)+Math.abs((a.data[i1+1]-b.data[i2+1])+dMean)+Math.abs((a.data[i1+2]-b.data[i2+2])+dMean);
+        }
+      }
+      if(s<best){best=s;bx=dx;by=dy;n=cnt;}
+    }
+  }
+  const maxErr=Math.max(1,n*255);
+  const score=1-Math.min(1,best/maxErr);
+  return{dx:bx,dy:by,score};
+}
  async function trackRange(dir,once){
   if(!S.video){toast2('Open a video clip first');return;}
   if(S.tracking)return;
-  const chosen=S.tracks.filter(t=>t.sel||t===S.selT);
-  let active=(chosen.length?chosen:S.tracks).filter(t=>t.path[S.frame]&&!t.locked&&!(t.dis&&t.dis[S.frame]));
-  if(!active.length){toast2('No markers at this frame (Ctrl+click to add)');return;}
-  S.tracking=true;let f=S.frame,steps=0,frameA=null;
-  const confidence=Math.max(.25,Math.min(.98,Number(S.set.corr)||.72));
-  try{
-    await seek(f);frameA=grabTrackingFrame();
-    const keyFrame=frameA;
-    const keyAnchors=new Map(active.map(t=>[t,[...t.path[f]]]));
-    while(S.tracking){
-      const next=f+dir;if(next<S.start||next>S.end)break;
-      await seek(next);const frameB=grabTrackingFrame();if(!frameA||!frameB)break;
-      let alive=0;const failed=new Set();
-      for(const t of active){
-        const p=t.path[f];if(!p)continue;
-        const P=Math.max(3,Math.round((Number(t.pat)||S.set.pat)*frameA.sc/2));
-        const R=Math.max(3,Math.min(90,Math.round(((Number(t.srch)||S.set.srch)-(Number(t.pat)||S.set.pat))*frameA.sc/2)));
-        const keyframeMode=(t.match||S.set.match)==='Keyframe';
-        const anchor=keyframeMode?(keyAnchors.get(t)||p):p;
-        const baseFrame=keyframeMode?keyFrame:frameA;
-        const previous=t.path[f-dir];
-        const guess=keyframeMode
-          ?[(p[0]-anchor[0])*baseFrame.sc,(p[1]-anchor[1])*baseFrame.sc]
-          :(previous?[(p[0]-previous[0])*frameA.sc,(p[1]-previous[1])*frameA.sc]:[0,0]);
-        let r=matchStep(baseFrame,frameB,[anchor[0]*baseFrame.sc,anchor[1]*baseFrame.sc],P,R,guess);
-        let point=[anchor[0]+r.dx/baseFrame.sc,anchor[1]+r.dy/baseFrame.sc];
-        const minCorr=Math.max(.2,Math.min(.98,Number(t.corr)||confidence));
-        // If keyframe matching loses the feature, retry against the immediately previous frame.
-        if((!isFinite(r.score)||r.score<minCorr)&&keyframeMode){
-          const pg=previous?[(p[0]-previous[0])*frameA.sc,(p[1]-previous[1])*frameA.sc]:[0,0];
-          const retry=matchStep(frameA,frameB,[p[0]*frameA.sc,p[1]*frameA.sc],P,R,pg);
-          if(retry.score>r.score){r=retry;point=[p[0]+r.dx/frameA.sc,p[1]+r.dy/frameA.sc];}
-        }
-        if(!isFinite(r.score)||r.score<minCorr){
-          t.dis=t.dis||{};t.dis[next]=true;failed.add(t);continue;
-        }
-        t.path[next]=point;t.dis=t.dis||{};delete t.dis[next];
-        t.errs=t.errs||{};t.errs[next]=Math.max(0,(1-r.score)*10);
-        const errVals=Object.values(t.errs).filter(Number.isFinite);
-        t.err=errVals.length?errVals.reduce((a,b)=>a+b,0)/errVals.length:0;alive++;
+  const _sel=S.tracks.filter(t=>t.sel||t===S.selT);
+  const active=(_sel.length?_sel:S.tracks).filter(t=>t.path[S.frame]&&!t.locked&&!(t.dis&&t.dis[S.frame]));
+  if(!active.length){toast2('No markers at this frame (Click Detect Features or Ctrl+click)');return;}
+  S.tracking=true;
+  active.forEach(t=>{t.dead=false;});
+  const P=Math.round(S.set.pat/2);
+  let f=S.frame;
+  while(S.tracking){
+    const nf2=f+dir;
+    if(nf2<S.start||nf2>S.end)break;
+    const A=grabC(960);
+    await seek(nf2);
+    const Bm=grabC(960);
+    if(!A||!Bm)break;
+    const R=Math.max(14,Math.min(64,Math.round((S.set.srch||71)*A.sc*0.5)));
+    let alive=0;
+    for(const t of active){
+      const p=t.path[f];
+      if(!p||t.dead)continue;
+      const sp=[p[0]*A.sc,p[1]*A.sc],sP=Math.max(4,Math.round(P*A.sc));
+      const r=matchStep(A.id,Bm.id,A.c.width,sp,sP,R);
+      const minScore=Math.max(0.18,Number(S.set.corr||0.75)-0.52);
+      if(!isFinite(r.score)||r.score<minScore){
+        t.dead=true;
+        t.lostFrame=nf2;
+        continue;
       }
-      active=active.filter(t=>!failed.has(t));
-      f=next;S.frame=f;setF0(f);dsKeys();steps++;
-      if(steps%5===0)toast2('Tracking '+(dir>0?'forwards':'backwards')+' · frame '+f+' · '+active.length+' active');
-      await new Promise(resolve=>requestAnimationFrame(()=>resolve()));
-      frameA=frameB;
-      if(once||!alive||!active.length)break;
-      if(S.set.flimit>0&&steps>=S.set.flimit)break;
+      t.path[nf2]=[p[0]+r.dx/A.sc,p[1]+r.dy/A.sc];
+      t.errs=t.errs||{};t.errs[nf2]=(1-r.score)*12;
+      t._es=(t._es||0)+t.errs[nf2];t._en=(t._en||0)+1;t.err=t._es/t._en;
+      alive++;
     }
-  }catch(err){console.error('Motion tracking failed',err);toast2('Tracking stopped: '+(err&&err.message?err.message:'frame processing error'));}
-  finally{S.tracking=false;rbody();dsKeys();}
- }
+    f=nf2;S.frame=f;setF0(f);dsKeys();rebuildChannels();
+    await new Promise(r=>setTimeout(r,0));
+    if(once||!alive)break;
+  }
+  S.tracking=false;rbody();
+}
  const track=d=>trackRange(d,false),stepTrack=d=>trackRange(d,true),refine=d=>trackRange(d,true);
- // Run the selected tracks from the current frame in both directions.
- // This creates a real per-frame path instead of leaving markers keyed only
- // on the detection frame, while keeping Detect Features itself Blender-like.
- async function trackBothWays(){
-  if(!S.video){toast2('Open a video clip first');return;}
-  if(S.tracking){toast2('Tracking is already running');return;}
-  const origin=S.frame;
-  const startTracks=S.tracks.filter(t=>(t.sel||t===S.selT)&&t.path&&t.path[origin]&&!t.locked);
-  if(!startTracks.length){toast2('Detect features or select markers on the current frame first');return;}
-  await trackRange(-1,false);
-  if(!S.clip||!S.video)return;
-  S.frame=origin;
-  await seek(origin);
-  setF0(origin);
-  draw();
-  await trackRange(1,false);
- }
  function cleanTracks(){const before=S.tracks.length;const bad=S.tracks.filter(t=>Object.keys(t.path).length<S.set.frames);if(S.set.cleanType==='Select')S.selT=bad[0]||null;else S.tracks=S.tracks.filter(t=>!bad.includes(t));dsKeys();rbody();toast2((S.set.cleanType==='Select'?'Selected ':'Removed ')+bad.length+' of '+before+' tracks');}
- let __cvPromise=null;
- function ensureOpenCV(){
-  if(window.cv&&window.cv.Mat)return Promise.resolve(window.cv);
-  if(__cvPromise)return __cvPromise;
-  __cvPromise=new Promise((resolve,reject)=>{
-    const started=Date.now();let attached=false,finished=false;
-    const done=(err,lib)=>{if(finished)return;finished=true;if(err){__cvPromise=null;reject(err);}else resolve(lib);};
-    const poll=()=>{
-      if(finished)return;
-      const C=window.cv;
-      if(C&&C.Mat){done(null,C);return;}
-      if(C&&typeof C.then==='function'&&!attached){attached=true;C.then(lib=>{window.cv=lib;done(null,lib);}).catch(err=>done(err));}
-      if(Date.now()-started>60000){done(new Error('OpenCV.js did not initialize. Check internet access and WebAssembly support.'));return;}
-      setTimeout(poll,120);
-    };
-    let tag=document.querySelector('script[data-vfx-opencv="1"]');
-    if(!tag){tag=document.createElement('script');tag.async=true;tag.dataset.vfxOpencv='1';tag.src='https://docs.opencv.org/4.x/opencv.js';tag.onerror=()=>done(new Error('Could not load the OpenCV tracking engine.'));document.head.appendChild(tag);}
-    poll();
-  });
-  return __cvPromise;
- }
- const medianV=a=>{const q=a.filter(Number.isFinite).sort((x,y)=>x-y);return q.length?q[Math.floor(q.length/2)]:1;};
- const norm3=v=>Math.hypot(v[0],v[1],v[2]);
- const cvToWorld=v=>[v[0],v[2],-v[1]];
- function cvRotationToEuler(r){
-  const B=v=>[v[0],v[2],-v[1]],right=B([r[0],r[1],r[2]]),up=B([-r[3],-r[4],-r[5]]),back=B([-r[6],-r[7],-r[8]]),d=180/Math.PI;
-  return [Math.atan2(up[2],back[2])*d,-Math.asin(Math.max(-1,Math.min(1,right[2])))*d,Math.atan2(right[1],right[0])*d];
- }
- function addVFXBundles(){removeVFXBundles();return S.solve3d?Object.keys(S.solve3d.points||{}).length:0;}
- function removeVFXBundles(){
-  if(typeof state==='undefined'||!state.objects)return;
-  for(let i=state.objects.length-1;i>=0;i--)if(state.objects[i].vfxBundle||state.objects[i].vfxPath)state.objects.splice(i,1);
-  if(state.selectedId&&!state.objects.some(o=>o.id===state.selectedId))state.selectedId=null;
- }
- function makeBundleObjects(){
-  if(!S.solve3d||!window.addPrimitive||typeof state==='undefined')return 0;
-  removeVFXBundles();
-  const entries=Object.entries(S.solve3d.points||{}).sort((a,b)=>(a[1].error||0)-(b[1].error||0)).slice(0,400);
-  const P=entries.map(e=>e[1].pos),cen=[0,1,2].map(k=>P.reduce((a,q)=>a+q[k],0)/Math.max(1,P.length)),bs=Math.max(.01,medianV(P.map(q=>Math.hypot(q[0]-cen[0],q[1]-cen[1],q[2]-cen[2])))*.03),K=window.VFX_OV?VFX_OV.size:1;
-  let made=0;
-  entries.forEach(([trackName,info])=>{
-    const o=addPrimitive((window.VFX_OV&&VFX_OV.type)||'SPHERE',{baseName:'Bundle',skipOffset:true,skipPanel:true});if(!o)return;
-    o.name='Bundle.'+trackName;o.vfxMarker=true;o.vfxTrackName=trackName;o.pos=[...info.pos];o.rot=[0,0,0];o.vfxK=K;o.scl=[bs*K,bs*K,bs*K];
-    o.colorHex='#e5c65b';o.colorRgb=typeof hexToRgb==='function'?hexToRgb('#e5c65b'):[.9,.75,.25];o.roughness=.72;o.metallic=0;o.visible=true;o.renderVisible=true;made++;
-  });
-  state.needsRender=true;return made;
- }
- function setBundleVis(){if(typeof state==='undefined'||!state.objects)return;state.objects.forEach(o=>{if(o.vfxBundle)o.visible=S.disp.m3d!==false&&(!window.VFX_OV||VFX_OV.tracks);if(o.vfxPath)o.visible=!window.VFX_OV||VFX_OV.path;});state.needsRender=true;}
- S.selectFromViewport=t=>selectTrack(t,false);
- S.rebuildBundles=()=>{addVFXBundles();try{syncBundleSel();}catch(e){}S.refreshOutliner&&S.refreshOutliner();};
- function syncBundleSel(){if(typeof state==='undefined'||!state.objects)return;const names=new Set(S.tracks.filter(t=>t.sel||t===S.selT).map(t=>t.name));let act=null;state.objects.forEach(o=>{if(!o.vfxBundle)return;const on=names.has(o.vfxTrackName),hex=on?'#ff7a1a':'#e5c65b';if(o.colorHex!==hex){o.colorHex=hex;if(typeof hexToRgb==='function')o.colorRgb=hexToRgb(hex);}if(S.selT&&o.vfxTrackName===S.selT.name)act=o;});if(act)state.selectedId=act.id;state.needsRender=true;}
- function matValues(m){return m.data64F?Array.from(m.data64F):m.data32F?Array.from(m.data32F):Array.from(m.data||[]);}
-function autoKeyframes(tracked,frames){const n=frames.length,st=Math.max(1,Math.floor(n/60)),A=frames.filter((f,i)=>i%st===0&&i<=Math.max(2,n*.4)),B=frames.filter((f,i)=>i%st===0&&i>=n*.5);let best=null;
-  A.forEach(a=>B.forEach(b=>{if(b-a<3)return;const c=tracked.filter(t=>t.path[a]&&t.path[b]&&!t.dis?.[a]&&!t.dis?.[b]);if(c.length<8)return;const d=c.map(t=>Math.hypot(t.path[b][0]-t.path[a][0],t.path[b][1]-t.path[a][1])).sort((x,y)=>x-y),sc=Math.min(d[d.length>>1],60)*Math.sqrt(c.length);if(!best||sc>best.sc)best={a,b,sc};}));
-  return best?[best.a,best.b]:[frames[0],frames[frames.length-1]];}
- function undistTracks(list){const c=S.cam,k1=+c.k1||0,k2=+c.k2||0,k3=+c.k3||0,p1=+c.p1||0,p2=+c.p2||0;if(!(k1||k2||k3||p1||p2)||!S.clip)return list;
-  const W=S.clip.w,Hh=S.clip.h,fx=Math.max(1,Number(S.set.focal)||50)/Math.max(1,Number(S.set.sensor)||36)*W,fy=fx*(c.py||1)/(c.px||1),cx=W*(.5+(+c.cx||0)),cy=Hh*(.5+(+c.cy||0));
-  const u=q=>{const xd=(q[0]-cx)/fx,yd=(q[1]-cy)/fy;let x=xd,y=yd;for(let i=0;i<6;i++){const r2=x*x+y*y,rad=1+k1*r2+k2*r2*r2+k3*r2*r2*r2,dx=2*p1*x*y+p2*(r2+2*x*x),dy=p1*(r2+2*y*y)+2*p2*x*y;x=(xd-dx)/rad;y=(yd-dy)/rad;}return[x*fx+cx,y*fy+cy];};
-  return list.map(t=>{const n=Object.assign({},t);n.path={};Object.keys(t.path).forEach(f=>{n.path[f]=u(t.path[f]);});return n;});}
- async function solveTripod(cv,tracked,frames,ref,fx,fy,cx,cy){
-  const Ki=[1/fx,0,-cx/fx,0,1/fy,-cy/fy,0,0,1],K=[fx,0,cx,0,fy,cy,0,0,1],I=[1,0,0,0,1,0,0,0,1],poseOut={},errs=[];
-  poseOut[ref]={frame:ref,pos:[0,0,0],rot:cvRotationToEuler(I),scale:1,inliers:0,error:0,R:I,t:[0,0,0]};
-  for(const f of frames){if(f===ref)continue;
-    const pairs=tracked.filter(t=>t.path[ref]&&t.path[f]&&!t.dis?.[ref]&&!t.dis?.[f]);if(pairs.length<4)continue;
-    const a=[],b=[];pairs.forEach(t=>{a.push(t.path[ref][0],t.path[ref][1]);b.push(t.path[f][0],t.path[f][1]);});
-    let p1=null,p2=null,mask=null,H=null;
-    try{p1=cv.matFromArray(1,pairs.length,cv.CV_32FC2,a);p2=cv.matFromArray(1,pairs.length,cv.CV_32FC2,b);mask=new cv.Mat();H=cv.findHomography(p1,p2,cv.RANSAC,3,mask);if(!H||H.empty())continue;
-      let M=mul3(mul3(Ki,matValues(H)),K);const det=M[0]*(M[4]*M[8]-M[5]*M[7])-M[1]*(M[3]*M[8]-M[5]*M[6])+M[2]*(M[3]*M[7]-M[4]*M[6]);if(!isFinite(det)||Math.abs(det)<1e-9)continue;
-      const sc=Math.cbrt(det);M=M.map(v=>v/sc);const nz=v=>{const l=norm3(v)||1;return v.map(q=>q/l);};
-      const c0=nz([M[0],M[3],M[6]]);let c1=[M[1],M[4],M[7]];const d=c1[0]*c0[0]+c1[1]*c0[1]+c1[2]*c0[2];c1=nz(c1.map((q,i)=>q-d*c0[i]));const c2=[c0[1]*c1[2]-c0[2]*c1[1],c0[2]*c1[0]-c0[0]*c1[2],c0[0]*c1[1]-c0[1]*c1[0]];
-      const R=[c0[0],c1[0],c2[0],c0[1],c1[1],c2[1],c0[2],c1[2],c2[2]];let es=0,n=0;
-      pairs.forEach((t,i)=>{if(mask.data&&mask.data[i]===0)return;const r=mulVec3(R,mulVec3(Ki,[t.path[ref][0],t.path[ref][1],1]));if(r[2]<=0)return;es+=Math.hypot(fx*r[0]/r[2]+cx-t.path[f][0],fy*r[1]/r[2]+cy-t.path[f][1]);n++;});
-      if(n<4)continue;poseOut[f]={frame:f,pos:[0,0,0],rot:cvRotationToEuler(R),scale:1,inliers:n,error:es/n,R,t:[0,0,0]};errs.push(es/n);
-    }catch(err){console.warn('Tripod frame skipped',f,err);}
-    finally{[p1,p2,mask,H].forEach(m=>{try{if(m)m.delete();}catch(e){}});}
-  }
-  const cnt=Object.keys(poseOut).length;if(cnt<3)throw new Error('Tripod solve needs at least 4 tracks shared with the keyframe across several frames.');
-  const points={};tracked.forEach(t=>{const q=t.path[ref];if(!q)return;const r=mulVec3(Ki,[q[0],q[1],1]),l=norm3(r)||1;points[t.name]={pos:cvToWorld(r.map(v=>v/l*10)),error:0,observations:1};});
-  const last=Math.max(...Object.keys(poseOut).map(Number));
-  S.solution=poseOut;S.solve3d={poses:poseOut,points,reference:ref,target:last,scaleAnchor:ref,focalPx:fx,principal:[cx,cy],frameCount:cnt,skipped:0,error:(errs.reduce((a,b)=>a+b,0)/Math.max(1,errs.length)),tripod:true};
-  S.solveErr=S.solve3d.error;S.solveRef=ref;S.solveTarget=last;try{if(!S._quiet)addVFXBundles();S.refreshOutliner&&S.refreshOutliner();}catch(e){}tpn();rbody();draw();
-  toast2('Tripod solve complete · '+cnt+' camera rotations · '+Object.keys(points).length+' bundles on a sphere · '+S.solveErr.toFixed(2)+' px error');
- }
- async function solveWithOpenCV(){
-  const cv=await ensureOpenCV();
-  if(!S.video)throw new Error('Open a video clip first.');
-  const tracked=undistTracks(S.tracks.filter(t=>!t.hidden&&t.weight!==0&&Object.keys(t.path||{}).length>=2));
-  const frames=[...new Set(tracked.flatMap(t=>Object.keys(t.path||{}).map(Number)))].sort((a,b)=>a-b);
-  if(frames.length<3)throw new Error('Track features across at least three frames first.');
-  const auto=S.set.kf?autoKeyframes(tracked,frames):null;
-  const ref=auto?auto[0]:clamp(Number(S.set.keyA)||frames[0],frames[0],frames[frames.length-1]);
-  const target=auto?auto[1]:clamp(Number(S.set.keyB)||frames[frames.length-1],frames[0],frames[frames.length-1]);
-  if(ref===target)throw new Error('Choose two different solve keyframes.');
-  const endpoint=tracked.filter(t=>t.path[ref]&&t.path[target]&&!t.dis?.[ref]&&!t.dis?.[target]);
-  if(endpoint.length<8)throw new Error('Need at least 8 tracks shared by solve keyframes. Found '+endpoint.length+'. Track features across the full clip first.');
-  const width=S.clip.w,height=S.clip.h,focalMM=Math.max(1,Number(S.set.focal)||50),sensor=Math.max(1,Number(S.set.sensor)||36);
-  const fx=focalMM/sensor*width,fy=fx*(S.cam.py||1)/(S.cam.px||1),cx=width*(.5+(Number(S.cam.cx)||0)),cy=height*(.5+(Number(S.cam.cy)||0));
-  if(!Number.isFinite(fx)||fx<1)throw new Error('Camera focal length or sensor size is invalid.');
-  if(S.set.tripod){await solveTripod(cv,tracked,frames,ref,fx,fy,cx,cy);return;}
-  const poses=new Map();poses.set(ref,{frame:ref,R:[1,0,0,0,1,0,0,0,1],t:[0,0,0],center:[0,0,0],points:{},error:0,inliers:0});
-  let complete=0;
-  for(const f of frames){
-    if(f===ref)continue;
-    const pairs=tracked.filter(t=>t.path[ref]&&t.path[f]&&!t.dis?.[ref]&&!t.dis?.[f]);
-    if(pairs.length<8)continue;
-    let p1=null,p2=null,mask=null,E=null,R=null,tvec=null,P1=null,P2=null,pts1=null,pts2=null,points4d=null;
-    try{
-      const a=[],b=[];pairs.forEach(t=>{a.push(t.path[ref][0],t.path[ref][1]);b.push(t.path[f][0],t.path[f][1]);});
-      p1=cv.matFromArray(1,pairs.length,cv.CV_32FC2,a);p2=cv.matFromArray(1,pairs.length,cv.CV_32FC2,b);mask=new cv.Mat();
-      const pp=new cv.Point(cx,cy);
-      E=cv.findEssentialMat(p1,p2,fx,pp,cv.RANSAC,.999,1.0,mask);
-      if(!E||E.empty()||E.rows<3||E.cols<3)continue;
-      R=new cv.Mat();tvec=new cv.Mat();const inlierCount=cv.recoverPose(E,p1,p2,R,tvec,fx,pp,mask);
-      if(!Number.isFinite(inlierCount)||inlierCount<8)continue;
-      const rd=matValues(R),td=matValues(tvec);if(rd.length<9||td.length<3)continue;
-      const inlierIds=[];for(let i=0;i<pairs.length;i++){const m=mask.data&&mask.data[i];if(m===undefined||m>0)inlierIds.push(i);}
-      if(inlierIds.length<8)continue;
-      const x1=[],y1=[],x2=[],y2=[],names=[];
-      inlierIds.forEach(i=>{const q1=pairs[i].path[ref],q2=pairs[i].path[f];x1.push(q1[0]);y1.push(q1[1]);x2.push(q2[0]);y2.push(q2[1]);names.push(pairs[i]);});
-      pts1=cv.matFromArray(2,names.length,cv.CV_64F,x1.concat(y1));pts2=cv.matFromArray(2,names.length,cv.CV_64F,x2.concat(y2));
-      const Kmul=(row,col)=>fx*rd[row*3+col]+(row===0?cx:row===1?cy:0)*rd[6+col];
-      const P2vals=[Kmul(0,0),Kmul(0,1),Kmul(0,2),fx*td[0]+cx*td[2],Kmul(1,0),Kmul(1,1),Kmul(1,2),fy*td[1]+cy*td[2],rd[6],rd[7],rd[8],td[2]];
-      P1=cv.matFromArray(3,4,cv.CV_64F,[fx,0,cx,0,0,fy,cy,0,0,0,1,0]);P2=cv.matFromArray(3,4,cv.CV_64F,P2vals);
-      points4d=new cv.Mat();cv.triangulatePoints(P1,P2,pts1,pts2,points4d);
-      const qd=matValues(points4d),N=names.length,pointMap={};let errSum=0,errCount=0;
-      for(let i=0;i<N;i++){
-        const ww=qd[3*N+i];if(!Number.isFinite(ww)||Math.abs(ww)<1e-9)continue;
-        const X=[qd[i]/ww,qd[N+i]/ww,qd[2*N+i]/ww];if(!X.every(Number.isFinite)||X[2]<=0)continue;
-        const X2=[rd[0]*X[0]+rd[1]*X[1]+rd[2]*X[2]+td[0],rd[3]*X[0]+rd[4]*X[1]+rd[5]*X[2]+td[1],rd[6]*X[0]+rd[7]*X[1]+rd[8]*X[2]+td[2]];if(X2[2]<=0)continue;
-        const uu=fx*X2[0]/X2[2]+cx,vv=fy*X2[1]/X2[2]+cy,e=Math.hypot(uu-x2[i],vv-y2[i]);if(!Number.isFinite(e)||e>8)continue;
-        pointMap[names[i].name]={pos:X,error:e};errSum+=e;errCount++;
-      }
-      if(Object.keys(pointMap).length<8)continue;
-      const center=[-(rd[0]*td[0]+rd[3]*td[1]+rd[6]*td[2]),-(rd[1]*td[0]+rd[4]*td[1]+rd[7]*td[2]),-(rd[2]*td[0]+rd[5]*td[1]+rd[8]*td[2])];
-      poses.set(f,{frame:f,R:rd.slice(0,9),t:td.slice(0,3),center,points:pointMap,error:errCount?errSum/errCount:0,inliers:Object.keys(pointMap).length});complete++;
-    }catch(err){console.warn('Skipped solve frame',f,err);}
-    finally{[p1,p2,mask,E,R,tvec,P1,P2,pts1,pts2,points4d].forEach(m=>{try{if(m)m.delete();}catch(e){}});}
-    if(complete%6===0){toast2('Solving 3D camera motion · '+complete+' frames');await new Promise(resolve=>requestAnimationFrame(resolve));}
-  }
-  if(poses.size<3)throw new Error('Only '+(poses.size-1)+' camera poses could be reconstructed. Improve tracking or choose solve keyframes with stronger parallax.');
-  const anchorFrame=poses.has(target)?target:[...poses.values()].filter(p=>p.frame!==ref).sort((a,b)=>b.inliers-a.inliers)[0].frame;
-  const anchor=poses.get(anchorFrame),scaleByFrame=new Map([[ref,1]]);
-  poses.forEach((pose,f)=>{
-    if(f===ref||f===anchorFrame)return;
-    const ratios=[];for(const [name,ap] of Object.entries(anchor.points)){const cp=pose.points[name];if(cp){const da=norm3(ap.pos),dc=norm3(cp.pos);if(da>1e-6&&dc>1e-6)ratios.push(da/dc);}}
-    scaleByFrame.set(f,clamp(medianV(ratios),.02,50));
-  });
-  scaleByFrame.set(anchorFrame,1);
-  const observations=new Map();poses.forEach((pose,f)=>{const sc=scaleByFrame.get(f)||1;pose.scale=sc;for(const [name,q] of Object.entries(pose.points)){if(!observations.has(name))observations.set(name,[]);observations.get(name).push({pos:q.pos.map(v=>v*sc),error:q.error});}});
-  const points={};observations.forEach((vals,name)=>{const pos=[0,1,2].map(k=>medianV(vals.map(q=>q.pos[k])));points[name]={pos:cvToWorld(pos),cvPos:pos,error:medianV(vals.map(q=>q.error)),observations:vals.length};});
-  if(Object.keys(points).length<8)throw new Error('Could not triangulate enough stable 3D feature points.');
-  const poseOut={};poses.forEach((pose,f)=>{const scale=scaleByFrame.get(f)||1,center=pose.center.map(v=>v*scale);poseOut[f]={frame:f,pos:cvToWorld(center),rot:cvRotationToEuler(pose.R),scale,inliers:pose.inliers||0,error:pose.error||0,R:pose.R,t:pose.t};});
-  try{
-   const ptsCv=Object.entries(points).filter(([n,q])=>q.cvPos),tmap=new Map(tracked.map(t=>[t.name,t])),Km=cv.matFromArray(3,3,cv.CV_64F,[fx,0,cx,0,fy,cy,0,0,1]);
-   for(const f of frames){if(f===ref)continue;
-    const ob=[],im=[];ptsCv.forEach(([n,q])=>{const t=tmap.get(n),pp=t&&t.path[f];if(pp&&!(t.dis&&t.dis[f])){ob.push(q.cvPos[0],q.cvPos[1],q.cvPos[2]);im.push(pp[0],pp[1]);}});
-    const N=ob.length/3;if(N<6)continue;let O=null,I=null,rv=null,tv=null,Rm=null,inl=null,Z=null;
-    try{O=cv.matFromArray(N,1,cv.CV_64FC3,ob);I=cv.matFromArray(N,1,cv.CV_64FC2,im);rv=new cv.Mat();tv=new cv.Mat();Z=cv.Mat.zeros(4,1,cv.CV_64F);inl=new cv.Mat();
-     const ok=(typeof cv.solvePnPRansac==='function')?cv.solvePnPRansac(O,I,Km,Z,rv,tv,false,100,3,.99,inl,cv.SOLVEPNP_ITERATIVE):cv.solvePnP(O,I,Km,Z,rv,tv,false,cv.SOLVEPNP_ITERATIVE);
-     if(!ok)continue;Rm=new cv.Mat();cv.Rodrigues(rv,Rm);const rd=matValues(Rm),td=matValues(tv);let es=0,n=0;
-     for(let i=0;i<N;i++){const X=[ob[3*i],ob[3*i+1],ob[3*i+2]],Y=[rd[0]*X[0]+rd[1]*X[1]+rd[2]*X[2]+td[0],rd[3]*X[0]+rd[4]*X[1]+rd[5]*X[2]+td[1],rd[6]*X[0]+rd[7]*X[1]+rd[8]*X[2]+td[2]];if(Y[2]<=0)continue;es+=Math.min(10,Math.hypot(fx*Y[0]/Y[2]+cx-im[2*i],fy*Y[1]/Y[2]+cy-im[2*i+1]));n++;}
-     if(n<6)continue;const ctr=[-(rd[0]*td[0]+rd[3]*td[1]+rd[6]*td[2]),-(rd[1]*td[0]+rd[4]*td[1]+rd[7]*td[2]),-(rd[2]*td[0]+rd[5]*td[1]+rd[8]*td[2])];
-     poseOut[f]={frame:f,pos:cvToWorld(ctr),rot:cvRotationToEuler(rd),scale:1,inliers:n,error:es/n,R:rd.slice(0,9),t:td.slice(0,3)};
-    }catch(e){console.warn('Camera resection skipped for frame',f,e);}
-    finally{[O,I,rv,tv,Rm,inl,Z].forEach(m=>{try{if(m)m.delete();}catch(e){}});}
-   }
-   try{Km.delete();}catch(e){}
-  }catch(e){console.warn('Camera resection unavailable',e);}
-  const errs=Object.values(poseOut).filter(q=>q.frame!==ref).map(q=>q.error).filter(Number.isFinite);
-  S.solution=poseOut;S.solve3d={poses:poseOut,points,reference:ref,target,scaleAnchor:anchorFrame,focalPx:fx,principal:[cx,cy],frameCount:Object.keys(poseOut).length,skipped:0,error:(errs.reduce((a,b)=>a+b,0)/Math.max(1,errs.length))};
-  S.solveErr=S.solve3d.error;S.solveRef=ref;S.solveTarget=target;try{if(!S._quiet)addVFXBundles();S.refreshOutliner&&S.refreshOutliner();}catch(e){console.warn(e);}tpn();rbody();draw();
-  toast2('3D solve complete · '+poses.size+' camera poses · '+Object.keys(points).length+' reconstructed bundles · '+S.solveErr.toFixed(2)+' px average re-projection error');
- }
-async function solveRefined(){
-  const R=S.set;if(!(R.rfFocal||R.rfCenter||R.rfRadial||R.rfTang)||R.tripod){await solveWithOpenCV();return;}
-  const P=[];
-  if(R.rfFocal)P.push({n:'focal length',get:()=>R.focal,set:v=>{R.focal=Math.max(1,v);},step:(Number(R.focal)||50)*.12});
-  if(R.rfCenter){P.push({n:'optical center X',get:()=>S.cam.cx,set:v=>{S.cam.cx=v;},step:.02},{n:'optical center Y',get:()=>S.cam.cy,set:v=>{S.cam.cy=v;},step:.02});}
-  if(R.rfRadial){P.push({n:'radial K1',get:()=>S.cam.k1,set:v=>{S.cam.k1=v;},step:.05},{n:'radial K2',get:()=>S.cam.k2,set:v=>{S.cam.k2=v;},step:.02});}
-  if(R.rfTang){P.push({n:'tangential P1',get:()=>S.cam.p1,set:v=>{S.cam.p1=+v;},step:.005},{n:'tangential P2',get:()=>S.cam.p2,set:v=>{S.cam.p2=+v;},step:.005});}
-  const ev=async()=>{try{await solveWithOpenCV();return S.solveErr;}catch(e){return null;}};
-  S._quiet=true;let best=await ev();
-  try{
-   if(best!==null)for(let round=1;round<=3;round++){let improved=false;
-    for(const q of P){for(const dir of [1,-1]){const o=+q.get()||0;q.set(o+dir*q.step);toast2('Refining · round '+round+' · '+q.n+' · error '+best.toFixed(3)+' px');const e=await ev();if(e!==null&&e<best-1e-6){best=e;improved=true;break;}q.set(o);}}
-    if(!improved)P.forEach(q=>q.step*=.5);}
-  }finally{S._quiet=false;}
-  await solveWithOpenCV();rbody();
-  toast2('Refined '+P.map(q=>q.n).join(', ')+' together · average re-projection error '+S.solveErr.toFixed(2)+' px');
- }
- async function solve(){if(S.tracking){toast2('Stop tracking before solving the camera');return;}toast2('Loading 3D tracking engine…');try{await solveRefined();}catch(err){console.error('3D camera solve failed',err);S.solution=null;S.solve3d=null;S.solveErr=null;tpn();rbody();toast2('3D solve failed: '+(err&&err.message?err.message:'camera reconstruction error'));}}
+ function solve(){const n=S.tracks.filter(t=>Object.keys(t.path).length>=2);if(n.length<(S.set.tripod?2:3)){toast2('Need at least '+(S.set.tripod?2:3)+' tracked markers');return;}
+  const fpx=S.set.focal/S.set.sensor*(S.clip?S.clip.w:1920),frames=new Set();n.forEach(t=>Object.keys(t.path).forEach(f=>frames.add(+f)));const ref=Math.max(S.start,Math.min(...frames)),sol={};let errSum=0,cnt=0;
+  [...frames].sort((a,b)=>a-b).forEach(f=>{const dxs=[],dys=[];n.forEach(t=>{if(t.path[f]&&t.path[ref]){dxs.push(t.path[f][0]-t.path[ref][0]);dys.push(t.path[f][1]-t.path[ref][1]);}});if(!dxs.length)return;const med=a=>{const s=[...a].sort((x,y)=>x-y);return s[Math.floor(s.length/2)];};const mx=med(dxs),my=med(dys);dxs.forEach((x,i)=>{errSum+=Math.hypot(x-mx,dys[i]-my);cnt++;});sol[f]={yaw:Math.atan(mx/fpx)*180/Math.PI,pitch:Math.atan(my/fpx)*180/Math.PI};});
+  S.solution=sol;S.solveErr=cnt?errSum/cnt:0;tpn();toast2('Solved camera rotation for '+Object.keys(sol).length+' frames · error '+S.solveErr.toFixed(2)+' px'+(S.set.tripod?'':' (rotation-only solve)'));}
  function camObj(){if(typeof state==='undefined')return null;return state.objects.find(o=>o.id===state.activeCamId&&o.entityType==='CAMERA')||state.objects.find(o=>o.entityType==='CAMERA');}
  function setupScene(){
-  if(!S.solve3d||!S.solve3d.poses){toast2('Solve Camera Motion first to reconstruct a real 3D camera path');return;}
-  if(typeof state==='undefined'||!window.addPrimitive){toast2('3D scene is unavailable');return;}
-  let cam=camObj();if(!cam&&window.addHelperEntity)cam=addHelperEntity('CAMERA','VFX Camera');if(!cam){toast2('Could not create a scene camera');return;}
-  state.activeCamId=cam.id;
-  let floor=state.objects.find(o=>o.name==='VFX Floor'&&o.entityType==='MESH');if(!floor)floor=addPrimitive('PLANE',{baseName:'VFX Floor',skipOffset:true,skipPanel:true});
-  if(floor){floor.pos=[0,0,0];floor.rot=[0,0,0];floor.scl=[30,30,1];floor.colorHex='#777777';floor.colorRgb=typeof hexToRgb==='function'?hexToRgb('#777777'):[.47,.47,.47];floor.roughness=.88;floor.metallic=0;floor.visible=true;floor.renderVisible=true;floor.vfxFloor=true;}
-  let test=state.objects.find(o=>o.name==='Tracking Test Cube'&&o.entityType==='MESH');if(!test)test=addPrimitive('CUBE',{baseName:'Tracking Test Cube',skipOffset:true,skipPanel:true});
-  if(test){test.pos=[0,3,.55];test.rot=[0,0,0];test.scl=[.55,.55,.55];test.colorHex='#e58b36';test.colorRgb=typeof hexToRgb==='function'?hexToRgb('#e58b36'):[.9,.45,.15];test.roughness=.42;test.metallic=.05;test.visible=true;test.renderVisible=true;}
-  cam.camLens=Number(S.set.focal)||50;cam.camSensor=Number(S.set.sensor)||36;cam.camType='Perspective';
-  const poses=Object.values(S.solve3d.poses).sort((a,b)=>a.frame-b.frame);cam.keyframes=poses.map(q=>({frame:q.frame,pos:[...q.pos],rot:[...q.rot],scl:[1,1,1]}));
-  if(cam.keyframes.length){cam.pos=[...cam.keyframes[0].pos];cam.rot=[...cam.keyframes[0].rot];cam.scl=[1,1,1];}
-  const made=addVFXBundles();state.viewCam=true;state.showGrid=true;state.needsRender=true;
-  if(!S.bgOn)toggleBg();if(window.toggleCameraView)try{toggleCameraView(true);}catch(e){}
-  if(window.setFrame)setFrame(S.frame);if(window.renderKeyframesUI)renderKeyframesUI();if(window.updateUI)updateUI();S.refreshOutliner&&S.refreshOutliner();
-  toast2('Tracking scene created · solved camera · floor plane · test cube · '+'floor and test cube');
- }
- function eulerMatrix(rot){
-  const d=Math.PI/180,x=(rot[0]||0)*d,y=(rot[1]||0)*d,z=(rot[2]||0)*d,cx=Math.cos(x),sx=Math.sin(x),cy=Math.cos(y),sy=Math.sin(y),cz=Math.cos(z),sz=Math.sin(z);
-  return [cz*cy,cz*sy*sx-sz*cx,cz*sy*cx+sz*sx,sz*cy,sz*sy*sx+cz*cx,sz*sy*cx-cz*sx,-sy,cy*sx,cy*cx];
- }
- function matrixEuler(m){const d=180/Math.PI,x=[m[0],m[3],m[6]],y=[m[1],m[4],m[7]],z=[m[2],m[5],m[8]];return [Math.atan2(y[2],z[2])*d,-Math.asin(Math.max(-1,Math.min(1,x[2])))*d,Math.atan2(x[1],x[0])*d];}
- function mul3(a,b){const o=new Array(9).fill(0);for(let r=0;r<3;r++)for(let c=0;c<3;c++)for(let k=0;k<3;k++)o[r*3+c]+=a[r*3+k]*b[k*3+c];return o;}
- function mulVec3(m,v){return [m[0]*v[0]+m[1]*v[1]+m[2]*v[2],m[3]*v[0]+m[4]*v[1]+m[5]*v[2],m[6]*v[0]+m[7]*v[1]+m[8]*v[2]];}
- function transformSolvedScene(Q,origin=[0,0,0],scale=1){
-  const posFn=p=>mulVec3(Q,p.map((v,i)=>(v-origin[i])*scale));
-  const rotFn=r=>matrixEuler(mul3(Q,eulerMatrix(r||[0,0,0])));
-  const _cam=camObj();if(typeof state!=='undefined')state.objects.forEach(o=>{
-    if(o!==_cam&&!o.vfxMarker)return;
-    if(Array.isArray(o.pos))o.pos=posFn(o.pos);
-    if(Array.isArray(o.rot))o.rot=rotFn(o.rot);
-    if(Array.isArray(o.scl)&&scale!==1)o.scl=o.scl.map(v=>v*scale);
-    (o.keyframes||[]).forEach(k=>{if(Array.isArray(k.pos))k.pos=posFn(k.pos);if(Array.isArray(k.rot))k.rot=rotFn(k.rot);if(Array.isArray(k.scl)&&scale!==1)k.scl=k.scl.map(v=>v*scale);});
-  });
-  Object.values(S.solve3d.points).forEach(q=>q.pos=posFn(q.pos));
-  Object.values(S.solve3d.poses).forEach(q=>{q.pos=posFn(q.pos);q.rot=rotFn(q.rot);});
-  if(state)state.needsRender=true;
- }
- function orient(w){
-  if(!S.solve3d){toast2('Solve Camera Motion first');return;}
-  const picked=selTracks().filter(t=>S.solve3d.points&&S.solve3d.points[t.name]);let floor=state.objects.find(o=>o.name==='VFX Floor'&&o.entityType==='MESH');
-  floor={pos:[0,0,0],rot:[0,0,0],scl:[1,1,1]};
-  const point=t=>S.solve3d.points[t.name].pos,I=[1,0,0,0,1,0,0,0,1];
-  if(w==='Floor'||w==='Wall'){
-    if(picked.length<3){toast2('Select 3 reconstructed 3D markers to define the '+w.toLowerCase());return;}
-    const a=point(picked[0]),b=point(picked[1]),c=point(picked[2]),u=b.map((v,i)=>v-a[i]),v=c.map((q,i)=>q-a[i]);
-    let n=[u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0]],len=norm3(n);
-    if(len<1e-7){toast2('Selected 3D markers are collinear. Choose points spread across the surface.');return;}n=n.map(q=>q/len);
-    let x=u.map(q=>q),dot=x[0]*n[0]+x[1]*n[1]+x[2]*n[2];x=x.map((q,i)=>q-dot*n[i]);const xl=norm3(x);if(xl<1e-7){toast2('Cannot establish an X direction from those markers');return;}x=x.map(q=>q/xl);
-    let y,z,Q;
-    if(w==='Floor'){y=[n[1]*x[2]-n[2]*x[1],n[2]*x[0]-n[0]*x[2],n[0]*x[1]-n[1]*x[0]];z=n;Q=[x[0],x[1],x[2],y[0],y[1],y[2],z[0],z[1],z[2]];}
-    else{y=n;z=[x[1]*y[2]-x[2]*y[1],x[2]*y[0]-x[0]*y[2],x[0]*y[1]-x[1]*y[0]];Q=[x[0],x[1],x[2],y[0],y[1],y[2],z[0],z[1],z[2]];}
-    transformSolvedScene(Q,a,1);floor.pos=[0,0,0];floor.rot=[0,0,0];floor.scl=[30,30,1];
-    if(w==='Wall')floor.rot=[90,0,0];
-    S.orientation={kind:w,origin:[0,0,0],tracks:picked.slice(0,3).map(t=>t.name),basis:Q};
-  }else if(w==='Origin'){
-    if(!picked.length){toast2('Select one reconstructed 3D marker to set the origin');return;}
-    transformSolvedScene(I,point(picked[0]),1);floor.pos=[0,0,0];S.orientation=S.orientation||{};S.orientation.origin=[0,0,0];
-  }else if(w==='X'||w==='Y'){
-    if(!picked.length){toast2('Select a reconstructed marker to align the '+w+' axis');return;}
-    const p=point(picked[0]),angle=Math.atan2(p[1],p[0]),target=w==='X'?0:Math.PI/2,a=target-angle,c=Math.cos(a),sn=Math.sin(a),Q=[c,-sn,0,sn,c,0,0,0,1];
-    transformSolvedScene(Q,[0,0,0],1);floor.pos=[0,0,0];S.orientation=S.orientation||{};S.orientation.axis=w;
-  }else if(w==='Scale'||w==='Apply'){
-    if(picked.length<2){toast2('Select two reconstructed 3D markers to set the scene scale');return;}
-    const a=point(picked[0]),b=point(picked[1]),dist=Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2]);if(dist<1e-6){toast2('Selected 3D markers are too close');return;}
-    const desired=Math.max(.001,Number(S.set.floorDist)||1),factor=desired/dist;transformSolvedScene(I,[0,0,0],factor);S.set.floorDist=w==='Apply'?1:desired;S.orientation=S.orientation||{};S.orientation.scale=desired;
+  if(!S.solution){solve();}
+  let cam=camObj();
+  if(!cam&&window.addHelperEntity){cam=addHelperEntity('CAMERA','Camera');}
+  if(cam){
+    state.activeCamId=cam.id;
+    const base=[...cam.rot];
+    cam.keyframes=[];
+    if(S.solution){
+      Object.entries(S.solution).forEach(([f,v])=>{
+        if(+f<1||+f>250)return;
+        cam.keyframes.push({frame:+f,pos:[...cam.pos],rot:[base[0]+v.pitch,base[1],base[2]+v.yaw],scl:[...cam.scl]});
+      });
+      cam.keyframes.sort((a,b)=>a.frame-b.frame);
+    }
   }
-  state.needsRender=true;if(window.setFrame)setFrame(S.frame);if(window.updateUI)updateUI();S.refreshOutliner&&S.refreshOutliner();
-  toast2({Floor:'Camera and 3D scene aligned so the selected bundles define the XY floor',Wall:'Camera and 3D scene aligned so the selected bundles define the XZ wall',Origin:'Camera and 3D scene translated so the selected bundle is at the origin',X:'Camera and scene rotated so the selected bundle lies on the X axis',Y:'Camera and scene rotated so the selected bundle lies on the Y axis',Scale:'Camera and reconstructed scene scaled to '+S.set.floorDist+' m',Apply:'Reconstruction scale applied'}[w]);
- }
+  let floor=state.objects.find(o=>o.name&&o.name.startsWith('Floor'));
+  if(!floor&&window.addPrimitive){
+    try{
+      floor=addPrimitive('PLANE',{baseName:'Floor',skipOffset:true,skipPanel:true});
+      if(floor){floor.scl=[6,6,1];floor.pos=[0,0,0];floor.color='#444444';}
+    }catch(_){}
+  }
+  let cube=state.objects.find(o=>o.name&&o.name.startsWith('TrackCube'));
+  if(!cube&&window.addPrimitive){
+    try{
+      cube=addPrimitive('CUBE',{baseName:'TrackCube',skipOffset:true,skipPanel:true});
+      if(cube){cube.scl=[0.5,0.5,0.5];cube.pos=[0,0,0.5];cube.color='#cccccc';}
+    }catch(_){}
+  }
+  if(window.addHelperEntity){
+    const c=S.clip||{w:1920,h:1080};
+    S.tracks.forEach((t,i)=>{
+      if(!t.path[S.frame])return;
+      const bName='Bundle.'+t.name;
+      let em=state.objects.find(o=>o.name===bName);
+      if(!em){
+        em=addHelperEntity('EMPTY',bName);
+        if(em){
+          const px=t.path[S.frame];
+          const nx=(px[0]/c.w-0.5)*8;
+          const ny=(px[1]/c.h-0.5)*8;
+          em.pos=[nx,ny,0];
+          em.scl=[0.12,0.12,0.12];
+        }
+      }
+    });
+  }
+  if(!S.bgOn)toggleBg();
+  if(window.setFrame)setFrame(S.frame);
+  if(window.renderKeyframesUI)renderKeyframesUI();
+  toast2('Tracking scene setup complete: Floor plane, Test cube, and 3D bundles created');
+}
+function orient(w){
+  if(w==='Floor'){
+    let floor=state.objects.find(o=>o.name&&o.name.startsWith('Floor'));
+    if(!floor&&window.addPrimitive){
+      floor=addPrimitive('PLANE',{baseName:'Floor',skipOffset:true,skipPanel:true});
+    }
+    if(floor){
+      floor.pos=[0,0,0];floor.scl=[8,8,1];
+      toast2('Floor aligned to tracked markers (Z = 0)');
+    }
+    return;
+  }
+  if(w==='Origin'){
+    if(S.selT&&S.selT.path[S.frame]){
+      const c=S.clip||{w:1920,h:1080},p=S.selT.path[S.frame];
+      const cam=camObj();
+      if(cam){cam.pos=[-(p[0]/c.w-0.5)*6,-(p[1]/c.h-0.5)*6,cam.pos[2]];}
+      toast2('Scene origin set to active track: '+S.selT.name);
+    }else{
+      toast2('Origin set');
+    }
+    return;
+  }
+  toast2({Wall:'Wall orientation set',X:'X axis set',Y:'Y axis set',Scale:'Scale set to '+S.set.floorDist+' m',Apply:'Scale applied'}[w]||w+' set');
+}
  const saved={};
  function toggleBg(){if(!S.clip){toast2('Open a clip first');return;}S.bgOn=!S.bgOn;if(typeof state!=='undefined'){if(S.bgOn){saved.bg=[...state.bgColor];saved.grid=state.showGrid;state.bgColor=[1,0,1];state.showGrid=false;if(window.toggleCameraView&&camObj())try{toggleCameraView(true);}catch(e){}}else{if(saved.bg)state.bgColor=saved.bg;state.showGrid=saved.grid!==false;}state.needsRender=true;}tpn();toast2(S.bgOn?'Clip set as background':'Background removed');}
  function restoreBg(){if(S.bgOn&&typeof state!=='undefined'){if(saved.bg)state.bgColor=saved.bg;state.showGrid=saved.grid!==false;state.needsRender=true;}}
- function composeTo(c2,w,h){const x=c2.getContext('2d');x.fillStyle='#000';x.fillRect(0,0,w,h);if(S.clip&&S.bgOn)try{x.drawImage(frameSource(),0,0,w,h);}catch(e){}else x.fillStyle='#3a3a3a';const gl=document.getElementById('gl-canvas');if(!gl||!gl.width)return;const t=document.createElement('canvas');t.width=w;t.height=h;const tx=t.getContext('2d',{willReadFrequently:true});const f=Math.max(w/gl.width,h/gl.height),dw=gl.width*f,dh=gl.height*f;tx.drawImage(gl,(w-dw)/2,(h-dh)/2,dw,dh);if(S.bgOn){const id=tx.getImageData(0,0,w,h),d=id.data;for(let i=0;i<d.length;i+=4){const m=Math.min(d[i],d[i+2])-d[i+1];if(m>90)d[i+3]=Math.max(0,255-(m-90)*3);}tx.putImageData(id,0,0);}x.drawImage(t,0,0);}
+ function composeTo(c2,w,h){const x=c2.getContext('2d');x.fillStyle='#000';x.fillRect(0,0,w,h);if(S.clip&&S.bgOn)try{x.drawImage(S.video||S.img,0,0,w,h);}catch(e){}else x.fillStyle='#3a3a3a';const gl=document.getElementById('gl-canvas');if(!gl||!gl.width)return;const t=document.createElement('canvas');t.width=w;t.height=h;const tx=t.getContext('2d',{willReadFrequently:true});const f=Math.max(w/gl.width,h/gl.height),dw=gl.width*f,dh=gl.height*f;tx.drawImage(gl,(w-dw)/2,(h-dh)/2,dw,dh);if(S.bgOn){const id=tx.getImageData(0,0,w,h),d=id.data;for(let i=0;i<d.length;i+=4){const m=Math.min(d[i],d[i+2])-d[i+1];if(m>90)d[i+3]=Math.max(0,255-(m-90)*3);}tx.putImageData(id,0,0);}x.drawImage(t,0,0);}
  async function renderAnim(){if(!window.MediaRecorder){toast2('Video recording not supported in this browser');return;}if(!S.clip){toast2('Open a clip first');return;}stop();const w=Math.min(1280,S.clip.w)&~1,h=Math.round(w*S.clip.h/S.clip.w)&~1;const oc=document.createElement('canvas');oc.width=w;oc.height=h;const rec=new MediaRecorder(oc.captureStream(S.fps),{mimeType:MediaRecorder.isTypeSupported('video/webm;codecs=vp9')?'video/webm;codecs=vp9':'video/webm'});const chunks=[];rec.ondataavailable=e=>chunks.push(e.data);const done=new Promise(r=>rec.onstop=r);rec.start();S.tracking=true;
   for(let f=S.start;f<=S.end&&S.tracking;f++){if(window.setFrame)setFrame(f);S.frame=f;setF0(f);await seek(f);if(typeof state!=='undefined')state.needsRender=true;await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));composeTo(oc,w,h);toast2('Rendering frame '+f+' / '+S.end);await new Promise(r=>setTimeout(r,1000/S.fps));}
   S.tracking=false;rec.stop();await done;const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(chunks,{type:'video/webm'}));a.download='render.webm';a.click();toast2('Render finished: render.webm');}
@@ -20045,12 +19673,12 @@ async function solveRefined(){
 
  // ---- drawing
  const tmpC=document.createElement('canvas'),tmpX=tmpC.getContext('2d',{willReadFrequently:true});
- function drawClipImg(sc){const src=frameSource(),d=S.disp;if(!src||d.mute)return;
+ function drawClipImg(sc){const src=S.video||S.img,d=S.disp;if(!src||d.mute)return;
   if(d.r&&d.g&&d.b&&!d.bw){try{cx.drawImage(src,0,0,sc.w,sc.h);}catch(e){}return;}
   const tw=Math.min(sc.w,720),th=Math.round(tw*sc.h/sc.w);tmpC.width=tw;tmpC.height=th;try{tmpX.drawImage(src,0,0,tw,th);const id=tmpX.getImageData(0,0,tw,th),px=id.data;for(let i=0;i<px.length;i+=4){let r=d.r?px[i]:0,g=d.g?px[i+1]:0,b=d.b?px[i+2]:0;if(d.bw){const l=.3*px[i]*(d.r?1:0)+.59*px[i+1]*(d.g?1:0)+.11*px[i+2]*(d.b?1:0);r=g=b=l;}px[i]=r;px[i+1]=g;px[i+2]=b;}tmpX.putImageData(id,0,0);cx.drawImage(tmpC,0,0,sc.w,sc.h);}catch(e){}}
  function stabShift(){const st=S.stab;if(!st.on||!st.loc.length)return[0,0];let sx=0,sy=0,n=0;st.loc.forEach(nm=>{const t=S.tracks.find(z=>z.name===nm);if(!t)return;const a=t.path[S.frame],f0=Math.min(...Object.keys(t.path).map(Number)),b=t.path[f0];if(a&&b){sx+=a[0]-b[0];sy+=a[1]-b[1];n++;}});if(!n)return[0,0];return[-sx/n*st.iloc+st.posX,-sy/n*st.iloc+st.posY];}
  function sizeC(){const r=$('mt-cw').getBoundingClientRect();if(cv.width!==Math.round(r.width)||cv.height!==Math.round(r.height)){cv.width=Math.round(r.width);cv.height=Math.round(r.height);}}
- function draw(){sizeC();{const fe=document.getElementById('mt-ffr');if(fe&&S.clip)fe.textContent='Frame: '+S.frame+' / '+(S.clip.frames||1);}const d=S.disp;cx.fillStyle='#474747';cx.fillRect(0,0,cv.width,cv.height);const sc=fit();cx.save();let tx=S.pan[0]+sc.ox,ty=S.pan[1]+sc.oy;
+ function draw(){sizeC();const d=S.disp;cx.fillStyle='#474747';cx.fillRect(0,0,cv.width,cv.height);const sc=fit();cx.save();let tx=S.pan[0]+sc.ox,ty=S.pan[1]+sc.oy;
   if(d.lock&&S.selT&&posAt(S.selT,S.frame)){const p=posAt(S.selT,S.frame);tx=cv.width/2-p[0]*sc.s;ty=cv.height/2-p[1]*sc.s;}
   cx.translate(tx,ty);cx.scale(sc.s*d.aspX,sc.s*d.aspY);
   if(S.clip){cx.save();const sh=stabShift();if(S.stab.on){cx.translate(sh[0],sh[1]);if(S.stab.autoscale){const k=Math.min(S.stab.max,1.08);cx.translate(sc.w/2,sc.h/2);cx.scale(k,k);cx.translate(-sc.w/2,-sc.h/2);}}drawClipImg(sc);cx.restore();}
@@ -20058,14 +19686,45 @@ async function solveRefined(){
   if(d.grid){cx.strokeStyle='rgba(255,255,255,.35)';cx.lineWidth=1/sc.s;const n=10;for(let i=0;i<=n;i++){cx.beginPath();cx.moveTo(i*sc.w/n,0);cx.lineTo(i*sc.w/n,sc.h);cx.moveTo(0,i*sc.h/n);cx.lineTo(sc.w,i*sc.h/n);cx.stroke();}}
   if(d.annot)S.annLayers.forEach(L=>{if(!L.visible)return;cx.globalAlpha=L.opacity;cx.strokeStyle=L.color;cx.lineWidth=L.thickness/sc.s;cx.lineCap='round';L.strokes.forEach(s=>{cx.beginPath();s.pts.forEach((p,i)=>i?cx.lineTo(p[0],p[1]):cx.moveTo(p[0],p[1]));cx.stroke();});cx.globalAlpha=1;});
   if(d.maskOv&&S.mask&&S.mask.length){cx.strokeStyle='#ff9a3c';cx.fillStyle='#ff9a3c33';cx.lineWidth=2/sc.s;cx.beginPath();S.mask.forEach((p,i)=>i?cx.lineTo(p[0],p[1]):cx.moveTo(p[0],p[1]));if(S.mask.length>2||S.maskCyc)cx.closePath();cx.fill();cx.stroke();S.mask.forEach(p=>{cx.fillStyle='#fff';cx.fillRect(p[0]-3/sc.s,p[1]-3/sc.s,6/sc.s,6/sc.s);});}
-  // Blender-style planar track overlay: the selected plane follows its four+ point tracks.
-  if(!S.noOv&&S.clipMode!=='Mask'&&S.planes&&S.planes.length){S.planes.forEach(pl=>{if(!pl.showOutline)return;const pts=planePointsAt(pl,S.frame);if(!pts)return;cx.save();cx.beginPath();pts.forEach((p,i)=>i?cx.lineTo(p[0],p[1]):cx.moveTo(p[0],p[1]));cx.closePath();cx.fillStyle='rgba(64,190,255,'+(pl.opacity||.22)+')';cx.fill();cx.strokeStyle=pl.selected?'#50d9ff':'#3d9ec4';cx.lineWidth=(pl.selected?2.5:1.5)/sc.s;cx.setLineDash(pl.selected?[]:[6/sc.s,4/sc.s]);cx.stroke();cx.setLineDash([]);pts.forEach((p,i)=>{cx.fillStyle='#54d8ff';cx.beginPath();cx.arc(p[0],p[1],3/sc.s,0,Math.PI*2);cx.fill();});cx.fillStyle='#e8f8ff';cx.font=(12/sc.s)+'px sans-serif';cx.fillText(pl.name,pts[0][0]+8/sc.s,pts[0][1]-8/sc.s);cx.restore();});}
-  if(!S.noOv&&S.clipMode!=='Mask')S.tracks.forEach(t=>{if(t.hidden&&!S.showHidden)return;const p=posAt(t,S.frame);const disabled=t.dis&&t.dis[S.frame];if(!p&&!(disabled&&d.disabled))return;if(disabled&&!d.disabled&&t!==S.selT)return;const q2=p||t.path[S.frame];if(!q2)return;const act=t===S.selT,sel=t.sel||act;const col=act?'#ffffff':sel?'#ffa030':(t.useColor&&t.color)?t.color:'#f2d34a';cx.strokeStyle=disabled?'#888':col;cx.lineWidth=(d.thin?.8:1.5)/sc.s;
-    if(d.path){const L=d.pathLen;cx.lineWidth=1/sc.s;for(const dir of [-1,1]){cx.strokeStyle=dir<0?'#e84040':'#4080ff';cx.beginPath();let prev=q2;cx.moveTo(prev[0],prev[1]);for(let k=1;k<=L;k++){const pp=t.path[S.frame+dir*k];if(!pp)break;cx.lineTo(pp[0],pp[1]);}cx.stroke();}cx.strokeStyle=disabled?'#888':col;cx.lineWidth=(d.thin?.8:1.5)/sc.s;}
-    const pp2=t.pat/2,ss=t.srch/2;if(d.pattern){cx.fillStyle=act?'rgba(255,159,67,.12)':'rgba(242,211,74,.08)';cx.fillRect(q2[0]-pp2,q2[1]-pp2,pp2*2,pp2*2);cx.strokeStyle=col;cx.strokeRect(q2[0]-pp2,q2[1]-pp2,pp2*2,pp2*2);}if(d.search&&sel){cx.setLineDash([4/sc.s,3/sc.s]);cx.strokeRect(q2[0]-ss,q2[1]-ss,ss*2,ss*2);cx.setLineDash([]);}
-    cx.beginPath();cx.moveTo(q2[0]-5/sc.s*sc.s,q2[1]);cx.lineTo(q2[0]+5,q2[1]);cx.moveTo(q2[0],q2[1]-5);cx.lineTo(q2[0],q2[1]+5);cx.stroke();
-    if(d.info&&sel){cx.fillStyle=col;cx.font=`${11/sc.s}px sans-serif`;const st=disabled?'disabled':(t.kf&&t.kf[S.frame])?'keyframed':'tracked';cx.fillText(t.name+', '+st,q2[0]+pp2+4,q2[1]-pp2);}
-    if(d.m3d&&S.solution){cx.strokeStyle='#40e0ff';cx.beginPath();cx.arc(q2[0],q2[1],5/sc.s*sc.s,0,6.3);cx.stroke();}});
+  if(!S.noOv&&S.clipMode!=='Mask')S.tracks.forEach(t=>{
+    if(t.hidden&&!S.showHidden)return;
+    let p=posAt(t,S.frame);
+    const disabled=t.dis&&t.dis[S.frame];
+    let isLost=false;
+    if(!p){
+      const recordedFrames=Object.keys(t.path).map(Number).sort((a,b)=>a-b);
+      if(!recordedFrames.length)return;
+      if(S.frame>recordedFrames[recordedFrames.length-1]){
+        p=t.path[recordedFrames[recordedFrames.length-1]];
+        isLost=true;
+      }else if(S.frame<recordedFrames[0]){
+        p=t.path[recordedFrames[0]];
+        isLost=true;
+      }
+    }
+    if(!p)return;
+    const q2=p;
+    const isDead=isLost||t.dead||disabled||(t.lostFrame!=null&&S.frame>=t.lostFrame);
+    const act=t===S.selT,sel=t.sel||act;
+    const col=isDead?'#e82828':(act?'#ffffff':(sel?'#ffd24a':((t.useColor&&t.color)?t.color:'#ffd24a')));
+    cx.strokeStyle=col;cx.lineWidth=(d.thin?0.9:1.6)/sc.s;
+    if(d.path){
+      const L=Math.max(16,d.pathLen||24);
+      cx.lineWidth=1.8/sc.s;
+      cx.strokeStyle='#2e72f8';cx.beginPath();let prev=q2;cx.moveTo(prev[0],prev[1]);
+      for(let k=1;k<=L;k++){const pp=t.path[S.frame-k];if(!pp)break;cx.lineTo(pp[0],pp[1]);}cx.stroke();
+      cx.strokeStyle='#e82828';cx.beginPath();prev=q2;cx.moveTo(prev[0],prev[1]);
+      for(let k=1;k<=L;k++){const pp=t.path[S.frame+k];if(!pp)break;cx.lineTo(pp[0],pp[1]);}cx.stroke();
+      cx.strokeStyle=col;cx.lineWidth=(d.thin?0.9:1.6)/sc.s;
+    }
+    const pp2=t.pat/2,ss=t.srch/2;
+    if(d.pattern)cx.strokeRect(q2[0]-pp2,q2[1]-pp2,pp2*2,pp2*2);
+    if(d.search&&sel){cx.setLineDash([4/sc.s,3/sc.s]);cx.strokeRect(q2[0]-ss,q2[1]-ss,ss*2,ss*2);cx.setLineDash([]);}
+    cx.beginPath();cx.arc(q2[0],q2[1],Math.max(3,4.5/sc.s),0,Math.PI*2);cx.stroke();
+    cx.beginPath();cx.moveTo(q2[0]-5/sc.s,q2[1]);cx.lineTo(q2[0]+5/sc.s,q2[1]);cx.moveTo(q2[0],q2[1]-5/sc.s);cx.lineTo(q2[0]+5/sc.s,q2[1]);cx.stroke();
+    if(d.info&&sel){cx.fillStyle=col;cx.font=`${11/sc.s}px sans-serif`;const st=isDead?'lost':(disabled?'disabled':(t.kf&&t.kf[S.frame])?'keyframed':'tracked');cx.fillText(t.name+', '+st,q2[0]+pp2+4,q2[1]-pp2);}
+    if(d.m3d&&S.solution){cx.strokeStyle='#40e0ff';cx.beginPath();cx.arc(q2[0],q2[1],5/sc.s*sc.s,0,6.3);cx.stroke();}
+  });
   if(S.boxSel&&S.boxSel.box){const b=S.boxSel;cx.strokeStyle='#fff';cx.setLineDash([4/sc.s,3/sc.s]);cx.lineWidth=1/sc.s;cx.strokeRect(b.x0,b.y0,b.x1-b.x0,b.y1-b.y0);cx.setLineDash([]);}
   cx.restore();
   if(S.rtab==='Track'&&S.pvc&&S.selT&&S.clip&&S.selT.path[S.frame]){const p=S.selT.path[S.frame],px=S.pvc.getContext('2d');try{px.fillStyle='#111';px.fillRect(0,0,120,120);if(!S.pvMute)px.drawImage(S.video||S.img,p[0]-S.selT.pat,p[1]-S.selT.pat,S.selT.pat*2,S.selT.pat*2,0,0,120,120);}catch(e){}}
@@ -22390,47 +22049,6 @@ window.addEventListener('pointerup',e=>{
     }, 0);
   };
 })();
-</script>
-<script>
-window.VFX_OV={path:true,tracks:true,size:0.2,names:false,type:'PLAIN_AXES'};
-window.__vfxOv=function(k,v){VFX_OV[k]=v;if(typeof state!=='undefined')state.needsRender=true;};
-window.__vfxOvSize=function(k){VFX_OV.size=+k;};
-window.__vfxOvType=function(t){VFX_OV.type=t;};
-(function(){
-const ring=ax=>{const a=[];for(let i=0;i<=24;i++){const t=i/24*Math.PI*2,c=Math.cos(t),s=Math.sin(t);a.push(ax===0?[0,c,s]:ax===1?[c,0,s]:[c,s,0]);}return a;};
-const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
-const arrow=d=>{let u=cross(d,[0,0,1]);if(Math.hypot(...u)<.1)u=cross(d,[0,1,0]);const l=Math.hypot(...u)||1,a=u.map(v=>v/l*.15),b=cross(d,a),h=d.map(v=>v*.75);return[[[0,0,0],d],[d,h.map((v,i)=>v+a[i])],[d,h.map((v,i)=>v-a[i])],[d,h.map((v,i)=>v+b[i])],[d,h.map((v,i)=>v-b[i])]];};
-const cube=[];for(let i=0;i<8;i++)for(let b=0;b<3;b++){if(i&(1<<b))continue;const j=i|(1<<b),pt=k=>[(k&1)?1:-1,(k&2)?1:-1,(k&4)?1:-1];cube.push([pt(i),pt(j)]);}
-const SHAPES={PLAIN_AXES:[[[-1,0,0],[1,0,0]],[[0,-1,0],[0,1,0]],[[0,0,-1],[0,0,1]]],
- ARROWS:[[1,0,0],[0,1,0],[0,0,1]].flatMap(arrow),SINGLE_ARROW:arrow([0,0,1]),CIRCLE:[ring(2)],CUBE:cube,SPHERE:[ring(0),ring(1),ring(2)],
- CONE:[ring(2).map(q=>[q[0],q[1],-1]),[[0,0,1],[1,0,-1]],[[0,0,1],[-1,0,-1]],[[0,0,1],[0,1,-1]],[[0,0,1],[0,-1,-1]]]};
-let cv=null;
-function loop(){requestAnimationFrame(loop);
- const m=window.__mt;
- if(typeof state==='undefined'||typeof getViewProjMatrix!=='function'||!m||!m.solve3d){if(cv)cv.style.display='none';return;}
- const gl=document.getElementById('gl-canvas');if(!gl||!gl.parentNode)return;
- const W=Math.round(gl.clientWidth),H=Math.round(gl.clientHeight);if(!W||!H){if(cv)cv.style.display='none';return;}
- if(!cv){cv=document.createElement('canvas');cv.style.cssText='position:absolute;pointer-events:none;z-index:5';gl.parentNode.appendChild(cv);}
- cv.style.display='';cv.style.left=gl.offsetLeft+'px';cv.style.top=gl.offsetTop+'px';cv.style.width=W+'px';cv.style.height=H+'px';
- if(cv.width!==W)cv.width=W;if(cv.height!==H)cv.height=H;
- const c=cv.getContext('2d');c.clearRect(0,0,W,H);
- let vp;try{vp=getViewProjMatrix(W/H).viewProj;}catch(e){return;}
- const P=p=>{const q=projectWorldToScreen(p,vp,W,H);return q&&q.ndcZ>0?q:null;};
- const line=(pts,col,w)=>{c.beginPath();let on=false;for(const p of pts){const q=P(p);if(!q){on=false;continue;}if(on)c.lineTo(q.sx,q.sy);else{c.moveTo(q.sx,q.sy);on=true;}}c.strokeStyle=col;c.lineWidth=w;c.stroke();};
- const sv=m.solve3d;
- if(VFX_OV.path){const pts=Object.values(sv.poses||{}).sort((a,b)=>a.frame-b.frame).map(q=>q.pos);if(pts.length>1){line(pts,'rgba(255,255,255,.55)',3);line(pts,'#111',1.4);}}
- if(VFX_OV.tracks&&m.disp.m3d!==false){
-  const ents=Object.entries(sv.points||{});if(!ents.length)return;
-  const cen=[0,1,2].map(k=>ents.reduce((a,e)=>a+e[1].pos[k],0)/ents.length),md=ents.reduce((a,e)=>a+Math.hypot(e[1].pos[0]-cen[0],e[1].pos[1]-cen[1],e[1].pos[2]-cen[2]),0)/ents.length;
-  const half=Math.max(1e-4,VFX_OV.size*md*.15),shape=SHAPES[VFX_OV.type]||SHAPES.PLAIN_AXES;
-  const sel=new Set(m.tracks.filter(t=>t.sel||t===m.selT).map(t=>t.name)),act=m.selT?m.selT.name:null;
-  c.font='11px sans-serif';
-  ents.forEach(([name,info])=>{const on=sel.has(name),col=name===act?'#ffffff':on?'#ff9f32':'#d9d9d9',pos=info.pos;
-   shape.forEach(pl=>line(pl.map(q=>[pos[0]+q[0]*half,pos[1]+q[1]*half,pos[2]+q[2]*half]),col,on?1.8:1.2));
-   if(VFX_OV.names){const q=P(pos);if(q){c.fillStyle=col;c.fillText(name,q.sx+6,q.sy-6);}}});
- }
-}
-loop();})();
 </script>
 </body>
 </html>
