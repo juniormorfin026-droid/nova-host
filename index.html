@@ -12454,9 +12454,9 @@ async function cycGPUExecute(packet, bvh) {
   // so work is split into short, adaptively sized dispatches over a 2D grid. No fixed resolution limit remains.
   let batchSamples = 1;
   const isIntegrated = /intel|uhd|iris|hd graphics|software/i.test(CycGPU.info || '');
-  const dispatchesPerYield = isIntegrated ? 1 : 2;
-  const maxBatchSamples = n > 500000 ? (isIntegrated ? 4 : 8) : (isIntegrated ? 8 : 16);
-  let bandWgY = Math.max(1, Math.ceil(wgY / (isIntegrated ? 32 : 8)));
+  const dispatchesPerYield = isIntegrated ? 2 : 4;
+  const maxBatchSamples = n > 500000 ? (isIntegrated ? 8 : 16) : (isIntegrated ? 16 : 32);
+  let bandWgY = Math.max(1, Math.ceil(wgY / (isIntegrated ? 16 : 4)));
   let submittedSamples = 0, pendingDispatches = 0, timedOut = false, chunkStart = performance.now();
   try {
     while (Cyc.active && RW.active && submittedSamples < target) {
@@ -12474,11 +12474,11 @@ async function cycGPUExecute(packet, bvh) {
         if (tileH < wgY) {
           await dev.queue.onSubmittedWorkDone();
           const dt = performance.now() - t0b;
-          if (dt < 40 && bandWgY < wgY) bandWgY = Math.min(wgY, bandWgY * 2);
-          else if (dt > 150 && bandWgY > 1) bandWgY = Math.max(1, bandWgY >> 1);
+          if (dt < 120 && bandWgY < wgY) bandWgY = Math.min(wgY, bandWgY * 2);
+          else if (dt > 450 && bandWgY > 1) bandWgY = Math.max(1, bandWgY >> 1);
           const prog = document.getElementById('cycles-render-progress');
           if (prog) prog.textContent = `Path Tracing \u00b7 WebGPU ${CycGPU.info}: sample ${submittedSamples + 1}/${target} (tile ${Math.min(tileY, wgY)}/${wgY}) \u00b7 ${fmtTime(performance.now() - RW.t0)} \u00b7 ${Cyc.tris.toLocaleString()} tris`;
-          if (performance.now() - lastPrev > 1500 && RW.active && Cyc.active) {
+          if (performance.now() - lastPrev > 4000 && RW.active && Cyc.active) {
             lastPrev = performance.now();
             try {
               const pe = dev.createCommandEncoder(); pe.copyBufferToBuffer(accum, 0, previewBuf, 0, n * 16); dev.queue.submit([pe.finish()]);
