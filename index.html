@@ -18926,7 +18926,7 @@ W.openTracking=function(mode){
   foot:{startFrame:1,offset:0,cspace:'sRGB',alpha:'Straight',premul:false},
   proxy:{on:false,sizes:{25:false,50:false,75:false,100:false},quality:50,tc:'No TC in use',undist:false,dir:''},
   cam:{preset:'Custom',px:1,py:1,cx:0,cy:0,model:'Polynomial',k1:0,k2:0,k3:0,k4:0,div1:0,div2:0,nk1:0,nk2:0,br1:0,br2:0,br3:0,br4:0,p1:0,p2:0},
-  det:{place:'Whole Frame',margin:16,thr:0.5,dist:120,count:40},
+  det:{place:'Whole Frame',margin:16,thr:0.5,dist:120,count:600},
   annLayers:[{name:'Note',color:'#ffb000',opacity:1,thickness:3,visible:true,strokes:[]}],annSel:0,
   maskLayers:[{name:'Mask',points:[]}],
   hist:[],redo:[],cursor:[0,0],pivot:'Bounding Box Center',cancel:false};
@@ -19455,23 +19455,180 @@ function syncRange(){$('mt-s').textContent=S.start;$('mt-e').textContent=S.end;r
   function buildA6(){const a=$('mt-a6');a.innerHTML=`<div class="hd"><span class="m edb" id="a6-ed">▤ ▾</span><input class="srch" id="a6-q" placeholder="🔍 Search"><span class="m">▾</span></div><div class="pr"><div class="ptab" id="mt-pt"></div><div class="pp" id="mt-pp"></div></div>`;
    at2($('a6-ed'),()=>edMenu('Properties',n=>toast2(n==='Properties'?'Editor already active':n+' is not available in this workspace')));
    $('a6-q').oninput=()=>{const qq=$('a6-q').value.toLowerCase();document.querySelectorAll('#mt-pp .psec').forEach(s=>{const hit=!qq||s.textContent.toLowerCase().includes(qq);s.style.display=hit?'':'none';if(qq&&hit){const b=s.querySelector(':scope>.psb');if(b)b.style.display='';}});document.querySelectorAll('#mt-pp .pr2').forEach(r=>{r.style.display=(!qq||r.textContent.toLowerCase().includes(qq)||!r.closest('.psec'))?'':'none';});};}
- async function seek(f){if(!S.video)return;await new Promise(r=>{const h=()=>{S.video.removeEventListener('seeked',h);r();};S.video.addEventListener('seeked',h);S.video.currentTime=Math.max(0,(f-1)/S.fps);setTimeout(r,400);});}
+ async function seek(f){
+  if(!S.video)return Promise.resolve();
+  const v=S.video,target=Math.max(0,(f-1+(S.foot.offset||0))/S.fps);
+  if(v.readyState>=2&&Math.abs(v.currentTime-target)<0.0005)return Promise.resolve();
+  return new Promise(resolve=>{
+    let done=false,timer=null;
+    const finish=()=>{if(done)return;done=true;clearTimeout(timer);v.removeEventListener('seeked',finish);v.removeEventListener('error',finish);resolve();};
+    v.addEventListener('seeked',finish,{once:true});v.addEventListener('error',finish,{once:true});
+    try{v.currentTime=target;}catch(e){finish();}
+    timer=setTimeout(finish,700);
+  });
+}
  function gray(f){const c=document.createElement('canvas');c.width=S.clip.w;c.height=S.clip.h;c.getContext('2d',{willReadFrequently:true}).drawImage(S.video,0,0);return c.getContext('2d').getImageData(0,0,c.width,c.height);}
 
  const toast2=m=>window.showToast&&window.showToast(m);
  function grabC(maxW){if(!S.clip)return null;const sc=maxW?Math.min(1,maxW/S.clip.w):1,c=document.createElement('canvas');c.width=Math.round(S.clip.w*sc);c.height=Math.round(S.clip.h*sc);const x=c.getContext('2d',{willReadFrequently:true});try{x.drawImage(S.video||S.img,0,0,c.width,c.height);}catch(e){}return{c,x,sc,id:x.getImageData(0,0,c.width,c.height)};}
  function setSceneFrames(){if(!S.video){toast2('Open a clip first');return;}S.start=1;S.end=Math.max(2,Math.round((S.clip&&S.clip.dur||S.video.duration)*S.fps));S.view=[S.start-S.end*.02,S.end*1.02];$('mt-e').textContent=S.end;ruler($('mt-gr'),Math.max(1,Math.round(S.end/20)),S.end);drawGrid($('mt-gg'),Math.max(1,Math.round(S.end/20)),S.end);if(window.setFrame){}toast2('Scene frames set: 1–'+S.end);}
- function detectFeatures(){if(!S.clip){toast2('Open a clip first');return;}const g=grabC(960),w=g.c.width,h=g.c.height,d=g.id.data,gr=new Float32Array(w*h);for(let i=0;i<w*h;i++)gr[i]=.3*d[i*4]+.59*d[i*4+1]+.11*d[i*4+2];
-  const sc=new Float32Array(w*h);for(let y=2;y<h-2;y+=1)for(let x=2;x<w-2;x+=1){let a=0,b=0,c=0;for(let j=-1;j<=1;j++)for(let i=-1;i<=1;i++){const k=(y+j)*w+x+i,ix=gr[k+1]-gr[k-1],iy=gr[k+w]-gr[k-w];a+=ix*ix;b+=ix*iy;c+=iy*iy;}const tr=a+c,det=a*c-b*b;sc[y*w+x]=tr/2-Math.sqrt(Math.max(0,tr*tr/4-det));}
-  const pts=[];for(let y=8;y<h-8;y++)for(let x=8;x<w-8;x++){const v=sc[y*w+x];if(v>1500)pts.push([v,x,y]);}pts.sort((p,q)=>q[0]-p[0]);const chosen=[],md=Math.max(18,w/40);
-  for(const p of pts){if(chosen.length>=(S.det.count||40))break;if(chosen.every(q=>(q[1]-p[1])**2+(q[2]-p[2])**2>md*md))chosen.push(p);}
-  chosen.forEach(p=>addTrack(p[1]/g.sc,p[2]/g.sc,true));if(S.rtab==='Track')rbody();dsKeys();toast2('Detected '+chosen.length+' features');}
- function matchStep(a,b,w,p,P,R){const px=Math.round(p[0]),py=Math.round(p[1]);let best=1e18,bx=0,by=0,n=0;const st=P>12?2:1;for(let dy=-R;dy<=R;dy++)for(let dx=-R;dx<=R;dx++){let s=0;n=0;for(let y=-P;y<=P;y+=st)for(let x=-P;x<=P;x+=st){const i1=((py+y)*w+(px+x))*4,i2=((py+dy+y)*w+(px+dx+x))*4;if(i1<0||i2<0||i2>=b.data.length-4||i1>=a.data.length-4)continue;s+=Math.abs(a.data[i1]-b.data[i2])+Math.abs(a.data[i1+1]-b.data[i2+1])+Math.abs(a.data[i1+2]-b.data[i2+2]);n++;}if(n&&s<best){best=s;bx=dx;by=dy;}}
-  const nn=Math.max(1,((2*P/st+1)**2));return{dx:bx,dy:by,score:1-best/(nn*255*3)};}
- async function trackRange(dir,once){if(!S.video){toast2('Open a video clip first');return;}if(S.tracking)return;const _sel=S.tracks.filter(t=>t.sel||t===S.selT);const active=(_sel.length?_sel:S.tracks).filter(t=>t.path[S.frame]&&!t.locked&&!(t.dis&&t.dis[S.frame]));if(!active.length){toast2('No markers at this frame (Ctrl+click to add)');return;}S.tracking=true;const P=Math.round(S.set.pat/2),R=Math.min(40,Math.max(3,Math.round((S.set.srch-S.set.pat)/2)));let f=S.frame;
-  while(S.tracking){const nf2=f+dir;if(nf2<S.start||nf2>S.end)break;const A=grabC();await seek(nf2);const Bm=grabC();let alive=0;for(const t of active){const p=t.path[f];if(!p||t.dead)continue;const sp=[p[0]*A.sc,p[1]*A.sc],sP=Math.max(4,Math.round(P*A.sc)),sR=Math.max(4,Math.round(R*A.sc));const r=matchStep(A.id,Bm.id,A.c.width,sp,sP,sR);if(!isFinite(r.score)||r.score<S.set.corr-.35){t.dead=true;continue;}t.path[nf2]=[p[0]+r.dx/A.sc,p[1]+r.dy/A.sc];t.errs=t.errs||{};t.errs[nf2]=(1-r.score)*12;t._es=(t._es||0)+t.errs[nf2];t._en=(t._en||0)+1;t.err=t._es/t._en;alive++;}
-   f=nf2;S.frame=f;setF0(f);dsKeys();await new Promise(r=>setTimeout(r,0));if(once||!alive)break;}
-  S.tracking=false;active.forEach(t=>t.dead=false);rbody();}
+ function detectFeatures(){
+  if(!S.clip){toast2('Open a clip first');return;}
+  const g=grabC(1200);if(!g){toast2('Could not read the current frame');return;}
+  const w=g.c.width,h=g.c.height,sc=g.sc,d=g.id.data,n=w*h;
+  const gray=new Float32Array(n);
+  for(let i=0;i<n;i++)gray[i]=.299*d[i*4]+.587*d[i*4+1]+.114*d[i*4+2];
+
+  // Shi-Tomasi corner response: strong two-direction texture is a better track point
+  // than a single edge. Work at preview resolution, then map points back to clip pixels.
+  const response=new Float32Array(n);let maxResponse=0;
+  const margin=Math.max(4,Math.round((S.det.margin||0)*sc));
+  for(let y=2;y<h-2;y++){
+    const row=y*w;
+    for(let x=2;x<w-2;x++){
+      let a=0,b=0,c=0;
+      for(let j=-1;j<=1;j++)for(let i=-1;i<=1;i++){
+        const k=(y+j)*w+x+i,ix=gray[k+1]-gray[k-1],iy=gray[k+w]-gray[k-w];
+        a+=ix*ix;b+=ix*iy;c+=iy*iy;
+      }
+      const tr=a+c,disc=Math.sqrt(Math.max(0,(a-c)*(a-c)+4*b*b));
+      const score=(tr-disc)*.5;
+      response[row+x]=score;if(score>maxResponse)maxResponse=score;
+    }
+  }
+  if(!maxResponse){toast2('No trackable features found on this frame');return;}
+  const threshold=maxResponse*(.012+.11*clamp(Number(S.det.thr)||0,0,1));
+  const candidates=[];
+  const minX=margin+3,minY=margin+3,maxX=w-margin-3,maxY=h-margin-3;
+  for(let y=minY;y<maxY;y++)for(let x=minX;x<maxX;x++){
+    const v=response[y*w+x];if(v<threshold)continue;
+    let peak=true;
+    for(let j=-2;j<=2&&peak;j++)for(let i=-2;i<=2;i++){
+      if((i||j)&&response[(y+j)*w+x+i]>v){peak=false;break;}
+    }
+    if(peak)candidates.push({v,x,y});
+  }
+  candidates.sort((a,b)=>b.v-a.v);
+
+  // Annotation placement follows Blender's inside/outside-area behavior.
+  const polys=[];
+  (S.annLayers||[]).filter(L=>L.visible!==false).forEach(L=>(L.strokes||[]).forEach(st=>{
+    const pts=st.pts||[];if(pts.length>=3)polys.push(pts.map(p=>[p[0]*sc,p[1]*sc]));
+  }));
+  const insideAnnotated=(x,y)=>{
+    let inside=false;
+    for(const poly of polys){let hit=false;
+      for(let i=0,j=poly.length-1;i<poly.length;j=i++){
+        const a=poly[i],b=poly[j];
+        if(((a[1]>y)!==(b[1]>y))&&(x<(b[0]-a[0])*(y-a[1])/(b[1]-a[1])+a[0]))hit=!hit;
+      }
+      if(hit)inside=!inside;
+    }
+    return inside;
+  };
+  const mode=S.det.place||'Whole Frame';
+  if(mode!=='Whole Frame'&&!polys.length){toast2('Draw an annotation area first');return;}
+
+  // Spatial-hash non-maximum suppression, using the user-set minimum distance.
+  const minDist=Math.max(4,(Number(S.det.dist)||120)*sc),minD2=minDist*minDist;
+  const cell=minDist,grid=new Map(),chosen=[],limit=Math.max(50,Math.min(800,Number(S.det.count)||600));
+  for(const q of candidates){
+    const inArea=insideAnnotated(q.x,q.y);
+    if(mode==='Inside Annotated Area'&&!inArea)continue;
+    if(mode==='Outside Annotated Area'&&inArea)continue;
+    const gx=Math.floor(q.x/cell),gy=Math.floor(q.y/cell);let near=false;
+    for(let yy=gy-1;yy<=gy+1&&!near;yy++)for(let xx=gx-1;xx<=gx+1;xx++){
+      const bucket=grid.get(xx+':'+yy);if(!bucket)continue;
+      for(const p of bucket)if((p.x-q.x)**2+(p.y-q.y)**2<minD2){near=true;break;}
+      if(near)break;
+    }
+    if(near)continue;
+    chosen.push(q);const key=gx+':'+gy;if(!grid.has(key))grid.set(key,[]);grid.get(key).push(q);
+    if(chosen.length>=limit)break;
+  }
+  if(!chosen.length){toast2('No features passed the threshold and distance settings');return;}
+  histPush();S.tracks.forEach(t=>t.sel=false);
+  chosen.forEach(q=>addTrack(q.x/sc,q.y/sc,true));
+  S.selT=S.tracks[S.tracks.length-1]||null;
+  rbody();dsKeys();draw();
+  toast2('Detected '+chosen.length+' features');
+ }
+
+ function grabTrackingFrame(){
+  const g=grabC(960);if(!g)return null;
+  const d=g.id.data,w=g.c.width,h=g.c.height,gray=new Uint8Array(w*h);
+  for(let i=0,j=0;i<gray.length;i++,j+=4)gray[i]=(d[j]*77+d[j+1]*150+d[j+2]*29)>>8;
+  return{w,h,sc:g.sc,gray};
+ }
+
+ function matchStep(A,B,p,P,R){
+  const w=A.w,h=A.h,px=Math.round(p[0]),py=Math.round(p[1]);
+  P=Math.max(3,Math.round(P));R=Math.max(2,Math.round(R));
+  const step=Math.max(1,Math.floor(P/6)),samples=[];
+  let sumA=0,sumAA=0;
+  for(let y=-P;y<=P;y+=step)for(let x=-P;x<=P;x+=step){
+    const ix=px+x,iy=py+y;if(ix<1||iy<1||ix>=w-1||iy>=h-1)return{dx:0,dy:0,score:-1};
+    const v=A.gray[iy*w+ix];samples.push([x,y,v]);sumA+=v;sumAA+=v*v;
+  }
+  const count=samples.length,varA=count*sumAA-sumA*sumA;
+  if(varA<1)return{dx:0,dy:0,score:-1};
+  const scoreAt=(dx,dy)=>{
+    const tx=px+dx,ty=py+dy;if(tx-P<1||ty-P<1||tx+P>=w-1||ty+P>=h-1)return-1;
+    let sumB=0,sumBB=0,sumAB=0;
+    for(const [x,y,a] of samples){const b=B.gray[(ty+y)*w+tx+x];sumB+=b;sumBB+=b*b;sumAB+=a*b;}
+    const varB=count*sumBB-sumB*sumB;if(varB<1)return-1;
+    return(count*sumAB-sumA*sumB)/Math.sqrt(varA*varB);
+  };
+  let best={dx:0,dy:0,score:-2};
+  const scan=(cx,cy,range,inc)=>{
+    for(let dy=-range;dy<=range;dy+=inc)for(let dx=-range;dx<=range;dx+=inc){
+      const s=scoreAt(cx+dx,cy+dy);if(s>best.score)best={dx:cx+dx,dy:cy+dy,score:s};
+    }
+  };
+  // Coarse-to-fine search keeps large searches responsive while retaining pixel accuracy.
+  scan(0,0,R,4);scan(best.dx,best.dy,4,2);scan(best.dx,best.dy,2,1);
+  return best;
+ }
+ async function trackRange(dir,once){
+  if(!S.video){toast2('Open a video clip first');return;}
+  if(S.tracking)return;
+  const chosen=S.tracks.filter(t=>t.sel||t===S.selT);
+  let active=(chosen.length?chosen:S.tracks).filter(t=>t.path[S.frame]&&!t.locked&&!(t.dis&&t.dis[S.frame]));
+  if(!active.length){toast2('No markers at this frame (Ctrl+click to add)');return;}
+  S.tracking=true;let f=S.frame,steps=0,frameA=null;
+  const confidence=Math.max(.25,Math.min(.98,Number(S.set.corr)||.72));
+  try{
+    await seek(f);frameA=grabTrackingFrame();
+    while(S.tracking){
+      const next=f+dir;if(next<S.start||next>S.end)break;
+      await seek(next);const frameB=grabTrackingFrame();if(!frameA||!frameB)break;
+      let alive=0;const failed=new Set();
+      for(const t of active){
+        const p=t.path[f];if(!p)continue;
+        const P=Math.max(3,Math.round((Number(t.pat)||S.set.pat)*frameA.sc/2));
+        const R=Math.max(3,Math.min(90,Math.round(((Number(t.srch)||S.set.srch)-(Number(t.pat)||S.set.pat))*frameA.sc/2)));
+        const r=matchStep(frameA,frameB,[p[0]*frameA.sc,p[1]*frameA.sc],P,R);
+        const minCorr=Math.max(.2,Math.min(.98,Number(t.corr)||confidence));
+        if(!isFinite(r.score)||r.score<minCorr){
+          t.dis=t.dis||{};t.dis[next]=true;failed.add(t);continue;
+        }
+        const point=[p[0]+r.dx/frameA.sc,p[1]+r.dy/frameA.sc];
+        t.path[next]=point;t.dis=t.dis||{};delete t.dis[next];
+        t.errs=t.errs||{};t.errs[next]=Math.max(0,(1-r.score)*10);
+        const errVals=Object.values(t.errs).filter(Number.isFinite);
+        t.err=errVals.length?errVals.reduce((a,b)=>a+b,0)/errVals.length:0;alive++;
+      }
+      active=active.filter(t=>!failed.has(t));
+      f=next;S.frame=f;setF0(f);dsKeys();steps++;
+      if(steps%5===0)toast2('Tracking '+(dir>0?'forwards':'backwards')+' · frame '+f+' · '+active.length+' active');
+      await new Promise(resolve=>requestAnimationFrame(()=>resolve()));
+      frameA=frameB;
+      if(once||!alive||!active.length)break;
+      if(S.set.flimit>0&&steps>=S.set.flimit)break;
+    }
+  }catch(err){console.error('Motion tracking failed',err);toast2('Tracking stopped: '+(err&&err.message?err.message:'frame processing error'));}
+  finally{S.tracking=false;rbody();dsKeys();}
+ }
  const track=d=>trackRange(d,false),stepTrack=d=>trackRange(d,true),refine=d=>trackRange(d,true);
  function cleanTracks(){const before=S.tracks.length;const bad=S.tracks.filter(t=>Object.keys(t.path).length<S.set.frames);if(S.set.cleanType==='Select')S.selT=bad[0]||null;else S.tracks=S.tracks.filter(t=>!bad.includes(t));dsKeys();rbody();toast2((S.set.cleanType==='Select'?'Selected ':'Removed ')+bad.length+' of '+before+' tracks');}
  function solve(){const n=S.tracks.filter(t=>Object.keys(t.path).length>=2);if(n.length<(S.set.tripod?2:3)){toast2('Need at least '+(S.set.tripod?2:3)+' tracked markers');return;}
@@ -19508,9 +19665,9 @@ function syncRange(){$('mt-s').textContent=S.start;$('mt-e').textContent=S.end;r
   if(d.grid){cx.strokeStyle='rgba(255,255,255,.35)';cx.lineWidth=1/sc.s;const n=10;for(let i=0;i<=n;i++){cx.beginPath();cx.moveTo(i*sc.w/n,0);cx.lineTo(i*sc.w/n,sc.h);cx.moveTo(0,i*sc.h/n);cx.lineTo(sc.w,i*sc.h/n);cx.stroke();}}
   if(d.annot)S.annLayers.forEach(L=>{if(!L.visible)return;cx.globalAlpha=L.opacity;cx.strokeStyle=L.color;cx.lineWidth=L.thickness/sc.s;cx.lineCap='round';L.strokes.forEach(s=>{cx.beginPath();s.pts.forEach((p,i)=>i?cx.lineTo(p[0],p[1]):cx.moveTo(p[0],p[1]));cx.stroke();});cx.globalAlpha=1;});
   if(d.maskOv&&S.mask&&S.mask.length){cx.strokeStyle='#ff9a3c';cx.fillStyle='#ff9a3c33';cx.lineWidth=2/sc.s;cx.beginPath();S.mask.forEach((p,i)=>i?cx.lineTo(p[0],p[1]):cx.moveTo(p[0],p[1]));if(S.mask.length>2||S.maskCyc)cx.closePath();cx.fill();cx.stroke();S.mask.forEach(p=>{cx.fillStyle='#fff';cx.fillRect(p[0]-3/sc.s,p[1]-3/sc.s,6/sc.s,6/sc.s);});}
-  if(!S.noOv&&S.clipMode!=='Mask')S.tracks.forEach(t=>{if(t.hidden&&!S.showHidden)return;const p=posAt(t,S.frame);const disabled=t.dis&&t.dis[S.frame];if(!p&&!(disabled&&d.disabled))return;if(disabled&&!d.disabled&&t!==S.selT)return;const q2=p||t.path[S.frame];if(!q2)return;const act=t===S.selT,sel=t.sel||act;const col=act?'#ffffff':sel?'#ffa030':(t.useColor&&t.color)?t.color:'#44e844';cx.strokeStyle=disabled?'#888':col;cx.lineWidth=(d.thin?.8:1.5)/sc.s;
+  if(!S.noOv&&S.clipMode!=='Mask')S.tracks.forEach(t=>{if(t.hidden&&!S.showHidden)return;const p=posAt(t,S.frame);const disabled=t.dis&&t.dis[S.frame];if(!p&&!(disabled&&d.disabled))return;if(disabled&&!d.disabled&&t!==S.selT)return;const q2=p||t.path[S.frame];if(!q2)return;const act=t===S.selT,sel=t.sel||act;const col=act?'#ffffff':sel?'#ffa030':(t.useColor&&t.color)?t.color:'#f2d34a';cx.strokeStyle=disabled?'#888':col;cx.lineWidth=(d.thin?.8:1.5)/sc.s;
     if(d.path){const L=d.pathLen;cx.lineWidth=1/sc.s;for(const dir of [-1,1]){cx.strokeStyle=dir<0?'#e84040':'#4080ff';cx.beginPath();let prev=q2;cx.moveTo(prev[0],prev[1]);for(let k=1;k<=L;k++){const pp=t.path[S.frame+dir*k];if(!pp)break;cx.lineTo(pp[0],pp[1]);}cx.stroke();}cx.strokeStyle=disabled?'#888':col;cx.lineWidth=(d.thin?.8:1.5)/sc.s;}
-    const pp2=t.pat/2,ss=t.srch/2;if(d.pattern)cx.strokeRect(q2[0]-pp2,q2[1]-pp2,pp2*2,pp2*2);if(d.search&&sel){cx.setLineDash([4/sc.s,3/sc.s]);cx.strokeRect(q2[0]-ss,q2[1]-ss,ss*2,ss*2);cx.setLineDash([]);}
+    const pp2=t.pat/2,ss=t.srch/2;if(d.pattern){cx.fillStyle=act?'rgba(255,159,67,.12)':'rgba(242,211,74,.08)';cx.fillRect(q2[0]-pp2,q2[1]-pp2,pp2*2,pp2*2);cx.strokeStyle=col;cx.strokeRect(q2[0]-pp2,q2[1]-pp2,pp2*2,pp2*2);}if(d.search&&sel){cx.setLineDash([4/sc.s,3/sc.s]);cx.strokeRect(q2[0]-ss,q2[1]-ss,ss*2,ss*2);cx.setLineDash([]);}
     cx.beginPath();cx.moveTo(q2[0]-5/sc.s*sc.s,q2[1]);cx.lineTo(q2[0]+5,q2[1]);cx.moveTo(q2[0],q2[1]-5);cx.lineTo(q2[0],q2[1]+5);cx.stroke();
     if(d.info&&sel){cx.fillStyle=col;cx.font=`${11/sc.s}px sans-serif`;const st=disabled?'disabled':(t.kf&&t.kf[S.frame])?'keyframed':'tracked';cx.fillText(t.name+', '+st,q2[0]+pp2+4,q2[1]-pp2);}
     if(d.m3d&&S.solution){cx.strokeStyle='#40e0ff';cx.beginPath();cx.arc(q2[0],q2[1],5/sc.s*sc.s,0,6.3);cx.stroke();}});
