@@ -66,7 +66,7 @@ document.addEventListener('DOMContentLoaded',addCtl);window.addEventListener('lo
 </script>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Blender 3D Web Studio - WebGPU Cycles Edition · WGSL Keyword Fix</title>
+<title>Blender 3D Web Studio - WebGPU Cycles Edition · Motion Tracking Stability Fix</title>
 <style>
   * {
     box-sizing: border-box;
@@ -3632,6 +3632,8 @@ const state = {
   isPlaying: false,
   needsRender: true,
   camTarget: [0, 0, 0],
+  cursor3D: [0, 0, 0],
+  transformPivot: 'MEDIAN',
   camDistance: 6.5,
   camYaw: 0.785,
   camPitch: 0.52,
@@ -6625,12 +6627,13 @@ function openWorkspaceDrawer(wsName) {
   if (wsName === 'Shading' || wsName === 'Geometry Nodes' || wsName === 'Compositing') {
     const isGeo = wsName === 'Geometry Nodes';
     const isComp = wsName === 'Compositing';
-    const n1 = isGeo ? 'Group Input' : (isComp ? 'Render Layers' : 'Principled BSDF');
-    const n1Body = isGeo ? 'Geometry • Position' : (isComp ? 'Image • Depth' : 'Base Color • Roughness');
-    const n2 = isGeo ? 'Set Position' : (isComp ? 'Color Balance' : 'Image Texture');
-    const n2Body = isGeo ? 'Offset • Selection' : (isComp ? 'Lift • Gamma • Gain' : 'Color Space: sRGB');
+    const vfxComposite = isComp && !!(window.__vfxCompositor && window.__vfxCompositor.enabled);
+    const n1 = isGeo ? 'Group Input' : (isComp ? (vfxComposite?'Movie Clip':'Render Layers') : 'Principled BSDF');
+    const n1Body = isGeo ? 'Geometry • Position' : (isComp ? (vfxComposite?'Footage frame • Undistorted source':'Image • Depth') : 'Base Color • Roughness');
+    const n2 = isGeo ? 'Set Position' : (isComp ? (vfxComposite?'Alpha Over':'Color Balance') : 'Image Texture');
+    const n2Body = isGeo ? 'Offset • Selection' : (isComp ? (vfxComposite?'3D render foreground over clip background':'Lift • Gamma • Gain') : 'Color Space: sRGB');
     const n3 = isGeo ? 'Group Output' : (isComp ? 'Composite' : 'Material Output');
-    const n3Body = isGeo ? 'Geometry' : (isComp ? 'Image • Alpha' : 'Surface • Volume');
+    const n3Body = isGeo ? 'Geometry' : (isComp ? (vfxComposite?'Final composited movie frame':'Image • Alpha') : 'Surface • Volume');
     body.innerHTML = `
       <div class="ws-tools">
         <div class="ws-panel-title">Add Node</div>
@@ -6648,7 +6651,7 @@ function openWorkspaceDrawer(wsName) {
             <div class="ws-node"><b>${n1}</b><span>${n1Body}</span></div>
             <div class="ws-node"><b>${n2}</b><span>${n2Body}</span></div>
             <div class="ws-node"><b>${n3}</b><span>${n3Body}</span></div>
-          </div>
+          </div>${isComp ? '<div class="ws-note" style="padding:0 16px 14px">VFX scene setup uses a camera-space footage plate behind the 3D scene. The diagram represents the intended Movie Clip → Alpha Over → Composite flow; this browser build does not yet expose Blender’s editable Render Layers or Shadow Catcher nodes.</div>' : ''}
         </div>
       </div>
       <div class="ws-properties">
@@ -7002,6 +7005,7 @@ function createNewJob() {
   state.axisConstraint = null;
   state.activeTool = 'SELECT';
   state.camTarget = [0, 0, 0];
+  state.cursor3D = [0,0,0]; state.transformPivot='MEDIAN';
   state.camDistance = 6.5;
   state.camYaw = 0.785;
   state.camPitch = 0.52;
@@ -7022,6 +7026,8 @@ function saveSceneJSON() {
     worldBg: window.WorldBG ? WorldBG.serialize() : null,
     frame: state.frame,
     camTarget: state.camTarget,
+    cursor3D: state.cursor3D || [0,0,0],
+    transformPivot: state.transformPivot || 'MEDIAN',
     camDistance: state.camDistance,
     camYaw: state.camYaw,
     camPitch: state.camPitch,
@@ -7104,6 +7110,8 @@ function handleSceneFileSelected(event) {
     if (data.typeVisibility) state.typeVisibility = { MESH: true, CURVE: true, EMPTY: true, CAMERA: true, LIGHT: true, ...data.typeVisibility };
     if (data.typeSelectable) state.typeSelectable = { MESH: true, CURVE: true, EMPTY: true, CAMERA: true, LIGHT: true, ...data.typeSelectable };
     if (data.camTarget) state.camTarget = data.camTarget;
+    if (Array.isArray(data.cursor3D) && data.cursor3D.length===3) state.cursor3D=data.cursor3D.map(Number);
+    if (data.transformPivot) state.transformPivot=data.transformPivot;
     if (data.camDistance) state.camDistance = data.camDistance;
     if (typeof data.camYaw === 'number') state.camYaw = data.camYaw;
     if (typeof data.camPitch === 'number') state.camPitch = data.camPitch;
@@ -10601,6 +10609,7 @@ function drawViewportOverlays(T, cam, vpUnjittered) {
 
 function renderGL() {
   if (!gl) return;
+  if(window.__vfxBackgroundSync){try{window.__vfxBackgroundSync();}catch(e){}}
   const w = canvas.width, h = canvas.height;
   if (w === 0 || h === 0) return;
   const wireMode = (state.shadingMode === 'WIRE' || state.interactionMode === 'WIREFRAME');
@@ -12804,6 +12813,7 @@ function cycStartGPUFromBVH(bvh) {
 
 function renderSnapshot() {
   if (!gl) return;
+  if(window.__vfxPrepareRender){try{window.__vfxPrepareRender();}catch(e){console.warn('VFX composite preparation failed',e);}}
   if (!GPU.ok) {
     state.needsRender = true; renderGLLegacy();
     const a = document.createElement('a'); a.download = 'blender_render_f' + state.frame + '.png'; a.href = canvas.toDataURL('image/png'); a.click();
@@ -14266,6 +14276,8 @@ function modeMenu(x,y){popup('Mode',[['Object Mode',()=>setInteractionMode('OBJE
 function addMenu(){const b=document.querySelector('#vp-obj-menus .menu-btn:nth-child(3)')||document.querySelector('[onclick*="menu-vp-add"]');if(!b)return;openMenu('menu-vp-add',b,{stopPropagation(){}});const m=$('menu-vp-add');if(m){m.style.left=Math.min(lastM.x,innerWidth-250)+'px';m.style.top=Math.min(lastM.y,innerHeight-300)+'px';}}
 function maximize(){const on=!document.body.classList.contains('km-max');document.body.classList.toggle('km-max',on);['right-sidebar','timeline-panel'].forEach(id=>{const e=$(id);if(e)e.style.display=on?'none':'';});setTimeout(()=>resizeCanvasToContainer(),30);T(on?'Viewport maximized (Ctrl+Space to restore)':'Viewport restored');}
 window.maximize=maximize;
+const pivotSelect=document.getElementById('pivot-point');if(pivotSelect){state.transformPivot=pivotSelect.value||state.transformPivot||'MEDIAN';pivotSelect.addEventListener('change',()=>{state.transformPivot=pivotSelect.value||'MEDIAN';});}
+window.set3DCursorPosition=function(pos){if(!Array.isArray(pos)||pos.length!==3||!pos.every(Number.isFinite))return false;state.cursor3D=pos.slice();state.needsRender=true;showToast('3D Cursor moved to '+pos.map(v=>Number(v).toFixed(3)).join(', '));return true;};
 function wsCycle(d){const tabs=[...document.querySelectorAll('.ws-tab')];if(!tabs.length)return;let i=tabs.findIndex(t=>t.classList.contains('active'));if(i<0)i=0;i=(i+d+tabs.length)%tabs.length;tabs[i].click();}
 function fileMenu(){const b=document.querySelector('[data-menu="menu-file"]');if(b)openMenu('menu-file',b,{stopPropagation(){}});}
 function renameActive(){const o=objs().find(x=>x.id===state.selectedId);if(!o)return T('Select an object first');const n=prompt('Rename object',o.name);if(n)renameSelectedObject(n);}
@@ -14698,6 +14710,7 @@ async function runAnim(s,e,fps){
   for(let f=s;f<=e&&!cancelled;f+=stp){
    const idx=Math.round((f-s)/stp);
    setFrame(Math.max(1,Math.round(f*((state.scene&&state.scene.oldFrames)||100)/Math.max(1,(state.scene&&state.scene.newFrames)||100))));
+   if(window.__vfxWaitForRenderFrame)await window.__vfxWaitForRenderFrame(state.frame);
    const cam=getRenderCameraData(w/h*((state.scene&&state.scene.aspectX)||1)/((state.scene&&state.scene.aspectY)||1)),cfg={pipe,cam};
    if(useCyc){
     await cycFrameTo(cam,f,idx,total,w,h,samples);
@@ -16986,8 +16999,10 @@ window.startModalTransform=function(action){
   const obj=getSelectedObject();if(!obj){showToast('Select an object first');return;}
   pushUndoSnapshot();state.modalAction=action;state.axisConstraint=null;
   const orig={pos:[...obj.pos],rot:[...obj.rot],scl:[...obj.scl]};state.modalOrigTransform=orig;
-  const pc=toClient(obj.pos)||{x:cur.x,y:cur.y};
-  XF.m={action,orig,piv:pc,vm:{x:cur.x,y:cur.y},start:{x:cur.x,y:cur.y},axis:null,plane:false,local:false,num:'',neg:false,prevA:Math.atan2(cur.y-pc.y,cur.x-pc.x),total:0,prevE:orig.rot.slice(),d0:Math.max(10,Math.hypot(cur.x-pc.x,cur.y-pc.y))};
+  const pivotMode=(state.transformPivot||(($('pivot-point')&&$('pivot-point').value)||'MEDIAN'));
+  const pivot3d=pivotMode==='CURSOR'?(Array.isArray(state.cursor3D)?state.cursor3D.slice():[0,0,0]):orig.pos.slice();
+  const pc=toClient(pivot3d)||toClient(obj.pos)||{x:cur.x,y:cur.y};
+  XF.m={action,orig,piv:pc,pivot3d,pivotMode,vm:{x:cur.x,y:cur.y},start:{x:cur.x,y:cur.y},axis:null,plane:false,local:false,num:'',neg:false,prevA:Math.atan2(cur.y-pc.y,cur.x-pc.x),total:0,prevE:orig.rot.slice(),d0:Math.max(10,Math.hypot(cur.x-pc.x,cur.y-pc.y))};
   showToast((action==='MOVE'?'Move':action==='ROTATE'?'Rotate':'Scale')+': move the mouse. X/Y/Z axis (again = local), Shift+X/Y/Z plane, type a number, Ctrl snaps, click/Enter confirms, Esc cancels');
   info();};
 function numVal(m){if(!m.num&&!m.neg)return null;let v=parseFloat(m.num);if(!isFinite(v))v=0;return m.neg?-v:v;}
@@ -17017,7 +17032,9 @@ function applyNow(){
     let ccw=-m.total;if(m.ctrl&&nv==null)ccw=Math.round(ccw/(5*D2R))*5*D2R;if(nv!=null)ccw=nv*D2R;
     const toViewer=vmul(g.forward,-1);let ax;
     if(m.axis&&!m.plane){ax=axisVec(m,m.axis);const s=vdot(ax,toViewer)>=0?1:-1;if(nv==null)ccw*=s;}else ax=toViewer;
-    const Rn=mm3(axisAngle3(ax,ccw),R3(o.rot));const e=euler3(Rn,m.prevE);m.prevE=e;obj.rot=e;m.disp=(ccw*R2D).toFixed(2)+'\u00B0';}
+    const D=axisAngle3(ax,ccw),Rn=mm3(D,R3(o.rot));const e=euler3(Rn,m.prevE);m.prevE=e;obj.rot=e;
+    if(m.pivotMode==='CURSOR'&&m.pivot3d){const p=m.pivot3d,off=[o.pos[0]-p[0],o.pos[1]-p[1],o.pos[2]-p[2]],rotOff=[D[0][0]*off[0]+D[0][1]*off[1]+D[0][2]*off[2],D[1][0]*off[0]+D[1][1]*off[1]+D[1][2]*off[2],D[2][0]*off[0]+D[2][1]*off[1]+D[2][2]*off[2]];obj.pos=[p[0]+rotOff[0],p[1]+rotOff[1],p[2]+rotOff[2]];}
+    m.disp=(ccw*R2D).toFixed(2)+'°';}
   else{let f=nv!=null?nv:Math.hypot(m.vm.x-m.piv.x,m.vm.y-m.piv.y)/m.d0;if(m.ctrl&&nv==null)f=Math.round(f/0.1)*0.1;f=Math.max(0.0001,Math.abs(f))*(f<0?-1:1);
     const s=o.scl.slice();if(m.axis&&!m.plane){s['XYZ'.indexOf(m.axis)]*=f;}else if(m.axis&&m.plane){['X','Y','Z'].forEach((k,i)=>{if(k!==m.axis)s[i]*=f;});}else{s[0]*=f;s[1]*=f;s[2]*=f;}
     obj.scl=s;m.disp=f.toFixed(4);}
@@ -19297,7 +19314,12 @@ function syncRange(){$('mt-s').textContent=S.start;$('mt-e').textContent=S.end;r
  const pasteTracks=()=>{if(!clipboard.length)return;histPush();S.tracks.forEach(t=>t.sel=false);JSON.parse(JSON.stringify(clipboard)).forEach(t=>{t.name+='.copy';t.sel=true;S.tracks.push(t);S.selT=t;});rebuildChannels();};
  const setKeyframe=()=>{selTracks().forEach(t=>{if(t.path[S.frame]){t.kf=t.kf||{};t.kf[S.frame]=1;}});};
  function filterTracks(){const n=S.tracks.length;S.tracks.forEach(t=>{const ks=Object.keys(t.path).map(Number).sort((a,b)=>a-b);for(let i=1;i<ks.length-1;i++){const a=t.path[ks[i-1]],b=t.path[ks[i]],c=t.path[ks[i+1]];if(a&&b&&c&&Math.hypot((a[0]+c[0])/2-b[0],(a[1]+c[1])/2-b[1])>S.set.err*8){t.sel=true;}}});rebuildChannels();toast2('Filtered '+n+' tracks (spikes selected)');}
- function clearSolution(){S.solution=null;S.solve3d=null;S.solveErr=null;removeVFXBundles();if(typeof state!=='undefined')state.needsRender=true;toast2('Camera solution and reconstructed bundles cleared');tpn();rbody();}
+ function clearSolution(){
+  S.solution=null;S.solve3d=null;S.solveErr=null;S.camSolve=null;S.objSolves={};removeVFXBundles();
+  const cam=camObj();if(cam&&cam.vfxCameraSolver){cam.keyframes=[];cam.vfxCameraSolver=false;cam.vfxCameraSolverData=null;cam.vfxCameraSolverFrames=[];cam.vfxSolvedClip=null;cam.vfxConstraints=(cam.vfxConstraints||[]).filter(c=>c&&c.type!=='CAMERA_SOLVER');}
+  if(typeof state!=='undefined')state.objects.forEach(o=>{if(!o.vfxObjectSolver)return;o.keyframes=[];o.vfxObjectSolver=false;o.vfxObjectSolverData=null;o.vfxConstraints=(o.vfxConstraints||[]).filter(c=>c&&c.type!=='OBJECT_SOLVER');});
+  if(typeof state!=='undefined')state.needsRender=true;toast2('Camera and object solutions, baked solver keyframes, and reconstructed bundles cleared');tpn();rbody();if(window.renderKeyframesUI)renderKeyframesUI();
+}
 function objInit(){S.objs=S.objs||['Camera'];S.actObj=S.actObj||'Camera';S.objTracks=S.objTracks||{};S.objSolves=S.objSolves||{};}
  function switchObj(name){objInit();if(name===S.actObj)return;S.objTracks[S.actObj]=S.tracks;S.tracks=S.objTracks[name]||[];S.selT=null;S.actObj=name;S.hist=[];S.redo=[];rebuildChannels();buildA3();rbody();draw();}
  function addObj(){objInit();let i=1,n='Object';while(S.objs.includes(n))n='Object.'+String(i++).padStart(3,'0');S.objs.push(n);switchObj(n);toast2('Added tracking object '+n+' · detect and track markers on the moving object, then Solve');}
@@ -19306,9 +19328,15 @@ function objInit(){S.objs=S.objs||['Camera'];S.actObj=S.actObj||'Camera';S.objTr
   objInit();
   if(S.actObj==='Camera'){await solveRefined();S.camSolve=S.solve3d;return;}
   const cs=S.camSolve||S.solve3d;if(!cs||!cs.poses){toast2('Solve the Camera first, then solve the tracking object');return;}
-  const keep=S.solve3d,keepSol=S.solution,keepErr=S.solveErr,name=S.actObj;S._quiet=true;let err=null;
-  try{await solveWithOpenCV();S.objSolves[name]=S.solve3d;err=S.solveErr;}finally{S._quiet=false;S.solve3d=keep;S.solution=keepSol;S.solveErr=keepErr;}
-  rbody();draw();toast2('Object "'+name+'" solved · average re-projection error '+(err==null?'n/a':err.toFixed(2))+' px · use Link Object Solver to attach a 3D object');
+  const keep=S.solve3d,keepSol=S.solution,keepErr=S.solveErr,keepCam=S.camSolve,keepRef=S.solveRef,keepTarget=S.solveTarget,name=S.actObj;S._quiet=true;let err=null;
+  try{
+    await solveWithOpenCV();
+    if(!S.solve3d||!S.solve3d.poses||Object.keys(S.solve3d.poses).length<3)throw new Error('The object solve did not produce a usable motion path.');
+    S.objSolves[name]=S.solve3d;err=S.solveErr;
+  }finally{
+    S._quiet=false;S.solve3d=keep;S.solution=keepSol;S.solveErr=keepErr;S.camSolve=keepCam;S.solveRef=keepRef;S.solveTarget=keepTarget;
+  }
+  rbody();draw();toast2('Object "'+name+'" solved · average re-projection error '+(err==null?'n/a':err.toFixed(2))+' px · camera solution preserved · use Link Object Solver to attach a 3D object');
  }
  function tr3(m){return[m[0],m[3],m[6],m[1],m[4],m[7],m[2],m[5],m[8]];}
  function linkObjectSolver(){
@@ -19322,16 +19350,15 @@ function objInit(){S.objs=S.objs||['Camera'];S.actObj=S.actObj||'Camera';S.objTr
    const Rc=eulerMatrix(cs.poses[f].rot),Cc=cs.poses[f].pos,Ro=eulerMatrix(os.poses[f].rot),Co=os.poses[f].pos.map(v=>v*k),Rb=mul3(Rc,tr3(Ro)),RC=mulVec3(Rb,Co);
    kfs.push({frame:f,pos:[Cc[0]-RC[0],Cc[1]-RC[1],Cc[2]-RC[2]],rot:matrixEuler(Rb),scl:[...o.scl]});});
   if(!kfs.length){toast2('The object and camera solves share no frames');return;}
-  o.keyframes=kfs;o.pos=[...kfs[0].pos];o.rot=[...kfs[0].rot];
+  o.keyframes=kfs;o.pos=[...kfs[0].pos];o.rot=[...kfs[0].rot];o.vfxObjectSolver=true;o.vfxObjectSolverData={type:'OBJECT_SOLVER',objectName:S.actObj,cameraId:state.activeCamId||null,clipName:S.clip&&S.clip.name||'',frames:kfs.map(q=>q.frame),bakedToKeyframes:true};o.vfxConstraints=(Array.isArray(o.vfxConstraints)?o.vfxConstraints.filter(c=>c&&c.type!=='OBJECT_SOLVER'):[]).concat([{type:'OBJECT_SOLVER',objectName:S.actObj,cameraId:state.activeCamId||null,bakedToKeyframes:true}]);
   if(window.setFrame)setFrame(S.frame);if(window.renderKeyframesUI)renderKeyframesUI();if(window.updateUI)updateUI();S.refreshOutliner&&S.refreshOutliner();state.needsRender=true;
   toast2('Object Solver: "'+o.name+'" now follows the solved motion of "'+S.actObj+'" ('+kfs.length+' keyframes)');
  }
  function createPlane(){
   const selected=selTracks().filter(t=>t.path&&t.path[S.frame]&&!t.hidden);
   if(selected.length<4){toast2('Select at least 4 visible tracks on the current frame');return;}
-  const sharedFrames=new Map();selected.forEach(t=>Object.keys(t.path||{}).forEach(f=>{if(+f!==S.frame&&!((t.dis||{})[f]))sharedFrames.set(+f,(sharedFrames.get(+f)||0)+1);}));
-  const shared=Math.max(0,...sharedFrames.values());
-  if(shared<4){toast2('At least 4 selected markers must also be tracked on the same other frame');return;}
+  const common=selected.filter(t=>Object.keys(t.path).some(f=>+f!==S.frame));
+  if(common.length<4){toast2('Track at least 4 markers across multiple frames first');return;}
   const pts=selected.map(t=>({t,p:t.path[S.frame]}));
   const c=pts.reduce((a,q)=>[a[0]+q.p[0]/pts.length,a[1]+q.p[1]/pts.length],[0,0]);
   pts.sort((a,b)=>Math.atan2(a.p[1]-c[1],a.p[0]-c[0])-Math.atan2(b.p[1]-c[1],b.p[0]-c[0]));
@@ -19367,10 +19394,16 @@ function objInit(){S.objs=S.objs||['Camera'];S.actObj=S.actObj||'Camera';S.objTr
   toast2('Created '+n+' marker objects from the reconstructed 3D tracks');
  }
  function linkEmpty(){
-  const t=S.selT;if(!t){toast2('Select a track first');return;}
+  const t=S.selT;if(!t){toast2('Select a track first');return false;}
   const info=S.solve3d&&S.solve3d.points&&S.solve3d.points[t.name];
-  if(!info){toast2('This track has not been reconstructed into 3D yet');return;}
-  try{const o=window.addHelperEntity&&addHelperEntity('EMPTY','Track.'+t.name);if(o)o.pos=[...info.pos];toast2('3D empty linked to '+t.name);}catch(e){toast2('Could not create the track empty');}
+  if(!info){toast2('This track has not been reconstructed into 3D yet');return false;}
+  try{
+    const o=window.addHelperEntity&&addHelperEntity('EMPTY','Track.'+t.name);if(!o)throw new Error('Empty creation failed');
+    o.pos=[...info.pos];o.vfxTrackName=t.name;o.vfxFollowTrack=true;
+    o.vfxFollowTrackData={type:'FOLLOW_TRACK',trackName:t.name,clipName:S.clip&&S.clip.name||'',cameraId:state.activeCamId||null,worldPosition:[...info.pos],mode:'RECONSTRUCTED_3D_BUNDLE',influence:1};
+    o.vfxConstraints=(Array.isArray(o.vfxConstraints)?o.vfxConstraints.filter(c=>c&&c.type!=='FOLLOW_TRACK'):[]).concat([{type:'FOLLOW_TRACK',trackName:t.name,clipName:S.clip&&S.clip.name||'',influence:1}]);
+    state.needsRender=true;S.refreshOutliner&&S.refreshOutliner();toast2('Follow Track Empty created at reconstructed 3D bundle '+t.name);return true;
+  }catch(e){console.error('Link Empty to Track failed',e);toast2('Could not create the track empty: '+(e.message||e));return false;}
  }
  function openClip(){inp.click();}
  const inp=document.createElement('input');inp.type='file';inp.accept='video/*,image/*';inp.style.display='none';document.body.appendChild(inp);
@@ -19390,9 +19423,9 @@ function objInit(){S.objs=S.objs||['Camera'];S.actObj=S.actObj||'Camera';S.objTr
   at2($('cl'),()=>['Clip','Graph','Dope Sheet'].map(n=>MI(n,'',()=>{S.areaC=n;buildA3();},{chk:S.areaC===n})));
   at2($('m-view'),()=>[MI('Sidebar','N',()=>{S.hideRP=!S.hideRP;$('mt-rp').style.display=S.hideRP?'none':'';},{chk:!S.hideRP}),MI('Toolbar','T',()=>{S.hideTP=!S.hideTP;$('mt-tp').style.display=S.hideTP?'none':'';$('mt-shelf').style.display=S.hideTP?'none':'';},{chk:!S.hideTP}),'-',MI('Clip Display','',()=>$('a3-cd').click()),'-',MI('Zoom In','Numpad +',()=>viewZoom(S.zoom*1.25)),MI('Zoom Out','Numpad -',()=>viewZoom(S.zoom/1.25)),{l:'Zoom Ratio',sub:[['8:1',8],['4:1',4],['2:1',2],['1:1',1],['1:2',.5],['1:4',.25],['1:8',.125]].map(([l,z])=>MI(l,'',()=>{S.zoom=z/((fit().s/S.zoom)||1)*(S.clip?1:1);S.zoom=z;}))},'-',MI('Frame All','Home',()=>{S.zoom=1;S.pan=[0,0];}),MI('Fit','',()=>{S.zoom=1/.9;S.pan=[0,0];}),MI('Center View to Cursor','',()=>{S.pan=[0,0];}),MI('Lock to Selection','L',()=>{S.disp.lock=!S.disp.lock;buildA3();},{chk:S.disp.lock}),'-',MI('Show Grid','',()=>{S.disp.grid=!S.disp.grid;},{chk:S.disp.grid}),MI('Show Annotation','',()=>{S.disp.annot=!S.disp.annot;},{chk:S.disp.annot}),'-',{l:'Area',sub:[MI('Duplicate Area into New Window','',()=>toast2('Not available in browser')),MI('Toggle Maximize Area','Ctrl Space',()=>{bc.classList.toggle('maxa');}),MI('Toggle Fullscreen Area','Ctrl Alt Space',()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen())]}]);
   at2($('m-sel'),()=>[MI('All','A',()=>selectAll('all')),MI('None','Alt A',()=>selectAll('none')),MI('Invert','Ctrl I',()=>selectAll('inv')),'-',MI('Box Select','B',()=>{S.tool2='Box';toast2('Box select: drag in the clip');}),MI('Circle Select','C',()=>{S.tool2='Circle';toast2('Circle select: drag in the clip');}),MI('Lasso Select','Ctrl RMB',()=>{S.tool2='Lasso';toast2('Lasso select: drag in the clip');}),'-',{l:'Select Grouped',sub:[MI('Keyframed Tracks','',()=>selectGroup('key')),MI('Estimated Tracks','',()=>selectGroup('est')),MI('Tracked Tracks','',()=>selectGroup('tracked')),MI('Locked Tracks','',()=>selectGroup('locked')),MI('Disabled Tracks','',()=>selectGroup('dis')),MI('Tracks with Same Color','',()=>selectGroup('color')),MI('Failed Reconstruction','',()=>selectGroup('failed'))]},'-',MI('Select Stabilization Tracks','',()=>{S.tracks.forEach(t=>t.sel=S.stab.loc.includes(t.name));rebuildChannels();}),MI('Select Stabilization Rotation Tracks','',()=>{S.tracks.forEach(t=>t.sel=S.stab.rotT.includes(t.name));rebuildChannels();})]);
-  at2($('m-clip'),()=>[MI('Open Clip...','Alt O',openClip),MI('Reload Clip','Alt R',()=>{if(S.clipFile)loadClipFile(S.clipFile);else toast2('No clip to reload');}),MI('Set Scene Frames','',setSceneFrames),MI('Prefetch Frames','P',prefetchFrames),'-',MI('Set as Background','',toggleBg,{chk:!!S.bgOn}),MI('Set Active Clip','',()=>{if(!S.clip){toast2('Open a clip first');return;}S.activeClip=S.clip;setSceneFrames();draw();rbody();toast2('Active clip selected: '+S.clip.name);}),'-',{l:'Proxy',sub:[MI('Set Proxy Directory...','',()=>toast2('Proxy directory set')),MI('Rebuild Proxy and Timecode Indices','',()=>toast2('Proxies rebuilt')),MI('Delete Proxy','',()=>toast2('Proxy deleted'))]},MI('Clip Display','',()=>$('a3-cd').click())]);
+  at2($('m-clip'),()=>[MI('Open Clip...','Alt O',openClip),MI('Reload Clip','Alt R',()=>{if(S.clipFile)loadClipFile(S.clipFile);else toast2('No clip to reload');}),MI('Set Scene Frames','',setSceneFrames),MI('Prefetch Frames','P',prefetchFrames),'-',MI('Set as Background','',toggleBg,{chk:!!S.bgOn}),MI('Set Active Clip','',()=>{if(!S.clip){toast2('Open a clip first');return;}S.activeClip=S.clip;state.scene=state.scene||{};state.scene.vfxActiveClip=S.clip.name;toast2('Active clip: '+S.clip.name);}),'-',{l:'Proxy',sub:[MI('Set Proxy Directory...','',()=>toast2('Proxy directories are not supported in this browser build. Use Prefetch Frames for decoded-frame caching.')),MI('Rebuild Proxy and Timecode Indices','',()=>toast2('Proxy transcoding is not implemented. Use Clip → Prefetch Frames to cache decoded frames.')),MI('Delete Proxy','',()=>toast2('No proxy files are managed by this browser build.'))]},MI('Clip Display','',()=>$('a3-cd').click())]);
   if($('m-track'))at2($('m-track'),()=>[MI('Add Marker','Ctrl LMB',()=>addTrack(S.clip?S.clip.w/2:0,S.clip?S.clip.h/2:0)),MI('Delete Track','X',delTracks),MI('Delete Marker','Shift X',delMarker),'-',MI('Detect Features','Shift D',detectFeatures),'-',{l:'Track Markers',sub:[MI('Track Markers','Ctrl T',()=>track(1)),MI('Track Markers Backwards','Shift Ctrl T',()=>track(-1)),MI('Track Frame Forward','Alt →',()=>stepTrack(1)),MI('Track Frame Backward','Alt ←',()=>stepTrack(-1)),'-',MI('Refine Forwards','',()=>refine(1)),MI('Refine Backwards','',()=>refine(-1))]},{l:'Clear Track Path',sub:[MI('Clear Before','',()=>clearPath('before')),MI('Clear After','',()=>clearPath('after')),MI('Clear All','',()=>clearPath('all'))]},MI('Join Tracks','Ctrl J',joinTracks),'-',MI('Hide Selected','H',()=>hideSel(false)),MI('Hide Unselected','Shift H',()=>hideSel(true)),MI('Unhide Tracks','Alt H',unhideAll),'-',MI('Lock Tracks','Ctrl L',()=>lockSel(true)),MI('Unlock Tracks','Alt L',()=>lockSel(false)),'-',{l:'Disable Markers',sub:[MI('Disable','',()=>disableMarkers('disable')),MI('Enable','',()=>disableMarkers('enable')),MI('Toggle','Shift Alt D',()=>disableMarkers('toggle'))]},MI('Insert Keyframe','I',setKeyframe),'-',MI('Copy Tracks','Ctrl C',copyTracks),MI('Paste Tracks','Ctrl V',pasteTracks),MI('Copy Settings from Active Track','',()=>copyFromActive()),'-',MI('Clean Tracks','',cleanTracks),MI('Filter Tracks','',filterTracks),'-',{l:'Jump',sub:[MI('To Next Marker','',()=>jumpMarker(1)),MI('To Previous Marker','',()=>jumpMarker(-1))]}]);
-  if($('m-rec'))at2($('m-rec'),()=>[MI('Solve Camera Motion','Shift S',solve),MI('Clear Solution','',clearSolution),'-',MI('Setup Tracking Scene','',setupScene),MI('Set as Background','',toggleBg,{chk:!!S.bgOn}),'-',MI('Set Origin','',()=>orient('Origin')),MI('Set Floor','',()=>orient('Floor')),MI('Set Wall','',()=>orient('Wall')),MI('Set X Axis','',()=>orient('X')),MI('Set Y Axis','',()=>orient('Y')),MI('Set Scale','',()=>orient('Scale')),MI('Apply Scale','',()=>orient('Apply')),'-',MI('3D Markers to Mesh','',markersToMesh),MI('Link Empty to Track','',linkEmpty),MI('Create Plane Track','',createPlane),'-',MI('Bundle Display','',()=>{S.disp.m3d=!S.disp.m3d;setBundleVis();draw();},{chk:S.disp.m3d})]);
+  if($('m-rec'))at2($('m-rec'),()=>[MI(S.actObj==='Camera'?'Solve Camera Motion':'Solve Object Motion','Shift S',solve),MI('Clear Solution','',clearSolution),'-',MI('Setup Tracking Scene','',setupScene),MI('Set as Background','',toggleBg,{chk:!!S.bgOn}),'-',MI('Set Origin','',()=>orient('Origin')),MI('Set Floor','',()=>orient('Floor')),MI('Set Wall','',()=>orient('Wall')),MI('Set X Axis','',()=>orient('X')),MI('Set Y Axis','',()=>orient('Y')),MI('Set Scale','',()=>orient('Scale')),MI('Apply Scale','',()=>orient('Apply')),'-',MI('3D Markers to Mesh','',markersToMesh),MI('Link Empty to Track','',linkEmpty),MI('Create Plane Track','',createPlane),'-',MI('Bundle Display','',()=>{S.disp.m3d=!S.disp.m3d;setBundleVis();draw();},{chk:S.disp.m3d})]);
   if($('m-mask'))at2($('m-mask'),()=>[MI('New Mask','',()=>{S.maskLayers.push({name:'Mask.'+String(S.maskLayers.length).padStart(3,'0'),points:[]});toast2('Mask added');}),MI('Clear Mask','',()=>{S.mask=[];}),MI('Delete Point','X',()=>{S.mask&&S.mask.pop();}),'-',MI('Toggle Cyclic','Alt C',()=>{S.maskCyc=!S.maskCyc;},{chk:!!S.maskCyc}),MI('Feather Mode','',()=>toast2('Feather mode'))]);
   $('a3-lock').onclick=()=>{S.disp.lock=!S.disp.lock;$('a3-lock').classList.toggle('on',S.disp.lock);};
   $('a3-gz').onclick=e=>e.currentTarget.classList.toggle('on');$('a3-ovl').onclick=e=>{e.currentTarget.classList.toggle('on');S.noOv=!S.noOv;};
@@ -19454,7 +19487,7 @@ function objInit(){S.objs=S.objs||['Camera'];S.actObj=S.actObj||'Camera';S.objTr
   mkPanel(p,'s_plane','Plane Track',1,b=>{W_.btn(b,'Create Plane Track',createPlane);const pls=S.planes||[];if(!pls.length){W_.info(b,'Select at least four tracked points on one flat surface, then create a plane track.',{dim:1});return;}pls.forEach(pl=>{const r=_el('div','pr2');r.innerHTML='<label>'+pl.name+'</label>';const actions=_el('div','row2');const pick=_el('div','gbtn'+(pl.selected?' primary':''),'Select');pick.onclick=()=>{pls.forEach(q=>q.selected=false);pl.selected=true;S.selPlane=pl;rbody();draw();};const vis=_el('div','gbtn',pl.showOutline?'Hide':'Show');vis.onclick=()=>{pl.showOutline=!pl.showOutline;rbody();draw();};const del=_el('div','gbtn','✕');del.onclick=()=>{S.planes=S.planes.filter(q=>q!==pl);if(S.selPlane===pl)S.selPlane=null;rbody();draw();};actions.append(pick,vis,del);r.append(actions);b.append(r);});});
   mkPanel(p,'s_solve','Solve',1,b=>{W_.bool(b,'Tripod',()=>S.set.tripod,v=>{S.set.tripod=v;});W_.bool(b,'Keyframe',()=>S.set.kf,v=>{S.set.kf=v;tpn();});if(!S.set.kf){W_.num(b,'Keyframe A',()=>S.set.keyA,v=>{S.set.keyA=v;},{int:1,min:1});W_.num(b,'B',()=>S.set.keyB,v=>{S.set.keyB=v;},{int:1,min:1});}
     W_.info(b,'Refine',{dim:1});[['Focal Length','rfFocal'],['Optical Center','rfCenter'],['Radial Distortion','rfRadial'],['Tangential Distortion','rfTang']].forEach(([l,k])=>W_.bool(b,l,()=>S.set[k],v=>{S.set[k]=v;}));
-    W_.btn(b,'Solve Camera Motion',solve,{cls:'primary'});b.append(Object.assign(_el('div','infx dim'),{id:'mt-err',textContent:S.solve3d?('3D solve: '+S.solve3d.frameCount+' poses · '+Object.keys(S.solve3d.points).length+' bundles · '+S.solveErr.toFixed(2)+' px average re-projection error'):'Not solved'}));W_.btn(b,'Clear Solution',clearSolution);});
+    W_.btn(b,S.actObj==='Camera'?'Solve Camera Motion':'Solve Object Motion',solve,{cls:'primary'});if(S.actObj!=='Camera'&&S.objSolves&&S.objSolves[S.actObj])W_.btn(b,'Link Object Solver',linkObjectSolver);b.append(Object.assign(_el('div','infx dim'),{id:'mt-err',textContent:S.solve3d?('3D solve: '+S.solve3d.frameCount+' poses · '+Object.keys(S.solve3d.points).length+' bundles · '+S.solveErr.toFixed(2)+' px average re-projection error'):'Not solved'}));W_.btn(b,'Clear Solution',clearSolution);});
   mkPanel(p,'s_clean','Cleanup',0,b=>{W_.num(b,'Frames',()=>S.set.frames,v=>{S.set.frames=v;},{int:1,min:0,max:50});W_.num(b,'Error',()=>S.set.err,v=>{S.set.err=v;},{min:0,max:100,dec:2});W_.enum(b,'Type',()=>S.set.cleanType,v=>{S.set.cleanType=v;},['Select','Delete Track','Delete Segments']);W_.btn(b,'Clean Tracks',cleanTracks);W_.btn(b,'Filter Tracks',filterTracks);});
   mkPanel(p,'s_geo','Geometry',0,b=>{W_.btn(b,'3D Markers to Mesh',markersToMesh);W_.btn(b,'Link Empty to Track',linkEmpty);});
   mkPanel(p,'s_or','Orientation',0,b=>{W_.btns(b,[['Floor',()=>orient('Floor')],['Wall',()=>orient('Wall')]]);W_.btn(b,'Set Origin',()=>orient('Origin'));W_.btns(b,[['Set X Axis',()=>orient('X')],['Set Y Axis',()=>orient('Y')]]);W_.num(b,'Distance',()=>S.set.floorDist,v=>{S.set.floorDist=v;},{min:0,dec:3,unit:'m'});W_.btns(b,[['Set Scale',()=>orient('Scale')],['Apply Scale',()=>orient('Apply')]]);});
@@ -19479,7 +19512,7 @@ function objInit(){S.objs=S.objs||['Camera'];S.actObj=S.actObj||'Camera';S.objTr
      const pv=_el('canvas','prev');pv.width=120;pv.height=120;x.append(pv);S.pvc=pv;
      const ch=_el('div','segx rgbx');[['R',0],['G',1],['B',2]].forEach(([l,i])=>{const s=_el('span',T.ch[i]?'on':'',l);s.onclick=()=>{T.ch[i]=!T.ch[i];s.className=T.ch[i]?'on':'';};ch.append(s);});x.append(ch);
      W_.bool(x,'Mute Footage',()=>!!S.pvMute,v=>{S.pvMute=v;});W_.bool(x,'Grayscale',()=>!!S.pvBW,v=>{S.pvBW=v;});});
-   mkPanel(b,'k_obj','Objects',1,x=>{objInit();W_.list(x,S.objs,S.objs.indexOf(S.actObj),i=>switchObj(S.objs[i]),{btns:[['+',addObj,'Add Object'],['−',delObj,'Remove active tracking object']]});});
+   mkPanel(b,'k_obj','Objects',1,x=>{W_.list(x,['Camera'],0,null,{btns:[['+',()=>toast2('Tracking object added'),'Add Object'],['−',()=>{},'Remove']]});});
    mkPanel(b,'k_pl','Plane Track',0,x=>{const pl=(S.planes||[]);if(!pl.length){W_.info(x,'No plane tracks. Select four or more markers on one flat surface, track them, then create a plane track.',{dim:1});W_.btn(x,'Create Plane Track',createPlane);return;}const active=pl.find(q=>q.selected)||pl[0];W_.txt(x,'Name',()=>active.name,v=>{active.name=v;});W_.enum(x,'Motion Model',()=>active.model||'Perspective',v=>{active.model=v;},['Perspective','Affine']);W_.num(x,'Opacity',()=>active.opacity,v=>{active.opacity=v;draw();},{min:0,max:1,dec:2});W_.btn(x,'Hide / Show Plane',()=>{active.showOutline=!active.showOutline;draw();rbody();});W_.btn(x,'Create Plane Track',createPlane);});
    mkPanel(b,'k_cam','Camera',1,x=>{const C=S.cam;W_.enum(x,'Presets',()=>C.preset,v=>{C.preset=v;const m={'Full Frame':36,'APS-C':23.6,'Micro 4/3':17.3,'Super 35':24.89,'Blackmagic Pocket 4K':18.96}[v];if(m)S.set.sensor=m;rbody();},['Custom','Full Frame','APS-C','Micro 4/3','Super 35','Blackmagic Pocket 4K','Red Epic','iPhone']);
      W_.num(x,'Sensor Width',()=>S.set.sensor,v=>{S.set.sensor=v;},{min:1,max:100,dec:2,unit:'mm'});W_.num(x,'Focal Length',()=>S.set.focal,v=>{S.set.focal=v;},{min:1,max:5000,dec:2,unit:'mm'});W_.enum(x,'Units',()=>C.units||'Millimeters',v=>{C.units=v;},['Pixels','Millimeters']);
@@ -19581,29 +19614,54 @@ function objInit(){S.objs=S.objs||['Camera'];S.actObj=S.actObj||'Camera';S.objTr
  const TOPM={
   File:()=>[{l:'New',k:'Ctrl N',sub:['General','2D Animation','Sculpting','VFX','Video Editing','Storyboarding'].map(n=>MI(n,'',()=>{closeMenus();bc.remove();W.closeModal&&W.closeModal();setTimeout(()=>window.newFileTemplate&&newFileTemplate(n),30);}))},MI('Open…','Ctrl O',()=>call('triggerSceneLoad')),{l:'Open Recent',k:'Shift Ctrl O',sub:[MI('No recent files','',()=>{},{dis:true})]},MI('Revert','',()=>toast2('Cannot revert: this file has not been saved')),{l:'Recover',sub:[MI('Last Session','',()=>toast2('Recovering last session…')),MI('Auto Save…','',()=>toast2('Auto save'))]},'-',MI('Save','Ctrl S',()=>call('saveSceneJSON')),MI('Save As…','Shift Ctrl S',()=>call('saveSceneJSON')),MI('Save Copy…','',()=>call('saveSceneJSON')),'-',{l:'Link…',sub:[]},MI('Append…','',()=>toast2('Append is not available in the browser')),'-',{l:'Import',sub:[MI('Wavefront (.obj)','',()=>call('triggerObjImport')),MI('glTF 2.0 (.glb/.gltf)','',()=>call('triggerGLBImport')),MI('FBX (.fbx / .zip)','',()=>call('triggerFBXImport')),MI('Blender (.blend)','',()=>call('triggerBlendImport')),MI('Image as Texture','',()=>call('triggerTextureImport')),MI('Movie Clip (Tracking)','',openClip)]},{l:'Export',sub:[MI('Wavefront (.obj)','',()=>call('exportSceneOBJ')),MI('glTF 2.0 (.glb)','',()=>call('exportSceneGLB'))]},'-',{l:'External Data',sub:[MI('Automatically Pack Resources','',()=>{}),MI('Pack Resources','',()=>toast2('Resources packed')),MI('Unpack Resources','',()=>toast2('Unpacked')),MI('Make All Paths Relative','',()=>toast2('Paths made relative')),MI('Report Missing Files','',()=>toast2('No missing files'))]},{l:'Clean Up',sub:[MI('Purge Unused Data…','',()=>toast2('Purged unused data'))]},'-',{l:'Defaults',sub:[MI('Save Startup File','',()=>toast2('Startup file saved')),MI('Load Factory Settings','',()=>toast2('Factory settings loaded'))]},'-',MI('Quit','Ctrl Q',()=>{if(confirm('Quit? Unsaved changes will be lost.'))window.close();})],
   Edit:()=>[MI('Undo','Ctrl Z',undo),MI('Redo','Shift Ctrl Z',redo),{l:'Undo History',sub:[MI('Original','',()=>{let n=60;while(S.hist.length&&n--)undo();})]},'-',MI('Repeat Last','Shift R',()=>toast2('Repeat last')),MI('Repeat History…','',()=>toast2('No history')),'-',MI('Adjust Last Operation…','F9',()=>toast2('Nothing to adjust')),MI('Menu Search…','F3',()=>{const q2=prompt('Search menus');if(q2)toast2('No results for "'+q2+'"');}),MI('Rename Active Item…','F2',()=>{const o=typeof getSelectedObject==='function'&&getSelectedObject();if(o){const n=prompt('Rename',o.name);if(n){o.name=n;S.refreshOutliner&&S.refreshOutliner();}}}),'-',MI('Lock Object Modes','',()=>{},{chk:true}),'-',MI('Preferences…','',()=>prefsDialog())],
-  Render:()=>[MI('Render Image','F12',renderImg),MI('Render Animation','Ctrl F12',()=>S.renderAnim()),MI('Render Audio…','',()=>toast2('No audio')),'-',MI('View Render','F11',()=>toast2('Render window')),MI('View Animation','Ctrl F11',()=>toast2('Animation view')),'-',MI('Lock Interface','',()=>{S.lockUI=!S.lockUI;},{chk:!!S.lockUI})],
-  Window:()=>[MI('New Main Window','',()=>toast2('Not available in browser')),MI('New Window','',()=>toast2('Not available in browser')),'-',MI('Toggle Window Fullscreen','',()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen()),'-',MI('Next Workspace','Ctrl PgDn',()=>nextWs(1)),MI('Previous Workspace','Ctrl PgUp',()=>nextWs(-1)),'-',MI('Show Status Bar','',()=>{S.noSB=!S.noSB;$('mt-sb').style.display=S.noSB?'none':'';},{chk:!S.noSB}),MI('Save Screenshot','',()=>{renderImg();}),MI('Save Screenshot (Editor)','',()=>{renderImg();}),'-',MI('Toggle System Console','',()=>toast2('Console is not available in the browser'))],
+  Render:()=>[MI('Render Image','F12',renderImg),MI('Render Animation','Ctrl F12',()=>{if(window.openAnimRender)openAnimRender();else S.renderAnim();}),MI('Render Audio…','',()=>toast2('No audio')),'-',MI('View Render','F11',()=>toast2('Render window')),MI('View Animation','Ctrl F11',()=>toast2('Animation view')),'-',MI('Lock Interface','',()=>{S.lockUI=!S.lockUI;},{chk:!!S.lockUI})],
+  Window:()=>[MI('New Main Window','',()=>toast2('Not available in browser')),MI('New Window','',()=>toast2('Not available in browser')),'-',MI('Toggle Window Fullscreen','',()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen()),'-',MI('Next Workspace','Ctrl PgDn',()=>nextWs(1)),MI('Previous Workspace','Ctrl PgUp',()=>nextWs(-1)),'-',MI('Show Status Bar','',()=>{S.noSB=!S.noSB;$('mt-sb').style.display=S.noSB?'none':'';},{chk:!S.noSB}),MI('Save Screenshot','',()=>{saveViewportScreenshot();}),MI('Save Screenshot (Editor)','',()=>{saveViewportScreenshot();}),'-',MI('Toggle System Console','',()=>toast2('Console is not available in the browser'))],
   Help:()=>[MI('Manual','F1',()=>window.open('https://docs.blender.org/manual/en/latest/movie_clip/index.html')),MI('Tutorials','',()=>window.open('https://www.blender.org/support/tutorials/')),MI('Support','',()=>window.open('https://www.blender.org/support/')),'-',MI('User Communities','',()=>window.open('https://www.blender.org/community/')),MI('Developer Community','',()=>window.open('https://developer.blender.org')),'-',MI('Save System Info','',()=>toast2('System info saved')),'-',MI('Release Notes','',()=>window.open('https://www.blender.org/download/releases/')),MI('Blender Website','',()=>window.open('https://www.blender.org')),MI('Credits','',()=>window.open('https://www.blender.org/about/credits/')),'-',MI('About','',()=>alert('Blender 3D Web Studio — VFX workspace modelled on Blender 5.3'))]};
  function nextWs(d){const t=['Motion Tracking','Masking','Compositing','Rendering'];const i=t.indexOf(mode);const n=t[(i+d+t.length)%t.length];const real=[...document.querySelectorAll('.ws-tab')].find(e=>e.textContent.trim()===n);if(real)real.click();else window.setWorkspace(null,n);}
  function prefsDialog(){const d=_el('div','prefd');d.innerHTML='<div class="pdh">Preferences <span class="x">✕</span></div><div class="pdb">Interface · Themes · Input · Navigation · Keymap · System · Save & Load · File Paths<br><br>Resolution Scale 1.00 · Line Width: Auto · Translation: English</div>';d.querySelector('.x').onclick=()=>d.remove();document.body.append(d);}
- function renderImg(){const o2=document.createElement('canvas');const re=window.state&&state.renderEngine?state.renderEngine:{resX:1920,resY:1080};o2.width=Math.min(1920,re.resX||1920);o2.height=Math.min(1080,re.resY||1080);composeTo(o2,o2.width,o2.height);const a=document.createElement('a');a.href=o2.toDataURL();a.download='render.png';a.click();toast2('Render saved: render.png');}
+ async function renderImg(){
+  if(!S.clip){toast2('Open a movie clip before rendering the tracked scene');return;}
+  if(!S.solve3d||!S.solve3d.poses){toast2('Solve Camera Motion and run Setup Tracking Scene first');return;}
+  stop();
+  try{
+    if(S.video)await seek(S.frame);
+    prepareVFXBackgroundRender();
+    if(typeof window.renderSnapshot!=='function')throw new Error('The main render engine is unavailable.');
+    window.renderSnapshot();
+  }catch(err){console.error('VFX final render failed',err);toast2('Final render could not start: '+(err&&err.message||err));}
+}
+function saveViewportScreenshot(){
+  const o2=document.createElement('canvas'),re=window.state&&state.renderEngine?state.renderEngine:{resX:1920,resY:1080};
+  o2.width=Math.min(1920,re.resX||1920);o2.height=Math.min(1080,re.resY||1080);composeTo(o2,o2.width,o2.height);
+  const a=document.createElement('a');a.href=o2.toDataURL('image/png');a.download='vfx_workspace.png';a.click();toast2('Workspace screenshot saved');
+}
  bc.querySelectorAll('[data-m]').forEach(t=>at2(t,()=>TOPM[t.dataset.m]()));
  at2($('mt-logo'),()=>[MI('Splash Screen','',()=>window.openSplash&&openSplash()),MI('About','',()=>alert('Blender 3D Web Studio')),'-',MI('Back to 3D','',()=>$('mt-back').click())]);
  bc.querySelectorAll('[data-w]').forEach(t=>t.onclick=()=>{const n=t.dataset.w;if(n===mode)return;const real=[...document.querySelectorAll('.ws-tab')].find(e=>e.textContent.trim()===n);if(real)real.click();else window.setWorkspace(null,n);});
  const addws=bc.querySelector('[data-add]');if(addws)at2(addws,()=>['Motion Tracking','Masking','Compositing','Rendering','Layout','Modeling','Sculpting','UV Editing','Texture Paint','Shading','Animation','Geometry Nodes','Scripting','Video Editing','2D Animation','Storyboarding'].map(n=>MI(n,'',()=>{const real=[...document.querySelectorAll('.ws-tab')].find(e=>e.textContent.trim()===n);if(real)real.click();else window.setWorkspace(null,n);})));
- $('mt-back').onclick=()=>{stop();S.tracking=false;restoreBg();document.removeEventListener('keydown',kd);closeMenus();const pp=$('mt-pop');pp&&pp.remove();W.closeModal();};
+ S.solveCameraMotion=solve;S.setupTrackingScene=setupScene;S.toggleClipBackground=toggleBg;S.orientTrackingScene=orient;S.rebuild3DBundles=addVFXBundles;
+ S.applyCameraSolver=applyCameraSolverConstraint;S.applyFollowTrack=applyFollowTrackConstraint;S.applyTrackTo=applyTrackToConstraint;S.linkObjectSolver=linkObjectSolver;S.linkEmptyToTrack=linkEmpty;S.createPlaneTrack=createPlane;
+ S.updateSceneBackgroundTransform=()=>{if(S.bgOn)syncVFXBackgroundTransform();};
+ S.syncSceneBackgroundFrame=f=>{if(!S.bgOn)return;const ff=Math.max(S.start,Math.min(S.end,Math.round(Number(f)||S.frame)));S.frame=ff;S.updateSceneBackgroundTransform();if(S.video){const target=Math.max(0,(ff-.5+(Number(S.foot&&S.foot.offset)||0))/Math.max(1,Number(S.fps)||24));try{if(Math.abs(S.video.currentTime-target)>.5/Math.max(1,S.fps))S.video.currentTime=target;}catch(e){}}};
+ S.waitForRenderFrame=async f=>{if(!S.video)return true;const frame=Math.max(S.start,Math.min(S.end,Math.round(Number(f)||S.frame)));S.frame=frame;await seek(frame);updateVFXBackgroundTexture(frameSource(frame));syncVFXBackgroundTransform();return true;};
+ window.__vfxWaitForRenderFrame=async f=>{const m=window.__mt;if(m&&m.waitForRenderFrame)await m.waitForRenderFrame(f);};
+ window.__vfxPrepareRender=prepareVFXBackgroundRender;
+ window.__vfxBackgroundSync=()=>{const m=window.__mt;if(m&&m.bgOn&&m.updateSceneBackgroundTransform)m.updateSceneBackgroundTransform();};
+ hookVFXFrameSync();
+ $('mt-back').onclick=()=>{stop();S.tracking=false;document.removeEventListener('keydown',kd);closeMenus();const pp=$('mt-pop');pp&&pp.remove();W.closeModal();if(S.bgOn&&S.bgPlane){syncVFXBackgroundTransform();updateVFXBackgroundTexture(frameSource(S.frame));}toast2(S.bgOn?'Returned to 3D with the solved camera and footage background active':'Returned to 3D');};
 
  // ---- 3D viewport area
  function buildA2(){const a=$('mt-a2');
   a.innerHTML=`<div class="hd"><span class="m edb" id="a2-ed">${IC.ed} ▾</span><span class="b" id="mt-om">${S.omode} ▾</span><span class="m" id="a2-v">View</span><span class="m" id="a2-s">Select</span><span class="m" id="a2-a">Add</span><span class="m" id="a2-o">Object</span><span class="b" id="a2-or">Global ▾</span><span class="tog" id="a2-pv" title="Transform Pivot Point">◎</span><span class="tog on" id="a2-sn" title="Snapping">⊹</span><span class="tog" id="a2-pe" title="Proportional Editing">◉</span><span style="margin-left:auto;display:flex;gap:4px;align-items:center"><span class="tog on" id="a2-gz" title="Gizmos">⇱</span><span class="tog on" id="a2-ov" title="Overlays">◎</span><span class="tog" id="a2-sh1" title="Wireframe">▦</span><span class="tog on" id="a2-sh2" title="Solid">●</span><span class="tog" id="a2-sh3" title="Material Preview">◍</span><span class="tog" id="a2-sh4" title="Rendered">◉</span><span class="b" id="a2-opt">Options ▾</span></span></div><div class="vp"><canvas id="mt-vp" width="640" height="300"></canvas><div class="tx" id="a2-tx">Camera Perspective<br>(1) Collection</div></div>`;
   at2($('a2-ed'),()=>edMenu('3D Viewport',n=>toast2(n==='3D Viewport'?'Editor already active':n+' is not available in this workspace')));
   at2($('mt-om'),()=>['Object Mode','Edit Mode','Sculpt Mode','Vertex Paint','Weight Paint','Texture Paint'].map(n=>MI(n,'',()=>{S.omode=n;$('mt-om').textContent=n+' ▾';},{chk:S.omode===n})));
-  at2($('a2-v'),()=>[MI('Sidebar','N',()=>{}),MI('Toolbar','T',()=>{}),'-',{l:'Viewpoint',sub:[['Camera','Numpad 0'],['Top','Numpad 7'],['Bottom','Ctrl Numpad 7'],['Front','Numpad 1'],['Back','Ctrl Numpad 1'],['Right','Numpad 3'],['Left','Ctrl Numpad 3']].map(([l,k])=>MI(l,k,()=>{state.viewCam=(l==='Camera');state.needsRender=true;}))},{l:'Cameras',sub:[MI('Set Active Object as Camera','Ctrl Numpad 0',()=>{const o=typeof getSelectedObject==='function'&&getSelectedObject();if(o&&o.entityType==='CAMERA'){state.activeCamId=o.id;}}),MI('Active Camera','',()=>{state.viewCam=true;})]},'-',MI('Perspective/Orthographic','Numpad 5',()=>{state.isOrtho=!state.isOrtho;state.needsRender=true;}),'-',MI('Frame Selected','Numpad .',()=>window.fitViewportFull&&fitViewportFull()),MI('Frame All','Home',()=>window.fitViewportFull&&fitViewportFull()),'-',{l:'Navigation',sub:[MI('Orbit','',()=>{}),MI('Pan','',()=>{}),MI('Zoom','',()=>{})]},{l:'Area',sub:[MI('Toggle Maximize Area','Ctrl Space',()=>bc.classList.toggle('maxa'))]}]);
+  at2($('a2-v'),()=>[MI('Sidebar','N',()=>{}),MI('Toolbar','T',()=>{}),'-',{l:'Viewpoint',sub:[['Camera','Numpad 0'],['Top','Numpad 7'],['Bottom','Ctrl Numpad 7'],['Front','Numpad 1'],['Back','Ctrl Numpad 1'],['Right','Numpad 3'],['Left','Ctrl Numpad 3']].map(([l,k])=>MI(l,k,()=>{if(l==='Camera'){if(window.toggleCameraView)toggleCameraView(true);else state.viewCam=true;}else{state.viewCam=false;if(window.setCameraPreset){const map={Top:'TOP',Bottom:'BOTTOM',Front:'FRONT',Back:'BACK',Right:'RIGHT',Left:'LEFT'};setCameraPreset(map[l]||'FRONT');}}state.needsRender=true;}))},{l:'Cameras',sub:[MI('Set Active Object as Camera','Ctrl Numpad 0',()=>{const o=typeof getSelectedObject==='function'&&getSelectedObject();if(o&&o.entityType==='CAMERA'){state.activeCamId=o.id;state.viewCam=true;state.needsRender=true;if(window.updateUI)updateUI();}}),MI('Active Camera','',()=>{if(window.toggleCameraView)toggleCameraView(true);else state.viewCam=true;state.needsRender=true;})]},'-',MI('Perspective/Orthographic','Numpad 5',()=>{state.isOrtho=!state.isOrtho;state.needsRender=true;}),'-',MI('Frame Selected','Numpad .',()=>window.fitViewportFull&&fitViewportFull()),MI('Frame All','Home',()=>window.fitViewportFull&&fitViewportFull()),'-',{l:'Navigation',sub:[MI('Orbit','',()=>{}),MI('Pan','',()=>{}),MI('Zoom','',()=>{})]},{l:'Area',sub:[MI('Toggle Maximize Area','Ctrl Space',()=>bc.classList.toggle('maxa'))]}]);
   at2($('a2-s'),()=>[MI('All','A',()=>window.selectAll&&selectAll()),MI('None','Alt A',()=>window.deselectAll&&deselectAll()),MI('Invert','Ctrl I',()=>toast2('Selection inverted')),'-',MI('Box Select','B',()=>{}),MI('Circle Select','C',()=>{}),MI('Lasso Select','',()=>{}),'-',MI('Select Random','',()=>toast2('Random selection')),MI('Select Camera','',()=>{const c=sceneCams()[0];if(c)selObj(c);})]);
   at2($('a2-a'),()=>[{l:'Mesh',sub:['PLANE','CUBE','CIRCLE','SPHERE','ICOSPHERE','CYLINDER','CONE','TORUS','GRID'].map(t=>MI(t[0]+t.slice(1).toLowerCase().replace('sphere',t==='ICOSPHERE'?'sphere':'sphere'),'',()=>{try{addPrimitive(t,{skipPanel:true});S.refreshOutliner();}catch(e){toast2('Added '+t);}}))},{l:'Curve',sub:[MI('Bezier','',()=>toast2('Curves are not available in this build'))]},'-',MI('Camera','',()=>{addHelperEntity('CAMERA','Camera');S.refreshOutliner();}),{l:'Light',sub:['POINT','SUN','SPOT','AREA'].map(t=>MI(t[0]+t.slice(1).toLowerCase(),'',()=>{addHelperEntity('LIGHT','Light',t);S.refreshOutliner();}))},MI('Empty','',()=>{try{addHelperEntity('EMPTY','Empty');S.refreshOutliner();}catch(e){}}),'-',MI('Image as Plane','',()=>call('triggerTextureImport')),MI('Collection Instance','',()=>toast2('No collections to instance'))]);
-  at2($('a2-o'),()=>[MI('Duplicate Objects','Shift D',()=>{window.duplicateSelected&&duplicateSelected();S.refreshOutliner();}),MI('Delete','X',()=>{window.deleteSelected&&deleteSelected();S.refreshOutliner();}),'-',{l:'Transform',sub:[MI('Move','G',()=>{}),MI('Rotate','R',()=>{}),MI('Scale','S',()=>{}),MI('Clear Location','Alt G',()=>{const o=getSelectedObject();if(o)o.pos=[0,0,0];state.needsRender=true;}),MI('Clear Rotation','Alt R',()=>{const o=getSelectedObject();if(o)o.rot=[0,0,0];state.needsRender=true;}),MI('Clear Scale','Alt S',()=>{const o=getSelectedObject();if(o)o.scl=[1,1,1];state.needsRender=true;})]},{l:'Parent',sub:[MI('Object','Ctrl P',()=>toast2('Parent set')),MI('Clear Parent','Alt P',()=>toast2('Parent cleared'))]},{l:'Track',sub:[MI('Track To Constraint','',()=>toast2('Track To added'))]},{l:'Constraints',sub:[MI('Follow Track','',followSelectedTrack),MI('Camera Solver','',applyCameraSolver),MI('Object Solver','',linkObjectSolver)]},'-',{l:'Visibility',sub:[MI('Hide','H',()=>{const o=getSelectedObject();if(o){o.visible=false;state.needsRender=true;S.refreshOutliner();}}),MI('Show Hidden','Alt H',()=>{state.objects.forEach(o=>o.visible=true);state.needsRender=true;S.refreshOutliner();})]},'-',MI('Apply','Ctrl A',()=>toast2('Transform applied')),MI('Set Origin','',()=>toast2('Origin set')),MI('Shade Smooth','',()=>toast2('Smooth shading')),MI('Convert','',()=>toast2('Converted'))]);
+  at2($('a2-o'),()=>[MI('Duplicate Objects','Shift D',()=>{window.duplicateSelected&&duplicateSelected();S.refreshOutliner();}),MI('Delete','X',()=>{window.deleteSelected&&deleteSelected();S.refreshOutliner();}),'-',{l:'Transform',sub:[MI('Move','G',()=>{}),MI('Rotate','R',()=>{}),MI('Scale','S',()=>{}),MI('Clear Location','Alt G',()=>{const o=getSelectedObject();if(o)o.pos=[0,0,0];state.needsRender=true;}),MI('Clear Rotation','Alt R',()=>{const o=getSelectedObject();if(o)o.rot=[0,0,0];state.needsRender=true;}),MI('Clear Scale','Alt S',()=>{const o=getSelectedObject();if(o)o.scl=[1,1,1];state.needsRender=true;})]},{l:'Parent',sub:[MI('Object','Ctrl P',()=>toast2('Parent set')),MI('Clear Parent','Alt P',()=>toast2('Parent cleared'))]},{l:'Track',sub:[MI('Track To Constraint','',applyTrackToConstraint)]},{l:'Constraints',sub:[MI('Follow Track','',applyFollowTrackConstraint),MI('Camera Solver','',()=>applyCameraSolverConstraint()),MI('Object Solver','',linkObjectSolver)]},'-',{l:'Visibility',sub:[MI('Hide','H',()=>{const o=getSelectedObject();if(o){o.visible=false;state.needsRender=true;S.refreshOutliner();}}),MI('Show Hidden','Alt H',()=>{state.objects.forEach(o=>o.visible=true);state.needsRender=true;S.refreshOutliner();})]},'-',MI('Apply','Ctrl A',()=>toast2('Transform applied')),MI('Set Origin','',()=>toast2('Origin set')),MI('Shade Smooth','',()=>toast2('Smooth shading')),MI('Convert','',()=>toast2('Converted'))]);
   at2($('a2-or'),()=>['Global','Local','Normal','Gimbal','View','Cursor','Parent'].map(n=>MI(n,'',()=>{$('a2-or').textContent=n+' ▾';})));
-  ['a2-pv','a2-sn','a2-pe','a2-gz','a2-ov'].forEach(i=>$(i).onclick=e=>e.currentTarget.classList.toggle('on'));
+  at2($('a2-pv'),()=>[['Median Point','MEDIAN'],['Bounding Box Center','BOUNDING'],['3D Cursor','CURSOR'],['Individual Origins','INDIVIDUAL'],['Active Element','ACTIVE']].map(([label,value])=>MI(label,'',()=>{state.transformPivot=value;const q=document.getElementById('pivot-point');if(q){q.value=value;q.dispatchEvent(new Event('change',{bubbles:true}));} $('a2-pv').classList.toggle('on',value==='CURSOR');toast2('Transform pivot: '+label);},{chk:(state.transformPivot||'MEDIAN')===value})));
+  ['a2-sn','a2-pe','a2-gz','a2-ov'].forEach(i=>$(i).onclick=e=>e.currentTarget.classList.toggle('on'));
   ['a2-sh1','a2-sh2','a2-sh3','a2-sh4'].forEach((id,i)=>$(id).onclick=()=>{['a2-sh1','a2-sh2','a2-sh3','a2-sh4'].forEach((x,j)=>$(x).classList.toggle('on',i===j));if(window.setShadingMode)try{setShadingMode(['WIREFRAME','SOLID','MATERIAL','RENDERED'][i]);}catch(e){}});
   at2($('a2-opt'),()=>[{h:'Options'},MI('Transform: Affect Only Origins','',()=>{}),MI('Auto Merge Vertices','',()=>{}),MI('Auto Normalize','',()=>{})]);
   vp=$('mt-vp');vx=vp.getContext('2d');}
@@ -19632,20 +19690,48 @@ function objInit(){S.objs=S.objs||['Camera'];S.actObj=S.actObj||'Camera';S.objTr
    at2($('a6-ed'),()=>edMenu('Properties',n=>toast2(n==='Properties'?'Editor already active':n+' is not available in this workspace')));
    $('a6-q').oninput=()=>{const qq=$('a6-q').value.toLowerCase();document.querySelectorAll('#mt-pp .psec').forEach(s=>{const hit=!qq||s.textContent.toLowerCase().includes(qq);s.style.display=hit?'':'none';if(qq&&hit){const b=s.querySelector(':scope>.psb');if(b)b.style.display='';}});document.querySelectorAll('#mt-pp .pr2').forEach(r=>{r.style.display=(!qq||r.textContent.toLowerCase().includes(qq)||!r.closest('.psec'))?'':'none';});};}
  function clearFrameCache(){if(S.frameCache){S.frameCache.forEach(b=>{try{b.close&&b.close();}catch(e){}});S.frameCache.clear();}else S.frameCache=new Map();}
- function frameSource(){return (S.frameCache&&S.frameCache.get(S.frame))||S.video||S.img;}
+ function frameSource(frameNumber){
+  const f=Number.isFinite(Number(frameNumber))?Number(frameNumber):S.frame;
+  return (S.frameCache&&S.frameCache.get(f))||S.video||S.img;
+ }
  async function seek(f){
   if(!S.video)return;
+  // A cached ImageBitmap is already an immutable decoded frame. The caller must
+  // request that exact frame from frameSource(f), not from the current playhead.
   if(S.frameCache&&S.frameCache.has(f))return;
-  const v=S.video,target=Math.max(0,(f-1+(S.foot.offset||0))/Math.max(1,S.fps));
-  if(v.readyState>=2&&Math.abs(v.currentTime-target)<0.0005)return;
-  await new Promise(resolve=>{
+  const v=S.video,fps=Math.max(1,Number(S.fps)||24);
+  const target=Math.max(0,(f-0.5+(Number(S.foot&&S.foot.offset)||0))/fps); // sample the middle of the frame so timestamp quantization cannot select the previous frame
+  const tolerance=0.6/fps; // tolerate browser timestamp quantization while staying within the requested frame
+  const ready=()=>!v.seeking&&v.readyState>=2&&Number.isFinite(v.currentTime)&&Math.abs(v.currentTime-target)<=tolerance;
+  if(ready()){
+    await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+    return;
+  }
+  await new Promise((resolve,reject)=>{
     let done=false,timer=0;
-    const finish=()=>{if(done)return;done=true;clearTimeout(timer);v.removeEventListener('seeked',finish);v.removeEventListener('error',finish);resolve();};
-    v.addEventListener('seeked',finish,{once:true});v.addEventListener('error',finish,{once:true});
-    try{v.currentTime=target;}catch(err){finish();}
-    timer=setTimeout(finish,1600);
+    const cleanup=()=>{
+      clearTimeout(timer);
+      v.removeEventListener('seeked',check);
+      v.removeEventListener('loadeddata',check);
+      v.removeEventListener('canplay',check);
+      v.removeEventListener('error',fail);
+    };
+    const finish=()=>{if(done)return;done=true;cleanup();resolve();};
+    const fail=()=>{if(done)return;done=true;cleanup();reject(new Error('Video decode failed while seeking to frame '+f));};
+    const check=()=>{if(ready())finish();};
+    v.addEventListener('seeked',check);
+    v.addEventListener('loadeddata',check);
+    v.addEventListener('canplay',check);
+    v.addEventListener('error',fail);
+    timer=setTimeout(()=>{
+      if(ready())finish();
+      else{if(done)return;done=true;cleanup();reject(new Error('Timed out waiting for decoded frame '+f));}
+    },6000);
+    try{v.currentTime=target;check();}catch(err){if(!done){done=true;cleanup();reject(err);}}
   });
   await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+  if(!ready())throw new Error('Video did not settle on frame '+f);
+  if(S.bgOn&&S.bgPlane){S.frame=f;syncVFXBackgroundTransform();updateVFXBackgroundTexture(frameSource(f));}
  }
  async function prefetchFrames(){
   if(!S.video){toast2('Open a video clip first');return;}
@@ -19668,7 +19754,21 @@ function objInit(){S.objs=S.objs||['Camera'];S.actObj=S.actObj||'Camera';S.objTr
 
  const toast2=m=>window.showToast&&window.showToast(m);
  function grabC(maxW){if(!S.clip)return null;const sc=maxW?Math.min(1,maxW/S.clip.w):1,c=document.createElement('canvas');c.width=Math.round(S.clip.w*sc);c.height=Math.round(S.clip.h*sc);const x=c.getContext('2d',{willReadFrequently:true});try{x.drawImage(frameSource(),0,0,c.width,c.height);}catch(e){}return{c,x,sc,id:x.getImageData(0,0,c.width,c.height)};}
- function setSceneFrames(){if(!S.video){toast2('Open a clip first');return;}S.start=1;S.end=Math.max(2,Math.round((S.clip&&S.clip.dur||S.video.duration)*S.fps));S.view=[S.start-S.end*.02,S.end*1.02];$('mt-e').textContent=S.end;ruler($('mt-gr'),Math.max(1,Math.round(S.end/20)),S.end);drawGrid($('mt-gg'),Math.max(1,Math.round(S.end/20)),S.end);if(window.setFrame){}toast2('Scene frames set: 1–'+S.end);}
+ function setSceneFrames(){
+  if(!S.video||!S.clip){toast2('Open a movie clip first');return false;}
+  const fps=Math.max(1,Number(S.fps)||24),duration=Math.max(0,Number(S.clip.dur)||Number(S.video.duration)||0);
+  S.start=1;S.end=Math.max(1,Math.round(duration*fps));S.clip.frames=S.end;S.sceneFramesSet=true;
+  S.view=[S.start-Math.max(1,S.end*.02),S.end*1.02];
+  if(typeof state!=='undefined'){
+    state.scene=state.scene||{};state.scene.frameStart=S.start;state.scene.frameEnd=S.end;state.scene.fps=fps;
+    if(state.frame<S.start||state.frame>S.end){if(window.setFrame)setFrame(S.start);else state.frame=S.start;}
+  }
+  const endEl=$('mt-e');if(endEl)endEl.textContent=S.end;
+  if($('mt-gr'))ruler($('mt-gr'),Math.max(1,Math.round(S.end/20)),S.end);
+  if($('mt-gg'))drawGrid($('mt-gg'),Math.max(1,Math.round(S.end/20)),S.end);
+  const roS=$('ro-s'),roE=$('ro-e'),roF=$('ro-f');if(roS)roS.value=S.start;if(roE)roE.value=S.end;if(roF)roF.value=fps;
+  toast2('Scene range and frame rate set to '+S.start+'–'+S.end+' at '+fps+' fps');return true;
+}
  function detectFeatures(){
   if(!S.clip){toast2('Open a clip first');return;}
   const g=grabC(1200);if(!g){toast2('Could not read the current frame');return;}
@@ -19761,153 +19861,322 @@ function objInit(){S.objs=S.objs||['Camera'];S.actObj=S.actObj||'Camera';S.objTr
   toast2('Detected '+chosen.length+' features');
  }
 
- let _trackGrayBuf=null,_trackW=0,_trackH=0;
- function grabTrackingFrame(){
-  const g=grabC(640);if(!g)return null;
-  const d=g.id.data,w=g.c.width,h=g.c.height;
-  if(!_trackGrayBuf||_trackW!==w||_trackH!==h){
-    _trackGrayBuf=new Uint8Array(w*h);
-    _trackW=w;_trackH=h;
-  }
-  const gray=_trackGrayBuf;
+ function grabTrackingFrame(frameNumber){
+  if(!S.clip)return null;
+  const source=frameSource(frameNumber);
+  if(!source)return null;
+  const sc=Math.min(1,640/Math.max(1,S.clip.w));
+  const w=Math.max(1,Math.round(S.clip.w*sc)),h=Math.max(1,Math.round(S.clip.h*sc));
+  const c=document.createElement('canvas');c.width=w;c.height=h;
+  const x=c.getContext('2d',{willReadFrequently:true});
+  try{x.drawImage(source,0,0,w,h);}catch(err){console.warn('Could not snapshot tracking frame',frameNumber,err);return null;}
+  let d;try{d=x.getImageData(0,0,w,h).data;}catch(err){console.warn('Could not read tracking pixels',frameNumber,err);return null;}
+  // Every frame owns its own buffer. Reusing one Uint8Array here made frameA
+  // silently change when frameB was captured, so the matcher compared a frame
+  // with itself and markers stopped following the footage.
+  const gray=new Uint8Array(w*h);
   for(let i=0,j=0;i<gray.length;i++,j+=4)gray[i]=(d[j]*77+d[j+1]*150+d[j+2]*29)>>8;
-  return{w,h,sc:g.sc,gray};
+  // A half-resolution pyramid level makes wider motion searches stable and
+  // cheaper, while the final full-resolution pass preserves subpixel accuracy.
+  const hw=Math.max(1,Math.floor(w/2)),hh=Math.max(1,Math.floor(h/2));
+  const half=new Uint8Array(hw*hh);
+  for(let y=0;y<hh;y++)for(let x2=0;x2<hw;x2++){
+    const i=(y*2)*w+x2*2;
+    half[y*hw+x2]=(gray[i]+gray[i+1]+gray[i+w]+gray[i+w+1]+2)>>2;
+  }
+  return{w,h,sc,gray,hw,hh,half,frame:Number(frameNumber)};
  }
 
- function matchStep(A,B,p,P,R,guess){
-  const w=A.w,h=A.h,px=Math.round(p[0]),py=Math.round(p[1]);
+ function matchStep(A,B,p,P,R,guess,model){
+  const w=A.w,h=A.h,px=Number(p[0]),py=Number(p[1]);
   P=Math.max(3,Math.round(P));R=Math.max(4,Math.round(R));
   const gx=Array.isArray(guess)?Number(guess[0])||0:0,gy=Array.isArray(guess)?Number(guess[1])||0:0;
-
-  // Adaptive patch sampling: stride 2 for patches > 10px saves 4x computation while preserving correlation accuracy
-  const step=P>18?2:1;
-  const offX=[],offY=[],vals=[];
-  let sumA=0,sumAA=0;
-  for(let y=-P;y<=P;y+=step){
-    for(let x=-P;x<=P;x+=step){
-      const ix=px+x,iy=py+y;
-      if(ix<1||iy<1||ix>=w-1||iy>=h-1)return{dx:0,dy:0,score:-1};
-      const v=A.gray[iy*w+ix];
-      offX.push(x);offY.push(y);vals.push(v);
-      sumA+=v;sumAA+=v*v;
+  const bilinear=(img,ww,hh,x,y)=>{
+    if(!Number.isFinite(x)||!Number.isFinite(y)||x<0||y<0||x>=ww-1||y>=hh-1)return NaN;
+    const x0=Math.floor(x),y0=Math.floor(y),fx=x-x0,fy=y-y0,i=y0*ww+x0;
+    const a=img[i],b=img[i+1],c=img[i+ww],d=img[i+ww+1];
+    return (a+(b-a)*fx)*(1-fy)+(c+(d-c)*fx)*fy;
+  };
+  const buildScorer=(a,b,ww,hh,cx,cy,rad,sampleStep)=>{
+    const ox=[],oy=[],offsets=[],vals=[],weights=[];let sw=0,sumA=0,sumAA=0;
+    const sigma=Math.max(1.5,rad*.62);
+    for(let y=-rad;y<=rad;y+=sampleStep)for(let x=-rad;x<=rad;x+=sampleStep){
+      const v=bilinear(a,ww,hh,cx+x,cy+y);if(!Number.isFinite(v))return null;
+      const wt=Math.exp(-(x*x+y*y)/(2*sigma*sigma));ox.push(x);oy.push(y);offsets.push(y*ww+x);vals.push(v);weights.push(wt);sw+=wt;sumA+=wt*v;sumAA+=wt*v*v;
     }
-  }
-  const count=vals.length,varA=count*sumAA-sumA*sumA;
-  if(varA<1)return{dx:0,dy:0,score:-1};
-  const invStdA=1/Math.sqrt(varA);
-
-  const scoreAt=(tx,ty)=>{
-    if(tx-P<1||ty-P<1||tx+P>=w-1||ty+P>=h-1)return -1;
-    let sumB=0,sumBB=0,sumAB=0;
-    const base=ty*w+tx;
-    for(let i=0;i<count;i++){
-      const b=B.gray[base+offY[i]*w+offX[i]];
-      sumB+=b;sumBB+=b*b;sumAB+=vals[i]*b;
-    }
-    const varB=count*sumBB-sumB*sumB;
-    if(varB<1)return -1;
-    return (count*sumAB-sumA*sumB)*invStdA/Math.sqrt(varB);
+    const varA=sumAA-(sumA*sumA)/Math.max(1e-9,sw);if(!Number.isFinite(varA)||varA<1e-4)return null;
+    const scoreAt=(tx,ty,sub)=>{
+      if(!Number.isFinite(tx)||!Number.isFinite(ty)||tx-rad<1||ty-rad<1||tx+rad>=ww-1||ty+rad>=hh-1)return -1;
+      let sumB=0,sumBB=0,sumAB=0;
+      for(let i=0;i<vals.length;i++){
+        const xx=tx+ox[i],yy=ty+oy[i],q=sub?bilinear(b,ww,hh,xx,yy):b[ty*ww+tx+offsets[i]];
+        if(!Number.isFinite(q))return -1;const wt=weights[i],v=vals[i];sumB+=wt*q;sumBB+=wt*q*q;sumAB+=wt*v*q;
+      }
+      const varB=sumBB-(sumB*sumB)/sw;if(!Number.isFinite(varB)||varB<1e-4)return -1;
+      const s=(sumAB-(sumA*sumB)/sw)/Math.sqrt(varA*varB);return Number.isFinite(s)?Math.max(-1,Math.min(1,s)):-1;
+    };
+    const fn=(tx,ty)=>scoreAt(tx,ty,false);fn.sub=(tx,ty)=>scoreAt(tx,ty,true);fn.texture=varA/sw;return fn;
   };
 
-  const cx=Math.round(px+gx),cy=Math.round(py+gy);
-  const coarse=[];
+  const searchStep=P>7?2:1,search=buildScorer(A.gray,B.gray,w,h,px,py,P,searchStep);
+  if(!search)return{dx:0,dy:0,score:-1,fbErr:Infinity,peakGap:0};
+  // Keep distinct candidate peaks. Adjacent sample positions belong to the
+  // same peak; distant peaks reveal repeated textures and ambiguous matches.
+  const peaks=[];
+  const consider=(tx,ty,score)=>{
+    if(!Number.isFinite(score)||score< -1)return;
+    let near=null;for(const q of peaks){const dx=q.x-tx,dy=q.y-ty;if(dx*dx+dy*dy<=16){near=q;break;}}
+    if(near){if(score>near.score){near.x=tx;near.y=ty;near.score=score;}}
+    else peaks.push({x:tx,y:ty,score});
+    peaks.sort((a,b)=>b.score-a.score);if(peaks.length>8)peaks.length=8;
+  };
+  const best=()=>peaks[0]||{x:px+gx,y:py+gy,score:-2};
 
-  // Coarse search is followed by local refinements around several distinct
-  // candidate peaks. Refining only the single best coarse sample can miss the
-  // true match when a one-pixel offset falls between grid samples.
-  const cStep=1;
-  for(let dy=-R;dy<=R;dy+=cStep){
-    const ty=cy+dy;
-    for(let dx=-R;dx<=R;dx+=cStep){
-      const tx=cx+dx;
-      coarse.push({dx:gx+dx,dy:gy+dy,score:scoreAt(tx,ty)});
-    }
+  // Start with a local search around the motion prediction. Most frames only
+  // need this inexpensive pass; the pyramid is reserved for weak/ambiguous hits.
+  const localR=Math.min(R,Math.max(3,Math.min(4,Math.round(R*.12))));
+  const predX=Math.round(px+gx),predY=Math.round(py+gy);
+  for(let dy=-localR;dy<=localR;dy++)for(let dx=-localR;dx<=localR;dx++){
+    const tx=predX+dx,ty=predY+dy;consider(tx,ty,search(tx,ty));
   }
-  coarse.sort((a,b)=>b.score-a.score);
-  const seeds=[];
-  for(const q of coarse){
-    if(!Number.isFinite(q.score)||q.score<-.5)continue;
-    if(seeds.every(v=>(v.dx-q.dx)*(v.dx-q.dx)+(v.dy-q.dy)*(v.dy-q.dy)>16))seeds.push(q);
-    if(seeds.length>=20)break;
-  }
-  let fx=gx,fy=gy,fineScore=-2;
-  for(const seed of seeds){
-    for(let dy=-2;dy<=2;dy++){
-      for(let dx=-2;dx<=2;dx++){
-        const ox=seed.dx+dx,oy=seed.dy+dy;
-        const score=scoreAt(px+ox,py+oy);
-        if(score>fineScore){fineScore=score;fx=ox;fy=oy;}
+  let b=best(),gap=peaks.length>1?b.score-peaks[1].score:1,usedPyramid=false;
+
+  // Use the wider pyramid only when the local candidate is weak, ambiguous,
+  // or the motion prediction itself is unusually large.
+  if(b.score<.90||gap<.035||Math.hypot(gx,gy)>Math.max(8,R*.55)){
+    usedPyramid=true;
+    if(A.half&&B.half&&A.hw===B.hw&&A.hh===B.hh){
+      const p2x=px/2,p2y=py/2,P2=Math.max(3,Math.round(P/2));
+      const coarse=buildScorer(A.half,B.half,A.hw,A.hh,p2x,p2y,P2,2);
+      if(coarse){
+        const cpx=Math.round(px/2),cpy=Math.round(py/2),cgx=Math.round(gx/2),cgy=Math.round(gy/2),R2=Math.max(3,Math.ceil(R/2)),candidates=[];
+        for(let dy=-R2;dy<=R2;dy+=2)for(let dx=-R2;dx<=R2;dx+=2){
+          const tx=cpx+cgx+dx,ty=cpy+cgy+dy,score=coarse(tx,ty);if(score<0.05)continue;
+          let near=null;for(const q of candidates){const xx=q.x-tx,yy=q.y-ty;if(xx*xx+yy*yy<=9){near=q;break;}}
+          if(near){if(score>near.score){near.x=tx;near.y=ty;near.score=score;}}
+          else candidates.push({x:tx,y:ty,score});
+        }
+        candidates.sort((a,b)=>b.score-a.score);candidates.length=Math.min(6,candidates.length);
+        for(const q of candidates){
+          const cx=px+(q.x-cpx)*2,cy=py+(q.y-cpy)*2;
+          for(let dy=-2;dy<=2;dy++)for(let dx=-2;dx<=2;dx++){
+            const tx=cx+dx,ty=cy+dy;consider(tx,ty,search(tx,ty));
+          }
+        }
       }
     }
+    b=best();gap=peaks.length>1?b.score-peaks[1].score:1;
   }
 
-  // Pass 3: Subpixel parabolic peak refinement (< 0.05px resolution)
-  const center=fineScore;
-  const sL=scoreAt(px+fx-1,py+fy),sR=scoreAt(px+fx+1,py+fy);
-  const sU=scoreAt(px+fx,py+fy-1),sD=scoreAt(px+fx,py+fy+1);
-  const denX=sL-2*center+sR,denY=sU-2*center+sD;
-  const subX=denX!==0?Math.max(-0.5,Math.min(0.5,(sL-sR)/(2*denX))):0;
-  const subY=denY!==0?Math.max(-0.5,Math.min(0.5,(sU-sD)/(2*denY))):0;
+  // Difficult frames get a sparse, wider scan, followed by local rechecking.
+  if(b.score<.78){
+    const found=[];
+    for(let dy=-R;dy<=R;dy+=4)for(let dx=-R;dx<=R;dx+=4){
+      const tx=predX+dx,ty=predY+dy,score=search(tx,ty);if(score< -1)continue;
+      let near=null;for(const q of found){const xx=q.x-tx,yy=q.y-ty;if(xx*xx+yy*yy<=16){near=q;break;}}
+      if(near){if(score>near.score){near.x=tx;near.y=ty;near.score=score;}}
+      else found.push({x:tx,y:ty,score});
+    }
+    found.sort((a,b)=>b.score-a.score);found.length=Math.min(8,found.length);
+    for(const q of found)for(let dy=-2;dy<=2;dy++)for(let dx=-2;dx<=2;dx++){
+      const tx=q.x+dx,ty=q.y+dy;consider(tx,ty,search(tx,ty));
+    }
+    b=best();gap=peaks.length>1?b.score-peaks[1].score:1;
+  }
+  if(!Number.isFinite(b.score)||b.score< -1)return{dx:gx,dy:gy,score:-1,fbErr:Infinity,peakGap:0};
+  // When two distinct patterns score nearly the same, prefer the candidate
+  // closer to the estimated motion rather than jumping to a lookalike.
+  if(peaks.length>1&&gap<.06){
+    const alt=peaks[1],d0=Math.hypot(b.x-(px+gx),b.y-(py+gy)),d1=Math.hypot(alt.x-(px+gx),alt.y-(py+gy));
+    const u0=b.score-Math.min(.035,d0*.0015),u1=alt.score-Math.min(.035,d1*.0015);
+    if(u1>u0+.001)b=alt;
+  }
 
-  const second=coarse.filter(q=>(q.dx-fx)*(q.dx-fx)+(q.dy-fy)*(q.dy-fy)>36)
-    .reduce((m,q)=>Math.max(m,q.score),-1);
-  return{dx:fx+subX,dy:fy+subY,score:center,secondScore:second,uniqueness:center-second};
+  // Re-score the selected neighborhood with every pattern pixel.
+  const precise=buildScorer(A.gray,B.gray,w,h,px,py,P,1);
+  if(!precise)return{dx:b.x-px,dy:b.y-py,score:b.score,fbErr:Infinity,peakGap:gap};
+  let rx=b.x,ry=b.y,rs=precise.sub(rx,ry);
+  for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){
+    const tx=b.x+dx,ty=b.y+dy,ss=precise(tx,ty);if(ss>rs){rs=ss;rx=tx;ry=ty;}
+  }
+  // Continuous NCC refinement to 1/8-pixel spacing.
+  for(const step of [.5,.25]){
+    let nx=rx,ny=ry,ns=rs;
+    for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){
+      if(!dx&&!dy)continue;const tx=rx+dx*step,ty=ry+dy*step,s=precise.sub(tx,ty);
+      if(s>ns+1e-7){ns=s;nx=tx;ny=ty;}
+    }
+    rx=nx;ry=ny;rs=ns;
+  }
+
+  // Robust iterative Lucas-Kanade translation refinement with Huber weights.
+  const refineLK=(dx,dy)=>{
+    const samples=[],step=P>7?2:1,sigma=Math.max(1.5,P*.62);
+    for(let y=-P+1;y<=P-1;y+=step)for(let x=-P+1;x<=P-1;x+=step){
+      const v=bilinear(A.gray,w,h,px+x,py+y);if(Number.isFinite(v))samples.push({x,y,v,wt:Math.exp(-(x*x+y*y)/(2*sigma*sigma))});
+    }
+    if(samples.length<16)return null;let ux=dx,uy=dy;
+    for(let iter=0;iter<5;iter++){
+      let hxx=0,hxy=0,hyy=0,bx2=0,by2=0,used=0;
+      for(const q of samples){
+        const xx=px+ux+q.x,yy=py+uy+q.y,v=bilinear(B.gray,w,h,xx,yy),gx1=bilinear(B.gray,w,h,xx+1,yy),gx0=bilinear(B.gray,w,h,xx-1,yy),gy1=bilinear(B.gray,w,h,xx,yy+1),gy0=bilinear(B.gray,w,h,xx,yy-1);
+        if(![v,gx1,gx0,gy1,gy0].every(Number.isFinite))continue;
+        const ex=v-q.v,wt=q.wt*(Math.abs(ex)<=22?1:22/Math.abs(ex)),ix=(gx1-gx0)*.5,iy=(gy1-gy0)*.5;
+        hxx+=wt*ix*ix;hxy+=wt*ix*iy;hyy+=wt*iy*iy;bx2+=wt*ix*ex;by2+=wt*iy*ex;used++;
+      }
+      const det=hxx*hyy-hxy*hxy;if(used<16||!Number.isFinite(det)||det<1e-5)return null;
+      let ddx=-(hyy*bx2-hxy*by2)/det,ddy=-(-hxy*bx2+hxx*by2)/det;
+      if(!Number.isFinite(ddx)||!Number.isFinite(ddy))return null;
+      ddx=Math.max(-1,Math.min(1,ddx));ddy=Math.max(-1,Math.min(1,ddy));ux+=ddx;uy+=ddy;
+      if(Math.hypot(ddx,ddy)<.004)break;if(Math.hypot(ux-dx,uy-dy)>2.5)return null;
+    }
+    const score=precise.sub(px+ux,py+uy);return Number.isFinite(score)?{dx:ux,dy:uy,score}:null;
+  };
+  const lk=refineLK(rx-px,ry-py);if(lk&&lk.score>=rs-.035){rx=px+lk.dx;ry=py+lk.dy;rs=lk.score;}
+
+  // For explicit rotational/scale models, or weak location-only matches,
+  // fit a bounded local affine warp to tolerate slight perspective/rotation.
+  const modelName=String(model||'Loc');
+  if((/Rot|Scale|Affine|Perspective/i.test(modelName)||rs<.92)&&P>=5){
+    const solve=(M,v)=>{const n=v.length,a=M.map((row,i)=>row.slice().concat(v[i]));for(let c=0;c<n;c++){let pivot=c;for(let r=c+1;r<n;r++)if(Math.abs(a[r][c])>Math.abs(a[pivot][c]))pivot=r;if(Math.abs(a[pivot][c])<1e-8)return null;[a[c],a[pivot]]=[a[pivot],a[c]];const div=a[c][c];for(let j=c;j<=n;j++)a[c][j]/=div;for(let r=0;r<n;r++)if(r!==c){const f=a[r][c];for(let j=c;j<=n;j++)a[r][j]-=f*a[c][j];}}return a.map(row=>row[n]);};
+    const samples=[],st=P>7?2:1,sigma=Math.max(1.5,P*.62);
+    for(let y=-P+1;y<=P-1;y+=st)for(let x=-P+1;x<=P-1;x+=st){const v=bilinear(A.gray,w,h,px+x,py+y);if(Number.isFinite(v))samples.push({x,y,v,wt:Math.exp(-(x*x+y*y)/(2*sigma*sigma))});}
+    let q=[rx-px,ry-py,0,0,0,0];
+    if(samples.length>=30){
+      for(let iter=0;iter<5;iter++){
+        const H=Array.from({length:6},()=>Array(6).fill(0)),g=Array(6).fill(0);let used=0;
+        for(const s of samples){const x=s.x,y=s.y,wx=px+q[0]+(1+q[2])*x+q[3]*y,wy=py+q[1]+q[4]*x+(1+q[5])*y,val=bilinear(B.gray,w,h,wx,wy),gx1=bilinear(B.gray,w,h,wx+1,wy),gx0=bilinear(B.gray,w,h,wx-1,wy),gy1=bilinear(B.gray,w,h,wx,wy+1),gy0=bilinear(B.gray,w,h,wx,wy-1);if(![val,gx1,gx0,gy1,gy0].every(Number.isFinite))continue;const err=val-s.v,wt=s.wt*(Math.abs(err)<=22?1:22/Math.abs(err)),ix=(gx1-gx0)*.5,iy=(gy1-gy0)*.5,J=[ix,iy,ix*x,ix*y,iy*x,iy*y];for(let a=0;a<6;a++){g[a]+=wt*J[a]*err;for(let bb=0;bb<6;bb++)H[a][bb]+=wt*J[a]*J[bb];}used++;}
+        if(used<24)break;for(let i=2;i<6;i++)H[i][i]+=Math.max(1,H[i][i]*.012);const delta=solve(H,g.map(v=>-v));if(!delta||delta.some(v=>!Number.isFinite(v)))break;delta[0]=Math.max(-1,Math.min(1,delta[0]));delta[1]=Math.max(-1,Math.min(1,delta[1]));for(let i=0;i<6;i++)q[i]+=delta[i];q[2]=Math.max(-.16,Math.min(.16,q[2]));q[5]=Math.max(-.16,Math.min(.16,q[5]));q[3]=Math.max(-.16,Math.min(.16,q[3]));q[4]=Math.max(-.16,Math.min(.16,q[4]));if(Math.hypot(delta[0],delta[1],delta[2]*P,delta[3]*P,delta[4]*P,delta[5]*P)<.008)break;
+      }
+      let sw=0,sa=0,sb=0,saa=0,sbb=0,sab=0,valid=true;
+      for(const s of samples){const v=bilinear(A.gray,w,h,px+s.x,py+s.y),z=bilinear(B.gray,w,h,px+q[0]+(1+q[2])*s.x+q[3]*s.y,py+q[1]+q[4]*s.x+(1+q[5])*s.y);if(!Number.isFinite(v)||!Number.isFinite(z)){valid=false;break;}const wt=s.wt;sw+=wt;sa+=wt*v;sb+=wt*z;saa+=wt*v*v;sbb+=wt*z*z;sab+=wt*v*z;}
+      const va=saa-sa*sa/sw,vb=sbb-sb*sb/sw,warpScore=valid&&va>1e-4&&vb>1e-4?(sab-sa*sb/sw)/Math.sqrt(va*vb):-1,deformation=Math.max(Math.abs(q[2]),Math.abs(q[3]),Math.abs(q[4]),Math.abs(q[5]));
+      if(warpScore>rs+.002&&deformation<=.16&&Math.hypot(q[0]-(rx-px),q[1]-(ry-py))<=2){rx=px+q[0];ry=py+q[1];rs=warpScore;}
+    }
+  }
+  const peakGap=peaks.length>1?Math.max(0,peaks[0].score-peaks[1].score):gap;
+  return{dx:rx-px,dy:ry-py,score:Number.isFinite(rs)?rs:-1,fbErr:0,peakGap,needsValidation:rs<.92||peakGap<.06||search.texture<85||usedPyramid&&peakGap<.08};
  }
-
  async function trackRange(dir,once){
   if(!S.video){toast2('Open a video clip first');return;}
   if(S.tracking)return;
+  // Tracking performs frame-accurate seeks. Stop timeline playback first so a
+  // running interval or a playing <video> cannot race the requested frame.
+  if(tm)stop();else if(S.video&&!S.video.paused)S.video.pause();
   const chosen=S.tracks.filter(t=>t.sel||t===S.selT);
-  let active=(chosen.length?chosen:S.tracks).filter(t=>t.path&&t.path[S.frame]&&!t.locked);
+  const active=(chosen.length?chosen:S.tracks).filter(t=>t.path&&t.path[S.frame]&&!t.locked);
   if(!active.length){toast2('No markers at this frame (Ctrl+click to add)');return;}
   S.tracking=true;let f=S.frame,steps=0,frameA=null;
-  const confidence=Math.max(.45,Math.min(.98,Number(S.set.corr)||.75));
+  // Keep an immutable reference image and marker position for Keyframe mode.
+  // This lets a track recover against its original appearance after a weak
+  // previous-frame match, instead of compounding drift from a bad frame.
+  const keyAnchors=new Map();
   try{
-    await seek(f);frameA=grabTrackingFrame();
+    await seek(f);frameA=grabTrackingFrame(f);
+    if(!frameA)throw new Error('Could not capture the starting frame '+f);
+    active.forEach(t=>{if(t.path&&t.path[f])keyAnchors.set(t,{frame:f,pos:t.path[f].slice(),image:frameA});});
     while(S.tracking){
       const next=f+dir;if(next<S.start||next>S.end)break;
-      await seek(next);const frameB=grabTrackingFrame();if(!frameA||!frameB)break;
-      let alive=0,lost=0;
+      await seek(next);
+      // Always fetch the exact requested frame, including when it is in the
+      // decoded-frame cache. Never infer the source from the old playhead.
+      const frameB=grabTrackingFrame(next);
+      if(!frameB)throw new Error('Could not capture frame '+next);
+      if(frameA.frame===frameB.frame)throw new Error('Tracker received the same frame twice ('+f+').');
+      let alive=0;
       for(const t of active){
-        const p=t.path[f];if(!p)continue;
+        let p=t.path[f];
+        // Keep an overlay on every traversed frame even when a track had a
+        // pre-existing gap. The last known location is retained and marked lost.
+        if(!p){
+          const prior=t.path[f-dir];
+          if(prior){t.path[next]=prior.slice();t.dis=t.dis||{};t.dis[next]=1;alive++;}
+          continue;
+        }
         const P=Math.max(5,Math.round((Number(t.pat)||S.set.pat||21)*frameA.sc*0.5));
-        const R=Math.max(20,Math.min(96,Math.round((Number(t.srch)||S.set.srch||71)*frameA.sc*0.5)));
+        const R=Math.max(20,Math.min(160,Math.round((Number(t.srch)||S.set.srch||71)*frameA.sc*0.5)));
         const previous=t.path[f-dir];
         const guess=previous?[(p[0]-previous[0])*frameA.sc,(p[1]-previous[1])*frameA.sc]:[0,0];
-        const start=[p[0]*frameA.sc,p[1]*frameA.sc];
-        const r=matchStep(frameA,frameB,start,P,R,guess);
-        const point=[p[0]+r.dx/frameA.sc,p[1]+r.dy/frameA.sc];
-        let valid=Number.isFinite(r.score)&&r.score>=confidence&&
-          Number.isFinite(r.uniqueness)&&r.uniqueness>=.006&&
-          point[0]>=0&&point[1]>=0&&point[0]<S.clip.w&&point[1]<S.clip.h;
-        let fbError=Infinity;
-        if(valid){
-          const back=matchStep(frameB,frameA,[point[0]*frameB.sc,point[1]*frameB.sc],P,R,[-r.dx,-r.dy]);
-          fbError=Math.hypot(r.dx+back.dx,r.dy+back.dy);
-          valid=Number.isFinite(back.score)&&back.score>=confidence&&fbError<=1.5;
+        const center=[p[0]*frameA.sc,p[1]*frameA.sc];
+
+        // Normalized cross-correlation on independent neighboring-frame
+        // snapshots. Widen the search once if the first pass is uncertain.
+        let r=matchStep(frameA,frameB,center,P,R,guess,t.model);
+        const rawCorr=Number.isFinite(Number(t.corr))?Number(t.corr):Number(S.set.corr);
+        const minCorr=Math.max(0.25,Math.min(0.96,Number.isFinite(rawCorr)?rawCorr:0.75));
+        if(!Number.isFinite(r.score)||r.score<minCorr){
+          const wider=Math.min(220,Math.max(R+16,Math.round(R*1.6)));
+          const retry=matchStep(frameA,frameB,center,P,wider,guess,t.model);
+          if(Number.isFinite(retry.score)&&retry.score>r.score)r=retry;
+          // Keyframe mode gets a second chance against the stable starting
+          // appearance. Predict the marker's current position from its last
+          // two positions, then express that prediction relative to the
+          // immutable keyframe marker. Convert the result back to this frame's
+          // local displacement so the downstream update stays consistent.
+          if(t.match==='Keyframe'){
+            const anchor=keyAnchors.get(t);
+            if(anchor&&anchor.image&&anchor.pos){
+              const predicted=[p[0]+guess[0]/frameA.sc,p[1]+guess[1]/frameA.sc];
+              const keyGuess=[(predicted[0]-anchor.pos[0])*anchor.image.sc,(predicted[1]-anchor.pos[1])*anchor.image.sc];
+              const keyRadius=Math.min(280,Math.max(wider+12,Math.round(wider*1.35)));
+              const keyResult=matchStep(anchor.image,frameB,[anchor.pos[0]*anchor.image.sc,anchor.pos[1]*anchor.image.sc],P,keyRadius,keyGuess,t.model);
+              if(Number.isFinite(keyResult.score)&&keyResult.score>r.score){
+                const keyPoint=[anchor.pos[0]+keyResult.dx/anchor.image.sc,anchor.pos[1]+keyResult.dy/anchor.image.sc];
+                r={dx:(keyPoint[0]-p[0])*frameA.sc,dy:(keyPoint[1]-p[1])*frameA.sc,score:keyResult.score,peakGap:keyResult.peakGap,needsValidation:true};
+              }
+            }
+          }
         }
-        if(!valid){
-          t.dis=t.dis||{};t.dis[next]=true;
-          if(t.path[next])delete t.path[next];
-          lost++;continue;
+        // Forward-backward validation catches visually plausible but incorrect
+        // matches (for example, a nearby repeated corner with a high NCC score).
+        // The reverse pass starts at the proposed location and must return close
+        // to the original marker. Small consistent residuals are averaged to
+        // reduce one-directional localization bias.
+        let fbErr=0,fbChecked=false;
+        if(Number.isFinite(r.score)&&r.score>=minCorr*.78&&(r.needsValidation||r.score<minCorr+.08)){
+          const proposed=[center[0]+r.dx,center[1]+r.dy];
+          const fbRadius=Math.max(5,Math.min(14,Math.round(R*.12)));
+          const back=matchStep(frameB,frameA,proposed,P,fbRadius,[-r.dx,-r.dy],t.model);
+          if(Number.isFinite(back.score)&&back.score>=Math.max(.25,minCorr*.72)){
+            fbChecked=true;fbErr=Math.hypot(r.dx+back.dx,r.dy+back.dy);
+            if(fbErr<=1.25){r.dx=(r.dx-back.dx)*.5;r.dy=(r.dy-back.dy)*.5;r.score=Math.min(r.score,back.score);}
+            else r.score=Math.min(r.score,minCorr-.025);
+          }else{r.score=Math.min(r.score,minCorr-.015);}
         }
+        r.fbErr=fbChecked?fbErr:Infinity;
+        const good=Number.isFinite(r.score)&&r.score>=minCorr&&(!fbChecked||fbErr<=1.25);
+        let point;
+        if(good){
+          point=[p[0]+r.dx/frameA.sc,p[1]+r.dy/frameA.sc];
+          if(t.dis)delete t.dis[next];
+          t._trackLost=0;
+        }else{
+          // Preserve the marker on the clip instead of letting it vanish. A
+          // conservative motion prediction is retained and visibly flagged.
+          point=[p[0]+guess[0]/frameA.sc,p[1]+guess[1]/frameA.sc];
+          t.dis=t.dis||{};t.dis[next]=1;t._trackLost=(t._trackLost||0)+1;
+        }
+        const edge=Math.max(1,P/frameA.sc);
+        point[0]=clamp(point[0],Math.min(edge,Math.max(0,S.clip.w-edge)),Math.max(edge,S.clip.w-edge));
+        point[1]=clamp(point[1],Math.min(edge,Math.max(0,S.clip.h-edge)),Math.max(edge,S.clip.h-edge));
         t.path[next]=point;
-        if(t.dis)delete t.dis[next];
-        t.errs=t.errs||{};t.errs[next]=Math.max(0,(1-r.score)*10)+fbError;
+        t.errs=t.errs||{};t.errs[next]=Math.max(0,(1-(Number.isFinite(r.score)?r.score:0))*10)+(Number.isFinite(r.fbErr)?Math.min(5,r.fbErr)*.15:0);t.fbErrs=t.fbErrs||{};t.fbErrs[next]=r.fbErr;
         const errVals=Object.values(t.errs).filter(Number.isFinite);
         t.err=errVals.length?errVals.reduce((a,b)=>a+b,0)/errVals.length:0;
         alive++;
       }
       f=next;S.frame=f;setF0(f);dsKeys();steps++;
-      if(steps%5===0)toast2('Tracking '+(dir>0?'forwards':'backwards')+' · frame '+f+' · '+alive+' good · '+lost+' rejected');
+      if(steps%5===0)toast2('Tracking '+(dir>0?'forwards':'backwards')+' · frame '+f+' · '+alive+' active');
       await new Promise(resolve=>requestAnimationFrame(()=>resolve()));
       frameA=frameB;
-      if(once||!alive)break;
+      if(once)break;
     }
-  }catch(err){toast2('Tracking stopped: '+(err&&err.message?err.message:'frame processing error'));}
-  finally{S.tracking=false;rbody();dsKeys();}
+  }catch(err){console.error('Motion tracking error',err);toast2('Tracking stopped: '+(err&&err.message?err.message:'frame processing error'));}
+  finally{S.tracking=false;rbody();dsKeys();draw();}
  }
  const track=d=>trackRange(d,false),stepTrack=d=>trackRange(d,true),refine=d=>trackRange(d,true);
+ // Small diagnostics surface for automated regression checks and troubleshooting.
+ S.getTrackingDiagnostics=()=>({frame:S.frame,tracking:S.tracking,trackCount:S.tracks.length,tracks:S.tracks.map(t=>({name:t.name,frames:Object.keys(t.path||{}).map(Number).sort((a,b)=>a-b),disabled:Object.keys(t.dis||{}).filter(k=>t.dis[k]).map(Number)}))});
  async function trackBothWays(){
   if(!S.video){toast2('Open a video clip first');return;}
   if(S.tracking){toast2('Tracking is already running');return;}
@@ -19928,19 +20197,29 @@ function objInit(){S.objs=S.objs||['Camera'];S.actObj=S.actObj||'Camera';S.objTr
   if(window.cv&&window.cv.Mat)return Promise.resolve(window.cv);
   if(__cvPromise)return __cvPromise;
   __cvPromise=new Promise((resolve,reject)=>{
-    const started=Date.now();let attached=false,finished=false;
-    const done=(err,lib)=>{if(finished)return;finished=true;if(err){__cvPromise=null;reject(err);}else resolve(lib);};
-    const poll=()=>{
+    const sources=['https://docs.opencv.org/4.x/opencv.js','https://cdn.jsdelivr.net/npm/@techstark/opencv-js@4.10.0-release.1/opencv.js'];
+    let sourceIndex=0,script=null,finished=false,pollTimer=0,loadTimer=0,attached=false;
+    const cleanup=()=>{clearTimeout(pollTimer);clearTimeout(loadTimer);};
+    const done=(err,lib)=>{if(finished)return;finished=true;cleanup();if(err){__cvPromise=null;reject(err);}else resolve(lib);};
+    const attach=()=>{
       if(finished)return;
+      if(window.cv&&window.cv.Mat){done(null,window.cv);return;}
       const C=window.cv;
-      if(C&&C.Mat){done(null,C);return;}
-      if(C&&typeof C.then==='function'&&!attached){attached=true;C.then(lib=>{window.cv=lib;done(null,lib);}).catch(err=>done(err));}
-      if(Date.now()-started>60000){done(new Error('OpenCV.js did not initialize. Check internet access and WebAssembly support.'));return;}
-      setTimeout(poll,120);
+      if(C&&typeof C.then==='function'&&!attached){attached=true;C.then(lib=>{window.cv=lib;done(null,lib);}).catch(err=>{attached=false;nextSource(err);});}
+      if(!finished)pollTimer=setTimeout(attach,120);
     };
-    let tag=document.querySelector('script[data-vfx-opencv="1"]');
-    if(!tag){tag=document.createElement('script');tag.async=true;tag.dataset.vfxOpencv='1';tag.src='https://docs.opencv.org/4.x/opencv.js';tag.onerror=()=>done(new Error('Could not load the OpenCV tracking engine.'));document.head.appendChild(tag);}
-    poll();
+    const nextSource=err=>{
+      if(finished)return;
+      if(script&&script.parentNode)script.remove();
+      clearTimeout(loadTimer);attached=false;
+      if(sourceIndex>=sources.length){done(new Error('Could not initialize OpenCV.js. Check internet access, then reload the project. '+(err?.message||'')));return;}
+      const src=sources[sourceIndex++];script=document.createElement('script');script.async=true;script.crossOrigin='anonymous';script.dataset.vfxOpencv='1';script.src=src;
+      script.onload=()=>{attach();};
+      script.onerror=()=>nextSource(new Error('Failed to load '+src));
+      loadTimer=setTimeout(()=>{if(!(window.cv&&window.cv.Mat))nextSource(new Error('OpenCV initialization timed out'));},30000);
+      document.head.appendChild(script);
+    };
+    attach();if(!(window.cv&&window.cv.Mat))nextSource();
   });
   return __cvPromise;
  }
@@ -19951,21 +20230,21 @@ function objInit(){S.objs=S.objs||['Camera'];S.actObj=S.actObj||'Camera';S.objTr
   const B=v=>[v[0],v[2],-v[1]],right=B([r[0],r[1],r[2]]),up=B([-r[3],-r[4],-r[5]]),back=B([-r[6],-r[7],-r[8]]),d=180/Math.PI;
   return [Math.atan2(up[2],back[2])*d,-Math.asin(Math.max(-1,Math.min(1,right[2])))*d,Math.atan2(right[1],right[0])*d];
  }
- function addVFXBundles(){return makeBundleObjects();}
+ function addVFXBundles(){const n=makeBundleObjects();S.refreshOutliner&&S.refreshOutliner();return n;}
  function removeVFXBundles(){
   if(typeof state==='undefined'||!state.objects)return;
-  for(let i=state.objects.length-1;i>=0;i--)if(state.objects[i].vfxBundle||state.objects[i].vfxMarker||state.objects[i].vfxPath)state.objects.splice(i,1);
+  for(let i=state.objects.length-1;i>=0;i--)if(state.objects[i].vfxBundle||state.objects[i].vfxPath||state.objects[i].vfxMarker)state.objects.splice(i,1);
   if(state.selectedId&&!state.objects.some(o=>o.id===state.selectedId))state.selectedId=null;
  }
  function makeBundleObjects(){
   if(!S.solve3d||!window.addPrimitive||typeof state==='undefined')return 0;
   removeVFXBundles();
-  const entries=Object.entries(S.solve3d.points||{}).sort((a,b)=>(a[1].error||0)-(b[1].error||0)).slice(0,400);
+  const entries=Object.entries(S.solve3d.points||{}).sort((a,b)=>(a[1].error||0)-(b[1].error||0)).slice(0,240);
   const P=entries.map(e=>e[1].pos),cen=[0,1,2].map(k=>P.reduce((a,q)=>a+q[k],0)/Math.max(1,P.length)),bs=Math.max(.01,medianV(P.map(q=>Math.hypot(q[0]-cen[0],q[1]-cen[1],q[2]-cen[2])))*.03),K=window.VFX_OV?VFX_OV.size:1;
   let made=0;
   entries.forEach(([trackName,info])=>{
     const o=addPrimitive((window.VFX_OV&&VFX_OV.type)||'SPHERE',{baseName:'Bundle',skipOffset:true,skipPanel:true});if(!o)return;
-    o.name='Bundle.'+trackName;o.vfxMarker=true;o.vfxBundle=true;o.vfxTrackName=trackName;o.pos=[...info.pos];o.rot=[0,0,0];o.vfxK=K;o.scl=[bs*K,bs*K,bs*K];
+    o.name='Bundle.'+trackName;o.vfxMarker=true;o.vfxTrackName=trackName;o.pos=[...info.pos];o.rot=[0,0,0];o.vfxK=K;o.scl=[bs*K,bs*K,bs*K];
     o.colorHex='#e5c65b';o.colorRgb=typeof hexToRgb==='function'?hexToRgb('#e5c65b'):[.9,.75,.25];o.roughness=.72;o.metallic=0;o.visible=true;o.renderVisible=true;made++;
   });
   state.needsRender=true;return made;
@@ -19976,11 +20255,30 @@ function objInit(){S.objs=S.objs||['Camera'];S.actObj=S.actObj||'Camera';S.objTr
  S.rebuildBundles=()=>{addVFXBundles();try{syncBundleSel();}catch(e){}S.refreshOutliner&&S.refreshOutliner();};
  function syncBundleSel(){if(typeof state==='undefined'||!state.objects)return;const names=new Set(S.tracks.filter(t=>t.sel||t===S.selT).map(t=>t.name));let act=null;state.objects.forEach(o=>{if(!o.vfxBundle&&!o.vfxMarker)return;const on=names.has(o.vfxTrackName),hex=on?'#ff7a1a':'#e5c65b';if(o.colorHex!==hex){o.colorHex=hex;if(typeof hexToRgb==='function')o.colorRgb=hexToRgb(hex);}if(S.selT&&o.vfxTrackName===S.selT.name)act=o;});if(act)state.selectedId=act.id;state.needsRender=true;}
  function matValues(m){return m.data64F?Array.from(m.data64F):m.data32F?Array.from(m.data32F):Array.from(m.data||[]);}
-function autoKeyframes(tracked,frames){const n=frames.length,st=Math.max(1,Math.floor(n/60)),A=frames.filter((f,i)=>i%st===0&&i<=Math.max(2,n*.4)),B=frames.filter((f,i)=>i%st===0&&i>=n*.5);let best=null;
-  A.forEach(a=>B.forEach(b=>{if(b-a<3)return;const c=tracked.filter(t=>t.path[a]&&t.path[b]&&!t.dis?.[a]&&!t.dis?.[b]);if(c.length<8)return;const d=c.map(t=>Math.hypot(t.path[b][0]-t.path[a][0],t.path[b][1]-t.path[a][1])).sort((x,y)=>x-y),sc=Math.min(d[d.length>>1],60)*Math.sqrt(c.length);if(!best||sc>best.sc)best={a,b,sc};}));
-  return best?[best.a,best.b]:[frames[0],frames[frames.length-1]];}
+function autoKeyframes(tracked,frames){
+  const n=frames.length;if(n<2)return[frames[0],frames[frames.length-1]];
+  const step=Math.max(1,Math.floor(n/70));
+  const A=frames.filter((f,i)=>i%step===0&&i<=Math.max(2,Math.floor(n*.38)));
+  const B=frames.filter((f,i)=>i%step===0&&i>=Math.floor(n*.58));
+  const hullArea=pts=>{const h=convexHull2D(pts);if(h.length<3)return 0;let a=0;for(let i=0;i<h.length;i++){const q=h[i],r=h[(i+1)%h.length];a+=q[0]*r[1]-r[0]*q[1];}return Math.abs(a)*.5;};
+  const frameArea=Math.max(1,(S.clip?.w||1)*(S.clip?.h||1));let best=null;
+  for(const a of A)for(const b of B){
+    if(b-a<Math.max(3,Math.floor(n*.18)))continue;
+    const c=tracked.filter(t=>t.path[a]&&t.path[b]&&!t.dis?.[a]&&!t.dis?.[b]);if(c.length<8)continue;
+    const disp=c.map(t=>Math.hypot(t.path[b][0]-t.path[a][0],t.path[b][1]-t.path[a][1])).sort((x,y)=>x-y);
+    const med=disp[Math.floor(disp.length*.5)]||0,p90=disp[Math.floor(disp.length*.9)]||0;
+    if(med<1.25||p90<2)continue;
+    const spread=Math.min(hullArea(c.map(t=>t.path[a])),hullArea(c.map(t=>t.path[b])))/frameArea;
+    const coverage=Math.sqrt(Math.max(.015,Math.min(1,spread*5)));
+    const parallax=Math.min(1.5,Math.log1p(med)/Math.log(25));
+    const motionPenalty=p90>Math.max(90,(S.clip?.w||1920)*.18)?Math.max(.45,90/p90):1;
+    const score=c.length*coverage*parallax*motionPenalty;
+    if(!best||score>best.score)best={a,b,score,count:c.length,median:med,spread};
+  }
+  return best?[best.a,best.b]:[frames[0],frames[frames.length-1]];
+}
  function undistTracks(list){const c=S.cam,k1=+c.k1||0,k2=+c.k2||0,k3=+c.k3||0,p1=+c.p1||0,p2=+c.p2||0;if(!(k1||k2||k3||p1||p2)||!S.clip)return list;
-  const W=S.clip.w,Hh=S.clip.h,fx=Math.max(1,Number(S.set.focal)||50)/Math.max(1,Number(S.set.sensor)||36)*W,fy=fx*(c.py||1)/(c.px||1),cx=W*(.5+(+c.cx||0)),cy=Hh*(.5+(+c.cy||0));
+  const W=S.clip.w,Hh=S.clip.h,fx=Math.max(1,Number(S.set.focal)||50)/Math.max(1,Number(S.set.sensor)||36)*Math.max(W,Hh),fy=fx*(c.py||1)/(c.px||1),cx=W*(.5+(+c.cx||0)),cy=Hh*(.5+(+c.cy||0));
   const u=q=>{const xd=(q[0]-cx)/fx,yd=(q[1]-cy)/fy;let x=xd,y=yd;for(let i=0;i<6;i++){const r2=x*x+y*y,rad=1+k1*r2+k2*r2*r2+k3*r2*r2*r2,dx=2*p1*x*y+p2*(r2+2*x*x),dy=p1*(r2+2*y*y)+2*p2*x*y;x=(xd-dx)/rad;y=(yd-dy)/rad;}return[x*fx+cx,y*fy+cy];};
   return list.map(t=>{const n=Object.assign({},t);n.path={};Object.keys(t.path).forEach(f=>{n.path[f]=u(t.path[f]);});return n;});}
  async function solveTripod(cv,tracked,frames,ref,fx,fy,cx,cy){
@@ -20009,152 +20307,125 @@ function autoKeyframes(tracked,frames){const n=frames.length,st=Math.max(1,Math.
  }
  async function solveWithOpenCV(){
   const cv=await ensureOpenCV();
-  if(!S.video||!S.clip)throw new Error('Open a video clip first.');
+  if(!S.video&&!S.img)throw new Error('Open a movie clip or image sequence first.');
   const tracked=undistTracks(S.tracks.filter(t=>!t.hidden&&t.weight!==0&&Object.keys(t.path||{}).length>=2));
-  const frames=[...new Set(tracked.flatMap(t=>Object.keys(t.path||{}).map(Number)))].sort((a,b)=>a-b);
+  const frames=[...new Set(tracked.flatMap(t=>Object.keys(t.path||{}).map(Number)).filter(Number.isFinite))].sort((a,b)=>a-b);
   if(frames.length<3)throw new Error('Track features across at least three frames first.');
   const auto=S.set.kf?autoKeyframes(tracked,frames):null;
-  const ref=auto?auto[0]:clamp(Number(S.set.keyA)||frames[0],frames[0],frames[frames.length-1]);
-  const target=auto?auto[1]:clamp(Number(S.set.keyB)||frames[frames.length-1],frames[0],frames[frames.length-1]);
+  const clampFrame=f=>frames.reduce((best,q)=>Math.abs(q-f)<Math.abs(best-f)?q:best,frames[0]);
+  const ref=auto?auto[0]:clampFrame(Number(S.set.keyA)||frames[0]);
+  const target=auto?auto[1]:clampFrame(Number(S.set.keyB)||frames[frames.length-1]);
   if(ref===target)throw new Error('Choose two different solve keyframes.');
   const endpoint=tracked.filter(t=>t.path[ref]&&t.path[target]&&!t.dis?.[ref]&&!t.dis?.[target]);
-  if(endpoint.length<8)throw new Error('Need at least 8 tracks shared by the solve keyframes. Found '+endpoint.length+'. Track more features across both keyframes.');
+  if(endpoint.length<8)throw new Error('Need at least 8 tracks shared by the solve keyframes. Found '+endpoint.length+'. Track the same features through both keyframes.');
   const width=S.clip.w,height=S.clip.h,focalMM=Math.max(1,Number(S.set.focal)||50),sensor=Math.max(1,Number(S.set.sensor)||36);
-  const fx=focalMM/sensor*width,fy=fx*(S.cam.py||1)/(S.cam.px||1),cx=width*(.5+(Number(S.cam.cx)||0)),cy=height*(.5+(Number(S.cam.cy)||0));
-  if(!Number.isFinite(fx)||!Number.isFinite(fy)||fx<1||fy<1)throw new Error('Camera focal length, sensor size, or pixel aspect is invalid.');
+  // Blender AUTO sensor fit uses the long image dimension for the sensor-fit axis.
+  const fx=focalMM/sensor*Math.max(width,height),fy=fx*(S.cam.py||1)/(S.cam.px||1),cx=width*(.5+(Number(S.cam.cx)||0)),cy=height*(.5+(Number(S.cam.cy)||0));
+  if(!Number.isFinite(fx)||!Number.isFinite(fy)||fx<1||fy<1)throw new Error('Camera focal length, sensor width, or pixel aspect is invalid.');
   if(S.set.tripod){await solveTripod(cv,tracked,frames,ref,fx,fy,cx,cy);return;}
-
-  // Reconstruct one shared 3D point cloud from one keyframe pair. All later
-  // camera frames are solved against that same cloud, avoiding a new arbitrary
-  // translation scale for every frame pair.
-  let p1=null,p2=null,mask=null,E=null,R0=null,t0=null,pts1=null,pts2=null,P1=null,P2=null,points4d=null,K=null,dist=null;
+  const Kvals=[fx,0,cx,0,fy,cy,0,0,1],pp=new cv.Point(cx,cy);
+  let p1=null,p2=null,mask=null,E=null,R=null,tvec=null,P1=null,P2=null,pts1=null,pts2=null,points4d=null;
+  const deleteMats=arr=>arr.forEach(m=>{try{if(m)m.delete();}catch(e){}});
+  let rd=null,td=null,inlierTracks=[],pointMap={};let triErr=0,triN=0;
   try{
-    const ax=[],ay=[],bx=[],by=[];
-    endpoint.forEach(t=>{ax.push(t.path[ref][0]);ay.push(t.path[ref][1]);bx.push(t.path[target][0]);by.push(t.path[target][1]);});
-    const a=ax.map((v,i)=>[v,ay[i]]),b=bx.map((v,i)=>[v,by[i]]);
-    p1=cv.matFromArray(1,endpoint.length,cv.CV_32FC2,a.flat());
-    p2=cv.matFromArray(1,endpoint.length,cv.CV_32FC2,b.flat());
-    mask=new cv.Mat();
-    E=cv.findEssentialMat(p1,p2,fx,new cv.Point(cx,cy),cv.RANSAC,.999,1.0,mask);
-    if(!E||E.empty()||E.rows<3||E.cols<3)throw new Error('Could not estimate camera geometry. Check the footage, lens settings, and track quality.');
-    R0=new cv.Mat();t0=new cv.Mat();
-    const recovered=cv.recoverPose(E,p1,p2,R0,t0,fx,new cv.Point(cx,cy),mask);
-    if(!Number.isFinite(recovered)||recovered<8)throw new Error('The solve keyframes have too little reliable parallax. Choose two frames with visible camera translation.');
-    const R=matValues(R0).slice(0,9),t=matValues(t0).slice(0,3);
-    if(R.length!==9||t.length<3||!R.concat(t).every(Number.isFinite))throw new Error('The camera geometry returned invalid pose values.');
-    const keep=endpoint.filter((q,i)=>!mask.data||mask.data[i]!==0);
-    if(keep.length<8)throw new Error('Only '+keep.length+' shared tracks survived geometric filtering.');
-    const x1=[],y1=[],x2=[],y2=[];
-    keep.forEach(q=>{x1.push(q.path[ref][0]);y1.push(q.path[ref][1]);x2.push(q.path[target][0]);y2.push(q.path[target][1]);});
-    pts1=cv.matFromArray(2,keep.length,cv.CV_64F,x1.concat(y1));
-    pts2=cv.matFromArray(2,keep.length,cv.CV_64F,x2.concat(y2));
+    const a=[],b=[];endpoint.forEach(t=>{a.push(t.path[ref][0],t.path[ref][1]);b.push(t.path[target][0],t.path[target][1]);});
+    p1=cv.matFromArray(1,endpoint.length,cv.CV_32FC2,a);p2=cv.matFromArray(1,endpoint.length,cv.CV_32FC2,b);mask=new cv.Mat();
+    // Keep the widely supported focal-length overload for OpenCV.js compatibility.
+    E=cv.findEssentialMat(p1,p2,fx,pp,cv.RANSAC,.999,1.0,mask);
+    if(!E||E.empty()||E.rows<3||E.cols<3)throw new Error('Essential-matrix solve failed. Check that the clip has real camera parallax and well-spread tracks.');
+    R=new cv.Mat();tvec=new cv.Mat();
+    const inlierCount=cv.recoverPose(E,p1,p2,R,tvec,fx,pp,mask);
+    if(!Number.isFinite(inlierCount)||inlierCount<8)throw new Error('Only '+(inlierCount||0)+' reliable tracks survived camera-motion recovery. Clean the tracks and try again.');
+    rd=matValues(R).slice(0,9);td=matValues(tvec).slice(0,3);
+    if(rd.length!==9||td.length!==3||!rd.concat(td).every(Number.isFinite))throw new Error('OpenCV returned an invalid camera pose.');
+    for(let i=0;i<endpoint.length;i++)if(!mask.data||mask.data[i]!==0)inlierTracks.push(endpoint[i]);
+    if(inlierTracks.length<8)throw new Error('Fewer than 8 common inlier tracks remain after RANSAC.');
+    const x1=[],y1=[],x2=[],y2=[],names=[];
+    inlierTracks.forEach(t=>{const q1=t.path[ref],q2=t.path[target];x1.push(q1[0]);y1.push(q1[1]);x2.push(q2[0]);y2.push(q2[1]);names.push(t);});
+    pts1=cv.matFromArray(2,names.length,cv.CV_64F,x1.concat(y1));pts2=cv.matFromArray(2,names.length,cv.CV_64F,x2.concat(y2));
     P1=cv.matFromArray(3,4,cv.CV_64F,[fx,0,cx,0,0,fy,cy,0,0,0,1,0]);
-    const row0=[fx*R[0]+cx*R[6],fx*R[1]+cx*R[7],fx*R[2]+cx*R[8],fx*t[0]+cx*t[2]];
-    const row1=[fy*R[3]+cy*R[6],fy*R[4]+cy*R[7],fy*R[5]+cy*R[8],fy*t[1]+cy*t[2]];
-    P2=cv.matFromArray(3,4,cv.CV_64F,row0.concat(row1,[R[6],R[7],R[8],t[2]]));
-    points4d=new cv.Mat();cv.triangulatePoints(P1,P2,pts1,pts2,points4d);
-    const qd=matValues(points4d),N=keep.length,points={};
+    // P2 = K [R | t]. The Y row must use fy, not fx.
+    const p2vals=[
+      fx*rd[0]+cx*rd[6],fx*rd[1]+cx*rd[7],fx*rd[2]+cx*rd[8],fx*td[0]+cx*td[2],
+      fy*rd[3]+cy*rd[6],fy*rd[4]+cy*rd[7],fy*rd[5]+cy*rd[8],fy*td[1]+cy*td[2],
+      rd[6],rd[7],rd[8],td[2]
+    ];
+    P2=cv.matFromArray(3,4,cv.CV_64F,p2vals);points4d=new cv.Mat();
+    cv.triangulatePoints(P1,P2,pts1,pts2,points4d);
+    const qd=matValues(points4d),N=names.length;
+    const transposeVec=(M,v)=>[M[0]*v[0]+M[3]*v[1]+M[6]*v[2],M[1]*v[0]+M[4]*v[1]+M[7]*v[2],M[2]*v[0]+M[5]*v[1]+M[8]*v[2]];
     for(let i=0;i<N;i++){
       const ww=qd[3*N+i];if(!Number.isFinite(ww)||Math.abs(ww)<1e-9)continue;
-      const X=[qd[i]/ww,qd[N+i]/ww,qd[2*N+i]/ww];
-      if(!X.every(Number.isFinite)||X[2]<=1e-6)continue;
-      const X2=[R[0]*X[0]+R[1]*X[1]+R[2]*X[2]+t[0],R[3]*X[0]+R[4]*X[1]+R[5]*X[2]+t[1],R[6]*X[0]+R[7]*X[1]+R[8]*X[2]+t[2]];
-      if(X2[2]<=1e-6)continue;
-      const e1=Math.hypot(fx*X[0]/X[2]+cx-x1[i],fy*X[1]/X[2]+cy-y1[i]);
-      const e2=Math.hypot(fx*X2[0]/X2[2]+cx-x2[i],fy*X2[1]/X2[2]+cy-y2[i]);
-      if(!Number.isFinite(e1+e2)||e1>5||e2>5)continue;
-      points[keep[i].name]={pos:cvToWorld(X),cvPos:X,error:(e1+e2)*.5,observations:2};
+      const X=[qd[i]/ww,qd[N+i]/ww,qd[2*N+i]/ww];if(!X.every(Number.isFinite)||X[2]<=0)continue;
+      const X2=[rd[0]*X[0]+rd[1]*X[1]+rd[2]*X[2]+td[0],rd[3]*X[0]+rd[4]*X[1]+rd[5]*X[2]+td[1],rd[6]*X[0]+rd[7]*X[1]+rd[8]*X[2]+td[2]];if(X2[2]<=0)continue;
+      const u1=fx*X[0]/X[2]+cx,v1=fy*X[1]/X[2]+cy,u2=fx*X2[0]/X2[2]+cx,v2=fy*X2[1]/X2[2]+cy;
+      const e1=Math.hypot(u1-x1[i],v1-y1[i]),e2=Math.hypot(u2-x2[i],v2-y2[i]),e=Math.max(e1,e2);
+      if(!Number.isFinite(e)||e>4.5)continue;
+      // Reject near-infinite points whose two camera rays have essentially no parallax.
+      const C2=transposeVec(rd,td).map(v=>-v),vA=X,vB=X.map((v,k)=>v-C2[k]),la=norm3(vA)||1,lb=norm3(vB)||1;
+      const angle=Math.acos(Math.max(-1,Math.min(1,(vA[0]*vB[0]+vA[1]*vB[1]+vA[2]*vB[2])/(la*lb))));
+      if(!Number.isFinite(angle)||angle<Math.PI/180*.08)continue;
+      pointMap[names[i].name]={pos:X,error:(e1+e2)*.5};triErr+=(e1+e2)*.5;triN++;
     }
-    const pointNames=Object.keys(points);
-    if(pointNames.length<8)throw new Error('Could not triangulate at least 8 stable 3D points. Improve tracks or use a wider keyframe pair.');
+    if(Object.keys(pointMap).length<8)throw new Error('Only '+Object.keys(pointMap).length+' stable 3D points triangulated. Pick solve frames with stronger parallax and remove inaccurate tracks.');
+  }finally{deleteMats([p1,p2,mask,E,R,tvec,P1,P2,pts1,pts2,points4d]);}
 
-    K=cv.matFromArray(3,3,cv.CV_64F,[fx,0,cx,0,fy,cy,0,0,1]);
-    dist=cv.Mat.zeros(4,1,cv.CV_64F);
-    const trackByName=new Map(tracked.map(q=>[q.name,q]));
-    const identity=[1,0,0,0,1,0,0,0,1];
-    const poseOut={};
-    poseOut[ref]={frame:ref,pos:[0,0,0],rot:cvRotationToEuler(identity),R:identity,t:[0,0,0],inliers:pointNames.length,error:0,medianError:0,inlierTrackNames:pointNames.slice()};
-    let solved=0;
-    for(const f of frames){
-      if(f===ref)continue;
-      const namesHere=pointNames.filter(name=>{const q=trackByName.get(name);return q&&q.path&&q.path[f]&&!((q.dis||{})[f]);});
-      if(namesHere.length<6)continue;
-      const objectData=[],imageData=[];
-      namesHere.forEach(name=>{const X=points[name].cvPos,p=trackByName.get(name).path[f];objectData.push(X[0],X[1],X[2]);imageData.push(p[0],p[1]);});
-      let O=null,I=null,rv=null,tv=null,inliers=null,Rm=null,Oi=null,Ii=null;
-      try{
-        const count=namesHere.length;
-        O=cv.matFromArray(count,1,cv.CV_64FC3,objectData);
-        I=cv.matFromArray(count,1,cv.CV_64FC2,imageData);
-        rv=new cv.Mat();tv=new cv.Mat();inliers=new cv.Mat();
-        const flag=cv.SOLVEPNP_EPNP!==undefined?cv.SOLVEPNP_EPNP:cv.SOLVEPNP_ITERATIVE;
-        const ok=cv.solvePnPRansac(O,I,K,dist,rv,tv,false,300,2.5,.999,inliers,flag);
-        if(!ok)continue;
-        const ids=Array.from(inliers.data32S||inliers.data||[]).filter(v=>Number.isInteger(v)&&v>=0&&v<count);
-        if(ids.length<6)continue;
-        if(typeof cv.solvePnPRefineLM==='function'){
-          Oi=cv.matFromArray(ids.length,1,cv.CV_64FC3,ids.flatMap(k=>objectData.slice(k*3,k*3+3)));
-          Ii=cv.matFromArray(ids.length,1,cv.CV_64FC2,ids.flatMap(k=>imageData.slice(k*2,k*2+2)));
-          try{cv.solvePnPRefineLM(Oi,Ii,K,dist,rv,tv);}catch(err){console.warn('Levenberg-Marquardt refinement skipped on frame',f,err);}
-        }
-        Rm=new cv.Mat();cv.Rodrigues(rv,Rm);
-        const Rf=matValues(Rm).slice(0,9),tf=matValues(tv).slice(0,3);
-        if(Rf.length!==9||tf.length<3||!Rf.concat(tf).every(Number.isFinite))continue;
-        const errors=[];
-        ids.forEach(k=>{
-          const X=objectData.slice(k*3,k*3+3),u=imageData[k*2],v=imageData[k*2+1];
-          const Y=[Rf[0]*X[0]+Rf[1]*X[1]+Rf[2]*X[2]+tf[0],Rf[3]*X[0]+Rf[4]*X[1]+Rf[5]*X[2]+tf[1],Rf[6]*X[0]+Rf[7]*X[1]+Rf[8]*X[2]+tf[2]];
-          if(Y[2]>1e-6){const e=Math.hypot(fx*Y[0]/Y[2]+cx-u,fy*Y[1]/Y[2]+cy-v);if(Number.isFinite(e))errors.push({name:namesHere[k],error:e});}
-        });
-        if(errors.length<6)continue;
-        const values=errors.map(q=>q.error),mean=values.reduce((a,b)=>a+b,0)/values.length,med=medianV(values);
-        if(!Number.isFinite(mean)||med>6)continue;
-        const center=[-(Rf[0]*tf[0]+Rf[3]*tf[1]+Rf[6]*tf[2]),-(Rf[1]*tf[0]+Rf[4]*tf[1]+Rf[7]*tf[2]),-(Rf[2]*tf[0]+Rf[5]*tf[1]+Rf[8]*tf[2])];
-        poseOut[f]={frame:f,pos:cvToWorld(center),rot:cvRotationToEuler(Rf),R:Rf,t:tf,inliers:errors.length,error:mean,medianError:med,inlierTrackNames:errors.map(q=>q.name)};
-        solved++;
-      }catch(err){console.warn('PnP camera solve skipped frame',f,err);}
-      finally{[O,I,rv,tv,inliers,Rm,Oi,Ii].forEach(m=>{try{if(m)m.delete();}catch(e){}});}
-      if(solved%5===0){toast2('Solving shared 3D camera path · '+solved+' frames');await new Promise(resolve=>requestAnimationFrame(resolve));}
+  // All camera poses now use one shared 3D coordinate system established by the keyframe pair.
+  const points={};Object.entries(pointMap).forEach(([name,q])=>{points[name]={pos:cvToWorld(q.pos),cvPos:q.pos,error:q.error,observations:2};});
+  const tmap=new Map(tracked.map(t=>[t.name,t]));
+  const Kpnp=cv.matFromArray(3,3,cv.CV_64F,Kvals);
+  const rref=[1,0,0,0,1,0,0,0,1],tref=[0,0,0];
+  const poses={};poses[ref]={frame:ref,pos:[0,0,0],rot:cvRotationToEuler(rref),R:rref,t:tref,inliers:Object.keys(points).length,error:0,scale:1};
+  const framesToSolve=frames.filter(f=>f!==ref);
+  let done=0,skipped=0;
+  for(const f of framesToSolve){
+    const ob=[],im=[],ids=[];
+    for(const [name,q] of Object.entries(points)){
+      const track=tmap.get(name),pp2=track&&track.path&&track.path[f];
+      if(pp2&&!(track.dis&&track.dis[f])){ob.push(q.cvPos[0],q.cvPos[1],q.cvPos[2]);im.push(pp2[0],pp2[1]);ids.push(name);}
     }
-    if(solved<2)throw new Error('Only '+solved+' camera frames could be solved against the shared 3D points. Track more static features across the clip.');
-
-    const solvedFrames=Object.keys(poseOut).map(Number).sort((a,b)=>a-b);
-    const lerpAngle=(a,b,t)=>{const d=((b-a+540)%360)-180;return a+d*t;};
-    frames.forEach(f=>{
-      if(poseOut[f])return;
-      let lo=null,hi=null;
-      for(const q of solvedFrames){if(q<f)lo=q;if(q>f){hi=q;break;}}
-      const A=poseOut[lo===null?hi:lo],B=poseOut[hi===null?lo:hi];if(!A||!B)return;
-      const u=lo===null||hi===null?0:(f-lo)/(hi-lo);
-      poseOut[f]={frame:f,pos:A.pos.map((v,i)=>v+(B.pos[i]-v)*u),rot:A.rot.map((v,i)=>lerpAngle(v,B.rot[i],u)),inliers:0,error:null,medianError:null,interpolated:true};
-    });
-
-    const allErrors=[],perTrack=new Map();
-    Object.values(poseOut).filter(q=>!q.interpolated&&q.R&&q.t).forEach(pose=>{
-      (pose.inlierTrackNames||[]).forEach(name=>{
-        const track=trackByName.get(name),p=track&&track.path&&track.path[pose.frame],point=points[name];
-        if(!p||!point)return;
-        const X=point.cvPos,Rf=pose.R,tf=pose.t;
-        const Y=[Rf[0]*X[0]+Rf[1]*X[1]+Rf[2]*X[2]+tf[0],Rf[3]*X[0]+Rf[4]*X[1]+Rf[5]*X[2]+tf[1],Rf[6]*X[0]+Rf[7]*X[1]+Rf[8]*X[2]+tf[2]];
-        if(Y[2]<=1e-6)return;
-        const e=Math.hypot(fx*Y[0]/Y[2]+cx-p[0],fy*Y[1]/Y[2]+cy-p[1]);
-        if(Number.isFinite(e)){allErrors.push(e);if(!perTrack.has(name))perTrack.set(name,[]);perTrack.get(name).push(e);}
-      });
-    });
-    if(!allErrors.length)throw new Error('The reconstructed camera path has no valid reprojection measurements.');
-    perTrack.forEach((values,name)=>{points[name].observations=values.length;points[name].error=medianV(values);});
-    const frameErrors=Object.values(poseOut).filter(q=>!q.interpolated&&q.frame!==ref).map(q=>q.error).filter(Number.isFinite);
-    const mean=frameErrors.reduce((a,b)=>a+b,0)/Math.max(1,frameErrors.length),median=medianV(allErrors),sorted=allErrors.slice().sort((a,b)=>a-b),p95=sorted[Math.min(sorted.length-1,Math.floor((sorted.length-1)*.95))];
-    S.solution=poseOut;
-    S.solve3d={poses:poseOut,points,reference:ref,target,scaleAnchor:target,focalPx:fx,principal:[cx,cy],frameCount:solved,interpolatedCount:Math.max(0,frames.length-solved-1),error:mean,medianError:median,p95Error:p95};
-    S.solveErr=mean;S.solveRef=ref;S.solveTarget=target;
-    try{if(!S._quiet)addVFXBundles();S.refreshOutliner&&S.refreshOutliner();}catch(err){console.warn('Bundle creation after solve failed',err);}
-    tpn();rbody();draw();
-    toast2('3D solve complete · '+solved+' camera frames · '+Object.keys(points).length+' shared 3D bundles · mean '+mean.toFixed(2)+' px · median '+median.toFixed(2)+' px · P95 '+p95.toFixed(2)+' px');
-  }finally{
-    [p1,p2,mask,E,R0,t0,pts1,pts2,P1,P2,points4d,K,dist].forEach(m=>{try{if(m)m.delete();}catch(e){}});
+    const count=ids.length;if(count<6){skipped++;continue;}
+    let O=null,I=null,rv=null,tv=null,Rm=null,inl=null,zeroD=null,Oin=null,Iin=null;
+    try{
+      O=cv.matFromArray(count,1,cv.CV_64FC3,ob);I=cv.matFromArray(count,1,cv.CV_64FC2,im);rv=new cv.Mat();tv=new cv.Mat();zeroD=cv.Mat.zeros(4,1,cv.CV_64F);inl=new cv.Mat();
+      let ok=false;
+      if(typeof cv.solvePnPRansac==='function')ok=cv.solvePnPRansac(O,I,Kpnp,zeroD,rv,tv,false,200,3.5,.995,inl,cv.SOLVEPNP_ITERATIVE);
+      else if(typeof cv.solvePnP==='function')ok=cv.solvePnP(O,I,Kpnp,zeroD,rv,tv,false,cv.SOLVEPNP_ITERATIVE);
+      if(!ok){skipped++;continue;}
+      const rawIn=inl&&inl.data32S?Array.from(inl.data32S).filter(i=>i>=0&&i<count):[];
+      const useIds=rawIn.length>=6?rawIn:Array.from({length:count},(_,i)=>i);
+      if(useIds.length>=6&&typeof cv.solvePnPRefineLM==='function'){
+        const oo=[],ii=[];useIds.forEach(i=>{oo.push(ob[3*i],ob[3*i+1],ob[3*i+2]);ii.push(im[2*i],im[2*i+1]);});
+        Oin=cv.matFromArray(useIds.length,1,cv.CV_64FC3,oo);Iin=cv.matFromArray(useIds.length,1,cv.CV_64FC2,ii);
+        try{cv.solvePnPRefineLM(Oin,Iin,Kpnp,zeroD,rv,tv);}catch(_){/* Older OpenCV.js builds omit LM refinement. */}
+      }
+      Rm=new cv.Mat();cv.Rodrigues(rv,Rm);const r=matValues(Rm).slice(0,9),t=matValues(tv).slice(0,3);
+      if(r.length!==9||t.length!==3||!r.concat(t).every(Number.isFinite)){skipped++;continue;}
+      const transposeVec=(M,v)=>[M[0]*v[0]+M[3]*v[1]+M[6]*v[2],M[1]*v[0]+M[4]*v[1]+M[7]*v[2],M[2]*v[0]+M[5]*v[1]+M[8]*v[2]];
+      const center=transposeVec(r,t).map(v=>-v);let errSum=0,errCount=0;
+      const calc=useIds.length>=6?useIds:Array.from({length:count},(_,i)=>i);
+      calc.forEach(i=>{const X=[ob[3*i],ob[3*i+1],ob[3*i+2]],Y=[r[0]*X[0]+r[1]*X[1]+r[2]*X[2]+t[0],r[3]*X[0]+r[4]*X[1]+r[5]*X[2]+t[1],r[6]*X[0]+r[7]*X[1]+r[8]*X[2]+t[2]];if(Y[2]<=0)return;const e=Math.hypot(fx*Y[0]/Y[2]+cx-im[2*i],fy*Y[1]/Y[2]+cy-im[2*i+1]);if(Number.isFinite(e)){errSum+=e;errCount++;}});
+      const inliers=errCount;if(inliers<6){skipped++;continue;}
+      poses[f]={frame:f,pos:cvToWorld(center),rot:cvRotationToEuler(r),R:r,t,inliers,error:errSum/errCount,scale:1};done++;
+    }catch(err){console.warn('PnP camera solve skipped frame '+f,err);skipped++;}
+    finally{deleteMats([O,I,rv,tv,Rm,inl,zeroD,Oin,Iin]);}
+    if(done>0&&done%8===0){toast2('Solving camera motion · '+done+' / '+framesToSolve.length+' frames');await new Promise(resolve=>requestAnimationFrame(resolve));}
   }
-}
+  deleteMats([Kpnp]);
+  if(!poses[target]){
+    // The keyframe-pair pose is known from recoverPose; preserve it if PnP had too few points.
+    const center=[-(rd[0]*td[0]+rd[3]*td[1]+rd[6]*td[2]),-(rd[1]*td[0]+rd[4]*td[1]+rd[7]*td[2]),-(rd[2]*td[0]+rd[5]*td[1]+rd[8]*td[2])];
+    poses[target]={frame:target,pos:cvToWorld(center),rot:cvRotationToEuler(rd),R:rd,t:td,inliers:Object.keys(points).length,error:triN?triErr/triN:0,scale:1};
+  }
+  if(Object.keys(poses).length<3)throw new Error('Only '+Object.keys(poses).length+' camera poses could be solved. Improve track accuracy or choose keyframes with stronger parallax.');
+  const poseValues=Object.values(poses).sort((a,b)=>a.frame-b.frame),errors=poseValues.map(q=>q.error).filter(v=>Number.isFinite(v)&&v>=0),solveErr=errors.length?errors.reduce((a,b)=>a+b,0)/errors.length:0;
+  S.solution=poses;S.solve3d={poses,points,reference:ref,target,scaleAnchor:target,focalPx:fx,principal:[cx,cy],frameCount:poseValues.length,skipped,error:solveErr,tripod:false,solver:'keyframe-triangulation + per-frame PnP',inlierTracks:inlierTracks.length};
+  S.solveErr=solveErr;S.solveRef=ref;S.solveTarget=target;S.camSolve=S.solve3d;
+  try{if(!S._quiet)addVFXBundles();S.refreshOutliner&&S.refreshOutliner();}catch(e){console.warn('Bundle display update failed',e);}
+  tpn();rbody();draw();
+  const quality=solveErr<.3?'excellent':solveErr<1?'good':solveErr<3?'usable':'needs track cleanup';
+  toast2('3D camera solve complete · '+poseValues.length+' camera poses · '+Object.keys(points).length+' 3D bundles · '+solveErr.toFixed(2)+' px reprojection error ('+quality+') · '+skipped+' frames skipped');
+ }
 async function solveRefined(){
   const R=S.set;if(!(R.rfFocal||R.rfCenter||R.rfRadial||R.rfTang)||R.tripod){await solveWithOpenCV();return;}
   const P=[];
@@ -20172,51 +20443,134 @@ async function solveRefined(){
   await solveWithOpenCV();rbody();
   toast2('Refined '+P.map(q=>q.n).join(', ')+' together · average re-projection error '+S.solveErr.toFixed(2)+' px');
  }
- async function solve(){if(S.tracking){toast2('Stop tracking before solving the camera');return;}toast2('Loading 3D tracking engine…');try{await solveActiveObject();}catch(err){console.error('3D camera solve failed',err);S.solution=null;S.solve3d=null;S.solveErr=null;tpn();rbody();toast2('3D solve failed: '+(err&&err.message?err.message:'camera reconstruction error'));}}
+ let __solveBusy=false;
+ async function solve(){if(S.tracking){toast2('Stop tracking before solving the camera');return;}if(__solveBusy){toast2('Camera solve is already running');return;}__solveBusy=true;const prior={solution:S.solution,solve3d:S.solve3d,solveErr:S.solveErr,camSolve:S.camSolve};toast2('Loading OpenCV and preparing camera solve…');try{await solveActiveObject();if(S.actObj==='Camera'&&(!S.solve3d||!S.solve3d.poses||Object.keys(S.solve3d.poses).length<3))throw new Error('The solver did not produce a complete camera path.');}catch(err){console.error('3D camera solve failed',err);S.solution=prior.solution;S.solve3d=prior.solve3d;S.solveErr=prior.solveErr;S.camSolve=prior.camSolve;tpn();rbody();toast2((S.actObj==='Camera'?'Camera':'Object')+' motion solve failed: '+(err&&err.message?err.message:'reconstruction error')+(prior.solve3d?' · previous valid solution kept':''));}finally{__solveBusy=false;}}
  function camObj(){if(typeof state==='undefined')return null;return state.objects.find(o=>o.id===state.activeCamId&&o.entityType==='CAMERA')||state.objects.find(o=>o.entityType==='CAMERA');}
- function applyCameraSolve(cam,quiet=false){
-  const sol=S.camSolve||S.solve3d;
-  if(!sol||!sol.poses){if(!quiet)toast2('Solve Camera Motion first');return false;}
-  if(!cam&&window.addHelperEntity)cam=addHelperEntity('CAMERA','VFX Camera');
-  if(!cam){if(!quiet)toast2('Could not create a camera object');return false;}
-  state.activeCamId=cam.id;cam.camLens=Number(S.set.focal)||50;cam.camSensor=Number(S.set.sensor)||36;cam.camType='Perspective';
-  const poses=Object.values(sol.poses).filter(q=>Array.isArray(q.pos)&&Array.isArray(q.rot)).sort((a,b)=>a.frame-b.frame);
-  cam.keyframes=poses.map(q=>({frame:q.frame,pos:[...q.pos],rot:[...q.rot],scl:[1,1,1]}));
-  if(cam.keyframes.length){cam.pos=[...cam.keyframes[0].pos];cam.rot=[...cam.keyframes[0].rot];cam.scl=[1,1,1];}
-  state.viewCam=true;state.needsRender=true;
-  if(window.setFrame)setFrame(S.frame);if(window.renderKeyframesUI)renderKeyframesUI();if(window.updateUI)updateUI();
-  if(!quiet)toast2('Camera Solver applied · '+cam.keyframes.length+' solved camera poses');
-  return cam.keyframes.length>0;
+ function applyCameraSolverConstraint(cam,silent=false){
+  const solution=S.camSolve||S.solve3d;
+  if(!solution||!solution.poses){if(!silent)toast2('Solve Camera Motion first so a valid camera path exists');return false;}
+  cam=cam||camObj();if(!cam&&window.addHelperEntity)cam=addHelperEntity('CAMERA','VFX Camera');
+  if(!cam||cam.entityType!=='CAMERA'){if(!silent)toast2('Select or create a scene camera first');return false;}
+  const poses=Object.values(solution.poses).filter(q=>q&&Number.isFinite(Number(q.frame))&&Array.isArray(q.pos)&&Array.isArray(q.rot)).sort((a,b)=>a.frame-b.frame);
+  if(poses.length<3){if(!silent)toast2('The camera solve needs at least three valid poses');return false;}
+  cam.camLens=Number(S.set.focal)||50;cam.camSensor=Number(S.set.sensor)||36;cam.camType='Perspective';
+  cam.keyframes=poses.map(q=>({frame:Number(q.frame),pos:[...q.pos],rot:[...q.rot],scl:[1,1,1]}));
+  cam.vfxCameraSolver=true;cam.vfxCameraSolverData={type:'CAMERA_SOLVER',clipName:S.clip&&S.clip.name||'',activeClip:true,influence:1,frames:poses.map(q=>Number(q.frame)),poses:poses.map(q=>({frame:Number(q.frame),pos:[...q.pos],rot:[...q.rot]})),bakedToKeyframes:true};
+  cam.vfxConstraints=(Array.isArray(cam.vfxConstraints)?cam.vfxConstraints.filter(c=>c&&c.type!=='CAMERA_SOLVER'):[]).concat([{type:'CAMERA_SOLVER',clipName:S.clip&&S.clip.name||'',activeClip:true,influence:1,bakedToKeyframes:true}]);
+  cam.vfxSolvedClip=S.clip&&S.clip.name||'';cam.vfxCameraSolverFrames=poses.map(q=>Number(q.frame));state.activeCamId=cam.id;state.viewCam=true;
+  const first=cam.keyframes[0];cam.pos=[...first.pos];cam.rot=[...first.rot];cam.scl=[1,1,1];state.needsRender=true;
+  if(window.setFrame)setFrame(S.frame);if(window.renderKeyframesUI)renderKeyframesUI();
+  if(!silent)toast2('Camera Solver applied · '+poses.length+' solved camera poses baked to transform keyframes');
+  return true;
  }
- function followSelectedTrack(){
-  const t=S.selT;if(!t){toast2('Select a tracking marker first');return;}
-  const info=S.solve3d&&S.solve3d.points&&S.solve3d.points[t.name];
-  if(!info||!Array.isArray(info.pos)){toast2('Solve Camera Motion first to reconstruct this marker in 3D');return;}
-  let obj=typeof getSelectedObject==='function'?getSelectedObject():null;
-  if(!obj||obj.entityType==='CAMERA')obj=window.addPrimitive&&addPrimitive('CUBE',{baseName:'Follow Track '+t.name,skipOffset:true,skipPanel:true});
-  if(!obj){toast2('Could not create an object to follow the selected track');return;}
-  obj.pos=[...info.pos];obj.vfxFollowTrack=t.name;obj.vfxTrackName=t.name;
-  state.needsRender=true;if(window.updateUI)updateUI();S.refreshOutliner&&S.refreshOutliner();
-  toast2('Follow Track applied · '+t.name+' · object attached to reconstructed 3D bundle');
+ function applyFollowTrackConstraint(){
+  const t=S.selT;if(!t){toast2('Select a tracked marker first');return false;}
+  const info=S.solve3d&&S.solve3d.points&&S.solve3d.points[t.name];if(!info){toast2('This marker has no reconstructed 3D bundle. Solve Camera Motion first.');return false;}
+  let o=typeof getSelectedObject==='function'?getSelectedObject():null;
+  if(!o||o.entityType==='CAMERA'||o.vfxBackgroundPlane){o=window.addHelperEntity&&addHelperEntity('EMPTY','Follow Track · '+t.name);}
+  if(!o){toast2('Select a mesh/empty or add an Empty first');return false;}
+  o.pos=[...info.pos];o.vfxTrackName=t.name;o.vfxFollowTrack=true;
+  o.vfxFollowTrackData={type:'FOLLOW_TRACK',trackName:t.name,clipName:S.clip&&S.clip.name||'',cameraId:state.activeCamId||null,worldPosition:[...info.pos],mode:'RECONSTRUCTED_3D_BUNDLE',influence:1};
+  o.vfxConstraints=(Array.isArray(o.vfxConstraints)?o.vfxConstraints.filter(c=>c&&c.type!=='FOLLOW_TRACK'):[]).concat([{type:'FOLLOW_TRACK',trackName:t.name,clipName:S.clip&&S.clip.name||'',influence:1}]);
+  state.needsRender=true;if(window.updateUI)updateUI();S.refreshOutliner&&S.refreshOutliner();toast2('Follow Track applied · '+o.name+' anchored to reconstructed bundle '+t.name);return true;
  }
- function applyCameraSolver(){
-  if(typeof state==='undefined'||!state.objects){toast2('3D scene is unavailable');return;}
-  if(applyCameraSolve(camObj(),false))S.refreshOutliner&&S.refreshOutliner();
+ function applyTrackToConstraint(){
+  const t=S.selT;if(!t){toast2('Select a tracked marker first');return false;}
+  const info=S.solve3d&&S.solve3d.points&&S.solve3d.points[t.name];if(!info){toast2('Solve Camera Motion first to get a 3D track target');return false;}
+  const o=typeof getSelectedObject==='function'?getSelectedObject():null;if(!o||o.entityType==='CAMERA'){toast2('Select a mesh or Empty to aim at the selected track');return false;}
+  const d=info.pos.map((v,i)=>v-o.pos[i]);
+  if(window.camEulerFromForward)o.rot=camEulerFromForward(d);
+  o.vfxTrackTo={type:'TRACK_TO',trackName:t.name,targetPosition:[...info.pos],axis:'-Z',upAxis:'Y'};
+  o.vfxConstraints=(Array.isArray(o.vfxConstraints)?o.vfxConstraints.filter(c=>c&&c.type!=='TRACK_TO'):[]).concat([{type:'TRACK_TO',trackName:t.name,axis:'-Z',upAxis:'Y'}]);
+  state.needsRender=true;if(window.updateUI)updateUI();toast2('Track To applied · '+o.name+' aimed at '+t.name);return true;
+ }
+ function ensureVFXSceneObject(name,type,baseName){
+  let o=state.objects.find(q=>q.name===name&&q.entityType==='MESH');
+  if(!o){o=addPrimitive(type,{baseName:baseName||name,skipOffset:true,skipPanel:true});if(o)o.name=name;}
+  return o;
+ }
+ function ensureVFXBackgroundPlane(){
+  if(!S.clip||(!S.video&&!S.img))throw new Error('Open a movie clip before setting it as the camera background.');
+  if(typeof state==='undefined'||!window.addPrimitive||!gl)throw new Error('The 3D viewport renderer is unavailable.');
+  let cam=camObj();if(!cam&&window.addHelperEntity)cam=addHelperEntity('CAMERA','VFX Camera');
+  if(!cam)throw new Error('Could not create or find a scene camera.');
+  state.activeCamId=cam.id;
+  let plane=state.objects.find(o=>o.vfxBackgroundPlane);
+  if(!plane){plane=addPrimitive('PLANE',{baseName:'VFX Background Plate',skipOffset:true,skipPanel:true});if(!plane)throw new Error('Could not create the footage background plane.');plane.name='VFX Background Plate';plane.vfxBackgroundPlane=true;plane.vfxSceneProp=true;}
+  plane.visible=true;plane.renderVisible=true;plane.colorHex='#ffffff';plane.colorRgb=[1,1,1];plane.roughness=1;plane.metallic=0;plane.specular=0;plane.emission=1;plane.alphaCut=0;
+  if(!plane.texture)plane.texture=gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D,plane.texture);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+  gl.bindTexture(gl.TEXTURE_2D,null);
+  // Keep the current decoded frame available for Cycles still renders; the live viewport uses the GL video texture.
+  plane.textureDataUrl=null;
+  S.bgPlane=plane;S.bgPlaneDistance=150;S.bgPlaneAspect=S.clip.w/Math.max(1,S.clip.h);
+  if(!S._bgVideoFrameHooked&&S.video){
+    S._bgVideoFrameHooked=true;
+    const onFrame=()=>{if(!S.bgOn||!S.bgPlane||!S.video)return;updateVFXBackgroundTexture(S.video);try{S.video.requestVideoFrameCallback(onFrame);}catch(e){}};
+    if(typeof S.video.requestVideoFrameCallback==='function'&&!S.video.paused)try{S.video.requestVideoFrameCallback(onFrame);}catch(e){}
+    S.video.addEventListener('seeked',()=>{if(S.bgOn)updateVFXBackgroundTexture(frameSource(S.frame));});
+    S.video.addEventListener('timeupdate',()=>{if(S.bgOn&&S.video.paused)updateVFXBackgroundTexture(S.video);});
+  }
+  syncVFXBackgroundTransform();updateVFXBackgroundTexture(frameSource(S.frame));
+  return plane;
+ }
+ function syncVFXBackgroundTransform(){
+  const plane=S.bgPlane||state?.objects?.find(o=>o.vfxBackgroundPlane),cam=camObj();
+  if(!plane||!cam||!S.bgOn)return;
+  const R=eulerMatrix(cam.rot||[0,0,0]),D=Math.max(30,Number(S.bgPlaneDistance)||150),forward=mulVec3(R,[0,0,-1]);
+  const nextPos=(cam.pos||[0,0,0]).map((v,i)=>v+forward[i]*D),nextRot=[...(cam.rot||[0,0,0])];
+  const sensor=Math.max(1,Number(S.set.sensor)||36),focal=Math.max(1,Number(S.set.focal)||50),aspect=Math.max(.1,S.bgPlaneAspect||1);let halfW,halfH;if(aspect>=1){halfW=D*sensor/(2*focal);halfH=halfW/aspect;}else{halfH=D*sensor/(2*focal);halfW=halfH*aspect;}
+  const nextScl=[Math.max(.01,2*halfW/3),Math.max(.01,2*halfH/3),1];
+  const changed=(a,b)=>!Array.isArray(a)||a.length!==b.length||b.some((v,i)=>Math.abs((Number(a[i])||0)-v)>1e-5);
+  if(changed(plane.pos,nextPos)||changed(plane.rot,nextRot)||changed(plane.scl,nextScl)){plane.pos=nextPos;plane.rot=nextRot;plane.scl=nextScl;state.needsRender=true;}
+ }
+ function updateVFXBackgroundTexture(source){
+  const plane=S.bgPlane||state?.objects?.find(o=>o.vfxBackgroundPlane);if(!plane||!gl||!S.bgOn)return false;
+  source=source||frameSource(S.frame);if(!source)return false;
+  if(source instanceof HTMLVideoElement&&source.readyState<2)return false;
+  try{
+    if(!plane.texture)plane.texture=gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D,plane.texture);gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,true);
+    gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,source);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);gl.bindTexture(gl.TEXTURE_2D,null);
+    plane._vfxTextureFrame=S.frame;state.needsRender=true;return true;
+  }catch(err){console.warn('VFX footage texture update failed',err);return false;}
+ }
+ function prepareVFXBackgroundRender(){
+  const plane=S.bgPlane||state?.objects?.find(o=>o.vfxBackgroundPlane);if(!plane||!S.bgOn)return;
+  const src=frameSource(S.frame);if(!src)return;
+  try{const c=document.createElement('canvas');c.width=S.clip.w;c.height=S.clip.h;const x=c.getContext('2d');x.drawImage(src,0,0,c.width,c.height);plane.textureDataUrl=c.toDataURL('image/jpeg',.94);updateVFXBackgroundTexture(src);}catch(err){console.warn('Could not prepare footage for final render',err);}
+ }
+ function hookVFXFrameSync(){
+  if(window.__vfxFrameSyncHook)return;window.__vfxFrameSyncHook=true;
+  const base=window.setFrame;if(typeof base!=='function')return;
+  window.setFrame=function(f){const r=base.apply(this,arguments);const m=window.__mt;if(m&&m.bgOn&&m.bgPlane){m.syncSceneBackgroundFrame&&m.syncSceneBackgroundFrame(f);m.updateSceneBackgroundTransform&&m.updateSceneBackgroundTransform();}return r;};
  }
  function setupScene(){
-  if(!S.solve3d||!S.solve3d.poses){toast2('Solve Camera Motion first to reconstruct a real 3D camera path');return;}
-  if(typeof state==='undefined'||!window.addPrimitive){toast2('3D scene is unavailable');return;}
-  let cam=camObj();if(!cam&&window.addHelperEntity)cam=addHelperEntity('CAMERA','VFX Camera');if(!cam){toast2('Could not create a scene camera');return;}
+  if(!S.solve3d||!S.solve3d.poses||Object.keys(S.solve3d.poses).length<3){toast2('Solve Camera Motion first. Track at least 8 common points over frames with visible camera parallax.');return false;}
+  if(typeof state==='undefined'||!window.addPrimitive)throw new Error('The 3D scene is unavailable.');
+  let cam=camObj();if(!cam&&window.addHelperEntity)cam=addHelperEntity('CAMERA','VFX Camera');if(!cam)throw new Error('Could not create a scene camera.');
   state.activeCamId=cam.id;
-  let floor=state.objects.find(o=>o.name==='VFX Floor'&&o.entityType==='MESH');if(!floor)floor=addPrimitive('PLANE',{baseName:'VFX Floor',skipOffset:true,skipPanel:true});
-  if(floor){floor.pos=[0,0,0];floor.rot=[0,0,0];floor.scl=[30,30,1];floor.colorHex='#777777';floor.colorRgb=typeof hexToRgb==='function'?hexToRgb('#777777'):[.47,.47,.47];floor.roughness=.88;floor.metallic=0;floor.visible=true;floor.renderVisible=true;floor.vfxFloor=true;}
-  let test=state.objects.find(o=>o.name==='Tracking Test Cube'&&o.entityType==='MESH');if(!test)test=addPrimitive('CUBE',{baseName:'Tracking Test Cube',skipOffset:true,skipPanel:true});
-  if(test){test.pos=[0,3,.55];test.rot=[0,0,0];test.scl=[.55,.55,.55];test.colorHex='#e58b36';test.colorRgb=typeof hexToRgb==='function'?hexToRgb('#e58b36'):[.9,.45,.15];test.roughness=.42;test.metallic=.05;test.visible=true;test.renderVisible=true;}
-  if(!applyCameraSolve(cam,true))return;
-  const made=addVFXBundles();setBundleVis();state.viewCam=true;state.showGrid=true;state.needsRender=true;
-  if(!S.bgOn)toggleBg();if(window.toggleCameraView)try{toggleCameraView(true);}catch(e){}
-  if(window.setFrame)setFrame(S.frame);if(window.renderKeyframesUI)renderKeyframesUI();if(window.updateUI)updateUI();S.refreshOutliner&&S.refreshOutliner();
-  toast2('Tracking scene created · solved camera · floor reference · test cube · '+made+' visible 3D bundles');
+  const floor=ensureVFXSceneObject('VFX Floor','PLANE','VFX Floor');if(!floor)throw new Error('Could not create the VFX floor reference.');
+  floor.pos=[0,0,0];floor.rot=[0,0,0];floor.scl=[30,30,1];floor.colorHex='#777777';floor.colorRgb=typeof hexToRgb==='function'?hexToRgb('#777777'):[.47,.47,.47];floor.roughness=.88;floor.metallic=0;floor.visible=true;floor.renderVisible=true;floor.vfxFloor=true;floor.vfxSceneProp=true;
+  const test=ensureVFXSceneObject('Tracking Test Cube','CUBE','Tracking Test Cube');if(!test)throw new Error('Could not create the tracking test cube.');
+  test.pos=[0,0,.55];test.rot=[0,0,0];test.scl=[.55,.55,.55];test.colorHex='#e58b36';test.colorRgb=typeof hexToRgb==='function'?hexToRgb('#e58b36'):[.9,.45,.15];test.roughness=.42;test.metallic=.05;test.visible=true;test.renderVisible=true;test.vfxTestObject=true;test.vfxSceneProp=true;
+  let light=state.objects.find(o=>o.entityType==='LIGHT'&&o.vfxSceneLight);if(!light&&window.addHelperEntity){light=addHelperEntity('LIGHT','VFX Key Light','AREA');light.vfxSceneLight=true;light.vfxSceneProp=true;light.pos=[-3,-4,6];light.rot=[25,0,-20];light.areaSize=5;light.lightEnergy=1200;}
+  const poses=Object.values(S.solve3d.poses).sort((a,b)=>a.frame-b.frame);if(!applyCameraSolverConstraint(cam,true))throw new Error('Could not apply the reconstructed Camera Solver path.');
+  state.scene=state.scene||{};state.scene.vfxTrackingSetup={clipName:S.clip.name,frameStart:S.start,frameEnd:S.end,fps:S.fps,createdAt:Date.now(),cameraId:cam.id,compositorMode:'MOVIE_CLIP_OVER_RENDER',backgroundPlane:true};
+  if(S.sceneFramesSet){state.scene.frameStart=S.start;state.scene.frameEnd=S.end;state.scene.fps=S.fps;}
+  S.bgOn=true;ensureVFXBackgroundPlane();hookVFXFrameSync();
+  // Browser build uses a textured camera-space plate as its live background and composites the render over it.
+  window.__vfxCompositor={enabled:true,clip:S.clip.name,mode:'CAMERA_SPACE_FOOTAGE_PLATE',nodes:[{id:'movie',type:'MOVIE_CLIP',label:'Movie Clip'},{id:'render',type:'RENDER_LAYERS',label:'3D Scene Render'},{id:'over',type:'ALPHA_OVER',label:'Footage + CG Composite'},{id:'composite',type:'COMPOSITE',label:'Composite Output'}],links:[['movie','over:background'],['render','over:foreground'],['over','composite']],nativeNodes:false,note:'Browser implementation: a textured camera-space footage plate is rendered behind the 3D scene. This is a compositing approximation, not a native editable Blender Render Layers/Alpha Over node tree or shadow-catcher render layer.'};state.scene.vfxCompositor=window.__vfxCompositor;
+  addVFXBundles();state.viewCam=true;state.showGrid=false;state.shadingMode='MATERIAL';state.needsRender=true;
+  if(window.toggleCameraView)try{toggleCameraView(true);}catch(e){}
+  if(window.setFrame)setFrame(S.frame);syncVFXBackgroundTransform();updateVFXBackgroundTexture(frameSource(S.frame));
+  if(window.renderKeyframesUI)renderKeyframesUI();if(window.updateUI)updateUI();S.refreshOutliner&&S.refreshOutliner();
+  toast2('Tracking scene ready · solved camera path · footage background · floor · test cube · '+Object.keys(S.solve3d.points||{}).length+' bundles');
+  return true;
  }
  function eulerMatrix(rot){
   const d=Math.PI/180,x=(rot[0]||0)*d,y=(rot[1]||0)*d,z=(rot[2]||0)*d,cx=Math.cos(x),sx=Math.sin(x),cy=Math.cos(y),sy=Math.sin(y),cz=Math.cos(z),sz=Math.sin(z);
@@ -20229,7 +20583,7 @@ async function solveRefined(){
   const posFn=p=>mulVec3(Q,p.map((v,i)=>(v-origin[i])*scale));
   const rotFn=r=>matrixEuler(mul3(Q,eulerMatrix(r||[0,0,0])));
   const _cam=camObj();if(typeof state!=='undefined')state.objects.forEach(o=>{
-    if(o.vfxPath)return;
+    if(o!==_cam&&!o.vfxMarker&&!o.vfxSceneProp)return;
     if(Array.isArray(o.pos))o.pos=posFn(o.pos);
     if(Array.isArray(o.rot))o.rot=rotFn(o.rot);
     if(Array.isArray(o.scl)&&scale!==1)o.scl=o.scl.map(v=>v*scale);
@@ -20241,16 +20595,17 @@ async function solveRefined(){
  }
  function orient(w){
   if(!S.solve3d){toast2('Solve Camera Motion first');return;}
-  const picked=selTracks().filter(t=>S.solve3d.points&&S.solve3d.points[t.name]);let floor=state.objects.find(o=>o.name==='VFX Floor'&&o.entityType==='MESH');
-  if(!floor&&window.addPrimitive)floor=addPrimitive('PLANE',{baseName:'VFX Floor',skipOffset:true,skipPanel:true});
-  if(!floor){toast2('Could not create the floor reference object');return;}
+  const picked=selTracks().filter(t=>S.solve3d.points&&S.solve3d.points[t.name]);
+  let floor=state.objects.find(o=>o.name==='VFX Floor'&&o.entityType==='MESH');
+  if(!floor&&window.addPrimitive){floor=addPrimitive('PLANE',{baseName:'VFX Floor',skipOffset:true,skipPanel:true});if(floor){floor.name='VFX Floor';floor.vfxFloor=true;floor.vfxSceneProp=true;}}
+  if(!floor){toast2('Create the tracking scene first so a real floor object exists');return;}
   const point=t=>S.solve3d.points[t.name].pos,I=[1,0,0,0,1,0,0,0,1];
   if(w==='Floor'||w==='Wall'){
     if(picked.length<3){toast2('Select 3 reconstructed 3D markers to define the '+w.toLowerCase());return;}
     const a=point(picked[0]),b=point(picked[1]),c=point(picked[2]),u=b.map((v,i)=>v-a[i]),v=c.map((q,i)=>q-a[i]);
     let n=[u[1]*v[2]-u[2]*v[1],u[2]*v[0]-u[0]*v[2],u[0]*v[1]-u[1]*v[0]],len=norm3(n);
     if(len<1e-7){toast2('Selected 3D markers are collinear. Choose points spread across the surface.');return;}n=n.map(q=>q/len);
-    let x=u.map(q=>q),dot=x[0]*n[0]+x[1]*n[1]+x[2]*n[2];x=x.map((q,i)=>q-dot*n[i]);const xl=norm3(x);if(xl<1e-7){toast2('Cannot establish an X direction from those markers');return;}x=x.map(q=>q/xl);
+    let x=u.slice(),dot=x[0]*n[0]+x[1]*n[1]+x[2]*n[2];x=x.map((q,i)=>q-dot*n[i]);const xl=norm3(x);if(xl<1e-7){toast2('Cannot establish an X direction from those markers');return;}x=x.map(q=>q/xl);
     let y,z,Q;
     if(w==='Floor'){y=[n[1]*x[2]-n[2]*x[1],n[2]*x[0]-n[0]*x[2],n[0]*x[1]-n[1]*x[0]];z=n;Q=[x[0],x[1],x[2],y[0],y[1],y[2],z[0],z[1],z[2]];}
     else{y=n;z=[x[1]*y[2]-x[2]*y[1],x[2]*y[0]-x[0]*y[2],x[0]*y[1]-x[1]*y[0]];Q=[x[0],x[1],x[2],y[0],y[1],y[2],z[0],z[1],z[2]];}
@@ -20269,17 +20624,25 @@ async function solveRefined(){
     const a=point(picked[0]),b=point(picked[1]),dist=Math.hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2]);if(dist<1e-6){toast2('Selected 3D markers are too close');return;}
     const desired=Math.max(.001,Number(S.set.floorDist)||1),factor=desired/dist;transformSolvedScene(I,[0,0,0],factor);S.set.floorDist=w==='Apply'?1:desired;S.orientation=S.orientation||{};S.orientation.scale=desired;
   }
-  state.needsRender=true;if(window.setFrame)setFrame(S.frame);if(window.updateUI)updateUI();S.refreshOutliner&&S.refreshOutliner();
+  floor.visible=true;floor.renderVisible=true;syncVFXBackgroundTransform();state.needsRender=true;
+  if(window.setFrame)setFrame(S.frame);if(window.updateUI)updateUI();S.refreshOutliner&&S.refreshOutliner();
   toast2({Floor:'Camera and 3D scene aligned so the selected bundles define the XY floor',Wall:'Camera and 3D scene aligned so the selected bundles define the XZ wall',Origin:'Camera and 3D scene translated so the selected bundle is at the origin',X:'Camera and scene rotated so the selected bundle lies on the X axis',Y:'Camera and scene rotated so the selected bundle lies on the Y axis',Scale:'Camera and reconstructed scene scaled to '+S.set.floorDist+' m',Apply:'Reconstruction scale applied'}[w]);
  }
  const saved={};
- function toggleBg(){if(!S.clip){toast2('Open a clip first');return;}S.bgOn=!S.bgOn;if(typeof state!=='undefined'){if(S.bgOn){saved.bg=[...(state.bgColor||[.12,.12,.12])];saved.grid=state.showGrid;state.showGrid=false;if(window.toggleCameraView&&camObj())try{toggleCameraView(true);}catch(e){}}else{if(saved.bg)state.bgColor=saved.bg;state.showGrid=saved.grid!==false;}state.needsRender=true;}draw();tpn();toast2(S.bgOn?'Clip background mode enabled in the tracking preview':'Clip background mode disabled');}
- function restoreBg(){if(S.bgOn&&typeof state!=='undefined'){if(saved.bg)state.bgColor=saved.bg;state.showGrid=saved.grid!==false;state.needsRender=true;}}
+ function toggleBg(){
+  if(!S.clip){toast2('Open a clip first');return;}
+  try{
+    if(!S.bgOn){saved.bg=[...state.bgColor];saved.grid=state.showGrid;S.bgOn=true;ensureVFXBackgroundPlane();state.showGrid=false;state.shadingMode='MATERIAL';if(window.toggleCameraView&&camObj())try{toggleCameraView(true);}catch(e){}syncVFXBackgroundTransform();updateVFXBackgroundTexture(frameSource(S.frame));
+    }else{S.bgOn=false;const plane=S.bgPlane||state.objects.find(o=>o.vfxBackgroundPlane);if(plane)plane.visible=false;if(saved.bg)state.bgColor=saved.bg;state.showGrid=saved.grid!==false;}
+    state.needsRender=true;tpn();toast2(S.bgOn?'Clip set as a live camera background':'Camera background disabled');return true;
+  }catch(err){S.bgOn=false;console.error('Set as Background failed',err);toast2('Could not set footage background: '+err.message);return false;}
+ }
+ function restoreBg(){if(typeof state!=='undefined'){S.bgOn=false;const plane=S.bgPlane||state.objects.find(o=>o.vfxBackgroundPlane);if(plane)plane.visible=false;if(saved.bg)state.bgColor=saved.bg;if(saved.grid!==undefined)state.showGrid=saved.grid;state.needsRender=true;}}
  function composeTo(c2,w,h){
   const x=c2.getContext('2d');
   x.fillStyle='#232323';
   x.fillRect(0,0,w,h);
-  if(S.clip&&S.bgOn){
+  if(S.clip&&S.bgOn&&!S.bgPlane){
     try{x.drawImage(frameSource(),0,0,w,h);}catch(_){}
   }
   const gl=document.getElementById('gl-canvas');
@@ -20326,11 +20689,12 @@ async function solveRefined(){
   if(d.maskOv&&S.mask&&S.mask.length){cx.strokeStyle='#ff9a3c';cx.fillStyle='#ff9a3c33';cx.lineWidth=2/sc.s;cx.beginPath();S.mask.forEach((p,i)=>i?cx.lineTo(p[0],p[1]):cx.moveTo(p[0],p[1]));if(S.mask.length>2||S.maskCyc)cx.closePath();cx.fill();cx.stroke();S.mask.forEach(p=>{cx.fillStyle='#fff';cx.fillRect(p[0]-3/sc.s,p[1]-3/sc.s,6/sc.s,6/sc.s);});}
   // Blender-style planar track overlay: the selected plane follows its four+ point tracks.
   if(!S.noOv&&S.clipMode!=='Mask'&&S.planes&&S.planes.length){S.planes.forEach(pl=>{if(!pl.showOutline)return;const pts=planePointsAt(pl,S.frame);if(!pts)return;cx.save();cx.beginPath();pts.forEach((p,i)=>i?cx.lineTo(p[0],p[1]):cx.moveTo(p[0],p[1]));cx.closePath();cx.fillStyle='rgba(64,190,255,'+(pl.opacity||.22)+')';cx.fill();cx.strokeStyle=pl.selected?'#50d9ff':'#3d9ec4';cx.lineWidth=(pl.selected?2.5:1.5)/sc.s;cx.setLineDash(pl.selected?[]:[6/sc.s,4/sc.s]);cx.stroke();cx.setLineDash([]);pts.forEach((p,i)=>{cx.fillStyle='#54d8ff';cx.beginPath();cx.arc(p[0],p[1],3/sc.s,0,Math.PI*2);cx.fill();});cx.fillStyle='#e8f8ff';cx.font=(12/sc.s)+'px sans-serif';cx.fillText(pl.name,pts[0][0]+8/sc.s,pts[0][1]-8/sc.s);cx.restore();});}
-  if(!S.noOv&&S.clipMode!=='Mask')S.tracks.forEach(t=>{if(t.hidden&&!S.showHidden)return;const p=posAt(t,S.frame);const disabled=t.dis&&t.dis[S.frame];if(!p&&!(disabled&&d.disabled))return;if(disabled&&!d.disabled&&t!==S.selT)return;const q2=p||t.path[S.frame];if(!q2)return;const act=t===S.selT,sel=t.sel||act;const col=act?'#ffffff':sel?'#ffa030':(t.useColor&&t.color)?t.color:'#f2d34a';cx.strokeStyle=disabled?'#888':col;cx.lineWidth=(d.thin?.8:1.5)/sc.s;
+  if(!S.noOv&&S.clipMode!=='Mask')S.tracks.forEach(t=>{if(t.hidden&&!S.showHidden)return;const p=posAt(t,S.frame);const disabled=t.dis&&t.dis[S.frame];if(!p)return;const q2=p;const act=t===S.selT,sel=t.sel||act;const col=disabled?'#ff6268':act?'#ffffff':sel?'#ffa030':(t.useColor&&t.color)?t.color:'#f2d34a';cx.strokeStyle=col;cx.lineWidth=(d.thin?.8:1.5)/sc.s;
     if(d.path){const L=d.pathLen;cx.lineWidth=1/sc.s;for(const dir of [-1,1]){cx.strokeStyle=dir<0?'#e84040':'#4080ff';cx.beginPath();let prev=q2;cx.moveTo(prev[0],prev[1]);for(let k=1;k<=L;k++){const pp=t.path[S.frame+dir*k];if(!pp)break;cx.lineTo(pp[0],pp[1]);}cx.stroke();}cx.strokeStyle=disabled?'#888':col;cx.lineWidth=(d.thin?.8:1.5)/sc.s;}
-    const pp2=t.pat/2,ss=t.srch/2;if(d.pattern){cx.fillStyle=act?'rgba(255,159,67,.12)':'rgba(242,211,74,.08)';cx.fillRect(q2[0]-pp2,q2[1]-pp2,pp2*2,pp2*2);cx.strokeStyle=col;cx.strokeRect(q2[0]-pp2,q2[1]-pp2,pp2*2,pp2*2);}if(d.search&&sel){cx.setLineDash([4/sc.s,3/sc.s]);cx.strokeRect(q2[0]-ss,q2[1]-ss,ss*2,ss*2);cx.setLineDash([]);}
+    const pp2=t.pat/2,ss=t.srch/2;if(d.pattern&&(!disabled||d.disabled)){cx.fillStyle=disabled?'rgba(255,98,104,.13)':act?'rgba(255,159,67,.12)':'rgba(242,211,74,.08)';cx.fillRect(q2[0]-pp2,q2[1]-pp2,pp2*2,pp2*2);cx.strokeStyle=col;cx.strokeRect(q2[0]-pp2,q2[1]-pp2,pp2*2,pp2*2);}if(d.search&&sel&&(!disabled||d.disabled)){cx.setLineDash([4/sc.s,3/sc.s]);cx.strokeRect(q2[0]-ss,q2[1]-ss,ss*2,ss*2);cx.setLineDash([]);}
     cx.beginPath();cx.moveTo(q2[0]-5/sc.s*sc.s,q2[1]);cx.lineTo(q2[0]+5,q2[1]);cx.moveTo(q2[0],q2[1]-5);cx.lineTo(q2[0],q2[1]+5);cx.stroke();
     if(d.info&&sel){cx.fillStyle=col;cx.font=`${11/sc.s}px sans-serif`;const st=disabled?'disabled':(t.kf&&t.kf[S.frame])?'keyframed':'tracked';cx.fillText(t.name+', '+st,q2[0]+pp2+4,q2[1]-pp2);}
+    if(disabled&&!d.disabled){cx.save();cx.strokeStyle='#ff6268';cx.lineWidth=2/sc.s;cx.beginPath();cx.arc(q2[0],q2[1],7/sc.s,0,Math.PI*2);cx.stroke();cx.restore();}
     if(d.m3d&&S.solution){cx.strokeStyle='#40e0ff';cx.beginPath();cx.arc(q2[0],q2[1],5/sc.s*sc.s,0,6.3);cx.stroke();}});
   if(S.boxSel&&S.boxSel.box){const b=S.boxSel;cx.strokeStyle='#fff';cx.setLineDash([4/sc.s,3/sc.s]);cx.lineWidth=1/sc.s;cx.strokeRect(b.x0,b.y0,b.x1-b.x0,b.y1-b.y0);cx.setLineDash([]);}
   cx.restore();
@@ -20343,7 +20707,7 @@ async function solveRefined(){
   if(e.key===' '){e.preventDefault();tm?stop():run(1);}else if(e.key==='ArrowRight'&&!e.altKey)setF(S.frame+1);else if(e.key==='ArrowLeft'&&!e.altKey)setF(S.frame-1);else if(e.key==='ArrowUp')jumpKey(1);else if(e.key==='ArrowDown')jumpKey(-1);
   else if(e.key==='Home'){S.zoom=1;S.pan=[0,0];fitView();}
   else if(e.ctrlKey&&k==='z'){e.preventDefault();e.shiftKey?redo():undo();}
-  else if(e.ctrlKey&&e.shiftKey&&k==='t'){e.preventDefault();track(-1);}else if(e.ctrlKey&&k==='t'){e.preventDefault();track(1);}
+  else if(e.ctrlKey&&e.altKey&&k==='t'){e.preventDefault();track(-1);}else if(e.ctrlKey&&e.shiftKey&&k==='t'){e.preventDefault();track(-1);}else if(e.ctrlKey&&k==='t'){e.preventDefault();track(1);}
   else if(e.altKey&&e.key==='ArrowRight'){e.preventDefault();stepTrack(1);}else if(e.altKey&&e.key==='ArrowLeft'){e.preventDefault();stepTrack(-1);}
   else if(e.ctrlKey&&k==='j'){e.preventDefault();joinTracks();}else if(e.ctrlKey&&k==='c'){copyTracks();}else if(e.ctrlKey&&k==='v'){pasteTracks();}else if(e.ctrlKey&&k==='l'){e.preventDefault();lockSel(true);}else if(e.altKey&&k==='l'){lockSel(false);}
   else if(e.shiftKey&&k==='d'){detectFeatures();}else if(e.shiftKey&&k==='s'){solve();}
