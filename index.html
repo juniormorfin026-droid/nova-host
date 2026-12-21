@@ -6819,6 +6819,32 @@ function _undoShare(o, key) {
   }
   return new Float32Array(o[key]);
 }
+function cloneVFXData(value, fallback = null) {
+  if (value === undefined || value === null) return fallback;
+  try { return JSON.parse(JSON.stringify(value)); } catch (_) { return fallback; }
+}
+function vfxObjectSnapshotProps(o) {
+  return {
+    vfxShadowCatcher: !!o.vfxShadowCatcher,
+    vfxShadowOpacity: Number.isFinite(Number(o.vfxShadowOpacity)) ? Number(o.vfxShadowOpacity) : 0.72,
+    vfxFloor: !!o.vfxFloor,
+    vfxBackgroundPlane: !!o.vfxBackgroundPlane,
+    vfxMarker: !!o.vfxMarker,
+    vfxBundle: !!o.vfxBundle,
+    vfxPath: !!o.vfxPath,
+    vfxTrackName: o.vfxTrackName || null,
+    vfxFollowTrack: !!o.vfxFollowTrack,
+    vfxFollowTrackData: cloneVFXData(o.vfxFollowTrackData),
+    vfxTrackTo: cloneVFXData(o.vfxTrackTo),
+    vfxConstraints: cloneVFXData(o.vfxConstraints, []),
+    vfxPlacedOnBundle: cloneVFXData(o.vfxPlacedOnBundle),
+    vfxFollowTrackMode: o.vfxFollowTrackMode || null
+  };
+}
+function restoreVFXObjectSnapshot(o, data) {
+  Object.assign(o, vfxObjectSnapshotProps(data || {}));
+}
+
 function pushUndoSnapshot() {
   const snap = {
     selectedId: state.selectedId,
@@ -6830,6 +6856,7 @@ function pushUndoSnapshot() {
     typeSelectable: { ...state.typeSelectable },
     objects: state.objects.map(o => ({
       id: o.id,
+      ...vfxObjectSnapshotProps(o),
       name: o.name,
       entityType: o.entityType,
       lightType: o.lightType,
@@ -6911,6 +6938,7 @@ function restoreSnapshot(snap) {
     o.visible = s.visible;
     o.renderVisible = s.renderVisible !== false;
     o.parentId = s.parentId || null; o.__isGroup = !!s.__isGroup; o._pm = null;
+    restoreVFXObjectSnapshot(o, s);
     o.selectable = s.selectable !== false;
     o.pos = [...s.pos];
     o.rot = [...s.rot];
@@ -6953,7 +6981,7 @@ function undoAction() {
     typeVisibility: { ...state.typeVisibility },
     typeSelectable: { ...state.typeSelectable },
     objects: state.objects.map(o => ({
-      id: o.id, name: o.name, entityType: o.entityType,
+      id: o.id, ...vfxObjectSnapshotProps(o), name: o.name, entityType: o.entityType,
       lightType: o.lightType, lightColor: o.lightColor, lightEnergy: o.lightEnergy,
       lightRadius: o.lightRadius, spotSize: o.spotSize, spotBlend: o.spotBlend, softFalloff: o.softFalloff, useShadow: o.useShadow,
       useJitter: o.useJitter, overblur: o.overblur, shadowFilter: o.shadowFilter,
@@ -7020,6 +7048,34 @@ function createNewJob() {
   showToast('New Job — Ready in Object Mode');
 }
 
+function snapshotVFXTrackingState(m) {
+  if (!m) return null;
+  const keys = ['frame','start','end','fps','clip','tracks','solve3d','solution','solveErr','solveRef','solveTarget','cam','set','det','planes','objs','actObj','objTracks','objSolves','camSolve','orientation','foot','stab','disp','clipMode','mode'];
+  const out = {};
+  for (const k of keys) if (m[k] !== undefined) out[k] = cloneVFXData(m[k]);
+  if (out.clip) out.clip = { name: out.clip.name || 'Source Clip', w: out.clip.w || 0, h: out.clip.h || 0, dur: out.clip.dur || 0, path: out.clip.path || out.clip.name || '', fps: out.clip.fps || out.fps || 24, frames: out.clip.frames || out.end || 1 };
+  out.selectedTrackName = m.selT && m.selT.name || null;
+  out.mediaMustBeRelinked = true;
+  return out;
+}
+window.restoreVFXTracking25 = function(data) {
+  if (!data || typeof data !== 'object') return false;
+  window.__vfxPendingTracking25 = cloneVFXData(data);
+  const m = window.__mt;
+  if (!m) return true;
+  const keys = ['frame','start','end','fps','clip','tracks','solve3d','solution','solveErr','solveRef','solveTarget','cam','set','det','planes','objs','actObj','objTracks','objSolves','camSolve','orientation','foot','stab','disp','clipMode','mode'];
+  for (const k of keys) if (data[k] !== undefined) m[k] = cloneVFXData(data[k]);
+  m.video = null; m.img = null; m.clipFile = null;
+  m.bgOn = false; m.bgPlane = null; m._bgVideoFrameHooked = false;
+  m.selT = data.selectedTrackName ? (m.tracks || []).find(t => t.name === data.selectedTrackName) || null : null;
+  if (m.clip) {
+    m.start = Number(m.start) || 1; m.end = Math.max(m.start, Number(m.end) || m.clip.frames || 1);
+    m.frame = Math.max(m.start, Math.min(m.end, Number(m.frame) || m.start));
+  }
+  if (typeof showToast === 'function') showToast('Tracking data restored. Reopen the original video to reconnect footage playback.');
+  return true;
+};
+
 function saveSceneJSON() {
   const payload = {
     version: 1,
@@ -7039,6 +7095,7 @@ function saveSceneJSON() {
     typeSelectable: { ...state.typeSelectable },
     objects: state.objects.map(o => ({
       name: o.name,
+      ...vfxObjectSnapshotProps(o),
       entityType: o.entityType,
       lightType: o.lightType,
       lightColor: o.lightColor,
@@ -7116,6 +7173,8 @@ function handleSceneFileSelected(event) {
     if (typeof data.camYaw === 'number') state.camYaw = data.camYaw;
     if (typeof data.camPitch === 'number') state.camPitch = data.camPitch;
     if (window.WorldBG) WorldBG.restore(data.worldBg);
+    if (data.scene25 && typeof data.scene25 === 'object') { if (window.__restoreSceneSettings25) window.__restoreSceneSettings25(data.scene25); else state.scene = Object.assign({}, state.scene || {}, data.scene25); }
+    if (data.vfxTracking25 && window.restoreVFXTracking25) window.restoreVFXTracking25(data.vfxTracking25);
   };
 
   const addItem = (item) => {
@@ -7149,6 +7208,7 @@ function handleSceneFileSelected(event) {
     obj.visible = item.visible !== false;
     obj.renderVisible = item.renderVisible !== false;
     obj.__savedSourceId = item.sourceId; obj.__savedParentId = item.parentId; obj.__isGroup = !!item.__isGroup;
+    restoreVFXObjectSnapshot(obj, item);
     obj.selectable = item.selectable !== false;
     obj.pos = item.pos || [0,0,0];
     obj.rot = item.rot || [0,0,0];
@@ -9170,6 +9230,11 @@ const FS_SCENE = `
   uniform float uAlphaCut;
   uniform bool uSsrOn;
   uniform float uJitter;
+  // Browser VFX shadow catcher: project the active clip back onto the solved floor.
+  uniform sampler2D uVfxFootage;
+  uniform vec2 uVfxViewportSize;
+  uniform bool uVfxShadowCatcher;
+  uniform float uVfxShadowOpacity;
 
   uniform int uLightCount;
   uniform vec3 uLightPos[4];
@@ -9301,10 +9366,20 @@ const FS_SCENE = `
           lit += spc * sp * (1.0 - uRoughness * 0.6);
         }
       }
+      float catcherShadow = 0.0;
       if (uLightShadowOn[0] > 0.5) {
         float sh = shadowFor(0, uLightShadowOn[0], uLightFilter[0], uLightBias[0], N, normalize(uWbShadowDir));
+        catcherShadow = sh;
         float ndl = max(dot(N, normalize(uWbShadowDir)), 0.0);
         lit *= 1.0 - uWbShadowIntensity * max(sh, 1.0 - smoothstep(0.0, 0.2, ndl) ) * 0.9;
+      }
+      if (uVfxShadowCatcher) {
+        vec2 uv = clamp(gl_FragCoord.xy / max(uVfxViewportSize, vec2(1.0)), vec2(0.0), vec2(1.0));
+        vec3 src = texture2D(uVfxFootage, uv).rgb;
+        vec3 footage = vec3(srgbToLinear1(src.r), srgbToLinear1(src.g), srgbToLinear1(src.b));
+        float shade = clamp(catcherShadow * uVfxShadowOpacity, 0.0, 0.9);
+        gl_FragColor = vec4(footage * (1.0 - shade), 1.0);
+        return;
       }
       gl_FragColor = vec4(lit, uAlpha);
       return;
@@ -9319,6 +9394,7 @@ const FS_SCENE = `
     vec3 R = reflect(-V, N);
 
     vec3 direct = vec3(0.0);
+    float catcherShadow = 0.0;
     for (int i = 0; i < 4; i++) {
       if (i >= uLightCount) break;
       vec3 Ld; vec3 Ls; float E; float dist = 1.0;
@@ -9343,7 +9419,9 @@ const FS_SCENE = `
           E *= smoothstep(uLightSpot[i].x, uLightSpot[i].x + max(uLightSpot[i].y, 1e-3), cs);
         }
       }
-      float vis = 1.0 - shadowFor(i, uLightShadowOn[i], uLightFilter[i], uLightBias[i], N, Ld);
+      float shadow = shadowFor(i, uLightShadowOn[i], uLightFilter[i], uLightBias[i], N, Ld);
+      catcherShadow = max(catcherShadow, shadow);
+      float vis = 1.0 - shadow;
       float NoL = max(dot(N, Ld), 0.0);
       float NoLs = max(dot(N, Ls), 1e-3);
       vec3 H = normalize(V + Ls);
@@ -9359,6 +9437,14 @@ const FS_SCENE = `
     vec3 ambS = uSsrOn ? vec3(0.0) : envSpec(R, rough) * envBrdf;
     vec3 emis = albedo * uEmission;
     vec3 total = direct + ambD + ambS + emis;
+    if (uVfxShadowCatcher) {
+      vec2 uv = clamp(gl_FragCoord.xy / max(uVfxViewportSize, vec2(1.0)), vec2(0.0), vec2(1.0));
+      vec3 src = texture2D(uVfxFootage, uv).rgb;
+      vec3 footage = vec3(srgbToLinear1(src.r), srgbToLinear1(src.g), srgbToLinear1(src.b));
+      float shade = clamp(catcherShadow * uVfxShadowOpacity, 0.0, 0.9);
+      gl_FragColor = vec4(footage * (1.0 - shade), 1.0);
+      return;
+    }
     float indirectFrac = clamp(luma(ambD + ambS) / max(luma(total), 1e-4), 0.0, 1.0);
     gl_FragColor = vec4(total, (uAlpha < 0.999) ? uAlpha : indirectFrac);
   }
@@ -10201,7 +10287,9 @@ const LOOK_IDS = { 'None': 0, 'AgX - Medium High Contrast': 1, 'AgX - High Contr
 const MATCAP_IDS = { BASIC: 0, CLAY: 1, CERAMIC: 2, METAL: 3, JADE: 4 };
 
 function gpuMeshes() {
-  return state.objects.filter(o => o.visible && o.entityType === 'MESH' && o.positions && o.positions.length >= 9 && o.posBuf && isEntityTypeVisible(o.entityType));
+  const finalVfx = !!(state && state.__vfxFinalRender);
+  return state.objects.filter(o => o.visible && o.entityType === 'MESH' && o.positions && o.positions.length >= 9 && o.posBuf && isEntityTypeVisible(o.entityType)
+    && (!finalVfx || (o.renderVisible !== false && !o.vfxMarker && !o.vfxBundle && !o.vfxPath)));
 }
 function objIdByte(o) { return ((o.id % 254) + 1) / 255; }
 function hashColor(id) {
@@ -10251,6 +10339,7 @@ function renderShadowMaps(lights, sIdx, shadowOn) {
     gl.clearColor(1, 1, 1, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     gl.uniformMatrix4fv(shadowLoc.uLightViewProj, false, M);
     for (const o of meshes) {
+      if (o.vfxShadowCatcher || o.vfxBackgroundPlane) continue;
       gl.uniformMatrix4fv(shadowLoc.uModel, false, Mat4.compose(o.pos, o.rot, o.scl));
       gl.bindBuffer(gl.ARRAY_BUFFER, o.posBuf);
       gl.enableVertexAttribArray(shadowLoc.aPosition);
@@ -10403,8 +10492,11 @@ function renderSamplePass(T, cfg, sIdx) {
     uWbLight: re.wbLighting === 'FLAT' ? 2 : (re.wbLighting === 'MATCAP' ? 1 : 0),
     uWbMatcap: MATCAP_IDS[re.wbMatcap || 'BASIC'] || 0, uWbSpec: (re.wbSpecular !== false && !solidFast) ? 1 : 0,
     uViewRot: viewRot, uWbShadowDir: new Float32Array(lights[0] ? lights[0].pos : [0, 0, 1]),
-    uWbShadowIntensity: re.wbShadowIntensity ?? 0.5
+    uWbShadowIntensity: re.wbShadowIntensity ?? 0.5,
+    uVfxFootage: 5, uVfxViewportSize: new Float32Array([W, H])
   });
+  const vfxBgPlane = state.objects.find(o => o.vfxBackgroundPlane && o.texture);
+  if (vfxBgPlane && vfxBgPlane.texture) bindTex(5, vfxBgPlane.texture);
   for (let i = 0; i < 4; i++) {
     const rt = SMAP[i]; bindTex(1 + i, rt.tex);
     gpuSet(S, 'uSM' + i, 1 + i);
@@ -10426,6 +10518,9 @@ function renderSamplePass(T, cfg, sIdx) {
     gpuSet(S, 'uMetallic', o.metallic || 0); gpuSet(S, 'uRoughness', o.roughness ?? 0.5);
     gpuSet(S, 'uSpecular', o.specular ?? 0.5); gpuSet(S, 'uEmission', o.emission || 0);
     gpuSet(S, 'uAlpha', xray ? 0.35 : 1.0);
+    const catcherOn = !!(o.vfxShadowCatcher && vfxBgPlane && vfxBgPlane.texture && window.__mt && window.__mt.bgOn);
+    gpuSet(S, 'uVfxShadowCatcher', catcherOn);
+    gpuSet(S, 'uVfxShadowOpacity', Math.max(0, Math.min(1, Number(o.vfxShadowOpacity ?? 0.72))));
     gpuSet(S, 'uHasTexture', useTex ? 1 : 0); gpuSet(S, 'uAlphaCut', useTex ? (o.alphaCut || 0) : 0);
     if (useTex) { bindTex(0, o.texture); gpuSet(S, 'uTexture', 0); }
     bindMeshAttribs(S, o);
@@ -11846,7 +11941,7 @@ function tonemapTexToCanvas(srcTex, w, h, cv) {
 // ============================================================================
 // RENDER WINDOW (F12) — all three engines
 // ============================================================================
-const RW = { active: false, kind: '', T: null, raf: 0, sample: 0, total: 0, t0: 0, cfg: null, srcTex: null, cancelled: false, label: '' };
+const RW = { active: false, kind: '', T: null, raf: 0, sample: 0, total: 0, t0: 0, cfg: null, srcTex: null, cancelled: false, label: '', vfxRestoreEngine: null, vfxFinalRender: false };
 
 function getFinalSize() {
   const re = state.renderEngine;
@@ -12811,16 +12906,47 @@ function cycStartGPUFromBVH(bvh) {
 }
 
 
+function restoreVFXRenderMode(){
+  if(typeof state!=='undefined')state.__vfxFinalRender=false;
+  RW.vfxFinalRender=false;
+  if(RW.vfxRestoreEngine){
+    state.renderEngine.engine=RW.vfxRestoreEngine;RW.vfxRestoreEngine=null;
+    try{syncRenderEngineUI();}catch(e){}
+  }
+}
 function renderSnapshot() {
   if (!gl) return;
   if(window.__vfxPrepareRender){try{window.__vfxPrepareRender();}catch(e){console.warn('VFX composite preparation failed',e);}}
   if (!GPU.ok) {
-    state.needsRender = true; renderGLLegacy();
-    const a = document.createElement('a'); a.download = 'blender_render_f' + state.frame + '.png'; a.href = canvas.toDataURL('image/png'); a.click();
-    showToast('Rendered PNG (legacy renderer)'); return;
+    const legacyVfx = !!(state.scene && state.scene.vfxTrackingSetup && window.__mt && window.__mt.bgOn);
+    const restoreVisibility = [];
+    if (legacyVfx) {
+      state.objects.forEach(o => {
+        if (o.vfxShadowCatcher || o.vfxMarker || o.vfxBundle || o.vfxPath) {
+          restoreVisibility.push([o, o.visible, o.renderVisible]);
+          o.visible = false;
+        }
+      });
+      showToast('Legacy renderer: footage and CG render without a floor shadow pass. Enable WebGL rendering for projective shadows.');
+    }
+    try {
+      state.needsRender = true; renderGLLegacy();
+      const a = document.createElement('a'); a.download = 'blender_render_f' + state.frame + '.png'; a.href = canvas.toDataURL('image/png'); a.click();
+    } finally {
+      restoreVisibility.forEach(([o, visible, renderVisible]) => { o.visible = visible; o.renderVisible = renderVisible; });
+      state.needsRender = true;
+    }
+    showToast(legacyVfx ? 'Rendered PNG (legacy, no shadow catcher)' : 'Rendered PNG (legacy renderer)'); return;
   }
   closeCyclesRenderModal(true);
   const re = state.renderEngine;
+  const vfxComposite = !!(state.scene && state.scene.vfxTrackingSetup && state.objects.some(o=>o.vfxShadowCatcher) && window.__mt && window.__mt.bgOn);
+  state.__vfxFinalRender=vfxComposite;RW.vfxFinalRender=vfxComposite;
+  if(vfxComposite && re.engine==='CYCLES'){
+    RW.vfxRestoreEngine='CYCLES';re.engine='EEVEE';
+    showToast('VFX composite uses the browser EEVEE shadow-catcher pass for this render. Your Cycles setting will be restored when it finishes.');
+    try{syncRenderEngineUI();}catch(e){}
+  }
   const { w, h } = getFinalSize();
   const modal = document.getElementById('cycles-render-modal');
   const cv = document.getElementById('cycles-render-canvas');
@@ -12864,6 +12990,7 @@ function renderSnapshot() {
       if (RW.sample >= RW.total) {
         RW.active = false; destroyTargetSet(RW.T); RW.T = null; state.needsRender = true;
         document.getElementById('cycles-render-progress').textContent = `Finished: ${RW.sample} samples • ${fmtTime(performance.now() - RW.t0)}`;
+        restoreVFXRenderMode();
         return;
       }
       RW.raf = requestAnimationFrame(step);
@@ -12938,6 +13065,7 @@ async function cycRWDone() {
   }
   if (prog) prog.textContent = `Finished: ${Cyc.samples} max spp \u2022 ${Cyc.avgPixelSamples.toFixed(1)} average spp per pixel \u2022 ${fmtTime(performance.now() - RW.t0)}` + (denoised ? ' \u2022 Denoised (variance-guided \u00e0-trous)' : '') + note;
   Cyc.onProgress = null; Cyc.onDone = null; Cyc.mode = 'viewport'; Cyc.sceneSig = '';
+  restoreVFXRenderMode();
   setTimeout(() => { state.needsRender = true; }, 200);
 }
 function closeCyclesRenderModal(silent) {
@@ -12947,6 +13075,7 @@ function closeCyclesRenderModal(silent) {
     if (RW.kind === 'CYCLES') { cycStopAll(); Cyc.active = false; Cyc.gpuWanted = false; Cyc.gpuActive = false; Cyc.mode = 'viewport'; Cyc.sceneSig = ''; Cyc.onProgress = null; Cyc.onDone = null; }
     if (!silent) showToast('Render cancelled');
   }
+  restoreVFXRenderMode();
   const modal = document.getElementById('cycles-render-modal');
   if (modal) modal.classList.remove('show');
   state.needsRender = true;
@@ -13575,6 +13704,34 @@ window.BoneSys=BS;
       cgx.strokeStyle=sel?'#ffa028':'#e6e6e6';cgx.lineWidth=sel?2:1.2;cgx.beginPath();
       fr.lines.forEach(l=>{const a=projectWorldToScreen(l[0],vp,w,h),b=projectWorldToScreen(l[1],vp,w,h);if(a&&b&&a.ndcZ>0&&b.ndcZ>0){cgx.moveTo(a.sx,a.sy);cgx.lineTo(b.sx,b.sy);}});cgx.stroke();
       if(c===active){const t=fr.tri.map(p=>projectWorldToScreen(p,vp,w,h));if(t.every(q=>q&&q.ndcZ>0)){cgx.beginPath();cgx.moveTo(t[0].sx,t[0].sy);cgx.lineTo(t[1].sx,t[1].sy);cgx.lineTo(t[2].sx,t[2].sy);cgx.closePath();cgx.fillStyle=sel?'#ffa028':'#e6e6e6';cgx.fill();}}});
+  }
+  /* VFX bundle picker runs before camera/object picking so a bundle cross wins hit-testing. */
+  if(!window.__vfxEarlyBundlePicker){
+    window.__vfxEarlyBundlePicker=true;
+    window.addEventListener('mousedown',function(e){
+      if(e.button!==0||e.altKey||e.metaKey||typeof state==='undefined'||e.target!==document.getElementById('gizmo-overlay-canvas'))return;
+      const m=window.__mt,ov=window.VFX_OV;
+      if(!m||!m.solve3d||!m.solve3d.points||!m.disp||m.disp.m3d===false||!ov||!ov.tracks)return;
+      if(state.modalAction||state.interactionMode==='SCULPT'||state.interactionMode==='EDIT')return;
+      const gl=document.getElementById('gl-canvas');if(!gl)return;
+      const r=gl.getBoundingClientRect(),sx=e.clientX-r.left,sy=e.clientY-r.top,W=gl.clientWidth,H=gl.clientHeight;
+      if(sx<0||sy<0||sx>W||sy>H||!W||!H)return;
+      let vp;try{vp=getViewProjMatrix(W/H).viewProj;}catch(err){return;}
+      let best=null,bestD=18;
+      Object.entries(m.solve3d.points).forEach(([name,info])=>{
+        if(!info||!info.pos)return;
+        const q=projectWorldToScreen(info.pos,vp,W,H);if(!q||q.ndcZ<=0)return;
+        const d=Math.hypot(q.sx-sx,q.sy-sy);if(d<bestD){bestD=d;best=name;}
+      });
+      if(!best)return;
+      const track=m.tracks.find(t=>t.name===best);if(!track)return;
+      e.preventDefault();e.stopImmediatePropagation();
+      const keepId=state.selectedId;
+      if(m.selectFromViewport)m.selectFromViewport(track,!!e.shiftKey);
+      if(keepId!=null&&state.objects.some(o=>o.id===keepId))state.selectedId=keepId;
+      state.needsRender=true;
+      if(typeof window.showToast==='function')showToast('Selected 3D bundle: '+best+' · use Place at Selected Bundle or Follow Track');
+    },true);
   }
   /* click a camera outline to select it */
   window.addEventListener('mousedown',e=>{
@@ -19005,13 +19162,14 @@ W.openTracking=function(mode){
   foot:{startFrame:1,offset:0,cspace:'sRGB',alpha:'Straight',premul:false},
   proxy:{on:false,sizes:{25:false,50:false,75:false,100:false},quality:50,tc:'No TC in use',undist:false,dir:''},
   cam:{preset:'Custom',px:1,py:1,cx:0,cy:0,model:'Polynomial',k1:0,k2:0,k3:0,k4:0,div1:0,div2:0,nk1:0,nk2:0,br1:0,br2:0,br3:0,br4:0,p1:0,p2:0},
-  det:{place:'Whole Frame',margin:16,thr:0.5,dist:120,count:600},
+  det:{place:'Whole Frame',margin:16,trackability:16,thr:1.0,dist:120},
   annLayers:[{name:'Note',color:'#ffb000',opacity:1,thickness:3,visible:true,strokes:[]}],annSel:0,
   maskLayers:[{name:'Mask',points:[]}],
   hist:[],redo:[],cursor:[0,0],pivot:'Bounding Box Center',cancel:false};
  S.set={pat:21,srch:71,corr:.75,model:'Loc',match:'Keyframe',rgb:'RGB',chR:true,chG:true,chB:true,prepass:true,norm:false,margin:0,weight:1,useMask:false,flimit:0,speed:'Realtime',keyA:1,keyB:30,tripod:false,kf:true,rfFocal:false,rfCenter:false,rfRadial:false,rfTang:false,sensor:35,focal:50,frames:0,err:3,floorDist:1,cleanType:'Select',pkTrack:true};
  window.__mt=S;
- if(!window.__vfxSelPoll)window.__vfxSelPoll=setInterval(()=>{const m=window.__mt;if(!m||typeof state==='undefined'||!state.objects)return;const o=state.objects.find(z=>z.id===state.selectedId);if(o&&o.vfxBundle){if(o.id!==m._lastB){m._lastB=o.id;const t=m.tracks.find(z=>z.name===o.vfxTrackName);if(t&&m.selectFromViewport)m.selectFromViewport(t);}}else m._lastB=null;},250);
+ if(window.__vfxPendingTracking25&&window.restoreVFXTracking25)window.restoreVFXTracking25(window.__vfxPendingTracking25);
+ if(!window.__vfxSelPoll)window.__vfxSelPoll=setInterval(()=>{const m=window.__mt;if(!m||typeof state==='undefined'||!state.objects)return;const o=state.objects.find(z=>z.id===state.selectedId);if(o&&(o.vfxBundle||o.vfxMarker)){if(o.id!==m._lastB){m._lastB=o.id;const t=m.tracks.find(z=>z.name===o.vfxTrackName);if(t&&m.selectFromViewport)m.selectFromViewport(t);}}else m._lastB=null;},250);
  const tabs=['Motion Tracking','Masking','Compositing','Rendering'];
  modal.innerHTML=`<div id="mt">
   <div class="tp"><span class="lg" id="mt-logo" title="Blender">◐</span>${['File','Edit','Render','Window','Help'].map(x=>`<span class="t" data-m="${x}">${x}</span>`).join('')}<span style="width:14px"></span>${tabs.map(n=>`<span class="t${n===mode?' on':''}" data-w="${n}">${n}</span>`).join('')}<span class="t" data-add="1" title="Add workspace">+</span><span style="margin-left:auto;display:flex;gap:6px"><span class="t" id="mt-back">Back to 3D</span></span></div>
@@ -19215,6 +19373,35 @@ function propsObject(b){
   mkPanel(b,'ob_vd','Viewport Display',0,x=>{pb(x,'Name','ob_nm',false);pb(x,'Axes','ob_ax',false);pb(x,'Wireframe','ob_wf',false);pb(x,'All Edges','ob_ae',false);pb(x,'Texture Space','ob_ts',false);pb(x,'Shadow','ob_sh',true);pb(x,'In Front','ob_if',false);W_.enum(x,'Display As',()=>'Textured',v=>{},['Bounds','Wire','Solid','Textured']);W_.col(x,'Color',()=>'#ffffff',v=>{});});
   mkPanel(b,'ob_la','Line Art',0,x=>{W_.enum(x,'Usage',()=>'Inherit',v=>{},['Inherit','Include','Occlusion Only','Exclude','Intersection Only','No Intersection','Force Intersection']);});
   mkPanel(b,'ob_cp','Custom Properties',0,x=>W_.btn(x,'New',()=>toast2('Custom property added')));
+  mkPanel(b,'ob_vfx_track','Motion Tracking',!!o.vfxFollowTrackData,x=>{
+   const d=o.vfxFollowTrackData;
+   if(d&&d.type==='FOLLOW_TRACK'){
+    const names=S.tracks.map(t=>t.name);W_.enum(x,'Track',()=>d.trackName,v=>{const tr=S.tracks.find(q=>q.name===v);if(tr){d.trackName=v;o.vfxTrackName=v;const c=o.vfxConstraints||[];const cc=c.find(q=>q.type==='FOLLOW_TRACK');if(cc)cc.trackName=v;evaluateFollowTrackConstraints(state.frame||S.frame);state.needsRender=true;}},names.length?names:[d.trackName]);
+    const cameras=state.objects.filter(q=>q.entityType==='CAMERA');if(cameras.length)W_.enum(x,'Camera',()=>d.cameraId||camObj()?.id,v=>{d.cameraId=v;const cc=(o.vfxConstraints||[]).find(q=>q.type==='FOLLOW_TRACK');if(cc)cc.cameraId=v;evaluateFollowTrackConstraints(state.frame||S.frame);state.needsRender=true;},cameras.map(q=>[q.id,q.name]));
+    W_.bool(x,'3D Position',()=>!!d.use3D,v=>{if(v&&!(S.solve3d&&S.solve3d.points&&S.solve3d.points[d.trackName])){toast2('Solve Camera Motion to enable 3D Position');return;}d.use3D=v;d.mode=v?'RECONSTRUCTED_3D_BUNDLE':'CAMERA_PLANE_2D';if(v)d.undistort=false;evaluateFollowTrackConstraints(state.frame||S.frame);state.needsRender=true;props();});
+    if(!d.use3D){
+     W_.enum(x,'Frame Method',()=>d.frameMethod||'STRETCH',v=>{d.frameMethod=v;evaluateFollowTrackConstraints(state.frame||S.frame);state.needsRender=true;},[['STRETCH','Stretch'],['FIT','Fit'],['CROP','Crop']]);
+     W_.bool(x,'Undistort',()=>!!d.undistort,v=>{d.undistort=v;evaluateFollowTrackConstraints(state.frame||S.frame);state.needsRender=true;});
+     W_.num(x,'Depth',()=>+d.depth||5,v=>{d.depth=Math.max(.001,v);evaluateFollowTrackConstraints(state.frame||S.frame);},{min:.001,max:100000,dec:3,unit:'m'});
+    }
+    W_.num(x,'Influence',()=>d.influence??1,v=>{d.influence=Math.max(0,Math.min(1,v));const cc=(o.vfxConstraints||[]).find(q=>q.type==='FOLLOW_TRACK');if(cc)cc.influence=d.influence;evaluateFollowTrackConstraints(state.frame||S.frame);},{min:0,max:1,dec:3,slider:1});
+    W_.btn(x,'Select Track',()=>{const tr=S.tracks.find(q=>q.name===d.trackName);if(tr){S.selectFromViewport(tr,false);rebuildChannels();draw();}});
+    W_.btn(x,'Bake to Keyframes',()=>{bakeFollowTrackToKeyframes(o);props();});
+    W_.btn(x,'Clear Follow Track',()=>{clearFollowTrackConstraint(o);props();});
+   }else{
+    W_.info(x,S.selT?'Selected bundle: '+S.selT.name:'Select a 3D bundle cross in the viewport first',{dim:!S.selT});
+    W_.btn(x,'Place Active Object at Selected Bundle',placeSelectedObjectAtBundle);
+    W_.btn(x,'Add Follow Track Constraint',applyFollowTrackConstraint);
+    W_.btn(x,'Link Empty to Track',linkEmpty);
+   }
+  });
+  if(o.vfxFloor){
+   mkPanel(b,'ob_vfx_shadow','VFX Shadow Catcher',1,x=>{
+    W_.bool(x,'Receive Footage Shadows',()=>!!o.vfxShadowCatcher,v=>{o.vfxShadowCatcher=v;state.needsRender=true;});
+    W_.num(x,'Shadow Strength',()=>Number(o.vfxShadowOpacity??0.72),v=>{o.vfxShadowOpacity=Math.max(0,Math.min(1,v));state.needsRender=true;},{min:0,max:1,dec:2,slider:1});
+    W_.info(x,'Projects the clip onto this floor and darkens it using CG shadow maps. Best results with the EEVEE VFX composite render.',{dim:1});
+   });
+  }
 }
 function propsCamData(b){
   const o=(typeof getSelectedObject==='function'&&getSelectedObject());const cam=(o&&o.entityType==='CAMERA')?o:(sceneCams().find(c=>c.id===state.activeCamId)||sceneCams()[0]);
@@ -19393,17 +19580,139 @@ function objInit(){S.objs=S.objs||['Camera'];S.actObj=S.actObj||'Camera';S.objTr
   const n=makeBundleObjects();S.refreshOutliner&&S.refreshOutliner();
   toast2('Created '+n+' marker objects from the reconstructed 3D tracks');
  }
- function linkEmpty(){
-  const t=S.selT;if(!t){toast2('Select a track first');return false;}
+ function selectedTrackForConstraint(){
+  const t=S.selT;if(!t){toast2('Select a tracked marker first');return null;}
+  if(!S.clip){toast2('Open a movie clip first');return null;}
+  if(!Object.keys(t.path||{}).length){toast2('The selected track has no marker positions');return null;}
+  return t;
+ }
+ function selectedBundle(){
+  const t=S.selT;if(!t){toast2('Select a reconstructed bundle cross first');return null;}
   const info=S.solve3d&&S.solve3d.points&&S.solve3d.points[t.name];
-  if(!info){toast2('This track has not been reconstructed into 3D yet');return false;}
-  try{
-    const o=window.addHelperEntity&&addHelperEntity('EMPTY','Track.'+t.name);if(!o)throw new Error('Empty creation failed');
-    o.pos=[...info.pos];o.vfxTrackName=t.name;o.vfxFollowTrack=true;
-    o.vfxFollowTrackData={type:'FOLLOW_TRACK',trackName:t.name,clipName:S.clip&&S.clip.name||'',cameraId:state.activeCamId||null,worldPosition:[...info.pos],mode:'RECONSTRUCTED_3D_BUNDLE',influence:1};
-    o.vfxConstraints=(Array.isArray(o.vfxConstraints)?o.vfxConstraints.filter(c=>c&&c.type!=='FOLLOW_TRACK'):[]).concat([{type:'FOLLOW_TRACK',trackName:t.name,clipName:S.clip&&S.clip.name||'',influence:1}]);
-    state.needsRender=true;S.refreshOutliner&&S.refreshOutliner();toast2('Follow Track Empty created at reconstructed 3D bundle '+t.name);return true;
-  }catch(e){console.error('Link Empty to Track failed',e);toast2('Could not create the track empty: '+(e.message||e));return false;}
+  if(!info||!Array.isArray(info.pos)){toast2('This track has no solved 3D bundle yet. Solve Camera Motion first.');return null;}
+  return {track:t,info};
+ }
+ // Imported FBX/GLB/.blend models are parented below an EMPTY group root.
+ // Always constrain or place that root so every mesh, texture and rig follows together.
+ function vfxModelRoot(obj){
+  if(!obj||typeof state==='undefined'||!Array.isArray(state.objects))return obj;
+  let cur=obj,root=obj;const seen=new Set();
+  while(cur&&cur.parentId!=null){
+   const pid=cur.parentId;if(seen.has(pid))break;seen.add(pid);
+   const parent=state.objects.find(q=>q.id===pid);if(!parent)break;
+   if(parent.__isGroup)root=parent;
+   cur=parent;
+  }
+  return root;
+ }
+ function undistortFollowPoint(q){
+  const c=S.cam||{},k1=+c.k1||0,k2=+c.k2||0,k3=+c.k3||0,p1=+c.p1||0,p2=+c.p2||0;
+  if(!(k1||k2||k3||p1||p2)||!S.clip)return [...q];
+  const W=S.clip.w,H=S.clip.h,fx=Math.max(1,Number(S.set.focal)||50)/Math.max(1,Number(S.set.sensor)||36)*Math.max(W,H),fy=fx*(c.py||1)/(c.px||1),cx=W*(.5+(+c.cx||0)),cy=H*(.5+(+c.cy||0));
+  const xd=(q[0]-cx)/fx,yd=(q[1]-cy)/fy;let x=xd,y=yd;
+  for(let i=0;i<8;i++){const r2=x*x+y*y,rad=1+k1*r2+k2*r2*r2+k3*r2*r2*r2,dx=2*p1*x*y+p2*(r2+2*x*x),dy=p1*(r2+2*y*y)+2*p2*x*y;if(Math.abs(rad)<1e-8)break;x=(xd-dx)/rad;y=(yd-dy)/rad;}
+  return [x*fx+cx,y*fy+cy];
+ }
+ function sampleTrackAtFrame(t,frame){
+  if(!t||!t.path)return null;
+  if(t.path[frame]&&!(t.dis&&t.dis[frame]))return [...t.path[frame]];
+  const fs=Object.keys(t.path).map(Number).filter(f=>Number.isFinite(f)&&!(t.dis&&t.dis[f])).sort((a,b)=>a-b);if(!fs.length)return null;
+  let lo=null,hi=null;for(const f of fs){if(f<frame)lo=f;else if(f>frame){hi=f;break;}}
+  if(lo!==null&&hi!==null){const a=t.path[lo],b=t.path[hi],u=(frame-lo)/(hi-lo);return [a[0]+(b[0]-a[0])*u,a[1]+(b[1]-a[1])*u];}
+  const f=lo!==null?lo:hi;return f===null?null:[...t.path[f]];
+ }
+ function followTargetAtFrame(data,t,frame){
+  if(data.use3D){const q=S.solve3d&&S.solve3d.points&&S.solve3d.points[t.name];return q&&q.pos?[...q.pos]:null;}
+  let xy=sampleTrackAtFrame(t,frame);if(!xy||!S.clip||(t.dis&&t.dis[frame]))return null;
+  if(data.undistort)xy=undistortFollowPoint(xy);
+  const cam=state.objects.find(o=>o.id===data.cameraId&&o.entityType==='CAMERA')||camObj();
+  if(!cam||typeof window.camCore!=='function')return null;
+  const clipAspect=S.clip.w/Math.max(1,S.clip.h),re=state.renderEngine||{},renderAspect=Math.max(.1,(re.resX||1920)/Math.max(1,re.resY||1080)),cc=window.camCore(cam,renderAspect,'render');
+  let nx=(xy[0]/Math.max(1,S.clip.w))*2-1,ny=1-(xy[1]/Math.max(1,S.clip.h))*2;
+  const fm=data.frameMethod||'STRETCH';
+  if(fm==='FIT'){nx*=Math.min(1,clipAspect/renderAspect);ny*=Math.min(1,renderAspect/clipAspect);}
+  else if(fm==='CROP'){nx*=Math.max(1,clipAspect/renderAspect);ny*=Math.max(1,renderAspect/clipAspect);}
+  const depth=Math.max(.001,+data.depth||1);
+  if(cc.ortho){return [0,1,2].map(i=>cc.eye[i]+cc.forward[i]*depth+cc.right[i]*(nx*cc.orthoH*renderAspect)+cc.up[i]*(ny*cc.orthoH));}
+  const ray=[0,1,2].map(i=>cc.forward[i]+cc.right[i]*(nx*cc.tanX)+cc.up[i]*(ny*cc.tanY));
+  const den=ray[0]*cc.forward[0]+ray[1]*cc.forward[1]+ray[2]*cc.forward[2];if(Math.abs(den)<1e-7)return null;
+  const k=depth/den;return [0,1,2].map(i=>cc.eye[i]+ray[i]*k);
+ }
+ function followBasePosition(o,frame,d){
+  const ks=(o.keyframes||[]).filter(k=>k&&Number.isFinite(Number(k.frame))&&Array.isArray(k.pos)).slice().sort((a,b)=>a.frame-b.frame);
+  if(!ks.length)return [...(d.basePos||o.pos)];
+  if(frame<=ks[0].frame)return [...ks[0].pos];
+  if(frame>=ks[ks.length-1].frame)return [...ks[ks.length-1].pos];
+  for(let i=0;i<ks.length-1;i++)if(frame>=ks[i].frame&&frame<=ks[i+1].frame){const a=ks[i],b=ks[i+1],u=(frame-a.frame)/Math.max(1,b.frame-a.frame);return [0,1,2].map(k=>a.pos[k]+(b.pos[k]-a.pos[k])*u);}
+  return [...(d.basePos||o.pos)];
+ }
+ function evaluateFollowTrackConstraints(frame){
+  if(typeof state==='undefined'||!state.objects)return;
+  const f=Math.max(1,Number(frame)||Number(state.frame)||S.frame||1);
+  state.objects.forEach(o=>{
+   const d=o.vfxFollowTrackData;if(!d||d.type!=='FOLLOW_TRACK')return;
+   const t=S.tracks.find(q=>q.name===d.trackName);if(!t)return;
+   const target=followTargetAtFrame(d,t,f);if(!target)return;
+   const inf=Math.max(0,Math.min(1,Number(d.influence??1)));
+   const base=followBasePosition(o,f,d);
+   o.pos=[0,1,2].map(i=>base[i]+(target[i]-base[i])*inf);
+  });
+  state.needsRender=true;
+ }
+ function bindFollowTrack(o,t,use3D=false){
+  o=vfxModelRoot(o);
+  if(!o||!t||!S.clip){toast2('Select a tracked clip and a target object first');return false;}
+  const cam=camObj();if(!cam){toast2('Add or solve a scene camera before applying Follow Track');return false;}
+  const info=S.solve3d&&S.solve3d.points&&S.solve3d.points[t.name];
+  if(use3D&&(!info||!info.pos)){toast2('3D Position needs a reconstructed bundle. Solve Camera Motion first.');return false;}
+  const cc=typeof window.camCore==='function'?window.camCore(cam,S.clip.w/Math.max(1,S.clip.h),'render'):null;
+  let depth=cc?((o.pos[0]-cc.eye[0])*cc.forward[0]+(o.pos[1]-cc.eye[1])*cc.forward[1]+(o.pos[2]-cc.eye[2])*cc.forward[2]):5;
+  if(!(depth>Math.max(.001,cc&&cc.near||.1))&&cc&&info&&info.pos){depth=(info.pos[0]-cc.eye[0])*cc.forward[0]+(info.pos[1]-cc.eye[1])*cc.forward[1]+(info.pos[2]-cc.eye[2])*cc.forward[2];}
+  if(!(depth>Math.max(.001,cc&&cc.near||.1)))depth=5;
+  if(typeof pushUndoSnapshot==='function')pushUndoSnapshot();
+  const d={type:'FOLLOW_TRACK',trackName:t.name,clipName:S.clip.name||'',cameraId:cam.id,use3D:!!use3D,mode:use3D?'RECONSTRUCTED_3D_BUNDLE':'CAMERA_PLANE_2D',depth,basePos:[...o.pos],influence:1,frameMethod:'STRETCH',undistort:false,frameStart:S.start,frameEnd:S.end};
+  o.vfxFollowTrackData=d;o.vfxTrackName=t.name;o.vfxFollowTrack=true;
+  o.vfxConstraints=(Array.isArray(o.vfxConstraints)?o.vfxConstraints.filter(c=>c&&c.type!=='FOLLOW_TRACK'):[]).concat([{type:'FOLLOW_TRACK',trackName:t.name,clipName:d.clipName,cameraId:cam.id,use3D:!!use3D,influence:1}]);
+  hookVFXFrameSync();evaluateFollowTrackConstraints(state.frame||S.frame);
+  state.needsRender=true;S.refreshOutliner&&S.refreshOutliner();if(window.updateUI)updateUI();
+  toast2((use3D?'3D':'2D camera-plane')+' Follow Track constraint applied to '+o.name+' · '+t.name);return true;
+ }
+ function linkEmpty(){
+  const t=selectedTrackForConstraint();if(!t)return false;
+  try{const o=window.addHelperEntity&&addHelperEntity('EMPTY','Track.'+t.name);if(!o)throw new Error('Empty creation failed');return bindFollowTrack(o,t,false);}
+  catch(e){console.error('Link Empty to Track failed',e);toast2('Could not create the track empty: '+(e.message||e));return false;}
+ }
+ function placeSelectedObjectAtBundle(){
+  const q=selectedBundle();if(!q)return false;
+  let o=typeof getSelectedObject==='function'?getSelectedObject():null;o=vfxModelRoot(o);
+  if(!o||o.entityType==='CAMERA'||o.vfxMarker||o.vfxBundle||o.vfxBackgroundPlane||o.vfxSceneProp){toast2('Select the model you want to place, then select a bundle cross');return false;}
+  if(typeof pushUndoSnapshot==='function')pushUndoSnapshot();
+  if(o.vfxFollowTrackData){delete o.vfxFollowTrackData;delete o.vfxFollowTrack;delete o.vfxTrackName;o.vfxConstraints=(o.vfxConstraints||[]).filter(c=>c&&c.type!=='FOLLOW_TRACK');}
+  const pos=[...q.info.pos],frame=Number(state.frame)||S.frame||1;
+  o.pos=pos;
+  if(Array.isArray(o.keyframes)&&o.keyframes.length){let k=o.keyframes.find(x=>Number(x.frame)===frame);if(!k){k={frame,pos:[...pos],rot:[...(o.rot||[0,0,0])],scl:[...(o.scl||[1,1,1])]};o.keyframes.push(k);o.keyframes.sort((a,b)=>a.frame-b.frame);}else k.pos=[...pos];}
+  o.vfxPlacedOnBundle=q.track.name;state.needsRender=true;
+  if(window.setFrame)setFrame(frame);if(window.updateUI)updateUI();if(window.renderKeyframesUI)renderKeyframesUI();S.refreshOutliner&&S.refreshOutliner();
+  toast2('Placed '+o.name+' at reconstructed bundle '+q.track.name);return true;
+ }
+ function clearFollowTrackConstraint(o){
+  o=vfxModelRoot(o||(typeof getSelectedObject==='function'?getSelectedObject():null));if(!o||!o.vfxFollowTrackData){toast2('Selected object has no Follow Track constraint');return false;}
+  const d=o.vfxFollowTrackData;o.pos=followBasePosition(o,Number(state.frame)||S.frame||1,d);delete o.vfxFollowTrackData;delete o.vfxFollowTrack;delete o.vfxTrackName;
+  o.vfxConstraints=(o.vfxConstraints||[]).filter(c=>c&&c.type!=='FOLLOW_TRACK');state.needsRender=true;if(window.updateUI)updateUI();return true;
+ }
+ function bakeFollowTrackToKeyframes(o){
+  o=vfxModelRoot(o||(typeof getSelectedObject==='function'?getSelectedObject():null));const d=o&&o.vfxFollowTrackData;if(!o||!d){toast2('Select an object with a Follow Track constraint first');return false;}
+  const start=Math.max(1,Number(d.frameStart)||S.start),end=Math.max(start,Number(d.frameEnd)||S.end),oldFrame=Number(state.frame)||S.frame||start,baked=[];
+  if(end-start>20000){toast2('This clip is too long to bake in one pass (20,000-frame safety limit)');return false;}
+  if(typeof pushUndoSnapshot==='function')pushUndoSnapshot();
+  for(let f=start;f<=end;f++){
+   if(window.setFrame)setFrame(f);else evaluateFollowTrackConstraints(f);
+   baked.push({frame:f,pos:[...o.pos],rot:[...(o.rot||[0,0,0])],scl:[...(o.scl||[1,1,1])]});
+  }
+  const keep=(o.keyframes||[]).filter(k=>k.frame<start||k.frame>end);o.keyframes=keep.concat(baked).sort((a,b)=>a.frame-b.frame);
+  delete o.vfxFollowTrackData;delete o.vfxFollowTrack;delete o.vfxTrackName;o.vfxConstraints=(o.vfxConstraints||[]).filter(c=>c&&c.type!=='FOLLOW_TRACK');
+  if(window.setFrame)setFrame(oldFrame);if(window.renderKeyframesUI)renderKeyframesUI();if(window.updateUI)updateUI();state.needsRender=true;
+  toast2('Follow Track baked to '+baked.length+' transform keyframes');return true;
  }
  function openClip(){inp.click();}
  const inp=document.createElement('input');inp.type='file';inp.accept='video/*,image/*';inp.style.display='none';document.body.appendChild(inp);
@@ -19425,7 +19734,7 @@ function objInit(){S.objs=S.objs||['Camera'];S.actObj=S.actObj||'Camera';S.objTr
   at2($('m-sel'),()=>[MI('All','A',()=>selectAll('all')),MI('None','Alt A',()=>selectAll('none')),MI('Invert','Ctrl I',()=>selectAll('inv')),'-',MI('Box Select','B',()=>{S.tool2='Box';toast2('Box select: drag in the clip');}),MI('Circle Select','C',()=>{S.tool2='Circle';toast2('Circle select: drag in the clip');}),MI('Lasso Select','Ctrl RMB',()=>{S.tool2='Lasso';toast2('Lasso select: drag in the clip');}),'-',{l:'Select Grouped',sub:[MI('Keyframed Tracks','',()=>selectGroup('key')),MI('Estimated Tracks','',()=>selectGroup('est')),MI('Tracked Tracks','',()=>selectGroup('tracked')),MI('Locked Tracks','',()=>selectGroup('locked')),MI('Disabled Tracks','',()=>selectGroup('dis')),MI('Tracks with Same Color','',()=>selectGroup('color')),MI('Failed Reconstruction','',()=>selectGroup('failed'))]},'-',MI('Select Stabilization Tracks','',()=>{S.tracks.forEach(t=>t.sel=S.stab.loc.includes(t.name));rebuildChannels();}),MI('Select Stabilization Rotation Tracks','',()=>{S.tracks.forEach(t=>t.sel=S.stab.rotT.includes(t.name));rebuildChannels();})]);
   at2($('m-clip'),()=>[MI('Open Clip...','Alt O',openClip),MI('Reload Clip','Alt R',()=>{if(S.clipFile)loadClipFile(S.clipFile);else toast2('No clip to reload');}),MI('Set Scene Frames','',setSceneFrames),MI('Prefetch Frames','P',prefetchFrames),'-',MI('Set as Background','',toggleBg,{chk:!!S.bgOn}),MI('Set Active Clip','',()=>{if(!S.clip){toast2('Open a clip first');return;}S.activeClip=S.clip;state.scene=state.scene||{};state.scene.vfxActiveClip=S.clip.name;toast2('Active clip: '+S.clip.name);}),'-',{l:'Proxy',sub:[MI('Set Proxy Directory...','',()=>toast2('Proxy directories are not supported in this browser build. Use Prefetch Frames for decoded-frame caching.')),MI('Rebuild Proxy and Timecode Indices','',()=>toast2('Proxy transcoding is not implemented. Use Clip → Prefetch Frames to cache decoded frames.')),MI('Delete Proxy','',()=>toast2('No proxy files are managed by this browser build.'))]},MI('Clip Display','',()=>$('a3-cd').click())]);
   if($('m-track'))at2($('m-track'),()=>[MI('Add Marker','Ctrl LMB',()=>addTrack(S.clip?S.clip.w/2:0,S.clip?S.clip.h/2:0)),MI('Delete Track','X',delTracks),MI('Delete Marker','Shift X',delMarker),'-',MI('Detect Features','Shift D',detectFeatures),'-',{l:'Track Markers',sub:[MI('Track Markers','Ctrl T',()=>track(1)),MI('Track Markers Backwards','Shift Ctrl T',()=>track(-1)),MI('Track Frame Forward','Alt →',()=>stepTrack(1)),MI('Track Frame Backward','Alt ←',()=>stepTrack(-1)),'-',MI('Refine Forwards','',()=>refine(1)),MI('Refine Backwards','',()=>refine(-1))]},{l:'Clear Track Path',sub:[MI('Clear Before','',()=>clearPath('before')),MI('Clear After','',()=>clearPath('after')),MI('Clear All','',()=>clearPath('all'))]},MI('Join Tracks','Ctrl J',joinTracks),'-',MI('Hide Selected','H',()=>hideSel(false)),MI('Hide Unselected','Shift H',()=>hideSel(true)),MI('Unhide Tracks','Alt H',unhideAll),'-',MI('Lock Tracks','Ctrl L',()=>lockSel(true)),MI('Unlock Tracks','Alt L',()=>lockSel(false)),'-',{l:'Disable Markers',sub:[MI('Disable','',()=>disableMarkers('disable')),MI('Enable','',()=>disableMarkers('enable')),MI('Toggle','Shift Alt D',()=>disableMarkers('toggle'))]},MI('Insert Keyframe','I',setKeyframe),'-',MI('Copy Tracks','Ctrl C',copyTracks),MI('Paste Tracks','Ctrl V',pasteTracks),MI('Copy Settings from Active Track','',()=>copyFromActive()),'-',MI('Clean Tracks','',cleanTracks),MI('Filter Tracks','',filterTracks),'-',{l:'Jump',sub:[MI('To Next Marker','',()=>jumpMarker(1)),MI('To Previous Marker','',()=>jumpMarker(-1))]}]);
-  if($('m-rec'))at2($('m-rec'),()=>[MI(S.actObj==='Camera'?'Solve Camera Motion':'Solve Object Motion','Shift S',solve),MI('Clear Solution','',clearSolution),'-',MI('Setup Tracking Scene','',setupScene),MI('Set as Background','',toggleBg,{chk:!!S.bgOn}),'-',MI('Set Origin','',()=>orient('Origin')),MI('Set Floor','',()=>orient('Floor')),MI('Set Wall','',()=>orient('Wall')),MI('Set X Axis','',()=>orient('X')),MI('Set Y Axis','',()=>orient('Y')),MI('Set Scale','',()=>orient('Scale')),MI('Apply Scale','',()=>orient('Apply')),'-',MI('3D Markers to Mesh','',markersToMesh),MI('Link Empty to Track','',linkEmpty),MI('Create Plane Track','',createPlane),'-',MI('Bundle Display','',()=>{S.disp.m3d=!S.disp.m3d;setBundleVis();draw();},{chk:S.disp.m3d})]);
+  if($('m-rec'))at2($('m-rec'),()=>[MI(S.actObj==='Camera'?'Solve Camera Motion':'Solve Object Motion','Shift S',solve),MI('Clear Solution','',clearSolution),'-',MI('Setup Tracking Scene','',setupScene),MI('Set as Background','',toggleBg,{chk:!!S.bgOn}),'-',MI('Set Origin','',()=>orient('Origin')),MI('Set Floor','',()=>orient('Floor')),MI('Set Wall','',()=>orient('Wall')),MI('Set X Axis','',()=>orient('X')),MI('Set Y Axis','',()=>orient('Y')),MI('Set Scale','',()=>orient('Scale')),MI('Apply Scale','',()=>orient('Apply')),'-',MI('3D Markers to Mesh','',markersToMesh),MI('Link Empty to Track','',linkEmpty),MI('Place Active Object at Selected Bundle','',placeSelectedObjectAtBundle),MI('Apply Follow Track Constraint','',applyFollowTrackConstraint),MI('Create Plane Track','',createPlane),'-',MI('Bundle Display','',()=>{S.disp.m3d=!S.disp.m3d;setBundleVis();draw();},{chk:S.disp.m3d})]);
   if($('m-mask'))at2($('m-mask'),()=>[MI('New Mask','',()=>{S.maskLayers.push({name:'Mask.'+String(S.maskLayers.length).padStart(3,'0'),points:[]});toast2('Mask added');}),MI('Clear Mask','',()=>{S.mask=[];}),MI('Delete Point','X',()=>{S.mask&&S.mask.pop();}),'-',MI('Toggle Cyclic','Alt C',()=>{S.maskCyc=!S.maskCyc;},{chk:!!S.maskCyc}),MI('Feather Mode','',()=>toast2('Feather mode'))]);
   $('a3-lock').onclick=()=>{S.disp.lock=!S.disp.lock;$('a3-lock').classList.toggle('on',S.disp.lock);};
   $('a3-gz').onclick=e=>e.currentTarget.classList.toggle('on');$('a3-ovl').onclick=e=>{e.currentTarget.classList.toggle('on');S.noOv=!S.noOv;};
@@ -19474,7 +19783,7 @@ function objInit(){S.objs=S.objs||['Camera'];S.actObj=S.actObj||'Camera';S.objTr
   if(S.leftTab==='Track'){
    mkPanel(p,'t_obj','Objects',1,b=>{objInit();W_.list(b,S.objs,S.objs.indexOf(S.actObj),i=>switchObj(S.objs[i]));W_.btns(b,[['Add Object',addObj,'Add tracking object'],['Remove Object',delObj,'Remove the active tracking object']]);if(S.actObj!=='Camera'){W_.num(b,'Scale',()=>S.objScale||1,v=>{S.objScale=v;},{min:.001,max:1000,dec:3});W_.btn(b,'Link Object Solver',linkObjectSolver);}});
    mkPanel(p,'t_clip','Clip',1,b=>{W_.btn(b,'Set Scene Frames',setSceneFrames);W_.btn(b,'Prefetch',prefetchFrames);W_.btn(b,'Reload',()=>{if(S.clipFile)loadClipFile(S.clipFile);else toast2('No clip to reload');});});
-   mkPanel(p,'t_mark','Marker',1,b=>{W_.btn(b,'Add',()=>addTrack(S.clip?S.clip.w/2:0,S.clip?S.clip.h/2:0));W_.btn(b,'Delete',delTracks);W_.btn(b,'Detect Features',detectFeatures);mkPanel(b,'t_det','Detect Features Settings',0,x=>{W_.enum(x,'Placement',()=>S.det.place,v=>{S.det.place=v;},['Whole Frame','Inside Annotated Area','Outside Annotated Area']);W_.num(x,'Margin',()=>S.det.margin,v=>{S.det.margin=v;},{int:1,min:0,max:1000,unit:'px'});W_.num(x,'Threshold',()=>S.det.thr,v=>{S.det.thr=v;},{min:0.001,max:1,dec:3});W_.num(x,'Distance',()=>S.det.dist,v=>{S.det.dist=v;},{int:1,min:5,max:1000,unit:'px'});},{sub:1});});
+   mkPanel(p,'t_mark','Marker',1,b=>{W_.btn(b,'Add',()=>addTrack(S.clip?S.clip.w/2:0,S.clip?S.clip.h/2:0));W_.btn(b,'Delete',delTracks);W_.btn(b,'Detect Features',detectFeatures);mkPanel(b,'t_det','Detect Features Settings',0,x=>{W_.enum(x,'Placement',()=>S.det.place,v=>{S.det.place=v;},['Whole Frame','Inside Annotated Area','Outside Annotated Area']);W_.num(x,'Margin',()=>S.det.margin,v=>{S.det.margin=v;},{int:1,min:0,max:1000,unit:'px'});W_.num(x,'Trackability',()=>S.det.trackability??16,v=>{S.det.trackability=v;},{int:1,min:0,max:300});W_.num(x,'Threshold',()=>S.det.thr,v=>{S.det.thr=v;},{min:0.0001,max:100,dec:4});W_.num(x,'Distance',()=>S.det.dist,v=>{S.det.dist=v;},{int:1,min:0,max:1000,unit:'px'});},{sub:1});});
    mkPanel(p,'t_set','Tracking Settings',1,b=>{W_.enum(b,'Presets',()=>S.set.preset||'Default',v=>{S.set.preset=v;const P={Default:[21,71,.75,'Loc'],'Plane Track':[31,121,.75,'Perspective'],'Stabilization':[31,121,.75,'Loc'],'Affine':[31,121,.75,'Affine'],'Rotation Tracking':[21,71,.75,'Loc Rot'],'Fast Motion':[21,141,.75,'Loc']}[v];if(P){S.set.pat=P[0];S.set.srch=P[1];S.set.corr=P[2];S.set.model=P[3];}tpn();},['Default','Plane Track','Stabilization','Affine','Rotation Tracking','Fast Motion','Custom']);
     W_.num(b,'Pattern Size',()=>S.set.pat,v=>{S.set.pat=v;},{int:1,min:5,max:1000,unit:'px'});W_.num(b,'Search Size',()=>S.set.srch,v=>{S.set.srch=v;},{int:1,min:5,max:1000,unit:'px'});
     W_.enum(b,'Motion Model',()=>S.set.model,v=>{S.set.model=v;},['Loc','Loc Rot','Loc Scale','Loc Rot Scale','Affine','Perspective']);W_.enum(b,'Match',()=>S.set.match,v=>{S.set.match=v;},['Keyframe','Previous Frame']);
@@ -19489,7 +19798,7 @@ function objInit(){S.objs=S.objs||['Camera'];S.actObj=S.actObj||'Camera';S.objTr
     W_.info(b,'Refine',{dim:1});[['Focal Length','rfFocal'],['Optical Center','rfCenter'],['Radial Distortion','rfRadial'],['Tangential Distortion','rfTang']].forEach(([l,k])=>W_.bool(b,l,()=>S.set[k],v=>{S.set[k]=v;}));
     W_.btn(b,S.actObj==='Camera'?'Solve Camera Motion':'Solve Object Motion',solve,{cls:'primary'});if(S.actObj!=='Camera'&&S.objSolves&&S.objSolves[S.actObj])W_.btn(b,'Link Object Solver',linkObjectSolver);b.append(Object.assign(_el('div','infx dim'),{id:'mt-err',textContent:S.solve3d?('3D solve: '+S.solve3d.frameCount+' poses · '+Object.keys(S.solve3d.points).length+' bundles · '+S.solveErr.toFixed(2)+' px average re-projection error'):'Not solved'}));W_.btn(b,'Clear Solution',clearSolution);});
   mkPanel(p,'s_clean','Cleanup',0,b=>{W_.num(b,'Frames',()=>S.set.frames,v=>{S.set.frames=v;},{int:1,min:0,max:50});W_.num(b,'Error',()=>S.set.err,v=>{S.set.err=v;},{min:0,max:100,dec:2});W_.enum(b,'Type',()=>S.set.cleanType,v=>{S.set.cleanType=v;},['Select','Delete Track','Delete Segments']);W_.btn(b,'Clean Tracks',cleanTracks);W_.btn(b,'Filter Tracks',filterTracks);});
-  mkPanel(p,'s_geo','Geometry',0,b=>{W_.btn(b,'3D Markers to Mesh',markersToMesh);W_.btn(b,'Link Empty to Track',linkEmpty);});
+  mkPanel(p,'s_geo','Geometry',0,b=>{W_.btn(b,'3D Markers to Mesh',markersToMesh);W_.btn(b,'Link Empty to Track',linkEmpty);W_.btn(b,'Place Active Object at Selected Bundle',placeSelectedObjectAtBundle);W_.btn(b,'Apply Follow Track Constraint',applyFollowTrackConstraint);});
   mkPanel(p,'s_or','Orientation',0,b=>{W_.btns(b,[['Floor',()=>orient('Floor')],['Wall',()=>orient('Wall')]]);W_.btn(b,'Set Origin',()=>orient('Origin'));W_.btns(b,[['Set X Axis',()=>orient('X')],['Set Y Axis',()=>orient('Y')]]);W_.num(b,'Distance',()=>S.set.floorDist,v=>{S.set.floorDist=v;},{min:0,dec:3,unit:'m'});W_.btns(b,[['Set Scale',()=>orient('Scale')],['Apply Scale',()=>orient('Apply')]]);});
   mkPanel(p,'s_sc','Scene Setup',1,b=>{W_.btn(b,'Set as Background',toggleBg,{ic:S.bgOn?'✓':''});W_.btn(b,'Setup Tracking Scene',setupScene);});
  }
@@ -19499,7 +19808,7 @@ function objInit(){S.objs=S.objs||['Camera'];S.actObj=S.actObj||'Camera';S.objTr
   const T=S.selT;
   if(S.rtab==='Footage'){
    mkPanel(b,'f_md','Metadata',0,x=>{if(!S.clip){W_.info(x,'No active movie clip',{dim:1});return;}[['File',S.clip.name],['Resolution',S.clip.w+' × '+S.clip.h],['Frame Rate',S.fps+' fps'],['Frames',S.clip.frames||1],['Duration',S.clip.dur?S.clip.dur.toFixed(2)+' s':'—']].forEach(([k,v])=>{const r=_el('div','kv');r.innerHTML=`<span>${k}</span><b>${v}</b>`;x.append(r);});});
-   mkPanel(b,'f_px','Proxy',0,x=>{W_.bool(x,'Proxy sizes',()=>false,()=>{},{lead:''});[25,50,75,100].forEach(s=>W_.bool(x,s+'%',()=>S.proxy.sizes[s],v=>{S.proxy.sizes[s]=v;}));W_.bool(x,'Build Undistorted',()=>S.proxy.undist,v=>{S.proxy.undist=v;});W_.num(x,'Quality',()=>S.proxy.quality,v=>{S.proxy.quality=v;},{int:1,min:1,max:100,unit:'%',slider:1});W_.enum(x,'Timecode',()=>S.proxy.tc,v=>{S.proxy.tc=v;},['No TC in use','Record Run','Free Run','Free Run (Rec Date/Time)','Record Run No Gaps']);W_.txt(x,'Proxy Directory',()=>S.proxy.dir,v=>{S.proxy.dir=v;},{folder:1});W_.btn(x,'Rebuild Proxy and Timecode Indices',()=>toast2('Proxy build queued'));},{chk:{get:()=>S.proxy.on,set:v=>{S.proxy.on=v;}}});
+   mkPanel(b,'f_px','Proxy',0,x=>{W_.bool(x,'Proxy sizes',()=>false,()=>{},{lead:''});[25,50,75,100].forEach(s=>W_.bool(x,s+'%',()=>S.proxy.sizes[s],v=>{S.proxy.sizes[s]=v;}));W_.bool(x,'Build Undistorted',()=>S.proxy.undist,v=>{S.proxy.undist=v;});W_.num(x,'Quality',()=>S.proxy.quality,v=>{S.proxy.quality=v;},{int:1,min:1,max:100,unit:'%',slider:1});W_.enum(x,'Timecode',()=>S.proxy.tc,v=>{S.proxy.tc=v;},['No TC in use','Record Run','Free Run','Free Run (Rec Date/Time)','Record Run No Gaps']);W_.txt(x,'Proxy Directory',()=>S.proxy.dir,v=>{S.proxy.dir=v;},{folder:1});W_.btn(x,'Rebuild Proxy and Timecode Indices',()=>toast2('Proxy transcoding is not implemented in this browser build. Use Clip → Prefetch Frames for decoded-frame caching.'));},{chk:{get:()=>S.proxy.on,set:v=>{S.proxy.on=v;}}});
    mkPanel(b,'f_fs','Footage Settings',1,x=>{const pr=_el('div','pr2');pr.append(_el('label',null,''));const w=_el('div','pathx');const i=_el('input','txx');i.type='text';i.value=S.clip?'C:\\Users\\'+S.clip.name:'';i.readOnly=true;w.append(i);const f=_el('span','ib','📁');f.onclick=openClip;const rl=_el('span','ib','🔄');rl.onclick=()=>{if(S.clipFile)loadClipFile(S.clipFile);};w.append(f,rl);pr.append(w);x.append(pr);
      W_.num(x,'Start Frame',()=>S.foot.startFrame,v=>{S.foot.startFrame=v;},{int:1,min:1});W_.num(x,'Frame Offset',()=>S.foot.offset,v=>{S.foot.offset=v;},{int:1});
      W_.enum(x,'Color Space',()=>S.foot.cspace,v=>{S.foot.cspace=v;},['ACEScg','AgX Base Display P3','AgX Base Rec.1886','AgX Base Rec.2020','AgX Base sRGB','Display P3','Filmic Log','Filmic sRGB','Linear CIE-XYZ D65','Linear Display P3','Linear FilmLight E-Gamut','Linear Rec.2020','Linear Rec.709','Non-Color','sRGB','Rec.1886','Rec.2020']);
@@ -19640,8 +19949,9 @@ function saveViewportScreenshot(){
  bc.querySelectorAll('[data-w]').forEach(t=>t.onclick=()=>{const n=t.dataset.w;if(n===mode)return;const real=[...document.querySelectorAll('.ws-tab')].find(e=>e.textContent.trim()===n);if(real)real.click();else window.setWorkspace(null,n);});
  const addws=bc.querySelector('[data-add]');if(addws)at2(addws,()=>['Motion Tracking','Masking','Compositing','Rendering','Layout','Modeling','Sculpting','UV Editing','Texture Paint','Shading','Animation','Geometry Nodes','Scripting','Video Editing','2D Animation','Storyboarding'].map(n=>MI(n,'',()=>{const real=[...document.querySelectorAll('.ws-tab')].find(e=>e.textContent.trim()===n);if(real)real.click();else window.setWorkspace(null,n);})));
  S.solveCameraMotion=solve;S.setupTrackingScene=setupScene;S.toggleClipBackground=toggleBg;S.orientTrackingScene=orient;S.rebuild3DBundles=addVFXBundles;
- S.applyCameraSolver=applyCameraSolverConstraint;S.applyFollowTrack=applyFollowTrackConstraint;S.applyTrackTo=applyTrackToConstraint;S.linkObjectSolver=linkObjectSolver;S.linkEmptyToTrack=linkEmpty;S.createPlaneTrack=createPlane;
- S.updateSceneBackgroundTransform=()=>{if(S.bgOn)syncVFXBackgroundTransform();};
+ S.applyCameraSolver=applyCameraSolverConstraint;S.applyFollowTrack=applyFollowTrackConstraint;S.applyTrackTo=applyTrackToConstraint;S.linkObjectSolver=linkObjectSolver;S.linkEmptyToTrack=linkEmpty;
+ S.placeSelectedObjectAtBundle=placeSelectedObjectAtBundle;S.clearFollowTrackConstraint=clearFollowTrackConstraint;S.evaluateFollowTrackConstraints=evaluateFollowTrackConstraints;S.bakeFollowTrackToKeyframes=bakeFollowTrackToKeyframes;S.vfxModelRoot=vfxModelRoot;
+ S.updateSceneBackgroundTransform=()=>{if(S.bgOn){syncVFXBackgroundTransform();updateVFXBackgroundTexture(frameSource(S.frame));}};
  S.syncSceneBackgroundFrame=f=>{if(!S.bgOn)return;const ff=Math.max(S.start,Math.min(S.end,Math.round(Number(f)||S.frame)));S.frame=ff;S.updateSceneBackgroundTransform();if(S.video){const target=Math.max(0,(ff-.5+(Number(S.foot&&S.foot.offset)||0))/Math.max(1,Number(S.fps)||24));try{if(Math.abs(S.video.currentTime-target)>.5/Math.max(1,S.fps))S.video.currentTime=target;}catch(e){}}};
  S.waitForRenderFrame=async f=>{if(!S.video)return true;const frame=Math.max(S.start,Math.min(S.end,Math.round(Number(f)||S.frame)));S.frame=frame;await seek(frame);updateVFXBackgroundTexture(frameSource(frame));syncVFXBackgroundTransform();return true;};
  window.__vfxWaitForRenderFrame=async f=>{const m=window.__mt;if(m&&m.waitForRenderFrame)await m.waitForRenderFrame(f);};
@@ -19769,96 +20079,175 @@ function saveViewportScreenshot(){
   const roS=$('ro-s'),roE=$('ro-e'),roF=$('ro-f');if(roS)roS.value=S.start;if(roE)roE.value=S.end;if(roF)roF.value=fps;
   toast2('Scene range and frame rate set to '+S.start+'–'+S.end+' at '+fps+' fps');return true;
 }
- function detectFeatures(){
+ async function detectFeatures(){
   if(!S.clip){toast2('Open a clip first');return;}
-  const g=grabC(1200);if(!g){toast2('Could not read the current frame');return;}
-  const w=g.c.width,h=g.c.height,sc=g.sc,d=g.id.data,n=w*h;
-  const gray=new Float32Array(n);
-  for(let i=0;i<n;i++)gray[i]=.299*d[i*4]+.587*d[i*4+1]+.114*d[i*4+2];
+  if(S.detecting){toast2('Feature detection is already running');return;}
+  S.detecting=true;
+  try{
+    // Match Blender's current-frame workflow, but first make sure the browser
+    // has decoded the exact frame selected in the clip editor. Immediately
+    // after importing a movie, drawing the video element can otherwise read
+    // its previous/blank frame even while metadata reports it as ready.
+    if(S.video){
+      if(tm)stop();else if(!S.video.paused)S.video.pause();
+      // Some browsers report readyState >= 2 at time zero while the first
+      // decoded video frame still has not been painted. Force a real seek
+      // away and back before reading frame 1 when there is no cached bitmap.
+      if(S.frame===S.start&&S.video.currentTime<1e-6&&S.end>S.frame&&!(S.frameCache&&S.frameCache.has(S.frame)))await seek(S.frame+1);
+      await seek(S.frame);
+      if(S.video.readyState<2)throw new Error('The selected video frame has not decoded yet. Try seeking one frame and detecting again.');
+    }else if(S.img&&(!S.img.complete||!S.img.naturalWidth)){
+      if(typeof S.img.decode==='function')await S.img.decode();
+      if(!S.img.naturalWidth)throw new Error('The selected image has not finished loading.');
+    }
+    const g=grabC(1200);
+    if(!g)throw new Error('Could not read the current frame');
+    const w=g.c.width,h=g.c.height,sc=g.sc,d=g.id.data,n=w*h;
+    const gray=new Uint8Array(n);
+    for(let i=0;i<n;i++)gray[i]=Math.round(.299*d[i*4]+.587*d[i*4+1]+.114*d[i*4+2]);
 
-  // Shi-Tomasi corner response: strong two-direction texture is a better track point
-  // than a single edge. Work at preview resolution, then map points back to clip pixels.
-  const response=new Float32Array(n);let maxResponse=0;
-  const margin=Math.max(4,Math.round((S.det.margin||0)*sc));
-  for(let y=2;y<h-2;y++){
-    const row=y*w;
-    for(let x=2;x<w-2;x++){
+    // Blender-style single-frame feature detection. Blender/libmv exposes
+    // FAST trackability and Harris threshold controls; neither detector
+    // classifies clouds, people, wires, or other semantic content.
+    const circle=[
+      [0,-3],[1,-3],[2,-2],[3,-1],[3,0],[3,1],[2,2],[1,3],
+      [0,3],[-1,3],[-2,2],[-3,1],[-3,0],[-3,-1],[-2,-2],[-1,-3]
+    ];
+    const margin=Math.max(0,Math.round((Number(S.det.margin)||0)*sc));
+    const minX=Math.max(3,margin+3),minY=Math.max(3,margin+3);
+    const maxX=Math.min(w-3,w-margin-3),maxY=Math.min(h-3,h-margin-3);
+    const trackability=Math.max(0,Math.round(Number(S.det.trackability??16)));
+    const fastThreshold=Math.max(1,trackability);
+    const harrisThreshold=Math.max(0.0000001,Number(S.det.thr??1.0)/100000);
+    const fastResponse=new Uint8Array(n);
+    const harrisResponse=new Float32Array(n);
+
+    // FAST-9 response (the Trackability control). A four-sample pre-test
+    // skips most pixels before checking the full 16-sample circle.
+    const cardinal=[0,4,8,12];
+    for(let y=minY;y<maxY;y++){
+      for(let x=minX;x<maxX;x++){
+        const idx=y*w+x,center=gray[idx];let bright=0,dark=0;
+        for(let z=0;z<4;z++){
+          const q=circle[cardinal[z]],v=gray[(y+q[1])*w+x+q[0]];
+          if(v>center+fastThreshold)bright++;
+          else if(v<center-fastThreshold)dark++;
+        }
+        if(bright<2&&dark<2)continue;
+        let best=0;
+        for(let polarity=0;polarity<2;polarity++){
+          let run=0,runMin=256;
+          for(let k=0;k<24;k++){
+            const q=circle[k&15],v=gray[(y+q[1])*w+x+q[0]];
+            const delta=polarity===0?v-center:center-v;
+            if(delta>fastThreshold){
+              run++;if(delta<runMin)runMin=delta;
+              if(run>=9&&runMin>best)best=runMin;
+            }else{run=0;runMin=256;}
+          }
+        }
+        if(best>=fastThreshold)fastResponse[idx]=Math.min(255,best);
+      }
+    }
+
+    // Harris response (Threshold control). Gradient products are smoothed
+    // with a sigma~0.9 Gaussian approximation, as in libmv's Harris path.
+    const ix=new Float32Array(n),iy=new Float32Array(n);
+    const ix2=new Float32Array(n),iy2=new Float32Array(n),ixy=new Float32Array(n);
+    for(let y=1;y<h-1;y++)for(let x=1;x<w-1;x++){
+      const k=y*w+x;
+      ix[k]=(gray[k+1]-gray[k-1])/(2*255);
+      iy[k]=(gray[k+w]-gray[k-w])/(2*255);
+      ix2[k]=ix[k]*ix[k];iy2[k]=iy[k]*iy[k];ixy[k]=ix[k]*iy[k];
+    }
+    const gw=[0.2740686,0.4518628,0.2740686];
+    for(let y=minY;y<maxY;y++)for(let x=minX;x<maxX;x++){
       let a=0,b=0,c=0;
       for(let j=-1;j<=1;j++)for(let i=-1;i<=1;i++){
-        const k=(y+j)*w+x+i,ix=gray[k+1]-gray[k-1],iy=gray[k+w]-gray[k-w];
-        a+=ix*ix;b+=ix*iy;c+=iy*iy;
+        const k=(y+j)*w+x+i,wt=gw[i+1]*gw[j+1];
+        a+=ix2[k]*wt;b+=ixy[k]*wt;c+=iy2[k]*wt;
       }
-      const tr=a+c,disc=Math.sqrt(Math.max(0,(a-c)*(a-c)+4*b*b));
-      const score=(tr-disc)*.5;
-      response[row+x]=score;if(score>maxResponse)maxResponse=score;
+      const tr=a+c,score=a*c-b*b-.06*tr*tr;
+      if(score>harrisThreshold)harrisResponse[y*w+x]=score;
     }
-  }
-  if(!maxResponse){toast2('No trackable features found on this frame');return;}
-  const threshold=maxResponse*(.0008+.02*clamp(Number(S.det.thr)||0,0,1));
-  const candidates=[];
-  const minX=margin+3,minY=margin+3,maxX=w-margin-3,maxY=h-margin-3;
-  for(let y=minY;y<maxY;y++)for(let x=minX;x<maxX;x++){
-    const v=response[y*w+x];if(v<threshold)continue;
-    let peak=true;
-    for(let j=-2;j<=2&&peak;j++)for(let i=-2;i<=2;i++){
-      if((i||j)&&response[(y+j)*w+x+i]>v){peak=false;break;}
-    }
-    if(peak)candidates.push({v,x,y});
-  }
-  candidates.sort((a,b)=>b.v-a.v);
-  // Round-robin over coarse cells: the best corner of every region is taken first, then the second best of every region, and so on,
-  // so low-contrast areas such as the ground are not crowded out by the high-contrast corners of buildings.
-  {const cs=Math.max(8,(Number(S.det.dist)||120)*sc*2),bk=new Map();
-   candidates.forEach(q=>{const k=Math.floor(q.x/cs)+':'+Math.floor(q.y/cs);if(!bk.has(k))bk.set(k,[]);bk.get(k).push(q);});
-   const lists=[...bk.values()];let out=[],r=0,more=true;
-   while(more){more=false;const layer=[];lists.forEach(l=>{if(l[r]){layer.push(l[r]);more=true;}});layer.sort((a,b)=>b.v-a.v);out=out.concat(layer);r++;}
-   candidates.length=0;out.forEach(q=>candidates.push(q));}
 
-  // Annotation placement follows Blender's inside/outside-area behavior.
-  const polys=[];
-  (S.annLayers||[]).filter(L=>L.visible!==false).forEach(L=>(L.strokes||[]).forEach(st=>{
-    const pts=st.pts||[];if(pts.length>=3)polys.push(pts.map(p=>[p[0]*sc,p[1]*sc]));
-  }));
-  const insideAnnotated=(x,y)=>{
-    let inside=false;
-    for(const poly of polys){let hit=false;
-      for(let i=0,j=poly.length-1;i<poly.length;j=i++){
-        const a=poly[i],b=poly[j];
-        if(((a[1]>y)!==(b[1]>y))&&(x<(b[0]-a[0])*(y-a[1])/(b[1]-a[1])+a[0]))hit=!hit;
+    const candidates=[];
+    const collectPeaks=(response,kind)=>{
+      for(let y=minY+1;y<maxY-1;y++)for(let x=minX+1;x<maxX-1;x++){
+        const v=response[y*w+x];if(v<=0)continue;
+        let peak=true;
+        for(let j=-1;j<=1&&peak;j++)for(let i=-1;i<=1;i++){
+          if((i||j)&&response[(y+j)*w+x+i]>v){peak=false;break;}
+        }
+        if(peak)candidates.push({v,x,y,kind});
       }
-      if(hit)inside=!inside;
-    }
-    return inside;
-  };
-  const mode=S.det.place||'Whole Frame';
-  if(mode!=='Whole Frame'&&!polys.length){toast2('Draw an annotation area first');return;}
+    };
+    collectPeaks(fastResponse,0);
+    collectPeaks(harrisResponse,1);
+    // Blender creates FAST detections and then Harris detections. Preserve
+    // that ordering while ranking each detector's own results by score.
+    candidates.sort((a,b)=>a.kind-b.kind||b.v-a.v);
+    if(!candidates.length){toast2('No features passed Trackability and Threshold on this frame');return;}
 
-  // Spatial-hash non-maximum suppression, using the user-set minimum distance.
-  const minDist=Math.max(4,(Number(S.det.dist)||120)*sc),minD2=minDist*minDist;
-  const cell=minDist,grid=new Map(),chosen=[],limit=Math.max(50,Math.min(800,Number(S.det.count)||600));
-  // Keep new detections separated from markers that already exist on this frame.
-  const addToGrid=(x,y)=>{const gx=Math.floor(x/cell),gy=Math.floor(y/cell),key=gx+':'+gy;if(!grid.has(key))grid.set(key,[]);grid.get(key).push({x,y});};
-  for(const t of S.tracks){const p=t.path&&t.path[S.frame];if(p)addToGrid(p[0]*sc,p[1]*sc);}
-  for(const q of candidates){
-    const inArea=insideAnnotated(q.x,q.y);
-    if(mode==='Inside Annotated Area'&&!inArea)continue;
-    if(mode==='Outside Annotated Area'&&inArea)continue;
-    const gx=Math.floor(q.x/cell),gy=Math.floor(q.y/cell);let near=false;
-    for(let yy=gy-1;yy<=gy+1&&!near;yy++)for(let xx=gx-1;xx<=gx+1;xx++){
-      const bucket=grid.get(xx+':'+yy);if(!bucket)continue;
-      for(const p of bucket)if((p.x-q.x)**2+(p.y-q.y)**2<minD2){near=true;break;}
-      if(near)break;
+    // Match Blender's annotated-area placement modes. Draw closed annotation
+    // outlines around regions to include or exclude before running detection.
+    const polys=[];
+    (S.annLayers||[]).filter(L=>L.visible!==false).forEach(L=>(L.strokes||[]).forEach(st=>{
+      const pts=st.pts||[];if(pts.length>=3)polys.push(pts.map(p=>[p[0]*sc,p[1]*sc]));
+    }));
+    const insideAnnotated=(x,y)=>{
+      let inside=false;
+      for(const poly of polys){let hit=false;
+        for(let i=0,j=poly.length-1;i<poly.length;j=i++){
+          const a=poly[i],b=poly[j];
+          if(((a[1]>y)!==(b[1]>y))&&(x<(b[0]-a[0])*(y-a[1])/(b[1]-a[1])+a[0]))hit=!hit;
+        }
+        if(hit)inside=!inside;
+      }
+      return inside;
+    };
+    const mode=S.det.place||'Whole Frame';
+    if(mode!=='Whole Frame'&&!polys.length){toast2('Draw a closed annotation area first');return;}
+
+    // Greedy score ordering with a minimum-distance grid, including existing
+    // markers on the current frame. No artificial 140/160 marker cap.
+    const minDist=Math.max(0,Number(S.det.dist??120))*sc;
+    const cell=Math.max(4,minDist),minD2=minDist*minDist;
+    const grid=new Map(),chosen=[];
+    const addToGrid=(x,y)=>{
+      const gx=Math.floor(x/cell),gy=Math.floor(y/cell),key=gx+':'+gy;
+      if(!grid.has(key))grid.set(key,[]);grid.get(key).push({x,y});
+    };
+    for(const t of S.tracks){const p=t.path&&t.path[S.frame];if(p)addToGrid(p[0]*sc,p[1]*sc);}
+    for(const q of candidates){
+      const inArea=insideAnnotated(q.x,q.y);
+      if(mode==='Inside Annotated Area'&&!inArea)continue;
+      if(mode==='Outside Annotated Area'&&inArea)continue;
+      const gx=Math.floor(q.x/cell),gy=Math.floor(q.y/cell);let near=false;
+      if(minD2>0){
+        for(let yy=gy-1;yy<=gy+1&&!near;yy++)for(let xx=gx-1;xx<=gx+1;xx++){
+          const bucket=grid.get(xx+':'+yy);if(!bucket)continue;
+          for(const p of bucket)if((p.x-q.x)**2+(p.y-q.y)**2<minD2){near=true;break;}
+          if(near)break;
+        }
+      }
+      if(near)continue;
+      chosen.push(q);addToGrid(q.x,q.y);
+      // Keep extreme user settings safe on mobile browsers.
+      if(chosen.length>=5000)break;
     }
-    if(near)continue;
-    chosen.push(q);const key=gx+':'+gy;if(!grid.has(key))grid.set(key,[]);grid.get(key).push(q);
-    if(chosen.length>=limit)break;
+    if(!chosen.length){toast2('No features passed the threshold, placement, and distance settings');return;}
+    histPush();S.tracks.forEach(t=>t.sel=false);
+    chosen.forEach(q=>addTrack(q.x/sc,q.y/sc,true));
+    S.selT=S.tracks[S.tracks.length-1]||null;
+    rbody();dsKeys();draw();
+    toast2('Detected '+chosen.length+' FAST/Harris features on the current frame');
+  }catch(err){
+    console.error('Detect Features failed',err);
+    toast2('Feature detection failed: '+(err&&err.message||err));
+  }finally{
+    S.detecting=false;
   }
-  if(!chosen.length){toast2('No features passed the threshold and distance settings');return;}
-  histPush();S.tracks.forEach(t=>t.sel=false);
-  chosen.forEach(q=>addTrack(q.x/sc,q.y/sc,true));
-  S.selT=S.tracks[S.tracks.length-1]||null;
-  rbody();dsKeys();draw();
-  toast2('Detected '+chosen.length+' features');
  }
 
  function grabTrackingFrame(frameNumber){
@@ -20057,6 +20446,7 @@ function saveViewportScreenshot(){
   const peakGap=peaks.length>1?Math.max(0,peaks[0].score-peaks[1].score):gap;
   return{dx:rx-px,dy:ry-py,score:Number.isFinite(rs)?rs:-1,fbErr:0,peakGap,needsValidation:rs<.92||peakGap<.06||search.texture<85||usedPyramid&&peakGap<.08};
  }
+
  async function trackRange(dir,once){
   if(!S.video){toast2('Open a video clip first');return;}
   if(S.tracking)return;
@@ -20176,6 +20566,8 @@ function saveViewportScreenshot(){
  }
  const track=d=>trackRange(d,false),stepTrack=d=>trackRange(d,true),refine=d=>trackRange(d,true);
  // Small diagnostics surface for automated regression checks and troubleshooting.
+ S.detectFeatures=detectFeatures;
+ S.cleanTracks=cleanTracks;
  S.getTrackingDiagnostics=()=>({frame:S.frame,tracking:S.tracking,trackCount:S.tracks.length,tracks:S.tracks.map(t=>({name:t.name,frames:Object.keys(t.path||{}).map(Number).sort((a,b)=>a-b),disabled:Object.keys(t.dis||{}).filter(k=>t.dis[k]).map(Number)}))});
  async function trackBothWays(){
   if(!S.video){toast2('Open a video clip first');return;}
@@ -20191,7 +20583,30 @@ function saveViewportScreenshot(){
   draw();
   await trackRange(1,false);
  }
- function cleanTracks(){const before=S.tracks.length;const bad=S.tracks.filter(t=>Object.keys(t.path).length<S.set.frames);if(S.set.cleanType==='Select')S.selT=bad[0]||null;else S.tracks=S.tracks.filter(t=>!bad.includes(t));dsKeys();rbody();toast2((S.set.cleanType==='Select'?'Selected ':'Removed ')+bad.length+' of '+before+' tracks');}
+ function cleanTracks(){
+  const before=S.tracks.length,minFrames=Math.max(1,Math.round(Number(S.set.frames)||1)),errLimit=Math.max(0,Number(S.set.err)||0),type=S.set.cleanType||'Select';
+  const segments=t=>{const fs=Object.keys(t.path||{}).map(Number).filter(Number.isFinite).sort((a,b)=>a-b),out=[];let run=[];for(const f of fs){if(run.length&&f!==run[run.length-1]+1){out.push(run);run=[];}run.push(f);}if(run.length)out.push(run);return out;};
+  const trackError=t=>{const vals=Object.values(t.errs||{}).map(Number).filter(Number.isFinite);return vals.length?vals.reduce((a,b)=>a+b,0)/vals.length:Number(t.err)||0;};
+  const badTracks=S.tracks.filter(t=>{const segs=segments(t);return segs.length===0||segs.some(q=>q.length<minFrames)||trackError(t)>errLimit;});
+  if(type==='Select'){
+    S.tracks.forEach(t=>{t.sel=badTracks.includes(t);});S.selT=badTracks[0]||null;
+    toast2('Selected '+badTracks.length+' of '+before+' tracks with short segments or high average error');
+  }else if(type==='Delete Track'){
+    histPush();S.tracks=S.tracks.filter(t=>!badTracks.includes(t));if(badTracks.includes(S.selT))S.selT=null;
+    toast2('Deleted '+badTracks.length+' of '+before+' tracks');
+  }else{
+    histPush();let removedSegments=0,removedFrames=0;
+    S.tracks.forEach(t=>{
+      const badFrames=new Set();
+      segments(t).filter(q=>q.length<minFrames).forEach(q=>q.forEach(f=>badFrames.add(f)));
+      Object.entries(t.errs||{}).forEach(([f,e])=>{if(Number.isFinite(Number(e))&&Number(e)>errLimit)badFrames.add(Number(f));});
+      if(badFrames.size){removedSegments++;badFrames.forEach(f=>{if(t.path&&t.path[f])removedFrames++;if(t.path)delete t.path[f];if(t.kf)delete t.kf[f];if(t.dis)delete t.dis[f];if(t.errs)delete t.errs[f];if(t.fbErrs)delete t.fbErrs[f];});}
+    });
+    S.tracks=S.tracks.filter(t=>Object.keys(t.path||{}).length>0);if(S.selT&&!S.tracks.includes(S.selT))S.selT=null;
+    toast2('Cleaned '+removedSegments+' track segments · removed '+removedFrames+' frame samples');
+  }
+  dsKeys();rbody();draw();
+ }
  let __cvPromise=null;
  function ensureOpenCV(){
   if(window.cv&&window.cv.Mat)return Promise.resolve(window.cv);
@@ -20250,7 +20665,7 @@ function saveViewportScreenshot(){
   state.needsRender=true;return made;
  }
  function setBundleVis(){if(typeof state==='undefined'||!state.objects)return;state.objects.forEach(o=>{if(o.vfxBundle||o.vfxMarker)o.visible=S.disp.m3d!==false&&(!window.VFX_OV||VFX_OV.tracks);if(o.vfxPath)o.visible=!window.VFX_OV||VFX_OV.path;});state.needsRender=true;}
- S.selectFromViewport=t=>selectTrack(t,false);
+ S.selectFromViewport=(t,extend=false)=>{const active=typeof state!=='undefined'?state.selectedId:null;selectTrack(t,!!extend);if(active&&state.objects.some(o=>o.id===active))state.selectedId=active;state.needsRender=true;};
  S.planePointsAt=planePointsAt;S.homography=homography;S.mapH=mapH;
  S.rebuildBundles=()=>{addVFXBundles();try{syncBundleSel();}catch(e){}S.refreshOutliner&&S.refreshOutliner();};
  function syncBundleSel(){if(typeof state==='undefined'||!state.objects)return;const names=new Set(S.tracks.filter(t=>t.sel||t===S.selT).map(t=>t.name));let act=null;state.objects.forEach(o=>{if(!o.vfxBundle&&!o.vfxMarker)return;const on=names.has(o.vfxTrackName),hex=on?'#ff7a1a':'#e5c65b';if(o.colorHex!==hex){o.colorHex=hex;if(typeof hexToRgb==='function')o.colorRgb=hexToRgb(hex);}if(S.selT&&o.vfxTrackName===S.selT.name)act=o;});if(act)state.selectedId=act.id;state.needsRender=true;}
@@ -20464,20 +20879,17 @@ async function solveRefined(){
   return true;
  }
  function applyFollowTrackConstraint(){
-  const t=S.selT;if(!t){toast2('Select a tracked marker first');return false;}
-  const info=S.solve3d&&S.solve3d.points&&S.solve3d.points[t.name];if(!info){toast2('This marker has no reconstructed 3D bundle. Solve Camera Motion first.');return false;}
+  const t=selectedTrackForConstraint();if(!t)return false;
   let o=typeof getSelectedObject==='function'?getSelectedObject():null;
-  if(!o||o.entityType==='CAMERA'||o.vfxBackgroundPlane){o=window.addHelperEntity&&addHelperEntity('EMPTY','Follow Track · '+t.name);}
-  if(!o){toast2('Select a mesh/empty or add an Empty first');return false;}
-  o.pos=[...info.pos];o.vfxTrackName=t.name;o.vfxFollowTrack=true;
-  o.vfxFollowTrackData={type:'FOLLOW_TRACK',trackName:t.name,clipName:S.clip&&S.clip.name||'',cameraId:state.activeCamId||null,worldPosition:[...info.pos],mode:'RECONSTRUCTED_3D_BUNDLE',influence:1};
-  o.vfxConstraints=(Array.isArray(o.vfxConstraints)?o.vfxConstraints.filter(c=>c&&c.type!=='FOLLOW_TRACK'):[]).concat([{type:'FOLLOW_TRACK',trackName:t.name,clipName:S.clip&&S.clip.name||'',influence:1}]);
-  state.needsRender=true;if(window.updateUI)updateUI();S.refreshOutliner&&S.refreshOutliner();toast2('Follow Track applied · '+o.name+' anchored to reconstructed bundle '+t.name);return true;
+  if(o)o=vfxModelRoot(o);
+  if(!o||o.entityType==='CAMERA'||o.vfxBackgroundPlane||o.vfxMarker||o.vfxBundle){o=window.addHelperEntity&&addHelperEntity('EMPTY','Follow Track · '+t.name);}
+  if(!o){toast2('Select a mesh or Empty, or create an Empty first');return false;}
+  return bindFollowTrack(o,t,false);
  }
  function applyTrackToConstraint(){
   const t=S.selT;if(!t){toast2('Select a tracked marker first');return false;}
   const info=S.solve3d&&S.solve3d.points&&S.solve3d.points[t.name];if(!info){toast2('Solve Camera Motion first to get a 3D track target');return false;}
-  const o=typeof getSelectedObject==='function'?getSelectedObject():null;if(!o||o.entityType==='CAMERA'){toast2('Select a mesh or Empty to aim at the selected track');return false;}
+  let o=typeof getSelectedObject==='function'?getSelectedObject():null;o=vfxModelRoot(o);if(!o||o.entityType==='CAMERA'){toast2('Select a mesh or Empty to aim at the selected track');return false;}
   const d=info.pos.map((v,i)=>v-o.pos[i]);
   if(window.camEulerFromForward)o.rot=camEulerFromForward(d);
   o.vfxTrackTo={type:'TRACK_TO',trackName:t.name,targetPosition:[...info.pos],axis:'-Z',upAxis:'Y'};
@@ -20547,7 +20959,7 @@ async function solveRefined(){
  function hookVFXFrameSync(){
   if(window.__vfxFrameSyncHook)return;window.__vfxFrameSyncHook=true;
   const base=window.setFrame;if(typeof base!=='function')return;
-  window.setFrame=function(f){const r=base.apply(this,arguments);const m=window.__mt;if(m&&m.bgOn&&m.bgPlane){m.syncSceneBackgroundFrame&&m.syncSceneBackgroundFrame(f);m.updateSceneBackgroundTransform&&m.updateSceneBackgroundTransform();}return r;};
+  window.setFrame=function(f){const r=base.apply(this,arguments);const m=window.__mt;if(m&&m.evaluateFollowTrackConstraints)m.evaluateFollowTrackConstraints(state.frame||f);if(m&&m.bgOn&&m.bgPlane){if(m.syncSceneBackgroundFrame)m.syncSceneBackgroundFrame(state.frame||f);else if(m.updateSceneBackgroundTransform)m.updateSceneBackgroundTransform();}return r;};
  }
  function setupScene(){
   if(!S.solve3d||!S.solve3d.poses||Object.keys(S.solve3d.poses).length<3){toast2('Solve Camera Motion first. Track at least 8 common points over frames with visible camera parallax.');return false;}
@@ -20555,7 +20967,7 @@ async function solveRefined(){
   let cam=camObj();if(!cam&&window.addHelperEntity)cam=addHelperEntity('CAMERA','VFX Camera');if(!cam)throw new Error('Could not create a scene camera.');
   state.activeCamId=cam.id;
   const floor=ensureVFXSceneObject('VFX Floor','PLANE','VFX Floor');if(!floor)throw new Error('Could not create the VFX floor reference.');
-  floor.pos=[0,0,0];floor.rot=[0,0,0];floor.scl=[30,30,1];floor.colorHex='#777777';floor.colorRgb=typeof hexToRgb==='function'?hexToRgb('#777777'):[.47,.47,.47];floor.roughness=.88;floor.metallic=0;floor.visible=true;floor.renderVisible=true;floor.vfxFloor=true;floor.vfxSceneProp=true;
+  floor.pos=[0,0,0];floor.rot=[0,0,0];floor.scl=[30,30,1];floor.colorHex='#777777';floor.colorRgb=typeof hexToRgb==='function'?hexToRgb('#777777'):[.47,.47,.47];floor.roughness=.88;floor.metallic=0;floor.visible=true;floor.renderVisible=true;floor.vfxFloor=true;floor.vfxSceneProp=true;floor.vfxShadowCatcher=true;floor.vfxShadowOpacity=0.72;
   const test=ensureVFXSceneObject('Tracking Test Cube','CUBE','Tracking Test Cube');if(!test)throw new Error('Could not create the tracking test cube.');
   test.pos=[0,0,.55];test.rot=[0,0,0];test.scl=[.55,.55,.55];test.colorHex='#e58b36';test.colorRgb=typeof hexToRgb==='function'?hexToRgb('#e58b36'):[.9,.45,.15];test.roughness=.42;test.metallic=.05;test.visible=true;test.renderVisible=true;test.vfxTestObject=true;test.vfxSceneProp=true;
   let light=state.objects.find(o=>o.entityType==='LIGHT'&&o.vfxSceneLight);if(!light&&window.addHelperEntity){light=addHelperEntity('LIGHT','VFX Key Light','AREA');light.vfxSceneLight=true;light.vfxSceneProp=true;light.pos=[-3,-4,6];light.rot=[25,0,-20];light.areaSize=5;light.lightEnergy=1200;}
@@ -20564,7 +20976,7 @@ async function solveRefined(){
   if(S.sceneFramesSet){state.scene.frameStart=S.start;state.scene.frameEnd=S.end;state.scene.fps=S.fps;}
   S.bgOn=true;ensureVFXBackgroundPlane();hookVFXFrameSync();
   // Browser build uses a textured camera-space plate as its live background and composites the render over it.
-  window.__vfxCompositor={enabled:true,clip:S.clip.name,mode:'CAMERA_SPACE_FOOTAGE_PLATE',nodes:[{id:'movie',type:'MOVIE_CLIP',label:'Movie Clip'},{id:'render',type:'RENDER_LAYERS',label:'3D Scene Render'},{id:'over',type:'ALPHA_OVER',label:'Footage + CG Composite'},{id:'composite',type:'COMPOSITE',label:'Composite Output'}],links:[['movie','over:background'],['render','over:foreground'],['over','composite']],nativeNodes:false,note:'Browser implementation: a textured camera-space footage plate is rendered behind the 3D scene. This is a compositing approximation, not a native editable Blender Render Layers/Alpha Over node tree or shadow-catcher render layer.'};state.scene.vfxCompositor=window.__vfxCompositor;
+  window.__vfxCompositor={enabled:true,clip:S.clip.name,mode:'FOOTAGE_PLUS_PROJECTIVE_SHADOW_CATCHER',nodes:[{id:'movie',type:'MOVIE_CLIP',label:'Movie Clip'},{id:'camera',type:'CAMERA_BACKGROUND',label:'Solved Camera Background'},{id:'render',type:'RENDER_LAYERS',label:'CG Render'},{id:'shadow',type:'VFX_SHADOW_CATCHER',label:'Floor Shadow Catcher'},{id:'over',type:'ALPHA_OVER',label:'Footage + CG Composite'},{id:'composite',type:'COMPOSITE',label:'Composite Output'}],links:[['movie','camera'],['movie','shadow:footage'],['render','over:foreground'],['shadow','over:background'],['over','composite']],nativeNodes:false,shadowPass:'PROJECTIVE_EEVEE_APPROXIMATION',note:'Browser compositor: the solved camera background displays the clip, while the floor samples the same footage in screen space and darkens it with scene shadow-map visibility. It is an operational shadow-catcher approximation, not Blender native Render Layers, Cycles Shadow Catcher pass, or an editable native node tree.'};state.scene.vfxCompositor=window.__vfxCompositor;state.scene.vfxTrackingSetup.compositorMode='FOOTAGE_PLUS_PROJECTIVE_SHADOW_CATCHER';
   addVFXBundles();state.viewCam=true;state.showGrid=false;state.shadingMode='MATERIAL';state.needsRender=true;
   if(window.toggleCameraView)try{toggleCameraView(true);}catch(e){}
   if(window.setFrame)setFrame(S.frame);syncVFXBackgroundTransform();updateVFXBackgroundTexture(frameSource(S.frame));
@@ -22192,9 +22604,10 @@ function setup(){
  sync();
 }
 // ---- save/load project settings
+window.__restoreSceneSettings25 = data => { if(data && typeof data==='object'){ state.scene=Object.assign(clone(DEF),data); sync(); } };
 const saveOld=window.saveSceneJSON;
-window.saveSceneJSON=function(){const js=JSON.stringify;JSON.stringify=function(o){if(o&&o.version===1&&Array.isArray(o.objects)&&!o.scene25)o.scene25=clone(S());return js.apply(this,arguments)};try{return saveOld.apply(this,arguments)}finally{JSON.stringify=js}};
-const jp=JSON.parse;JSON.parse=function(){const r=jp.apply(this,arguments);if(r&&r.version===1&&Array.isArray(r.objects)&&r.scene25)setTimeout(()=>{state.scene=Object.assign(clone(DEF),r.scene25);sync()},0);return r};
+window.saveSceneJSON=function(){const js=JSON.stringify;JSON.stringify=function(o){if(o&&o.version===1&&Array.isArray(o.objects)){if(!o.scene25)o.scene25=clone(S());if(!o.vfxTracking25&&window.__mt)o.vfxTracking25=snapshotVFXTrackingState(window.__mt);}return js.apply(this,arguments)};try{return saveOld.apply(this,arguments)}finally{JSON.stringify=js}};
+const jp=JSON.parse;JSON.parse=function(){const r=jp.apply(this,arguments);if(r&&r.version===1&&Array.isArray(r.objects)&&r.scene25)setTimeout(()=>window.__restoreSceneSettings25(r.scene25),0);return r};
 // ---- output behavior
 const _toggle=window.togglePlayback;window.togglePlayback=function(){if(!state.isPlaying&&(state.frame<S().frameStart||state.frame>S().frameEnd))setFrame(S().frameStart);return _toggle.apply(this,arguments)};
 const blocked=name=>{const old=window[name];window[name]=function(){if(S().useForRendering===false){showToast('The active view layer is disabled for rendering');return}return old.apply(this,arguments)}};blocked('renderSnapshot');blocked('openAnimRender');
@@ -23060,7 +23473,12 @@ function loop(){requestAnimationFrame(loop);
    if(VFX_OV.names){const q=P(pos);if(q){c.fillStyle=col;c.fillText(name,q.sx+6,q.sy-6);}}});
  }
 }
-loop();})();
+function installBundlePicker(){
+ // Installed earlier in capture order, before camera and object selection handlers.
+ window.__vfxBundlePickerInstalled=!!window.__vfxEarlyBundlePicker;
+}
+ installBundlePicker();
+ loop();})();
 </script>
 </body>
 </html>
