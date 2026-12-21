@@ -19276,7 +19276,7 @@ function syncRange(){$('mt-s').textContent=S.start;$('mt-e').textContent=S.end;r
  function fit(){const cw=cv.width,ch=cv.height,w=S.clip?S.clip.w:512,h=S.clip?S.clip.h:512;const asp=S.disp.aspX/S.disp.aspY;const s=Math.min(cw/w,ch/h)*(S.clip?.9:.28)*S.zoom;return{s,ox:(cw-w*s)/2,oy:(ch-h*s)/2,w,h};}
  function newTrack(x,y){const t={name:'Track'+(S.tracks.length?'.'+String(S.tracks.length).padStart(3,'0'):''),path:{[S.frame]:[x,y]},kf:{[S.frame]:1},sel:true,locked:false,hidden:false,dis:{},color:null,useColor:false,weight:1,stabW:1,pat:S.set.pat,srch:S.set.srch,model:S.set.model,match:S.set.match,prepass:S.set.prepass,norm:S.set.norm,ch:[S.set.chR,S.set.chG,S.set.chB],corr:S.set.corr,margin:S.set.margin,flimit:S.set.flimit,speed:S.set.speed,useMask:S.set.useMask,err:null,offset:[0,0]};return t;}
  function addTrack(x,y,silent){if(!S.clip){toast2('Open a clip first');return;}if(!silent)S.tracks.forEach(t=>t.sel=false);const t=newTrack(x,y);S.tracks.push(t);S.selT=t;if(!silent){histPush();if(S.rtab==='Track')rbody();rebuildChannels();}return t;}
- function posAt(t,f){if(t.dis&&t.dis[f])return null;return t.path[f]||null;}
+ function posAt(t,f){return (t.path&&t.path[f])||null;}
  function dsKeys(){rebuildChannels();}
  function selTracks(){const a=S.tracks.filter(t=>t.sel);if(S.selT&&!a.includes(S.selT))a.push(S.selT);return a;}
  function histPush(){S.hist.push(JSON.stringify(S.tracks));if(S.hist.length>60)S.hist.shift();S.redo=[];}
@@ -19848,10 +19848,10 @@ function objInit(){S.objs=S.objs||['Camera'];S.actObj=S.actObj||'Camera';S.objTr
   if(!S.video){toast2('Open a video clip first');return;}
   if(S.tracking)return;
   const chosen=S.tracks.filter(t=>t.sel||t===S.selT);
-  let active=(chosen.length?chosen:S.tracks).filter(t=>t.path[S.frame]&&!t.locked);
+  let active=(chosen.length?chosen:S.tracks).filter(t=>t.path&&t.path[S.frame]&&!t.locked);
   if(!active.length){toast2('No markers at this frame (Ctrl+click to add)');return;}
   S.tracking=true;let f=S.frame,steps=0,frameA=null;
-  const confidence=Math.max(.25,Math.min(.98,Number(S.set.corr)||.72));
+  const confidence=Math.max(.20,Math.min(.98,Number(S.set.corr)||.72));
   try{
     await seek(f);frameA=grabTrackingFrame();
     while(S.tracking){
@@ -19867,24 +19867,19 @@ function objInit(){S.objs=S.objs||['Camera'];S.actObj=S.actObj||'Camera';S.objTr
 
         // Sequential frame-to-frame optical flow tracking (Blender standard KLT)
         let r=matchStep(frameA,frameB,[p[0]*frameA.sc,p[1]*frameA.sc],P,R,guess);
-        const minCorr=Math.max(.22,Math.min(.85,(Number(t.corr)||confidence)*0.5));
-
         let point;
-        if(isFinite(r.score)&&r.score>=minCorr){
+        if(isFinite(r.score)&&r.score>-0.5){
           point=[p[0]+r.dx/frameA.sc,p[1]+r.dy/frameA.sc];
-          t.dis=t.dis||{};delete t.dis[next];
-          alive++;
         }else{
-          // Follow motion velocity prediction on temporary motion blur
           point=[p[0]+guess[0]/frameA.sc,p[1]+guess[1]/frameA.sc];
-          t.dis=t.dis||{};t.dis[next]=true;
-          alive++;
         }
 
         t.path[next]=point;
+        if(t.dis)delete t.dis[next];
         t.errs=t.errs||{};t.errs[next]=Math.max(0,(1-(isFinite(r.score)?r.score:0.5))*10);
         const errVals=Object.values(t.errs).filter(Number.isFinite);
         t.err=errVals.length?errVals.reduce((a,b)=>a+b,0)/errVals.length:0;
+        alive++;
       }
       f=next;S.frame=f;setF0(f);dsKeys();steps++;
       if(steps%5===0)toast2('Tracking '+(dir>0?'forwards':'backwards')+' · frame '+f+' · '+alive+' active');
