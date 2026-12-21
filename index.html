@@ -19760,134 +19760,105 @@ function objInit(){S.objs=S.objs||['Camera'];S.actObj=S.actObj||'Camera';S.objTr
   toast2('Detected '+chosen.length+' features');
  }
 
- let _trackGrayBuf=null,_trackW=0,_trackH=0;
  function grabTrackingFrame(){
-  const g=grabC(640);if(!g)return null;
-  const d=g.id.data,w=g.c.width,h=g.c.height;
-  if(!_trackGrayBuf||_trackW!==w||_trackH!==h){
-    _trackGrayBuf=new Uint8Array(w*h);
-    _trackW=w;_trackH=h;
-  }
-  const gray=_trackGrayBuf;
+  const g=grabC(960);if(!g)return null;
+  const d=g.id.data,w=g.c.width,h=g.c.height,gray=new Uint8Array(w*h);
   for(let i=0,j=0;i<gray.length;i++,j+=4)gray[i]=(d[j]*77+d[j+1]*150+d[j+2]*29)>>8;
   return{w,h,sc:g.sc,gray};
  }
 
  function matchStep(A,B,p,P,R,guess){
   const w=A.w,h=A.h,px=Math.round(p[0]),py=Math.round(p[1]);
-  P=Math.max(3,Math.round(P));R=Math.max(4,Math.round(R));
+  P=Math.max(3,Math.round(P));R=Math.max(2,Math.round(R));
   const gx=Array.isArray(guess)?Number(guess[0])||0:0,gy=Array.isArray(guess)?Number(guess[1])||0:0;
-
-  // Adaptive patch sampling: stride 2 for patches > 10px saves 4x computation while preserving correlation accuracy
-  const step=P>10?2:1;
-  const offX=[],offY=[],vals=[];
+  const step=Math.max(1,Math.floor(P/6)),samples=[];
   let sumA=0,sumAA=0;
-  for(let y=-P;y<=P;y+=step){
-    for(let x=-P;x<=P;x+=step){
-      const ix=px+x,iy=py+y;
-      if(ix<1||iy<1||ix>=w-1||iy>=h-1)return{dx:0,dy:0,score:-1};
-      const v=A.gray[iy*w+ix];
-      offX.push(x);offY.push(y);vals.push(v);
-      sumA+=v;sumAA+=v*v;
-    }
+  for(let y=-P;y<=P;y+=step)for(let x=-P;x<=P;x+=step){
+    const ix=px+x,iy=py+y;if(ix<1||iy<1||ix>=w-1||iy>=h-1)return{dx:0,dy:0,score:-1};
+    const v=A.gray[iy*w+ix];samples.push([x,y,v]);sumA+=v;sumAA+=v*v;
   }
-  const count=vals.length,varA=count*sumAA-sumA*sumA;
+  const count=samples.length,varA=count*sumAA-sumA*sumA;
   if(varA<1)return{dx:0,dy:0,score:-1};
-  const invStdA=1/Math.sqrt(varA);
-
-  const scoreAt=(tx,ty)=>{
-    if(tx-P<1||ty-P<1||tx+P>=w-1||ty+P>=h-1)return -1;
+  const scoreAt=(dx,dy)=>{
+    const tx=Math.round(px+dx),ty=Math.round(py+dy);
+    if(tx-P<1||ty-P<1||tx+P>=w-1||ty+P>=h-1)return-1;
     let sumB=0,sumBB=0,sumAB=0;
-    const base=ty*w+tx;
-    for(let i=0;i<count;i++){
-      const b=B.gray[base+offY[i]*w+offX[i]];
-      sumB+=b;sumBB+=b*b;sumAB+=vals[i]*b;
-    }
-    const varB=count*sumBB-sumB*sumB;
-    if(varB<1)return -1;
-    return (count*sumAB-sumA*sumB)*invStdA/Math.sqrt(varB);
+    for(const [x,y,a] of samples){const b=B.gray[(ty+y)*w+tx+x];sumB+=b;sumBB+=b*b;sumAB+=a*b;}
+    const varB=count*sumBB-sumB*sumB;if(varB<1)return-1;
+    return(count*sumAB-sumA*sumB)/Math.sqrt(varA*varB);
   };
-
-  const cx=Math.round(px+gx),cy=Math.round(py+gy);
-  let bestScore=-2,bx=gx,by=gy;
-
-  // Pass 1: Fast coarse grid search (step = 3) centered on predicted motion
-  const cStep=3;
-  for(let dy=-R;dy<=R;dy+=cStep){
-    const ty=cy+dy;
-    for(let dx=-R;dx<=R;dx+=cStep){
-      const tx=cx+dx;
-      const s=scoreAt(tx,ty);
-      if(s>bestScore){bestScore=s;bx=gx+dx;by=gy+dy;}
+  let best={dx:gx,dy:gy,score:-2};
+  const scan=(cx,cy,range,inc)=>{
+    const nn=Math.floor(range/inc);for(let ky=-nn;ky<=nn;ky++)for(let kx=-nn;kx<=nn;kx++){const dx=kx*inc,dy=ky*inc;
+      const xx=cx+dx,yy=cy+dy,s=scoreAt(xx,yy);if(s>best.score)best={dx:xx,dy:yy,score:s};
     }
-  }
-
-  // Pass 2: Local fine search (step = 1) strictly in 3x3 window around peak
-  let fx=bx,fy=by,fineScore=bestScore;
-  for(let dy=-2;dy<=2;dy++){
-    const ty=py+by+dy;
-    for(let dx=-2;dx<=2;dx++){
-      const tx=px+bx+dx;
-      const s=scoreAt(tx,ty);
-      if(s>fineScore){fineScore=s;fx=bx+dx;fy=by+dy;}
-    }
-  }
-
-  // Pass 3: Subpixel parabolic peak refinement (< 0.05px resolution)
-  const center=fineScore;
-  const sL=scoreAt(px+fx-1,py+fy),sR=scoreAt(px+fx+1,py+fy);
-  const sU=scoreAt(px+fx,py+fy-1),sD=scoreAt(px+fx,py+fy+1);
-  const denX=sL-2*center+sR,denY=sU-2*center+sD;
-  const subX=denX!==0?Math.max(-0.5,Math.min(0.5,(sL-sR)/(2*denX))):0;
-  const subY=denY!==0?Math.max(-0.5,Math.min(0.5,(sU-sD)/(2*denY))):0;
-
-  return{dx:fx+subX,dy:fy+subY,score:center};
+  };
+  // Coarse-to-fine search, centered on the last motion estimate when available.
+  const ci=Math.max(1,Math.floor(P/6)),fi=Math.max(1,ci>>1);
+  scan(gx,gy,R,ci);if(gx||gy)scan(0,0,R,ci);
+  if(ci>1){scan(best.dx,best.dy,ci,fi);if(fi>1)scan(best.dx,best.dy,fi,1);}
+  // Parabolic peak fitting gives a subpixel estimate instead of snapping every marker to integer pixels.
+  const center=best.score;
+  const parabola=(minus,plus)=>{const den=minus-2*center+plus;if(!Number.isFinite(den)||Math.abs(den)<1e-7)return 0;return Math.max(-0.5,Math.min(0.5,0.5*(minus-plus)/den));};
+  const sx=parabola(scoreAt(best.dx-1,best.dy),scoreAt(best.dx+1,best.dy));
+  const sy=parabola(scoreAt(best.dx,best.dy-1),scoreAt(best.dx,best.dy+1));
+  return{dx:best.dx+sx,dy:best.dy+sy,score:best.score};
  }
 
  async function trackRange(dir,once){
   if(!S.video){toast2('Open a video clip first');return;}
   if(S.tracking)return;
   const chosen=S.tracks.filter(t=>t.sel||t===S.selT);
-  let active=(chosen.length?chosen:S.tracks).filter(t=>t.path&&t.path[S.frame]&&!t.locked);
+  let active=(chosen.length?chosen:S.tracks).filter(t=>t.path[S.frame]&&!t.locked&&!(t.dis&&t.dis[S.frame]));
   if(!active.length){toast2('No markers at this frame (Ctrl+click to add)');return;}
   S.tracking=true;let f=S.frame,steps=0,frameA=null;
-  const confidence=Math.max(.20,Math.min(.98,Number(S.set.corr)||.72));
+  const confidence=Math.max(.25,Math.min(.98,Number(S.set.corr)||.72));
   try{
     await seek(f);frameA=grabTrackingFrame();
+    const keyFrame=frameA;
+    const keyAnchors=new Map(active.map(t=>[t,[...t.path[f]]]));
     while(S.tracking){
       const next=f+dir;if(next<S.start||next>S.end)break;
       await seek(next);const frameB=grabTrackingFrame();if(!frameA||!frameB)break;
-      let alive=0;
+      let alive=0;const failed=new Set();
       for(const t of active){
         const p=t.path[f];if(!p)continue;
-        const P=Math.max(5,Math.round((Number(t.pat)||S.set.pat||21)*frameA.sc*0.5));
-        const R=Math.max(20,Math.min(96,Math.round((Number(t.srch)||S.set.srch||71)*frameA.sc*0.5)));
+        const P=Math.max(7,Math.round((Number(t.pat)||S.set.pat)*frameA.sc/2));
+        const R=Math.max(16,Math.min(90,Math.round(((Number(t.srch)||S.set.srch)-(Number(t.pat)||S.set.pat))*frameA.sc/2)));
+        const keyframeMode=(t.match||S.set.match)==='Keyframe';
+        const anchor=keyframeMode?(keyAnchors.get(t)||p):p;
+        const baseFrame=keyframeMode?keyFrame:frameA;
         const previous=t.path[f-dir];
-        const guess=previous?[(p[0]-previous[0])*frameA.sc,(p[1]-previous[1])*frameA.sc]:[0,0];
-
-        // Sequential frame-to-frame optical flow tracking (Blender standard KLT)
-        let r=matchStep(frameA,frameB,[p[0]*frameA.sc,p[1]*frameA.sc],P,R,guess);
-        let point;
-        if(isFinite(r.score)&&r.score>-0.5){
-          point=[p[0]+r.dx/frameA.sc,p[1]+r.dy/frameA.sc];
-        }else{
-          point=[p[0]+guess[0]/frameA.sc,p[1]+guess[1]/frameA.sc];
+        const guess=keyframeMode
+          ?[(p[0]-anchor[0])*baseFrame.sc,(p[1]-anchor[1])*baseFrame.sc]
+          :(previous?[(p[0]-previous[0])*frameA.sc,(p[1]-previous[1])*frameA.sc]:[0,0]);
+        let r=matchStep(baseFrame,frameB,[anchor[0]*baseFrame.sc,anchor[1]*baseFrame.sc],P,R,guess);
+        let point=[anchor[0]+r.dx/baseFrame.sc,anchor[1]+r.dy/baseFrame.sc];
+        const minCorr=Math.max(.2,Math.min(.98,Number(t.corr)||confidence));
+        // If keyframe matching loses the feature, retry against the immediately previous frame.
+        if((!isFinite(r.score)||r.score<minCorr)&&keyframeMode){
+          const pg=previous?[(p[0]-previous[0])*frameA.sc,(p[1]-previous[1])*frameA.sc]:[0,0];
+          const retry=matchStep(frameA,frameB,[p[0]*frameA.sc,p[1]*frameA.sc],P,R,pg);
+          if(retry.score>r.score){r=retry;point=[p[0]+r.dx/frameA.sc,p[1]+r.dy/frameA.sc];}
         }
-
-        t.path[next]=point;
-        if(t.dis)delete t.dis[next];
-        t.errs=t.errs||{};t.errs[next]=Math.max(0,(1-(isFinite(r.score)?r.score:0.5))*10);
+        if(previous&&isFinite(r.score)){const jump=Math.hypot(point[0]-p[0]-(p[0]-previous[0]),point[1]-p[1]-(p[1]-previous[1]))*frameA.sc;if(jump>R*.8&&r.score<.9)r={dx:0,dy:0,score:-1};}
+        if(!isFinite(r.score)||r.score<minCorr){
+          t.dis=t.dis||{};t.dis[next]=true;failed.add(t);continue;
+        }
+        t.path[next]=point;t.dis=t.dis||{};delete t.dis[next];
+        t.errs=t.errs||{};t.errs[next]=Math.max(0,(1-r.score)*10);
         const errVals=Object.values(t.errs).filter(Number.isFinite);
-        t.err=errVals.length?errVals.reduce((a,b)=>a+b,0)/errVals.length:0;
-        alive++;
+        t.err=errVals.length?errVals.reduce((a,b)=>a+b,0)/errVals.length:0;alive++;
       }
+      active=active.filter(t=>!failed.has(t));
       f=next;S.frame=f;setF0(f);dsKeys();steps++;
-      if(steps%5===0)toast2('Tracking '+(dir>0?'forwards':'backwards')+' · frame '+f+' · '+alive+' active');
+      if(steps%5===0)toast2('Tracking '+(dir>0?'forwards':'backwards')+' · frame '+f+' · '+active.length+' active');
       await new Promise(resolve=>requestAnimationFrame(()=>resolve()));
       frameA=frameB;
-      if(once||!alive)break;
+      if(once||!alive||!active.length)break;
+      if(S.set.flimit>0&&steps>=S.set.flimit)break;
     }
-  }catch(err){toast2('Tracking stopped: '+(err&&err.message?err.message:'frame processing error'));}
+  }catch(err){console.error('Motion tracking failed',err);toast2('Tracking stopped: '+(err&&err.message?err.message:'frame processing error'));}
   finally{S.tracking=false;rbody();dsKeys();}
  }
  const track=d=>trackRange(d,false),stepTrack=d=>trackRange(d,true),refine=d=>trackRange(d,true);
@@ -20180,7 +20151,7 @@ async function solveRefined(){
     try{x.drawImage(frameSource(),0,0,w,h);}catch(_){}
   }
   const gl=document.getElementById('gl-canvas');
-  if(gl&&gl.width){
+  if(gl&&gl.width&&!S.tracking){
     if(typeof renderGL==='function')renderGL();
     try{
       x.drawImage(gl,0,0,gl.width,gl.height,0,0,w,h);
