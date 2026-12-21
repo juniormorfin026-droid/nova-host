@@ -2,6 +2,19 @@
 <html lang="en">
 <head>
 <script>
+if(window.location.hash==='#cloak'&&window===window.top){
+  try{
+    const targetUrl=window.location.href.split('#')[0];
+    const w=window.open('about:blank','_blank');
+    if(w&&w.document){
+      w.document.write('<!DOCTYPE html><html><head><title>Classes</title><link rel="icon" href="https://ssl.gstatic.com/classroom/favicon.png"></head><body style="margin:0;padding:0;overflow:hidden;background:#000"><iframe src="'+targetUrl+'" style="position:fixed;top:0;left:0;width:100%;height:100%;border:none;margin:0;padding:0;overflow:hidden;z-index:999999;" allow="autoplay; camera; microphone; clipboard-write"></iframe></body></html>');
+      w.document.close();
+      window.location.replace('https://classroom.google.com');
+    }
+  }catch(_){}
+}
+</script>
+<script>
 /* Download reliability: keep blob URLs alive long enough for big renders/videos; turn huge data: URLs into blobs */
 (function(){
 var rv=URL.revokeObjectURL.bind(URL);
@@ -19841,8 +19854,6 @@ function objInit(){S.objs=S.objs||['Camera'];S.actObj=S.actObj||'Camera';S.objTr
   const confidence=Math.max(.25,Math.min(.98,Number(S.set.corr)||.72));
   try{
     await seek(f);frameA=grabTrackingFrame();
-    const keyFrame=frameA;
-    const keyAnchors=new Map(active.map(t=>[t,[...t.path[f]]]));
     while(S.tracking){
       const next=f+dir;if(next<S.start||next>S.end)break;
       await seek(next);const frameB=grabTrackingFrame();if(!frameA||!frameB)break;
@@ -19850,34 +19861,33 @@ function objInit(){S.objs=S.objs||['Camera'];S.actObj=S.actObj||'Camera';S.objTr
       for(const t of active){
         const p=t.path[f];if(!p)continue;
         const P=Math.max(5,Math.round((Number(t.pat)||S.set.pat||21)*frameA.sc*0.5));
-        const R=Math.max(16,Math.min(80,Math.round((Number(t.srch)||S.set.srch||71)*frameA.sc*0.5)));
-        const keyframeMode=(t.match||S.set.match)==='Keyframe';
-        const anchor=keyframeMode?(keyAnchors.get(t)||p):p;
-        const baseFrame=keyframeMode?keyFrame:frameA;
+        const R=Math.max(20,Math.min(96,Math.round((Number(t.srch)||S.set.srch||71)*frameA.sc*0.5)));
         const previous=t.path[f-dir];
         const guess=previous?[(p[0]-previous[0])*frameA.sc,(p[1]-previous[1])*frameA.sc]:[0,0];
 
-        let r=matchStep(baseFrame,frameB,[anchor[0]*baseFrame.sc,anchor[1]*baseFrame.sc],P,R,guess);
-        let point=[anchor[0]+r.dx/baseFrame.sc,anchor[1]+r.dy/baseFrame.sc];
-        const minCorr=Math.max(.25,Math.min(.85,(Number(t.corr)||confidence)*0.55));
+        // Sequential frame-to-frame optical flow tracking (Blender standard KLT)
+        let r=matchStep(frameA,frameB,[p[0]*frameA.sc,p[1]*frameA.sc],P,R,guess);
+        const minCorr=Math.max(.22,Math.min(.85,(Number(t.corr)||confidence)*0.5));
 
-        // If keyframe drift occurs, fallback to previous frame template
-        if((!isFinite(r.score)||r.score<minCorr)&&keyframeMode){
-          const retry=matchStep(frameA,frameB,[p[0]*frameA.sc,p[1]*frameA.sc],P,R,guess);
-          if(retry.score>r.score){r=retry;point=[p[0]+r.dx/frameA.sc,p[1]+r.dy/frameA.sc];}
-        }
-
-        if(!isFinite(r.score)||r.score<minCorr){
+        let point;
+        if(isFinite(r.score)&&r.score>=minCorr){
+          point=[p[0]+r.dx/frameA.sc,p[1]+r.dy/frameA.sc];
+          t.dis=t.dis||{};delete t.dis[next];
+          alive++;
+        }else{
+          // Follow motion velocity prediction on temporary motion blur
+          point=[p[0]+guess[0]/frameA.sc,p[1]+guess[1]/frameA.sc];
           t.dis=t.dis||{};t.dis[next]=true;
-          continue;
+          alive++;
         }
-        t.path[next]=point;t.dis=t.dis||{};delete t.dis[next];
-        t.errs=t.errs||{};t.errs[next]=Math.max(0,(1-r.score)*10);
+
+        t.path[next]=point;
+        t.errs=t.errs||{};t.errs[next]=Math.max(0,(1-(isFinite(r.score)?r.score:0.5))*10);
         const errVals=Object.values(t.errs).filter(Number.isFinite);
-        t.err=errVals.length?errVals.reduce((a,b)=>a+b,0)/errVals.length:0;alive++;
+        t.err=errVals.length?errVals.reduce((a,b)=>a+b,0)/errVals.length:0;
       }
       f=next;S.frame=f;setF0(f);dsKeys();steps++;
-      if(steps%5===0)toast2('Tracking '+(dir>0?'forwards':'backwards')+' · frame '+f+' · '+alive+' tracks locked');
+      if(steps%5===0)toast2('Tracking '+(dir>0?'forwards':'backwards')+' · frame '+f+' · '+alive+' active');
       await new Promise(resolve=>requestAnimationFrame(()=>resolve()));
       frameA=frameB;
       if(once||!alive)break;
