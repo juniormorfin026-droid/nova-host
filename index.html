@@ -1808,7 +1808,7 @@ window.__rwLock=false;
   <div id="menu-file" class="dropdown-menu">
     <div class="dropdown-item" onclick="createNewJob()">New Job (Reset to Object Mode) <span class="shortcut-hint">Ctrl+N</span></div>
     <div class="dropdown-item" onclick="window.STUDIO_API&&window.STUDIO_API.saveQuiet()">Save Project</div>
-    <div class="dropdown-item" onclick="window.STUDIO_API&&window.STUDIO_API.loadSavedProject()">Load Project</div>
+    <div class="dropdown-item" onclick="window.STUDIO_API&&window.STUDIO_API.openFile()">Open Recent</div>
     <div class="dropdown-sep"></div>
     <div class="dropdown-item" onclick="triggerObjImport()">Import Wavefront (.obj)</div>
     <div class="dropdown-item" onclick="triggerTextureImport()">Import Image Texture (.png/.jpg)</div>
@@ -17688,8 +17688,8 @@ function autoRestore(){RESTORED=true;}
 setTimeout(()=>{RESTORED=true;},4000);
 function saveQuiet(){if(STUDIO.name==='Untitled.blend'){const n=prompt('Name this project','MyScene.blend');if(!n)return false;const clean=n.trim();if(!clean)return false;STUDIO.name=/\.blend$/i.test(clean)?clean:clean+'.blend';}const d=serialize(false);if(!d){showToast('Nothing to save');return false;}addRecent(STUDIO.name,d);showToast('Saved "'+STUDIO.name+'" to this website in this browser');return true;}
 function loadSavedProject(){const r=recents();if(r.length){closeSplash();openBMenuAt(Math.max(12,window.innerWidth/2-130),Math.max(12,window.innerHeight/2-40),recentMenu());}else showToast('No saved projects yet. Use Save to create one.');}
-window.STUDIO_API={openRecent,recents,saveQuiet,loadSavedProject,LSdel,LS,closeSplash};
-function recoverLast(){showToast('Automatic session recovery is disabled. Use Load Project to open a saved project.');}
+window.STUDIO_API={openFile,openRecent,recents,saveQuiet,loadSavedProject,LSdel,LS,closeSplash};
+function recoverLast(){showToast('Automatic session recovery is disabled. Use File > Open Recent to open a saved project.');}
 /* ---------- splash ---------- */
 const ICON={
  file:'<svg viewBox="0 0 16 16"><path d="M3 1.5h6.5L13 5v9.5H3z"/><path d="M9.5 1.5V5H13"/></svg>',
@@ -17965,7 +17965,7 @@ let openPop=null,popOff=null;
 function closeBMenu(){if(openPop){openPop.remove();openPop=null;}if(popOff){document.removeEventListener('mousedown',popOff,true);popOff=null;}}
 function mkMenu(items){const m=h('div',{class:'bm-pop'});items.forEach(it=>{if(!it){m.append(h('div',{class:'bm-sep'}));return;}
   const e=h('div',{class:'bm-it'+(it.s?' sub':'')+(it.dis?' dis':'')},h('span',{text:(it.chk===true?'\u2611 ':it.chk===false?'\u2610 ':'')+it.l}),it.k?h('span',{class:'k',text:it.k}):null);
-  if(it.s)e.append(mkMenu(it.s));else e.addEventListener('click',ev=>{ev.stopPropagation();closeBMenu();try{it.f&&it.f();}catch(err){console.error(err);}});m.append(e);});return m;}
+  if(it.s){e.append(mkMenu(it.s));if(it.f)e.addEventListener('click',ev=>{if(ev.target.closest('.bm-pop')!==m)return;ev.stopPropagation();closeBMenu();try{it.f();}catch(err){console.error(err);}});}else e.addEventListener('click',ev=>{ev.stopPropagation();closeBMenu();try{it.f&&it.f();}catch(err){console.error(err);}});m.append(e);});return m;}
 function openBMenuAt(x,y,items){closeBMenu();const m=mkMenu(items);document.body.append(m);openPop=m;m.style.left=Math.min(x,innerWidth-m.offsetWidth-6)+'px';m.style.top=Math.min(y,innerHeight-m.offsetHeight-6)+'px';
   popOff=ev=>{if(openPop&&!openPop.contains(ev.target))closeBMenu();};setTimeout(()=>document.addEventListener('mousedown',popOff,true),0);}
 function openBMenu(anchor,items){const r=anchor.getBoundingClientRect();openBMenuAt(r.left,r.bottom+2,items);}
@@ -17974,8 +17974,8 @@ function recentMenu(){const r=recents();return r.length?r.map(x=>({l:x.name,k:ag
 const url=u=>()=>window.open(u,'_blank');
 function renameActive(){const o=getSelectedObject();if(!o){showToast('No active item');return;}const n=prompt('Rename',o.name);if(n)renameSelectedObject(n);}
 const MENUS={
- 'menu-file':()=>[{l:'New',k:'Ctrl N',s:Object.keys(FIRST).map(n=>({l:n+(LOCKED_TEMPLATES.has(n)?(n==='VFX'?'  [BETA]':'  [WORK IN PROGRESS]'):''),dis:LOCKED_TEMPLATES.has(n),f:LOCKED_TEMPLATES.has(n)?null:()=>newFile(n)}))},{l:'Load Project',k:'Ctrl O',f:()=>{const r=recents();if(r.length)openBMenuAt(Math.max(12,window.innerWidth/2-130),Math.max(12,window.innerHeight/2-40),recentMenu());else showToast('No saved projects yet. Use Save to create one.');}},{l:'Open Recent',k:'Shift Ctrl O',s:recentMenu()},{l:'Revert',f:()=>{const d=LS('studio-file:'+STUDIO.name);if(d)openText(d,STUDIO.name);else showToast('Cannot revert: this file has not been saved');}},
-   {l:'Load Saved Project',s:recentMenu()},null,{l:'Save',k:'Ctrl S',f:()=>saveFile(false)},{l:'Save As\u2026',k:'Shift Ctrl S',f:()=>saveFile(true)},null,
+ 'menu-file':()=>[{l:'New',k:'Ctrl N',s:Object.keys(FIRST).map(n=>({l:n+(LOCKED_TEMPLATES.has(n)?(n==='VFX'?'  [BETA]':'  [WORK IN PROGRESS]'):''),dis:LOCKED_TEMPLATES.has(n),f:LOCKED_TEMPLATES.has(n)?null:()=>newFile(n)}))},{l:'Open Recent',k:'Shift Ctrl O',f:openFile,s:recentMenu()},{l:'Revert',f:()=>{const d=LS('studio-file:'+STUDIO.name);if(d)openText(d,STUDIO.name);else showToast('Cannot revert: this file has not been saved');}},
+   null,{l:'Save',k:'Ctrl S',f:()=>saveFile(false)},{l:'Save As\u2026',k:'Shift Ctrl S',f:()=>saveFile(true)},null,
    {l:'Import',s:[{l:'Wavefront (.obj)',f:triggerObjImport},{l:'glTF 2.0 (.glb)',f:triggerGLBImport},{l:'FBX (.fbx / .zip + textures)',f:()=>window.triggerFBXImport()},{l:'Blender (.blend)',f:()=>window.triggerBlendImport()},{l:'Image as Texture',f:triggerTextureImport}]},{l:'Export',s:[{l:'Wavefront (.obj)',f:exportSceneOBJ},{l:'glTF 2.0 (.glb)',f:exportSceneGLB}]},null,
    {l:'Defaults',s:[{l:'Save Startup File',f:()=>{const d=serialize(false);if(d){LS('studio-startup',{data:d});showToast('Startup file saved');}}},{l:'Load Factory Settings',f:()=>{try{localStorage.removeItem('studio-startup');}catch(e){}newFile('General');}}]},null,
    {l:'Quit',k:'Ctrl Q',f:()=>{if(confirm('Quit Blender 3D Web Studio?\nUnsaved changes will be lost.')){autosave();window.close();setTimeout(()=>showToast('The browser blocked closing the tab. Close it manually.'),300);}}}],
