@@ -12951,7 +12951,7 @@ function renderSnapshot() {
     }
     try {
       state.needsRender = true; renderGLLegacy();
-      const a = document.createElement('a'); a.download = 'blender_render_f' + state.frame + '.png'; a.href = canvas.toDataURL('image/png'); a.click();
+      canvas.toBlob(blob => { if (blob) save(blob, 'blender_render_f' + state.frame + '.png'); else showToast('Could not create the render image'); }, 'image/png');
     } finally {
       restoreVisibility.forEach(([o, visible, renderVisible]) => { o.visible = visible; o.renderVisible = renderVisible; });
       state.needsRender = true;
@@ -23677,6 +23677,155 @@ function installBundlePicker(){
   window.updateBrushRadius=function(v){if(oldRadius)oldRadius(v);const r=document.getElementById('sculpt-cursor-ring');if(r){r.style.width=(S.radius*2)+'px';r.style.height=(S.radius*2)+'px';}};
   if(window.syncSculptHeaderUI)syncSculptHeaderUI();
   window.__sculptWorkflowFixes=true;
+})();
+</script>
+<script>
+/* Render image download guidance: handles iframe/embed restrictions with manual fallbacks. */
+(function(){
+  if (window.__renderDownloadHelpInstalled) return;
+  window.__renderDownloadHelpInstalled = true;
+
+  const slidesUrl = 'https://slides.google.com/create';
+  let lastRender = null;
+  let helpLayer = null;
+  let helpImage = null;
+  let statusLine = null;
+
+  function isEmbedded(){
+    try { return window.self !== window.top || /(?:^|\/)embed(?:\/|\?|$)/i.test(location.pathname + location.search); }
+    catch (_) { return true; }
+  }
+  function safeName(name){
+    return String(name || 'render.png').replace(/^.*[\\/]/,'').replace(/[<>:"|?*\x00-\x1f]/g,'_') || 'render.png';
+  }
+  function makeButton(label, cls){
+    const b = document.createElement('button');
+    b.type = 'button'; b.textContent = label; b.className = 'rhelp-btn' + (cls ? ' ' + cls : '');
+    return b;
+  }
+  function makeLink(label, href, cls){
+    const a = document.createElement('a');
+    a.textContent = label; a.href = href; a.target = '_blank'; a.rel = 'noopener noreferrer';
+    a.className = 'rhelp-btn' + (cls ? ' ' + cls : '');
+    return a;
+  }
+  function createHelp(){
+    if (helpLayer) return;
+    const style = document.createElement('style');
+    style.id = 'render-download-help-style';
+    style.textContent = `
+      #render-download-help{position:fixed;inset:0;z-index:2147483000;background:rgba(0,0,0,.82);display:none;align-items:center;justify-content:center;padding:14px;font-family:Inter,Arial,sans-serif;color:#f4f4f4}
+      #render-download-help.show{display:flex}
+      #render-download-help .rhelp-card{width:min(620px,96vw);max-height:94vh;overflow:auto;background:#171719;border:1px solid #713036;border-radius:14px;box-shadow:0 18px 70px #000c;padding:18px}
+      #render-download-help .rhelp-top{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px}
+      #render-download-help .rhelp-title{font-size:18px;font-weight:800;letter-spacing:.04em}
+      #render-download-help .rhelp-close{background:#28282c;border:1px solid #49494f;color:#eee;border-radius:8px;padding:7px 11px;cursor:pointer}
+      #render-download-help .rhelp-muted{color:#b7b7bd;font-size:13px;line-height:1.5}
+      #render-download-help .rhelp-preview{display:block;max-width:100%;max-height:35vh;margin:12px auto;background:#080808;border:1px solid #45454b;border-radius:8px;object-fit:contain}
+      #render-download-help .rhelp-status{padding:10px 12px;margin:10px 0;border-radius:8px;background:#262126;border:1px solid #4b3438;color:#f2d9dd;font-size:13px;line-height:1.45}
+      #render-download-help .rhelp-actions{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+      #render-download-help .rhelp-btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:40px;padding:9px 13px;border-radius:8px;border:1px solid #5d3439;background:#282326;color:#fff;text-decoration:none;font-size:13px;font-weight:700;cursor:pointer}
+      #render-download-help .rhelp-btn.primary{background:#a52b37;border-color:#d14a57}
+      #render-download-help .rhelp-btn.slides{background:#292929;border-color:#777}
+      #render-download-help .rhelp-steps{margin:10px 0 0;padding-left:19px;color:#dedee2;font-size:13px;line-height:1.55}
+      #render-download-help .rhelp-steps li{margin:5px 0}
+      #render-download-help .rhelp-divider{height:1px;background:#38383d;margin:14px 0}
+      @media(max-width:520px){#render-download-help .rhelp-card{padding:14px}#render-download-help .rhelp-btn{flex:1 1 100%}}
+    `;
+    document.head.appendChild(style);
+
+    helpLayer = document.createElement('div');
+    helpLayer.id = 'render-download-help';
+    helpLayer.setAttribute('role','dialog');
+    helpLayer.setAttribute('aria-modal','true');
+    helpLayer.setAttribute('aria-labelledby','rhelp-title');
+    const card = document.createElement('div'); card.className = 'rhelp-card';
+    const top = document.createElement('div'); top.className = 'rhelp-top';
+    const title = document.createElement('div'); title.className = 'rhelp-title'; title.id = 'rhelp-title'; title.textContent = 'RENDER IMAGE SAVED';
+    const close = makeButton('Close'); close.className = 'rhelp-close'; close.setAttribute('aria-label','Close download help');
+    close.addEventListener('click',()=>helpLayer.classList.remove('show'));
+    top.append(title,close);
+    const intro = document.createElement('div'); intro.className = 'rhelp-muted';
+    intro.textContent = 'Your render is ready. If the download did not start, use one of the options below.';
+    helpImage = document.createElement('img'); helpImage.className = 'rhelp-preview'; helpImage.alt = 'Preview of the saved render image';
+    statusLine = document.createElement('div'); statusLine.className = 'rhelp-status';
+    const actions = document.createElement('div'); actions.className = 'rhelp-actions';
+    const retry = makeButton('Download image again','primary'); retry.addEventListener('click',downloadAgain);
+    const openImage = makeButton('Open image in a new tab'); openImage.addEventListener('click',openImageTab);
+    const slides = makeLink('Open Google Slides in a new tab ↗',slidesUrl,'slides');
+    actions.append(retry,openImage,slides);
+    const divider = document.createElement('div'); divider.className = 'rhelp-divider';
+    const note = document.createElement('div'); note.className = 'rhelp-muted';
+    note.textContent = 'If downloads are blocked by an embedded page, open the image in its own tab and save it from there.';
+    const steps = document.createElement('ol'); steps.className = 'rhelp-steps';
+    const s1 = document.createElement('li'); s1.textContent = 'Computer: right-click the image and choose “Save image as…”';
+    const s2 = document.createElement('li'); s2.textContent = 'Phone or tablet: press and hold the image, then choose “Save Image” or “Download Image”.';
+    const s3 = document.createElement('li'); s3.textContent = 'To add it to Slides, open Google Slides in the other tab, then choose Insert → Image → Upload from computer/device.';
+    steps.append(s1,s2,s3);
+    card.append(top,intro,helpImage,statusLine,actions,divider,note,steps);
+    helpLayer.appendChild(card);
+    helpLayer.addEventListener('click',e=>{if(e.target===helpLayer)helpLayer.classList.remove('show')});
+    document.body.appendChild(helpLayer);
+    document.addEventListener('keydown',e=>{if(e.key==='Escape'&&helpLayer.classList.contains('show'))helpLayer.classList.remove('show')});
+  }
+  function showHelp(){
+    createHelp();
+    if(!lastRender) return;
+    helpImage.src = lastRender.url;
+    const embedded = lastRender.embedded;
+    statusLine.textContent = embedded
+      ? 'Embedded page detected. The browser may block direct file downloads here. Try “Open image in a new tab”, then save the picture from that tab.'
+      : 'A download was requested. If you do not see the file, use “Download image again” or open the image in a new tab.';
+    helpLayer.classList.add('show');
+  }
+  function triggerDownload(){
+    if(!lastRender) return false;
+    const a = document.createElement('a');
+    a.href = lastRender.url; a.download = lastRender.name; a.rel = 'noopener';
+    a.style.display = 'none'; document.body.appendChild(a);
+    a.click(); setTimeout(()=>a.remove(),1500);
+    return true;
+  }
+  function downloadAgain(){
+    if(!triggerDownload()) return;
+    if(statusLine) statusLine.textContent = 'Download requested again. If the embedded page blocks it, open the image in a new tab and save it there.';
+  }
+  function openImageTab(){
+    if(!lastRender) return;
+    const a = document.createElement('a');
+    a.href = lastRender.url; a.target = '_blank'; a.rel = 'noopener noreferrer';
+    a.style.display = 'none'; document.body.appendChild(a); a.click(); setTimeout(()=>a.remove(),1000);
+    if(statusLine) statusLine.textContent = 'The image was opened in a separate tab. Right-click it on a computer, or press and hold it on a phone/tablet to save it.';
+  }
+
+  // Override the shared export function so PNG/JPEG renders always get clear recovery steps.
+  window.save = async function(blob,name){
+    if(!blob){if(typeof window.showToast==='function')window.showToast('Download failed: empty file');return false;}
+    const filename = safeName(name);
+    let url;
+    try { url = URL.createObjectURL(blob); }
+    catch(err){if(typeof window.showToast==='function')window.showToast('Could not prepare the download');return false;}
+    const isImage = /^image\/(?:png|jpeg|jpg|webp|gif)/i.test(blob.type || '') || /\.(?:png|jpe?g|webp|gif)$/i.test(filename);
+    if(isImage){
+      if(lastRender && lastRender.url) { try{URL.revokeObjectURL(lastRender.url);}catch(_){} }
+      lastRender = {blob,name:filename,url,embedded:isEmbedded()};
+    }
+    const a = document.createElement('a'); a.href = url; a.download = filename; a.rel = 'noopener'; a.style.display = 'none';
+    document.body.appendChild(a);
+    try { a.click(); } catch(err) { console.warn('Render download click failed',err); }
+    setTimeout(()=>{try{a.remove()}catch(_){}},1200);
+    if(isImage){
+      showHelp();
+    } else {
+      // Keep non-image outputs downloadable without showing image-specific instructions.
+      setTimeout(()=>{try{URL.revokeObjectURL(url)}catch(_){}},60000);
+    }
+    if(typeof window.showToast==='function')window.showToast(isImage?'Render image ready · download help available':'Saved '+filename);
+    return true;
+  };
+
+  // Keep the image URL alive while the user may be saving it from the preview or new tab.
+  window.addEventListener('beforeunload',()=>{if(lastRender&&lastRender.url){try{URL.revokeObjectURL(lastRender.url)}catch(_){}}});
 })();
 </script>
 </body>
