@@ -23828,5 +23828,340 @@ function installBundlePicker(){
   window.addEventListener('beforeunload',()=>{if(lastRender&&lastRender.url){try{URL.revokeObjectURL(lastRender.url)}catch(_){}}});
 })();
 </script>
+
+<!-- Blender Web Studio MCP Bridge -->
+<script id="bws-mcp-bridge">
+/* Browser-side allow-listed command bridge for Blender Web Studio. */
+(() => {
+  'use strict';
+
+  const CONFIG_KEY = 'bws_mcp_pair_config_v1';
+  let socket = null;
+  let manuallyClosed = false;
+  let connected = false;
+
+  const clamp01 = (n) => Math.max(0, Math.min(1, Number(n)));
+  const getObject = (id) => state.objects.find((o) => o.id === Number(id)) || null;
+  const refreshStudio = () => {
+    if (typeof updateUI === 'function') updateUI();
+    state.needsRender = true;
+  };
+  const toast = (message) => {
+    if (typeof showToast === 'function') showToast(message);
+  };
+  const ensureUndo = () => {
+    if (typeof pushUndoSnapshot === 'function') pushUndoSnapshot();
+  };
+
+  function publicObject(o) {
+    return {
+      id: o.id,
+      name: o.name,
+      type: o.entityType,
+      location: Array.from(o.pos || []),
+      rotation_radians: Array.from(o.rot || []),
+      scale: Array.from(o.scl || []),
+      visible: o.visible !== false,
+      selectable: o.selectable !== false,
+      color: o.colorHex || null,
+      metallic: Number(o.metallic || 0),
+      roughness: Number(o.roughness ?? 0.5),
+      emission: Number(o.emission || 0),
+      triangles: Number(o.triCount || 0)
+    };
+  }
+
+  window.__BWS_MCP_API = {
+    async execute(action, args = {}) {
+      if (typeof state === 'undefined' || !Array.isArray(state.objects)) {
+        throw new Error('Studio scene state is not ready yet.');
+      }
+
+      switch (action) {
+        case 'get_status': {
+          return {
+            connected: true,
+            app: document.title,
+            object_count: state.objects.length,
+            selected_object: publicObject(getObject(state.selectedId)),
+            interaction_mode: state.interactionMode,
+            viewport_shading: state.shadingMode,
+            render_engine: state.renderEngine?.engine || 'unknown',
+            current_frame: Number(state.frame || 1),
+            is_playing: Boolean(state.isPlaying),
+            scene_fps: Number(state.scene?.fps || 24),
+            visible_object_count: state.objects.filter((o) => o.visible !== false).length
+          };
+        }
+
+        case 'list_objects': {
+          return {
+            count: state.objects.length,
+            objects: state.objects.slice(0, 500).map(publicObject),
+            truncated: state.objects.length > 500
+          };
+        }
+
+        case 'select_object': {
+          const obj = getObject(args.object_id);
+          if (!obj) throw new Error(`No object with ID ${args.object_id}.`);
+          if (obj.selectable === false) throw new Error(`${obj.name} is not selectable.`);
+          selectObject(obj.id);
+          return { selected: publicObject(obj) };
+        }
+
+        case 'create_object': {
+          const allowed = ['CUBE', 'SPHERE', 'ICOSPHERE', 'PLANE', 'CYLINDER', 'CONE', 'TORUS', 'GRID', 'CIRCLE'];
+          const type = String(args.type || '').toUpperCase();
+          if (!allowed.includes(type)) throw new Error('Unsupported primitive type.');
+          const obj = addPrimitive(type, { skipPanel: true });
+          if (!obj) throw new Error('The studio did not create the object.');
+          if (args.name) {
+            obj.name = String(args.name).trim().slice(0, 80) || obj.name;
+            refreshStudio();
+          }
+          toast(`MCP created ${obj.name}`);
+          return { created: publicObject(obj) };
+        }
+
+        case 'transform_object': {
+          const obj = getObject(args.object_id);
+          if (!obj) throw new Error(`No object with ID ${args.object_id}.`);
+          const vec = (v, label) => {
+            if (!Array.isArray(v) || v.length !== 3 || !v.every(Number.isFinite)) {
+              throw new Error(`${label} must contain exactly three finite numbers.`);
+            }
+            return v.map(Number);
+          };
+          if (args.location !== undefined || args.rotation_degrees !== undefined || args.scale !== undefined) ensureUndo();
+          if (args.location !== undefined) obj.pos = vec(args.location, 'Location');
+          if (args.rotation_degrees !== undefined) obj.rot = vec(args.rotation_degrees, 'Rotation').map((n) => n * Math.PI / 180);
+          if (args.scale !== undefined) {
+            const scale = vec(args.scale, 'Scale');
+            if (scale.some((n) => n <= 0 || n > 10000)) throw new Error('Scale values must be greater than zero and no larger than 10000.');
+            obj.scl = scale;
+          }
+          refreshStudio();
+          toast(`MCP transformed ${obj.name}`);
+          return { transformed: publicObject(obj) };
+        }
+
+        case 'set_material': {
+          const obj = getObject(args.object_id);
+          if (!obj) throw new Error(`No object with ID ${args.object_id}.`);
+          ensureUndo();
+          if (args.color !== undefined) {
+            if (!/^#[0-9a-fA-F]{6}$/.test(args.color)) throw new Error('Color must be a six-digit hex value such as #cc3344.');
+            obj.colorHex = args.color;
+            obj.colorRgb = hexToRgb(args.color);
+          }
+          for (const key of ['metallic', 'roughness', 'emission']) {
+            if (args[key] !== undefined) obj[key] = clamp01(args[key]);
+          }
+          refreshStudio();
+          toast(`MCP updated material on ${obj.name}`);
+          return { material_updated: publicObject(obj) };
+        }
+
+        case 'rename_object': {
+          const obj = getObject(args.object_id);
+          if (!obj) throw new Error(`No object with ID ${args.object_id}.`);
+          const name = String(args.name || '').trim().slice(0, 80);
+          if (!name) throw new Error('Object name cannot be empty.');
+          ensureUndo();
+          obj.name = name;
+          if (typeof inferEntityType === 'function') obj.entityType = inferEntityType(name, obj.entityType);
+          refreshStudio();
+          toast(`MCP renamed object to ${name}`);
+          return { renamed: publicObject(obj) };
+        }
+
+        case 'set_visibility': {
+          const obj = getObject(args.object_id);
+          if (!obj) throw new Error(`No object with ID ${args.object_id}.`);
+          ensureUndo();
+          obj.visible = Boolean(args.visible);
+          refreshStudio();
+          toast(`${obj.name} ${obj.visible ? 'shown' : 'hidden'}`);
+          return { visibility_updated: publicObject(obj) };
+        }
+
+        case 'set_frame': {
+          if (!Number.isInteger(args.frame) || args.frame < 1 || args.frame > 100000) throw new Error('Frame must be an integer from 1 to 100000.');
+          setFrame(args.frame);
+          return { current_frame: Number(state.frame) };
+        }
+
+        case 'set_viewport_mode': {
+          const mode = String(args.mode || '').toUpperCase();
+          if (!['SOLID', 'WIRE', 'MATERIAL', 'RENDERED'].includes(mode)) throw new Error('Unsupported viewport shading mode.');
+          state.shadingMode = mode;
+          refreshStudio();
+          toast(`Viewport shading: ${mode}`);
+          return { viewport_shading: state.shadingMode };
+        }
+
+        case 'duplicate_object': {
+          const obj = getObject(args.object_id);
+          if (!obj) throw new Error(`No object with ID ${args.object_id}.`);
+          selectObject(obj.id);
+          duplicateSelected();
+          const copy = state.objects[state.objects.length - 1];
+          if (!copy || copy.id === obj.id) throw new Error('The studio did not duplicate the object.');
+          return { duplicated: publicObject(copy), source: publicObject(obj) };
+        }
+
+        default:
+          throw new Error(`Action is not allowed: ${String(action)}`);
+      }
+    }
+  };
+
+  function savedConfig() {
+    try { return JSON.parse(localStorage.getItem(CONFIG_KEY) || '{}'); }
+    catch { return {}; }
+  }
+
+  function saveConfig() {
+    const url = document.getElementById('bws-mcp-url')?.value.trim() || '';
+    const token = document.getElementById('bws-mcp-pair')?.value.trim() || '';
+    localStorage.setItem(CONFIG_KEY, JSON.stringify({ url }));
+  }
+
+  function setStatus(message, isOnline = connected) {
+    const pill = document.getElementById('bws-mcp-pill');
+    const status = document.getElementById('bws-mcp-status');
+    if (pill) {
+      pill.textContent = isOnline ? 'MCP CONNECTED' : 'MCP OFFLINE';
+      pill.classList.toggle('online', Boolean(isOnline));
+    }
+    if (status) status.textContent = message;
+  }
+
+  function closeConnection() {
+    manuallyClosed = true;
+    connected = false;
+    if (socket) {
+      try { socket.close(1000, 'Disconnected by user'); } catch {}
+    }
+    socket = null;
+    setStatus('Disconnected.');
+  }
+
+  function connect() {
+    const urlInput = document.getElementById('bws-mcp-url');
+    const tokenInput = document.getElementById('bws-mcp-pair');
+    if (!urlInput || !tokenInput) return;
+    const base = urlInput.value.trim().replace(/\/$/, '');
+    const token = tokenInput.value.trim();
+    if (!base || !token) {
+      setStatus('Enter the server URL and the Studio pairing code.', false);
+      return;
+    }
+    let parsed;
+    try { parsed = new URL(base); }
+    catch { setStatus('That server URL is not valid.', false); return; }
+    if (!['http:', 'https:'].includes(parsed.protocol)) {
+      setStatus('Use an http:// or https:// server address.', false);
+      return;
+    }
+    if (parsed.protocol === 'http:' && !['localhost', '127.0.0.1'].includes(parsed.hostname)) {
+      setStatus('Remote servers must use HTTPS so the Studio connection is encrypted.', false);
+      return;
+    }
+    saveConfig();
+    manuallyClosed = false;
+    connected = false;
+    if (socket) { try { socket.close(); } catch {} }
+    const wsUrl = new URL('/studio', parsed.origin);
+    wsUrl.protocol = parsed.protocol === 'https:' ? 'wss:' : 'ws:';
+    setStatus('Connecting to MCP bridge…', false);
+    try { socket = new WebSocket(wsUrl.toString()); }
+    catch (error) { setStatus(`Could not open connection: ${error.message}`, false); return; }
+
+    socket.addEventListener('open', () => {
+      socket.send(JSON.stringify({ type: 'auth', token }));
+    });
+    socket.addEventListener('message', async (event) => {
+      let message;
+      try { message = JSON.parse(event.data); } catch { return; }
+      if (message.type === 'auth_ok') {
+        connected = true;
+        setStatus('Connected. Your connected AI clients can now reach this open Studio tab.', true);
+        return;
+      }
+      if (message.type === 'command' && typeof message.id === 'string') {
+        try {
+          const data = await window.__BWS_MCP_API.execute(message.action, message.args || {});
+          socket?.readyState === WebSocket.OPEN && socket.send(JSON.stringify({ type: 'result', id: message.id, ok: true, data }));
+        } catch (error) {
+          socket?.readyState === WebSocket.OPEN && socket.send(JSON.stringify({ type: 'result', id: message.id, ok: false, error: String(error?.message || error) }));
+        }
+      }
+    });
+    socket.addEventListener('error', () => setStatus('Connection error. Check the server URL and that the MCP server is running.', false));
+    socket.addEventListener('close', (event) => {
+      connected = false;
+      if (socket?.readyState === WebSocket.CLOSED) socket = null;
+      if (!manuallyClosed) setStatus(event.reason || 'Connection closed. Reconnect from this panel.', false);
+    });
+  }
+
+  function mountPanel() {
+    if (document.getElementById('bws-mcp-pill')) return;
+    const css = document.createElement('style');
+    css.textContent = `
+      #bws-mcp-pill{position:fixed;right:16px;bottom:18px;z-index:2147483001;border:1px solid #7e2029;background:#171719;color:#eee;padding:9px 13px;border-radius:7px;font:700 11px/1.2 'Segoe UI',sans-serif;letter-spacing:.7px;box-shadow:0 5px 20px #0009;cursor:pointer}
+      #bws-mcp-pill.online{background:#17231d;border-color:#27764b;color:#a8f0c2}
+      #bws-mcp-panel{position:fixed;right:16px;bottom:62px;z-index:2147483002;width:min(360px,calc(100vw - 32px));background:#19191c;color:#eee;border:1px solid #6f252d;border-radius:10px;box-shadow:0 16px 50px #000c;padding:15px;font:13px/1.45 'Segoe UI',sans-serif;display:none}
+      #bws-mcp-panel.open{display:block}#bws-mcp-panel h3{font-size:14px;margin:0 0 8px;color:#ff737e;letter-spacing:.4px}
+      #bws-mcp-panel p{color:#b8b8bf;margin:0 0 11px;font-size:12px}#bws-mcp-panel label{display:block;font-size:11px;color:#c7c7ce;margin:9px 0 4px}
+      #bws-mcp-panel input{width:100%;box-sizing:border-box;background:#101012;border:1px solid #444;color:#fff;border-radius:5px;padding:9px;font:12px 'Segoe UI',sans-serif;outline:none}
+      #bws-mcp-panel input:focus{border-color:#d34b56}#bws-mcp-actions{display:flex;gap:8px;margin-top:12px}
+      #bws-mcp-actions button{flex:1;border:1px solid #7e2931;background:#922b36;color:white;border-radius:5px;padding:8px 10px;font-weight:700;cursor:pointer}
+      #bws-mcp-actions button.secondary{background:#29292e;border-color:#4b4b52;color:#ddd}
+      #bws-mcp-status{font-size:11px;color:#c6c6cc;margin-top:10px;min-height:16px;overflow-wrap:anywhere}
+      #bws-mcp-security{font-size:10px!important;color:#96969f!important;margin-top:9px!important;margin-bottom:0!important}
+    `;
+    document.head.appendChild(css);
+
+    const pill = document.createElement('button');
+    pill.id = 'bws-mcp-pill';
+    pill.type = 'button';
+    pill.textContent = 'MCP OFFLINE';
+    pill.setAttribute('aria-label', 'Open MCP connection settings');
+
+    const panel = document.createElement('section');
+    panel.id = 'bws-mcp-panel';
+    panel.innerHTML = `
+      <h3>BLENDER WEB STUDIO · MCP</h3>
+      <p>Connect this open Studio tab to your private Cloudflare MCP server. Claude can use it on Free, Pro and other supported plans.</p>
+      <label for="bws-mcp-url">Cloudflare Worker URL (without /mcp)</label>
+      <input id="bws-mcp-url" type="url" placeholder="https://your-worker.workers.dev">
+      <label for="bws-mcp-pair">Studio pairing key (STUDIO_PAIR_TOKEN)</label>
+      <input id="bws-mcp-pair" type="password" autocomplete="off" placeholder="Paste your private Studio pairing key">
+      <div id="bws-mcp-actions"><button id="bws-mcp-connect" type="button">CONNECT</button><button id="bws-mcp-disconnect" class="secondary" type="button">DISCONNECT</button></div>
+      <div id="bws-mcp-status" role="status">Not connected.</div>
+      <p id="bws-mcp-security">Paste STUDIO_PAIR_TOKEN here, not MCP_BEARER_TOKEN. The pairing key stays in this tab and is not saved by the page. Disconnect when finished.</p>
+    `;
+    document.body.append(pill, panel);
+
+    pill.addEventListener('click', () => panel.classList.toggle('open'));
+    panel.querySelector('#bws-mcp-connect').addEventListener('click', connect);
+    panel.querySelector('#bws-mcp-disconnect').addEventListener('click', closeConnection);
+    const cfg = savedConfig();
+    const localHost = ['localhost', '127.0.0.1'].includes(location.hostname);
+    panel.querySelector('#bws-mcp-url').value = cfg.url || (localHost ? location.origin : '');
+    panel.querySelector('#bws-mcp-pair').value = ''; 
+    setStatus('Not connected.');
+    
+  }
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mountPanel, { once: true });
+  else mountPanel();
+})();
+
+</script>
+<!-- End Blender Web Studio MCP Bridge -->
 </body>
 </html>
