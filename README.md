@@ -1,17 +1,14 @@
-# 🎨 Nova-Host · Blender Studio Web
+# Cloudflare Worker source
 
-> A full-featured, Blender-like 3D creation, sculpting, compositing, and VFX motion-tracking suite running 100% directly in the browser with WebGL.
+This folder is the deployable remote MCP Worker. It has no runtime npm dependencies. Cloudflare Workers Builds installs/uses Wrangler in its hosted build environment; do not run npm or Wrangler on your own computer.
 
----
+Files:
+- `worker.js` — Streamable HTTP MCP handler plus Durable Object WebSocket relay.
+- `wrangler.jsonc` — Worker name, Durable Object binding, and the first SQLite Durable Object migration.
+- `package.json` — Wrangler build dependency and ES module mode.
 
-### 🚀 Launch Nova-Host
+Required Cloudflare Worker Secrets:
+- `MCP_BEARER_TOKEN`
+- `STUDIO_PAIR_TOKEN`
 
-| Direct Web App | Cloaked Launch (about:blank) |
-| :--- | :--- |
-| [🔗 Open Directly](https://juniormorfin026-droid.github.io/nova-host/) | [🛡️ Open in about:blank](https://juniormorfin026-droid.github.io/nova-host/#cloak) |
-
-> **Tip for School / Chromebooks:** Click the button below or drag it to your bookmarks bar to open Nova-Host embedded in an `about:blank` window that hides browser history.
-
-```html
-<!-- Click below or save as bookmarklet -->
-javascript:(function(){var w=window.open('about:blank','_blank');w.document.write('<iframe src="https://juniormorfin026-droid.github.io/nova-host/" style="position:fixed;top:0;left:0;bottom:0;right:0;width:100%;height:100%;border:none;margin:0;padding:0;overflow:hidden;z-index:999999;"></iframe>');})();
+Connect the GitHub repository using Cloudflare Workers Builds and set this folder as the root directory. Use `npx wrangler deploy` as the deploy command. Do not put secrets in this folder or GitHub.
