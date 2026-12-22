@@ -1807,8 +1807,8 @@ window.__rwLock=false;
   <!-- Fixed Dropdown Menus -->
   <div id="menu-file" class="dropdown-menu">
     <div class="dropdown-item" onclick="createNewJob()">New Job (Reset to Object Mode) <span class="shortcut-hint">Ctrl+N</span></div>
-    <div class="dropdown-item" onclick="saveSceneJSON()">Save Project (.json)</div>
-    <div class="dropdown-item" onclick="triggerSceneLoad()">Load Project (.json)</div>
+    <div class="dropdown-item" onclick="window.STUDIO_API&&window.STUDIO_API.saveQuiet()">Save Project</div>
+    <div class="dropdown-item" onclick="window.STUDIO_API&&window.STUDIO_API.loadSavedProject()">Load Project</div>
     <div class="dropdown-sep"></div>
     <div class="dropdown-item" onclick="triggerObjImport()">Import Wavefront (.obj)</div>
     <div class="dropdown-item" onclick="triggerTextureImport()">Import Image Texture (.png/.jpg)</div>
@@ -3271,7 +3271,7 @@ window.__rwLock=false;
             <div id="tab-OUTPUT" class="prop-tab-pane" style="display:none;">
 
               <div class="prop-section"><div class="prop-section-header">▼ Render Quality</div><div class="prop-section-body">
-                <div class="prop-row"><div class="prop-label">Preset</div><select class="blender-select" style="flex:1" data-re="qualityPreset" onchange="applyRenderQualityPreset(this.value)"><option value="LOW">Low</option><option value="MEDIUM">Medium</option><option value="HIGH">High</option><option value="ULTRA">Ultra</option><option value="BLENDER">Blender Default</option><option value="CUSTOM">Custom</option></select></div>
+                <div class="prop-row"><div class="prop-label">Preset</div><select class="blender-select" style="flex:1" data-re="qualityPreset" onchange="applyRenderQualityPreset(this.value)"><option value="LAPTOP">Windows Laptop</option><option value="LOW">Low</option><option value="MEDIUM">Medium</option><option value="HIGH">High</option><option value="ULTRA">Ultra</option><option value="BLENDER">Blender Default</option><option value="CUSTOM">Custom</option></select></div>
                 <div class="re-note" style="margin-top:2px">Final render (F12)</div>
                 <div class="prop-row"><div class="prop-label">Render Samples</div><div class="blender-num-row" style="flex:1;"><input type="number" min="1" step="1" class="blender-num-input" data-re="renderSamples" onchange="updateRenderEngineParam('renderSamples', this.value)"></div></div>
                 <div class="prop-row"><div class="prop-label">Noise Threshold</div><div class="blender-num-row" style="flex:1;"><input type="number" min="0" max="1" step="0.001" class="blender-num-input" data-re="renderNoiseThreshold" onchange="updateRenderEngineParam('renderNoiseThreshold', this.value)"></div></div>
@@ -5301,14 +5301,16 @@ function applyTextureToObjectFromImage(obj, img, dataUrl) {
   const maxTex = gl.getParameter(gl.MAX_TEXTURE_SIZE) || 4096;
   const pow2 = v => (v & (v - 1)) === 0;
   const isGL2 = typeof WebGL2RenderingContext !== 'undefined' && gl instanceof WebGL2RenderingContext;
-  // WebGL1 can only mip-map / repeat power-of-two textures. Instead of dropping those to blurry plain LINEAR sampling,
-  // resample once (upwards, to the next power of two, high-quality) so mip-mapping + anisotropic filtering always work.
-  if (!isGL2 && (!pow2(w) || !pow2(h) || w > maxTex || h > maxTex)) {
-    const np = v => Math.min(maxTex, 1 << Math.ceil(Math.log2(Math.max(1, v))));
-    const cw = np(w), ch = np(h);
+  // Laptop profile deliberately caps decoded image memory. Preserve aspect ratio and use
+  // CLAMP_TO_EDGE + LINEAR for WebGL1 NPOT textures instead of upscaling them to POT.
+  const assetMax = Math.max(256, Math.min(maxTex, state && state.__laptopMode ? 1024 : maxTex));
+  const scale = Math.min(1, assetMax / Math.max(1, w), assetMax / Math.max(1, h));
+  if (scale < 0.999) {
+    const cw = Math.max(1, Math.round(w * scale)), ch = Math.max(1, Math.round(h * scale));
     const cv = document.createElement('canvas'); cv.width = cw; cv.height = ch;
     const cx = cv.getContext('2d'); cx.imageSmoothingEnabled = true; cx.imageSmoothingQuality = 'high';
     cx.drawImage(img, 0, 0, cw, ch); src = cv; w = cw; h = ch;
+    try { dataUrl = cv.toDataURL('image/png'); } catch (e) {}
   }
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, src);
 
@@ -5325,7 +5327,7 @@ function applyTextureToObjectFromImage(obj, img, dataUrl) {
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, wrap);
   try {
     const an = gl.getExtension('EXT_texture_filter_anisotropic') || gl.getExtension('WEBKIT_EXT_texture_filter_anisotropic') || gl.getExtension('MOZ_EXT_texture_filter_anisotropic');
-    if (an) gl.texParameterf(gl.TEXTURE_2D, an.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(16, gl.getParameter(an.MAX_TEXTURE_MAX_ANISOTROPY_EXT) || 1));
+    if (an) gl.texParameterf(gl.TEXTURE_2D, an.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(state && state.__laptopMode ? 2 : 8, gl.getParameter(an.MAX_TEXTURE_MAX_ANISOTROPY_EXT) || 1));
   } catch (e) {}
 
   if (!obj.uvs || obj.uvs.length === 0) {
@@ -5906,6 +5908,7 @@ const RQ_KEYS = new Set(['cyclesBounces','cyclesDiffuse','cyclesGlossy','cyclesF
 const RQ_PRESETS = {
   // Blender 4.x Cycles defaults: 4096 samples, noise threshold 0.01, Blackman-Harris 1.5 px, bounces 12/4/4, filter glossy 1, clamp 0/10, AgX
   BLENDER:{ resX: 1920, resY: 1080, resPct: 100, renderSamples: 4096, renderNoiseThreshold: 0.01, filterType: 'BLACKMAN_HARRIS', filterSize: 1.5, cyclesRenderDenoise: true, cyclesDenoiseQuality: 'HIGH', texFilter: 'LINEAR', texMaxSize: 16384, viewportSamples: 128, viewportQuality: 'BALANCED', viewportDenoise: false, cyclesBounces: 12, cyclesDiffuse: 4, cyclesGlossy: 4, cyclesFilterGlossy: 1.0, cyclesClampDirect: 0, cyclesClampIndirect: 10, viewTransform: 'AgX', colorLook: 'None', exposure: 0, _eevee: 64 },
+  LAPTOP: { resX: 1280, resY: 720, resPct: 70, renderSamples: 32, renderNoiseThreshold: 0.08, filterType: 'BOX', filterSize: 1.0, cyclesRenderDenoise: true, cyclesDenoiseQuality: 'LOW', texFilter: 'LINEAR', texMaxSize: 1024, viewportSamples: 4, viewportQuality: 'FAST', viewportDenoise: false, cyclesBounces: 4, cyclesDiffuse: 2, cyclesGlossy: 2, _eevee: 8 },
   LOW:    { resX: 1920, resY: 1080, resPct: 50,  renderSamples: 48,   renderNoiseThreshold: 0.05,  filterType: 'BLACKMAN_HARRIS', filterSize: 1.5, cyclesRenderDenoise: true, cyclesDenoiseQuality: 'MEDIUM', texFilter: 'LINEAR', texMaxSize: 1024, viewportSamples: 8,  viewportQuality: 'FAST',     viewportDenoise: false, _eevee: 16 },
   MEDIUM: { resX: 1920, resY: 1080, resPct: 100, renderSamples: 128,  renderNoiseThreshold: 0.02,  filterType: 'BLACKMAN_HARRIS', filterSize: 1.5, cyclesRenderDenoise: true, cyclesDenoiseQuality: 'HIGH',   texFilter: 'LINEAR', texMaxSize: 2048, viewportSamples: 10, viewportQuality: 'BALANCED', viewportDenoise: false, _eevee: 64 },
   HIGH:   { resX: 1920, resY: 1080, resPct: 100, renderSamples: 256,  renderNoiseThreshold: 0.01,  filterType: 'BLACKMAN_HARRIS', filterSize: 1.5, cyclesRenderDenoise: true, cyclesDenoiseQuality: 'HIGH',   texFilter: 'CUBIC',  texMaxSize: 4096, viewportSamples: 16, viewportQuality: 'BALANCED', viewportDenoise: false, _eevee: 128 },
@@ -5913,17 +5916,27 @@ const RQ_PRESETS = {
 };
 function applyRenderQualityPreset(name) {
   const re = state.renderEngine, p = RQ_PRESETS[name];
-  if (!p) { re.qualityPreset = 'CUSTOM'; syncRenderEngineUI(); return; }
+  state.__laptopMode = name === 'LAPTOP';
+  if (name === 'LAPTOP') {
+    state.__lowResScale = 0.82;
+    state.solidFast = true; state.solidScale = 0.72;
+    if (window.RIG) { RIG.optimizeDraw = true; RIG.targetFPS = 24; RIG.display = 'STICK'; RIG.names = false; RIG.axes = false; RIG._forceDraw = true; }
+  } else {
+    state.__lowResScale = 1;
+  }
+  if (!p) { re.qualityPreset = 'CUSTOM'; if (typeof resizeCanvasToContainer === 'function') resizeCanvasToContainer(); syncRenderEngineUI(); return; }
   Object.keys(p).forEach(k => { if (k[0] !== '_') re[k] = p[k]; });
   re.renderNoiseThresholdEnabled = true;
   if (re.engine !== 'CYCLES') re.renderSamples = p._eevee;
   re.qualityPreset = name;
   if (window.closeCyclesRenderModal) closeCyclesRenderModal(true);
   state.needsRender = true;
+  if (typeof resizeCanvasToContainer === 'function') resizeCanvasToContainer();
   syncRenderEngineUI();
   showToast('Render quality: ' + name.charAt(0) + name.slice(1).toLowerCase() + ' (' + Math.round(re.resX * re.resPct / 100) + '\u00d7' + Math.round(re.resY * re.resPct / 100) + ', ' + re.renderSamples + ' samples)');
 }
 window.applyRenderQualityPreset = applyRenderQualityPreset;
+window.enableWindowsLaptopMode = function(){ applyRenderQualityPreset('LAPTOP'); if(window.RIG){RIG.display='STICK';RIG.showBones=true;RIG.optimizeDraw=true;RIG.targetFPS=24;RIG.names=false;RIG.axes=false;RIG.redraw();} };
 
 function applyFastCyclesPreset() {
   const re = state.renderEngine;
@@ -8634,7 +8647,7 @@ function resizeCanvasToContainer() {
   const w = Math.max(10, container.clientWidth);
   const h = Math.max(10, container.clientHeight);
   // 100% = the display's native pixel density (Windows 125/150/175% scaling gives dpr 1.25-1.75); the old code capped Solid view at 1.0 and stretched it.
-  const nativeDpr = Math.min(Math.max(window.devicePixelRatio || 1, 1), 3);
+  const nativeDpr = Math.min(Math.max(window.devicePixelRatio || 1, 1), state.__laptopMode ? 1.25 : 3);
   const dpr = ((state.shadingMode === 'SOLID' && state.solidFast !== false) ? nativeDpr * (state.solidScale || 1) : nativeDpr) * (state.__lowResScale || 1);
 
   canvas.width = Math.floor(w * dpr);
@@ -8711,7 +8724,7 @@ function renderGLLegacy() {
   // PASS 2: Main Viewport Render Pass
   gl.viewport(0, 0, w, h);
 
-  let bg = [...state.bgColor];
+  let bg = safeWorldColor();
   if (re.engine === 'WORKBENCH') {
     bg = [0.23, 0.23, 0.24];
   } else if (re.engine === 'CYCLES' || state.shadingMode === 'RENDERED') {
@@ -10140,9 +10153,14 @@ function bindTex(unit, tex) { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTextu
 // ---------------------------------------------------------------------------
 function srgb2lin(c) { return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); }
 function rgbLin(rgb) { return [srgb2lin(rgb[0]), srgb2lin(rgb[1]), srgb2lin(rgb[2])]; }
+function safeWorldColor() {
+  const c=state&&state.bgColor;
+  if(!Array.isArray(c)||c.length<3||!c.slice(0,3).every(v=>Number.isFinite(Number(v))))return [0.22,0.22,0.22];
+  return c.slice(0,3).map(v=>Math.max(0,Math.min(1,Number(v))));
+}
 function worldRadiance() {
-  const k = Math.max(0, state.ambientPower) * 4.0;
-  const b = rgbLin(state.bgColor);
+  const k = Math.max(0, Number(state.ambientPower)||0) * 4.0;
+  const b = rgbLin(safeWorldColor());
   return [b[0] * k, b[1] * k, b[2] * k];
 }
 function lightStrength(o) {
@@ -10452,9 +10470,9 @@ function renderSamplePass(T, cfg, sIdx) {
   gl.bindFramebuffer(gl.FRAMEBUFFER, T.scene.fbo);
   gl.viewport(0, 0, W, H);
   let bg;
-  if (isWB && cfg.pipe === 'WB_SOLID') bg = rgbLin(state.bgColor);
+  if (isWB && cfg.pipe === 'WB_SOLID') bg = rgbLin(safeWorldColor());
   else if (isMP) bg = [0.10, 0.105, 0.115];
-  else if (isWB) bg = rgbLin(state.bgColor);
+  else if (isWB) bg = rgbLin(safeWorldColor());
   else bg = worldRadiance();
   gl.clearColor(bg[0], bg[1], bg[2], 1.0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
   if (window.drawWorldBackground) drawWorldBackground(invVP, cam.eye, W / H, true, cfg.pipe);
@@ -16471,6 +16489,7 @@ function eulerM(rx,ry,rz){const cx=Math.cos(rx*D2R),sx=Math.sin(rx*D2R),cy=Math.
   const X=new Float64Array([1,0,0,0,0,cx,sx,0,0,-sx,cx,0,0,0,0,1]),Y=new Float64Array([cy,0,-sy,0,0,1,0,0,sy,0,cy,0,0,0,0,1]),Z=new Float64Array([cz,sz,0,0,-sz,cz,0,0,0,0,1,0,0,0,0,1]);return mmul(Z,mmul(Y,X));}
 const lin=m=>{const o=new Float64Array(m);o[12]=o[13]=o[14]=0;o[3]=o[7]=o[11]=0;o[15]=1;return o;};
 const RIG={mode:'OBJECT',sel:new Set(),active:false,display:'OCTA',names:false,axes:false,restPos:false,expanded:true,
+  showBones:true,optimizeDraw:true,targetFPS:30,_lastDrawAt:0,_forceDraw:true,_lastLoopAt:0,
   wp:{radius:60,strength:0.5,mode:'ADD'},colls:[],collId:1,collVer:0,activeColl:-1,clip:null,autoKey:false,interp:'BEZIER',keys:{},modal:null,hist:[],ui:[],info:''};
 window.RIG=RIG;
 BS.sel=BS.sel==null?-1:BS.sel;
@@ -16604,14 +16623,23 @@ function boneColor(i){const sel=RIG.sel.has(i),act=BS.sel===i;
   if(RIG.mode==='POSE')return act?[140,255,255]:sel?[80,200,255]:[200,200,200];
   if(RIG.mode==='WEIGHT')return act?[160,225,255]:[120,122,128];
   return RIG.active?[225,150,60]:[235,200,130];}
-RIG.worldHT=function(i){const b=B(i),M=Mw();return {h:mpt(M,[b.G[12],b.G[13],b.G[14]]),t:mpt(M,mpt(b.G,b.tailLocal)),x:(()=>{const m=mmul(M,b.G);return vnorm([m[0],m[1],m[2]]);})()};};
-function drawBone(i,vp,w,h,cam){
-  const b=B(i);if(b.hide||RIG.collHidden(i))return null;const W=RIG.worldHT(i);const d=vsub(W.t,W.h),L=vlen(d);if(L<1e-6)return null;const y=vnorm(d);
+RIG.worldHT=function(i,worldMatrix,needAxis){const b=B(i),M=worldMatrix||Mw(),W={h:mpt(M,[b.G[12],b.G[13],b.G[14]]),t:mpt(M,mpt(b.G,b.tailLocal))};if(needAxis!==false){const m=mmul(M,b.G);W.x=vnorm([m[0],m[1],m[2]]);}return W;};
+function drawBone(i,vp,w,h,cam,worldMatrix,boneCount){
+  const b=B(i);if(b.hide||RIG.collHidden(i))return null;const W=RIG.worldHT(i,worldMatrix,RIG.display!=='STICK');
+  const col=boneColor(i),sel=RIG.sel.has(i),hp=P(W.h,vp,w,h),tp=P(W.t,vp,w,h);
+  if(!hp||!tp||hp.ndcZ<=0||tp.ndcZ<=0)return null;
+  const kind=RIG.display;
+  // Stick mode is the low-cost display used for imported rigs. It does not need
+  // bone roll, octahedron vertices, face normals, lighting, or depth sorting.
+  if(kind==='STICK'){
+    cx.strokeStyle=shade(col,1);cx.lineWidth=sel?1.8:1.05;cx.beginPath();cx.moveTo(hp.sx,hp.sy);cx.lineTo(tp.sx,tp.sy);cx.stroke();
+    if((boneCount||0)<280||sel||BS.sel===i){cx.fillStyle=shade(col,1);cx.beginPath();cx.arc(hp.sx,hp.sy,(boneCount||0)<280?2.2:1.5,0,6.283);cx.fill();}
+    return {i,a:hp,c:tp,depth:(hp.ndcZ+tp.ndcZ)/2};
+  }
+  const d=vsub(W.t,W.h),L=vlen(d);if(L<1e-6)return null;const y=vnorm(d);
   let x=vsub(W.x,vmul(y,vdot(W.x,y)));if(vlen(x)<1e-4)x=defaultX(y);x=vnorm(x);const z=vcross(x,y);
-  const col=boneColor(i),sel=RIG.sel.has(i);const hp=P(W.h,vp,w,h),tp=P(W.t,vp,w,h);if(!hp||!tp||hp.ndcZ<=0||tp.ndcZ<=0)return null;
-  const kind=RIG.display;const outline=sel||BS.sel===i?'rgba(255,255,255,.95)':'rgba(15,15,15,.9)';
-  if(kind==='STICK'){cx.strokeStyle=shade(col,1);cx.lineWidth=sel?3:2;cx.beginPath();cx.moveTo(hp.sx,hp.sy);cx.lineTo(tp.sx,tp.sy);cx.stroke();cx.fillStyle=shade(col,1);cx.beginPath();cx.arc(hp.sx,hp.sy,3.5,0,6.283);cx.fill();}
-  else if(kind==='ENV'){const r=L*0.14,rp=P(vadd(W.h,vmul(x,r)),vp,w,h);const rr=rp?Math.hypot(rp.sx-hp.sx,rp.sy-hp.sy):6;const dx=tp.sx-hp.sx,dy=tp.sy-hp.sy,ln=Math.hypot(dx,dy)||1,nx=-dy/ln*rr,ny=dx/ln*rr;
+  const outline=sel||BS.sel===i?'rgba(255,255,255,.95)':'rgba(15,15,15,.9)';
+  if(kind==='ENV'){const r=L*0.14,rp=P(vadd(W.h,vmul(x,r)),vp,w,h);const rr=rp?Math.hypot(rp.sx-hp.sx,rp.sy-hp.sy):6;const dx=tp.sx-hp.sx,dy=tp.sy-hp.sy,ln=Math.hypot(dx,dy)||1,nx=-dy/ln*rr,ny=dx/ln*rr;
     cx.beginPath();cx.moveTo(hp.sx+nx,hp.sy+ny);cx.lineTo(tp.sx+nx,tp.sy+ny);cx.arc(tp.sx,tp.sy,rr,Math.atan2(ny,nx),Math.atan2(ny,nx)+Math.PI,true);cx.lineTo(hp.sx-nx,hp.sy-ny);cx.arc(hp.sx,hp.sy,rr,Math.atan2(-ny,-nx),Math.atan2(-ny,-nx)+Math.PI,true);cx.closePath();
     cx.fillStyle='rgba('+col[0]+','+col[1]+','+col[2]+',.35)';cx.fill();cx.strokeStyle=outline;cx.lineWidth=1;cx.stroke();}
   else{
@@ -16646,21 +16674,27 @@ function drawWeights(vp,w,h){
 }
 function frame(){
   requestAnimationFrame(frame);
+  const now=performance.now();
+  const loopRate=RIG.optimizeDraw?Math.max(12,Math.min(60,RIG.targetFPS||30)):60;
+  if(!RIG._forceDraw&&now-(RIG._lastLoopAt||0)<1000/loopRate)return;
+  RIG._lastLoopAt=now;RIG._forceDraw=false;
   const has=live().length>0;document.body.classList.toggle('has-rig',has);
-  if(!has){if(cv&&lastKey){cx.clearRect(0,0,cv.width,cv.height);lastKey='';}return;}
+  if(!has||!RIG.showBones){if(cv&&lastKey){cx.clearRect(0,0,cv.width,cv.height);lastKey='';}segs=[];return;}
   if(!ensureCanvas())return;const gc=$('gizmo-overlay-canvas');const r=gc.getBoundingClientRect();const w=Math.round(r.width),h=Math.round(r.height);if(w<4||h<4)return;
   if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h;lastKey='';}
   const aspect=Math.max(0.1,canvas.width/Math.max(1,canvas.height));const gv=getViewProjMatrix(aspect);const vp=gv.viewProj;
-  const key=[Array.prototype.join.call(vp,','),Mw().join(','),BS.ver,BS.sel,[...RIG.sel].join(),RIG.mode,RIG.display,RIG.names,RIG.axes,RIG.active,w,h,RIG.restPos,RIG.collVer].join('|');
-  if(key===lastKey)return;lastKey=key;cx.clearRect(0,0,w,h);
+  const key=[Array.prototype.join.call(vp,','),Mw().join(','),BS.ver,BS.sel,[...RIG.sel].join(),RIG.mode,RIG.display,RIG.names,RIG.axes,RIG.active,w,h,RIG.restPos,RIG.collVer,RIG.showBones].join('|');
+  if(key===lastKey)return;lastKey=key;RIG._lastDrawAt=now;cx.clearRect(0,0,w,h);
   const cam={eye:gv.eye||getCameraBasis().eye,forward:gv.forward||getCameraBasis().forward};
   if(RIG.mode==='WEIGHT')drawWeights(vp,w,h);
-  const list=live().map(i=>drawBone(i,vp,w,h,cam));segs=list.filter(Boolean);
-  if(RIG.mode==='EDIT'||RIG.mode==='POSE'){BS.bones.forEach((b,i)=>{if(b.removed||b.hide||RIG.collHidden(i)||b.parent<0||b.conn)return;const A=P(RIG.worldHT(i).h,vp,w,h),Bq=P(RIG.worldHT(b.parent).t,vp,w,h);if(A&&Bq){cx.setLineDash([4,4]);cx.strokeStyle='rgba(220,220,220,.6)';cx.beginPath();cx.moveTo(A.sx,A.sy);cx.lineTo(Bq.sx,Bq.sy);cx.stroke();cx.setLineDash([]);}});}
+  const worldMatrix=Mw();
+  const boneIndices=live(),boneCount=boneIndices.length;
+  const list=boneIndices.map(i=>drawBone(i,vp,w,h,cam,worldMatrix,boneCount));segs=list.filter(Boolean);
+  if(RIG.mode==='EDIT'||RIG.mode==='POSE'){BS.bones.forEach((b,i)=>{if(b.removed||b.hide||RIG.collHidden(i)||b.parent<0||b.conn)return;const A=P(RIG.worldHT(i,worldMatrix).h,vp,w,h),Bq=P(RIG.worldHT(b.parent,worldMatrix).t,vp,w,h);if(A&&Bq){cx.setLineDash([4,4]);cx.strokeStyle='rgba(220,220,220,.6)';cx.beginPath();cx.moveTo(A.sx,A.sy);cx.lineTo(Bq.sx,Bq.sy);cx.stroke();cx.setLineDash([]);}});}
 }
 requestAnimationFrame(frame);
 
-RIG.redraw=function(){lastKey='';};
+RIG.redraw=function(){lastKey='';RIG._forceDraw=true;};
 /* ---------- picking ---------- */
 const gcv=()=>$('gizmo-overlay-canvas');
 function pickBone(mx,my){let best=-1,bd=11,bz=1e9;segs.forEach(s=>{const d=distToSegment2D(mx,my,s.a.sx,s.a.sy,s.c.sx,s.c.sy);if(d<bd-0.5||(Math.abs(d-bd)<=0.5&&s.depth<bz&&d<11)){bd=d;best=s.i;bz=s.depth;}});return best;}
@@ -16806,7 +16840,7 @@ function buildArm0(){
   pArm.append(psec('Armature',h('div',{class:'rig-sec-note',text:live().length+' bones'}),boneList(),
       h('div',{style:'display:flex;gap:4px'},pbtn('+ Bone',()=>{RIG.push();const p=BS.sel>=0&&!B(BS.sel).removed?BS.sel:-1;const ht=p>=0?headTail(p):null;RIG.addBone(ht?ht.tail:[0,0,0],ht?vadd(ht.tail,[0,0,0.5]):[0,0,0.5],p,'Bone',p>=0);BS.update();RIG.refresh();}),pbtn('Delete',()=>{RIG.removeSelected();}))),
     psec('Skeleton',h('div',{style:'display:flex;gap:4px'},pbtn('Pose Position',()=>{RIG.restPos=false;BS.update();RIG.refresh();},RIG.restPos?'':'primary'),pbtn('Rest Position',()=>{RIG.restPos=true;BS.update();RIG.refresh();},RIG.restPos?'primary':''))),
-    psec('Viewport Display',prow('Display As',sel([['OCTA','Octahedral'],['STICK','Stick'],['BBONE','B-Bone'],['ENV','Envelope'],['WIRE','Wire']],()=>RIG.display,v=>{RIG.display=v;RIG.refresh();})),chk('Names',()=>RIG.names,v=>{RIG.names=v;RIG.redraw();}),chk('Axes',()=>RIG.axes,v=>{RIG.axes=v;RIG.redraw();})),
+    psec('Viewport Display',chk('Show Bones',()=>RIG.showBones,v=>{RIG.showBones=v;RIG.redraw();}),chk('Optimized Bone Drawing',()=>RIG.optimizeDraw,v=>{RIG.optimizeDraw=v;RIG._forceDraw=true;RIG.redraw();}),prow('Overlay FPS',sel([['12','12 FPS'],['15','15 FPS'],['18','18 FPS'],['20','20 FPS'],['24','24 FPS'],['30','30 FPS'],['60','60 FPS']],()=>String(RIG.targetFPS||30),v=>{RIG.targetFPS=Number(v)||30;RIG._forceDraw=true;RIG.redraw();})),prow('Display As',sel([['OCTA','Octahedral'],['STICK','Stick'],['BBONE','B-Bone'],['ENV','Envelope'],['WIRE','Wire']],()=>RIG.display,v=>{RIG.display=v;RIG.refresh();})),chk('Names',()=>RIG.names,v=>{RIG.names=v;RIG.redraw();}),chk('Axes',()=>RIG.axes,v=>{RIG.axes=v;RIG.redraw();})),
     psec('Skinning',pbtn('Parent Mesh: With Automatic Weights',()=>RIG.autoWeights(),'primary'),pbtn('Clear Binding',()=>RIG.unbind()),h('div',{class:'rig-sec-note',text:'Select the mesh, then press the button. Bones with Deform off are ignored. Refine weights in Weight Paint mode.'})),
     psec('Pose Animation',h('div',{style:'display:flex;gap:4px'},pbtn('Insert Keyframe (I)',()=>RIG.insertKey()),pbtn('Clear Keys',()=>{RIG.clearKeys();})),h('div',{class:'rig-sec-note',text:'Keys are shown as blue diamonds in the timeline.'})));
 }
@@ -17513,6 +17547,15 @@ window.__vse=true;
 .bm-it .bm-pop{position:absolute}
 .blender-logo{cursor:pointer;border-radius:3px;padding:0 3px}.blender-logo:hover{background:#393939}
 </style>
+<style>
+#splash .template-entry{display:flex;align-items:center;gap:8px;position:relative}
+#splash .template-entry>span:not(.template-status){flex:1;min-width:0}
+#splash .template-status{margin-left:auto;font-size:8px;line-height:1;padding:4px 5px;border-radius:3px;letter-spacing:.35px;white-space:nowrap;font-weight:700}
+#splash .template-status.available{color:#a9d6ae;background:#263a2a;border:1px solid #38563d}
+#splash .template-status.locked{color:#aaa;background:#303036;border:1px solid #444}
+#splash .template-entry.dis{opacity:.55;cursor:not-allowed;filter:saturate(.45)}
+#splash .template-entry.dis:hover{background:transparent;color:inherit}
+</style>
 <div id="splash-bd"><div id="splash"></div></div>
 <script>
 /* ===== Startup splash screen, templates (General / 2D Animation / Sculpting / Storyboarding / VFX / Video Editing), recent files, recover, Blender-style menus ===== */
@@ -17532,7 +17575,7 @@ const LS=(k,v)=>{try{if(/^studio-/.test(k)){if(v===undefined){const t=MEM.has(k)
     st.openCursor().onsuccess=ev=>{const c=ev.target.result;if(c){if(!PEND.has(c.key))MEM.set(c.key,c.value);c.continue();return;}
       try{for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k&&/^studio-/.test(k)&&!MEM.has(k)){const t=localStorage.getItem(k);MEM.set(k,t);idbPut(k,t);}}}catch(_){}
       PEND.forEach((str,k)=>idbPut(k,str));
-      HYDRATED=true;setTimeout(()=>{try{buildSplash();}catch(_){}try{autoRestore();}catch(err){console.warn('restore',err);}},0);};};
+      HYDRATED=true;setTimeout(()=>{try{buildSplash();}catch(err){console.warn('splash',err);}RESTORED=true;},0);};};
   if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});}catch(e){HYDRATED=true;}})();
 function h(tag,props,...kids){const e=document.createElement(tag);if(props)for(const k in props){const v=props[k];if(k==='class')e.className=v;else if(k==='style')e.style.cssText=v;else if(k.startsWith('on'))e.addEventListener(k.slice(2),v);else if(k==='text')e.textContent=v;else if(k==='html')e.innerHTML=v;else e.setAttribute(k,v);}kids.flat(9).forEach(c=>{if(c==null||c===false)return;e.append(c.nodeType?c:document.createTextNode(String(c)));});return e;}
 const TABS={
@@ -17556,7 +17599,12 @@ function resetAll(){
   if(window.closeWorkspaceDrawer)closeWorkspaceDrawer();
   if(window.BS){BS.bones.length=0;BS.bound=[];BS.sel=-1;BS.parentObj=null;}
   if(window.RIG){RIG.sel=new Set();RIG.colls=[];RIG.activeColl=-1;RIG.keys={};RIG.mode='OBJECT';RIG.active=false;RIG.hist=[];}
-  state.viewCam=false;state.activeCamId=null;state.isOrtho=false;state.frame=1;
+  // A new file must not inherit world/render settings from a previously opened project.
+  state.bgColor=[0.22,0.22,0.22];state.ambientPower=0.25;state.sunPower=1.1;
+  state.worldTree=null;state.viewCam=false;state.activeCamId=null;state.isOrtho=false;state.frame=1;
+  state.camTarget=[0,0,0];state.camDistance=6.5;state.camYaw=0.785;state.camPitch=0.52;
+  state.needsRender=true;GPUacc.count=0;
+  const worldPicker=document.getElementById('world-bg-picker');if(worldPicker)worldPicker.value='#383838';
   document.body.classList.remove('gp-on');}
 function cubeObj(){return state.objects.find(o=>o.name==='Cube');}
 function deleteCube(){const c=cubeObj();if(c){state.selectedId=c.id;deleteSelected();}}
@@ -17571,7 +17619,11 @@ const TPL={
   'VFX':()=>{createNewJob();deleteCube();const cam=addHelperEntity('CAMERA','Camera');cam.pos=[0,-10,0];cam.rot=[90,0,0];state.activeCamId=cam.id;},
   'Video Editing':()=>{createNewJob();deleteCube();}};
 const FIRST={'General':'Layout','Sculpting':'Sculpting','2D Animation':'2D Animation','Storyboarding':'Storyboarding','VFX':'Motion Tracking','Video Editing':'Video Editing'};
+const LOCKED_TEMPLATES=new Set(['2D Animation','Storyboarding','VFX','Video Editing']);
+const LOCKED_WORKSPACES=new Set(['2D Animation','Storyboarding','Motion Tracking','Masking','Video Editing']);
 function newFile(name){
+  if(LOCKED_TEMPLATES.has(name)){showToast(name==='VFX'?'VFX is in beta and is currently locked':name+' is work in progress');return;}
+  if(!TPL[name]){showToast('Template unavailable');return;}
   closeSplash();resetAll();TPL[name]();STUDIO.template=name;STUDIO.name='Untitled.blend';setTabs(TABS[name]);
   const first=FIRST[name];setWorkspace(null,first);activateTab(first);
   showToast('New file: '+name);}
@@ -17579,6 +17631,11 @@ window.newFileTemplate=newFile;
 /* ---------- workspace routing ---------- */
 const _sw=window.setWorkspace;
 window.setWorkspace=function(tab,ws){
+  if(LOCKED_WORKSPACES.has(ws)){
+    if(tab)tab.classList.remove('active');
+    showToast(ws==='Motion Tracking'||ws==='Masking'?'VFX is in beta and is currently locked':ws+' is work in progress');
+    return;
+  }
   document.querySelectorAll('.ws-tab').forEach(t=>t.classList.remove('active'));if(tab)tab.classList.add('active');else activateTab(ws);
   const gpWs=(ws==='2D Animation'||ws==='Storyboarding');
   if(!gpWs&&window.GPN&&GPN.on)GPN.disable();
@@ -17607,8 +17664,8 @@ function recents(){return LS('studio-recent')||[];}
 function addRecent(name,data){let list=recents().filter(r=>r.name!==name);const ok=LS('studio-file:'+name,data);list.unshift({name,time:Date.now(),data:ok});list=list.slice(0,12);
   recents().filter(r=>!list.find(x=>x.name===r.name)).forEach(r=>{LSdel('studio-file:'+r.name);});LS('studio-recent',list);}
 function saveFile(asNew){
-  if(asNew||STUDIO.name==='Untitled.blend'){const n=prompt('Save As (file name)',STUDIO.name==='Untitled.blend'?'MyScene.blend':STUDIO.name);if(!n)return;STUDIO.name=/\.blend$/i.test(n)?n:n+'.blend';}
-  const data=serialize(true);if(data){addRecent(STUDIO.name,data);showToast('Saved '+STUDIO.name+' (downloaded as '+STUDIO.name.replace(/\.blend$/i,'')+'.json)');}}
+  if(asNew||STUDIO.name==='Untitled.blend'){const n=prompt('Save project in this browser as','MyScene.blend');if(!n)return;STUDIO.name=/\.blend$/i.test(n.trim())?n.trim():n.trim()+'.blend';}
+  return saveQuiet();}
 function openText(text,name){
   let studio=null;try{studio=JSON.parse(text).studio||null;}catch(e){showToast('Not a valid project file');return;}
   const f=new File([text],name||'project.json',{type:'application/json'});
@@ -17622,13 +17679,13 @@ function openFile(){closeSplash();const inp=$('scene-file-input');if(!inp)return
   const handler=e=>{inp.removeEventListener('change',handler,true);const f=e.target.files[0];if(!f)return;e.stopImmediatePropagation();const rd=new FileReader();rd.onload=()=>{openText(rd.result,f.name);STUDIO.name=f.name.replace(/\.json$/i,'.blend');addRecent(STUDIO.name,rd.result);};rd.readAsText(f);e.target.value='';};
   inp.addEventListener('change',handler,true);inp.click();}
 let RESTORED=false;
-function autosave(){if(!HYDRATED||!RESTORED||!state.objects.length)return;const d=serialize(false);if(d){LS('studio-autosave',{time:Date.now(),name:STUDIO.name,data:d});if(STUDIO.name!=='Untitled.blend')addRecent(STUDIO.name,d);}}
-function autoRestore(){RESTORED=true;const a=LS('studio-autosave');if(!a||!a.data)return;try{closeSplash();openText(a.data,(a.name||'project.blend').replace(/\.blend$/i,'.json'));STUDIO.name=a.name||STUDIO.name;showToast('Restored your last session from the Studio ('+new Date(a.time).toLocaleString()+')');}catch(e){console.warn(e);}}
-setTimeout(()=>{if(!HYDRATED||!RESTORED)RESTORED=true;},4000);
-setInterval(autosave,30000);window.addEventListener('beforeunload',()=>{try{autosave();}catch(e){}});document.addEventListener('visibilitychange',()=>{if(document.hidden){try{autosave();}catch(e){}}});
-function saveQuiet(){const d=serialize(false);if(!d){showToast('Nothing to save');return false;}if(STUDIO.name==='Untitled.blend'){const n=prompt('Name this project','MyScene.blend');if(!n)return false;STUDIO.name=/\.blend$/i.test(n)?n:n+'.blend';}addRecent(STUDIO.name,d);LS('studio-autosave',{time:Date.now(),name:STUDIO.name,data:d});showToast('Saved "'+STUDIO.name+'" inside the Studio');return true;}
-window.STUDIO_API={openRecent,recents,saveQuiet,LSdel,LS,closeSplash};
-function recoverLast(){const a=LS('studio-autosave');if(!a||!a.data){showToast('No auto-saved session found yet (auto-save runs every minute)');return;}closeSplash();openText(a.data,a.name.replace(/\.blend$/i,'.json'));STUDIO.name=a.name;showToast('Recovered last session ('+new Date(a.time).toLocaleTimeString()+')');}
+function autosave(){/* Manual project saving is enabled. No background session restore or autosave. */}
+function autoRestore(){RESTORED=true;}
+setTimeout(()=>{RESTORED=true;},4000);
+function saveQuiet(){if(STUDIO.name==='Untitled.blend'){const n=prompt('Name this project','MyScene.blend');if(!n)return false;const clean=n.trim();if(!clean)return false;STUDIO.name=/\.blend$/i.test(clean)?clean:clean+'.blend';}const d=serialize(false);if(!d){showToast('Nothing to save');return false;}addRecent(STUDIO.name,d);showToast('Saved "'+STUDIO.name+'" to this website in this browser');return true;}
+function loadSavedProject(){const r=recents();if(r.length){closeSplash();openBMenuAt(Math.max(12,window.innerWidth/2-130),Math.max(12,window.innerHeight/2-40),recentMenu());}else showToast('No saved projects yet. Use Save to create one.');}
+window.STUDIO_API={openRecent,recents,saveQuiet,loadSavedProject,LSdel,LS,closeSplash};
+function recoverLast(){showToast('Automatic session recovery is disabled. Use Load Project to open a saved project.');}
 /* ---------- splash ---------- */
 const ICON={
  file:'<svg viewBox="0 0 16 16"><path d="M3 1.5h6.5L13 5v9.5H3z"/><path d="M9.5 1.5V5H13"/></svg>',
@@ -17872,12 +17929,26 @@ function item(icon,label,fn,dis){const e=h('div',{class:'it'+(dis?' dis':'')});i
 function buildSplash(){
   const s=$('splash');s.innerHTML='';
   const art=h('div',{class:'art',html:ART});art.append(h('div',{class:'logo',html:logoSvg()+'<span>blender</span>'}),h('div',{class:'ver',text:VERSION}),h('div',{class:'credit',text:'studio.blender.org'}));
-  const newList=[['file','General','General'],['anim','2D Animation','2D Animation'],['sculpt','Sculpting','Sculpting'],['story','Storyboarding','Storyboarding'],['vfx','VFX','VFX'],['video','Video Editing','Video Editing']];
-  const colL=h('div',{},h('h6',{text:'New File'}),newList.map(n=>item(n[0],n[1],()=>newFile(n[2]))));
+  const newList=[
+    {icon:'file',label:'General',template:'General',status:'AVAILABLE',kind:'available'},
+    {icon:'anim',label:'2D Animation',template:'2D Animation',status:'WORK IN PROGRESS',kind:'locked'},
+    {icon:'sculpt',label:'Sculpting',template:'Sculpting',status:'AVAILABLE',kind:'available'},
+    {icon:'story',label:'Storyboarding',template:'Storyboarding',status:'WORK IN PROGRESS',kind:'locked'},
+    {icon:'vfx',label:'VFX',template:'VFX',status:'BETA',kind:'locked'},
+    {icon:'video',label:'Video Editing',template:'Video Editing',status:'WORK IN PROGRESS',kind:'locked'}
+  ];
+  const colL=h('div',{},h('h6',{text:'New File'}),newList.map(n=>{
+    const locked=n.kind==='locked';
+    const el=item(n.icon,n.label,locked?null:()=>newFile(n.template),locked);
+    el.classList.add('template-entry');
+    el.append(h('span',{class:'template-status '+n.kind,text:n.status}));
+    if(locked){el.setAttribute('aria-disabled','true');el.title=n.label+' is not available yet';}
+    return el;
+  }));
   const rec=recents().slice(0,5);
   const colR=h('div',{},h('h6',{text:'Recent Files'}),rec.length?rec.map(r=>item('blend',r.name,()=>openRecent(r.name))):item('blend','No recent files',null,true),item('search','More\u2026',()=>{closeSplash();openBMenuAt(window.innerWidth/2-120,120,recentMenu());},!rec.length));
   const ui=h('div',{class:'ui'},colL,colR,h('div',{class:'sepline'}));
-  const foot=h('div',{class:'foot'},h('div',{},item('folder','Open\u2026',()=>openFile()),item('clock','Recover Last Session',()=>recoverLast())),h('div',{},item('globe','What\u2019s New',()=>window.open('https://www.blender.org/download/releases/','_blank')),item('heart','Donate to Blender',()=>window.open('https://fund.blender.org/','_blank'))));
+  const foot=h('div',{class:'foot'},h('div',{},item('folder','Load Project',()=>{const r=recents();if(r.length){closeSplash();openBMenuAt(Math.max(12,window.innerWidth/2-130),Math.max(12,window.innerHeight/2-40),recentMenu());}else showToast('No saved projects yet. Use File > Save to save this project.');})),h('div',{},item('globe','What\u2019s New',()=>window.open('https://www.blender.org/download/releases/','_blank')),item('heart','Donate to Blender',()=>window.open('https://fund.blender.org/','_blank'))));
   s.append(art,ui,foot);}
 function showSplash(){buildSplash();$('splash-bd').classList.add('show');}
 function closeSplash(){$('splash-bd').classList.remove('show');}
@@ -17899,8 +17970,8 @@ function recentMenu(){const r=recents();return r.length?r.map(x=>({l:x.name,k:ag
 const url=u=>()=>window.open(u,'_blank');
 function renameActive(){const o=getSelectedObject();if(!o){showToast('No active item');return;}const n=prompt('Rename',o.name);if(n)renameSelectedObject(n);}
 const MENUS={
- 'menu-file':()=>[{l:'New',k:'Ctrl N',s:Object.keys(FIRST).map(n=>({l:n,f:()=>newFile(n)}))},{l:'Open\u2026',k:'Ctrl O',f:openFile},{l:'Open Recent',k:'Shift Ctrl O',s:recentMenu()},{l:'Revert',f:()=>{const d=LS('studio-file:'+STUDIO.name);if(d)openText(d,STUDIO.name);else showToast('Cannot revert: this file has not been saved');}},
-   {l:'Recover',s:[{l:'Last Session',f:recoverLast},{l:'Auto Save\u2026',f:recoverLast}]},null,{l:'Save',k:'Ctrl S',f:()=>saveFile(false)},{l:'Save As\u2026',k:'Shift Ctrl S',f:()=>saveFile(true)},null,
+ 'menu-file':()=>[{l:'New',k:'Ctrl N',s:Object.keys(FIRST).map(n=>({l:n+(LOCKED_TEMPLATES.has(n)?(n==='VFX'?'  [BETA]':'  [WORK IN PROGRESS]'):''),dis:LOCKED_TEMPLATES.has(n),f:LOCKED_TEMPLATES.has(n)?null:()=>newFile(n)}))},{l:'Load Project',k:'Ctrl O',f:()=>{const r=recents();if(r.length)openBMenuAt(Math.max(12,window.innerWidth/2-130),Math.max(12,window.innerHeight/2-40),recentMenu());else showToast('No saved projects yet. Use Save to create one.');}},{l:'Open Recent',k:'Shift Ctrl O',s:recentMenu()},{l:'Revert',f:()=>{const d=LS('studio-file:'+STUDIO.name);if(d)openText(d,STUDIO.name);else showToast('Cannot revert: this file has not been saved');}},
+   {l:'Load Saved Project',s:recentMenu()},null,{l:'Save',k:'Ctrl S',f:()=>saveFile(false)},{l:'Save As\u2026',k:'Shift Ctrl S',f:()=>saveFile(true)},null,
    {l:'Import',s:[{l:'Wavefront (.obj)',f:triggerObjImport},{l:'glTF 2.0 (.glb)',f:triggerGLBImport},{l:'FBX (.fbx / .zip + textures)',f:()=>window.triggerFBXImport()},{l:'Blender (.blend)',f:()=>window.triggerBlendImport()},{l:'Image as Texture',f:triggerTextureImport}]},{l:'Export',s:[{l:'Wavefront (.obj)',f:exportSceneOBJ},{l:'glTF 2.0 (.glb)',f:exportSceneGLB}]},null,
    {l:'Defaults',s:[{l:'Save Startup File',f:()=>{const d=serialize(false);if(d){LS('studio-startup',{data:d});showToast('Startup file saved');}}},{l:'Load Factory Settings',f:()=>{try{localStorage.removeItem('studio-startup');}catch(e){}newFile('General');}}]},null,
    {l:'Quit',k:'Ctrl Q',f:()=>{if(confirm('Quit Blender 3D Web Studio?\nUnsaved changes will be lost.')){autosave();window.close();setTimeout(()=>showToast('The browser blocked closing the tab. Close it manually.'),300);}}}],
@@ -17919,13 +17990,14 @@ window.openMenu=function(id,trigger,e){if(MENUS[id]){if(e)e.stopPropagation();if
 const logo=document.querySelector('.blender-logo');if(logo)logo.addEventListener('click',e=>{e.stopPropagation();openBMenu(logo,MENUS['menu-blender']());});
 window.addEventListener('keydown',e=>{if(/INPUT|TEXTAREA|SELECT/.test((e.target&&e.target.tagName)||''))return;const k=e.key.toLowerCase();
   if(e.ctrlKey&&k==='s'){e.preventDefault();e.stopImmediatePropagation();saveFile(e.shiftKey);}
-  else if(e.ctrlKey&&k==='o'){e.preventDefault();e.stopImmediatePropagation();e.shiftKey?openBMenuAt(200,60,recentMenu()):openFile();}
+  else if(e.ctrlKey&&k==='o'){e.preventDefault();e.stopImmediatePropagation();const r=recents();if(r.length)openBMenuAt(Math.max(12,window.innerWidth/2-130),Math.max(12,window.innerHeight/2-40),recentMenu());else showToast('No saved projects yet. Use Save to create one.');}
   else if(e.ctrlKey&&e.key==='PageDown'){e.preventDefault();stepWs(1);}else if(e.ctrlKey&&e.key==='PageUp'){e.preventDefault();stepWs(-1);}
   else if(e.key==='F2'){e.preventDefault();renameActive();}},true);
-/* ---------- startup: splash after the access code ---------- */
-const st=LS('studio-startup');
+/* ---------- startup: always open a clean file; saved projects load only on user request ---------- */
 (function init(){
-  setTabs(TABS['General']);if(st&&st.data){try{openText(st.data,'startup.json');STUDIO.name='Untitled.blend';}catch(e){}}else{try{resetAll();TPL['General']();STUDIO.template='General';}catch(e){console.error(e);}}
+  setTabs(TABS['General']);
+  try{resetAll();TPL['General']();STUDIO.template='General';STUDIO.name='Untitled.blend';}
+  catch(e){console.error('Fresh scene startup failed',e);}
   const gate=$('access-gate');const go=()=>{if(!window.__splashShown){window.__splashShown=true;showSplash();}};
   if(!gate||getComputedStyle(gate).display==='none')setTimeout(go,300);
   else{const t=setInterval(()=>{if(getComputedStyle(gate).display==='none'){clearInterval(t);setTimeout(go,300);}},200);}
@@ -21282,7 +21354,7 @@ function build(){
   sec('Workspace',row('Mode',sel([['OBJECT','Object Mode'],['EDIT','Edit Mode'],['SCULPT','Sculpt Mode']],'OBJECT',"setInteractionMode(this.value)",'bp-mode'))+`<div class="blue-note">Switch to <b>Sculpting</b> workspace or Sculpt Mode to see Brush, Dyntopo, Falloff and Symmetry settings.</div>`+btn('Enter Sculpt Mode',"setInteractionMode('SCULPT')",'primary'));
  // OUTPUT
  P('OUTPUT').innerHTML=sec('Format',row('Resolution X',nm('re-res-x',1920,'','updateRenderEngineParam(\'resX\', this.value)')+'<span style="width:0"></span>')+row('Y',nm('re-res-y',1080,'','updateRenderEngineParam(\'resY\', this.value)'))+row('%',`<div class="blender-num-row" style="flex:1"><input type="number" min="1" max="1000" value="100" class="blender-num-input" data-re="resPct" onchange="updateRenderEngineParam('resPct', this.value)"></div>`)+row('Aspect X',nm('',1,'step="0.1"'))+row('Y',nm('',1,'step="0.1"'))+note('Render Region and Crop to Render Region are not implemented in this browser build because no viewport region-selection bounds are available.')+row('Frame Rate',sel(['23.98','24','25','29.97','30','50','59.94','60'],'24','','bp-fps')))+
-  sec('Render Quality',row('Preset',`<select class=\"blender-select\" data-re=\"qualityPreset\" onchange=\"applyRenderQualityPreset(this.value)\"><option value=\"LOW\">Low</option><option value=\"MEDIUM\">Medium</option><option value=\"HIGH\">High</option><option value=\"ULTRA\">Ultra</option><option value=\"BLENDER\">Blender Default</option><option value=\"CUSTOM\">Custom</option></select>`)+note('Final render (F12)')+row('Samples',`<div class=\"blender-num-row\" style=\"flex:1\"><input type=\"number\" min=\"1\" step=\"1\" class=\"blender-num-input\" data-re=\"renderSamples\" onchange=\"updateRenderEngineParam('renderSamples', this.value)\"></div>`)+row('Noise Thr.',`<div class=\"blender-num-row\" style=\"flex:1\"><input type=\"number\" min=\"0\" max=\"1\" step=\"0.001\" class=\"blender-num-input\" data-re=\"renderNoiseThreshold\" onchange=\"updateRenderEngineParam('renderNoiseThreshold', this.value)\"></div>`)+row('Anti-Aliasing',`<select class=\"blender-select\" data-re=\"filterType\" onchange=\"updateRenderEngineParam('filterType', this.value)\"><option value=\"BLACKMAN_HARRIS\">Blackman-Harris (sharp)</option><option value=\"GAUSSIAN\">Gaussian (very sharp)</option><option value=\"BOX\">Box</option><option value=\"TENT\">Tent (soft)</option></select>`)+row('Filter Width',`<div class=\"blender-num-row\" style=\"flex:1\"><input type=\"number\" min=\"0.5\" max=\"5\" step=\"0.05\" class=\"blender-num-input\" data-re=\"filterSize\" onchange=\"updateRenderEngineParam('filterSize', this.value)\"></div>`)+row('Max Bounces',`<div class=\"blender-num-row\" style=\"flex:1\"><input type=\"number\" min=\"0\" max=\"64\" step=\"1\" class=\"blender-num-input\" data-re=\"cyclesBounces\" onchange=\"updateRenderEngineParam('cyclesBounces', this.value)\"></div>`)+row('Filter Glossy',`<div class=\"blender-num-row\" style=\"flex:1\"><input type=\"number\" min=\"0\" max=\"10\" step=\"0.1\" class=\"blender-num-input\" data-re=\"cyclesFilterGlossy\" onchange=\"updateRenderEngineParam('cyclesFilterGlossy', this.value)\"></div>`)+row('Denoise',`<label class=\"bp-chk\"><input type=\"checkbox\" data-re=\"cyclesRenderDenoise\" onchange=\"updateRenderEngineParam('cyclesRenderDenoise', this.checked)\">Final render</label>`)+row('Denoise Quality',`<select class=\"blender-select\" data-re=\"cyclesDenoiseQuality\" onchange=\"updateRenderEngineParam('cyclesDenoiseQuality', this.value)\"><option value=\"LOW\">Low</option><option value=\"MEDIUM\">Medium</option><option value=\"HIGH\">High</option></select>`)+row('Texture Filter',`<select class=\"blender-select\" data-re=\"texFilter\" onchange=\"updateRenderEngineParam('texFilter', this.value)\"><option value=\"CLOSEST\">Closest</option><option value=\"LINEAR\">Linear</option><option value=\"CUBIC\">Cubic (sharpest)</option></select>`)+row('Max Texture',`<select class=\"blender-select\" data-re=\"texMaxSize\" onchange=\"updateRenderEngineParam('texMaxSize', this.value)\"><option value=\"1024\">1024</option><option value=\"2048\">2048</option><option value=\"4096\">4096</option><option value=\"8192\">8192</option><option value=\"16384\">Original</option></select>`)+note('Viewport (separate, keeps editing fast)')+row('Viewport Samples',`<div class=\"blender-num-row\" style=\"flex:1\"><input type=\"number\" min=\"1\" step=\"1\" class=\"blender-num-input\" data-re=\"viewportSamples\" onchange=\"updateRenderEngineParam('viewportSamples', this.value)\"></div>`)+row('Viewport Sharpness',`<select class=\"blender-select\" data-re=\"viewportQuality\" onchange=\"updateRenderEngineParam('viewportQuality', this.value)\"><option value=\"FAST\">Fast</option><option value=\"BALANCED\">Balanced</option><option value=\"SHARP\">Sharp</option><option value=\"NATIVE\">Native</option></select>`)+row('Viewport Denoise',`<label class=\"bp-chk\"><input type=\"checkbox\" data-re=\"viewportDenoise\" onchange=\"updateRenderEngineParam('viewportDenoise', this.checked)\">Denoise viewport</label>`))+
+  sec('Render Quality',row('Preset',`<select class=\"blender-select\" data-re=\"qualityPreset\" onchange=\"applyRenderQualityPreset(this.value)\"><option value=\"LAPTOP\">Windows Laptop</option><option value=\"LOW\">Low</option><option value=\"MEDIUM\">Medium</option><option value=\"HIGH\">High</option><option value=\"ULTRA\">Ultra</option><option value=\"BLENDER\">Blender Default</option><option value=\"CUSTOM\">Custom</option></select>`)+note('Final render (F12)')+row('Samples',`<div class=\"blender-num-row\" style=\"flex:1\"><input type=\"number\" min=\"1\" step=\"1\" class=\"blender-num-input\" data-re=\"renderSamples\" onchange=\"updateRenderEngineParam('renderSamples', this.value)\"></div>`)+row('Noise Thr.',`<div class=\"blender-num-row\" style=\"flex:1\"><input type=\"number\" min=\"0\" max=\"1\" step=\"0.001\" class=\"blender-num-input\" data-re=\"renderNoiseThreshold\" onchange=\"updateRenderEngineParam('renderNoiseThreshold', this.value)\"></div>`)+row('Anti-Aliasing',`<select class=\"blender-select\" data-re=\"filterType\" onchange=\"updateRenderEngineParam('filterType', this.value)\"><option value=\"BLACKMAN_HARRIS\">Blackman-Harris (sharp)</option><option value=\"GAUSSIAN\">Gaussian (very sharp)</option><option value=\"BOX\">Box</option><option value=\"TENT\">Tent (soft)</option></select>`)+row('Filter Width',`<div class=\"blender-num-row\" style=\"flex:1\"><input type=\"number\" min=\"0.5\" max=\"5\" step=\"0.05\" class=\"blender-num-input\" data-re=\"filterSize\" onchange=\"updateRenderEngineParam('filterSize', this.value)\"></div>`)+row('Max Bounces',`<div class=\"blender-num-row\" style=\"flex:1\"><input type=\"number\" min=\"0\" max=\"64\" step=\"1\" class=\"blender-num-input\" data-re=\"cyclesBounces\" onchange=\"updateRenderEngineParam('cyclesBounces', this.value)\"></div>`)+row('Filter Glossy',`<div class=\"blender-num-row\" style=\"flex:1\"><input type=\"number\" min=\"0\" max=\"10\" step=\"0.1\" class=\"blender-num-input\" data-re=\"cyclesFilterGlossy\" onchange=\"updateRenderEngineParam('cyclesFilterGlossy', this.value)\"></div>`)+row('Denoise',`<label class=\"bp-chk\"><input type=\"checkbox\" data-re=\"cyclesRenderDenoise\" onchange=\"updateRenderEngineParam('cyclesRenderDenoise', this.checked)\">Final render</label>`)+row('Denoise Quality',`<select class=\"blender-select\" data-re=\"cyclesDenoiseQuality\" onchange=\"updateRenderEngineParam('cyclesDenoiseQuality', this.value)\"><option value=\"LOW\">Low</option><option value=\"MEDIUM\">Medium</option><option value=\"HIGH\">High</option></select>`)+row('Texture Filter',`<select class=\"blender-select\" data-re=\"texFilter\" onchange=\"updateRenderEngineParam('texFilter', this.value)\"><option value=\"CLOSEST\">Closest</option><option value=\"LINEAR\">Linear</option><option value=\"CUBIC\">Cubic (sharpest)</option></select>`)+row('Max Texture',`<select class=\"blender-select\" data-re=\"texMaxSize\" onchange=\"updateRenderEngineParam('texMaxSize', this.value)\"><option value=\"1024\">1024</option><option value=\"2048\">2048</option><option value=\"4096\">4096</option><option value=\"8192\">8192</option><option value=\"16384\">Original</option></select>`)+note('Viewport (separate, keeps editing fast)')+row('Viewport Samples',`<div class=\"blender-num-row\" style=\"flex:1\"><input type=\"number\" min=\"1\" step=\"1\" class=\"blender-num-input\" data-re=\"viewportSamples\" onchange=\"updateRenderEngineParam('viewportSamples', this.value)\"></div>`)+row('Viewport Sharpness',`<select class=\"blender-select\" data-re=\"viewportQuality\" onchange=\"updateRenderEngineParam('viewportQuality', this.value)\"><option value=\"FAST\">Fast</option><option value=\"BALANCED\">Balanced</option><option value=\"SHARP\">Sharp</option><option value=\"NATIVE\">Native</option></select>`)+row('Viewport Denoise',`<label class=\"bp-chk\"><input type=\"checkbox\" data-re=\"viewportDenoise\" onchange=\"updateRenderEngineParam('viewportDenoise', this.checked)\">Denoise viewport</label>`))+
   sec('Frame Range',row('Frame Start',nm('bp-fs',1))+row('End',nm('bp-fe',250))+row('Step',nm('',1)))+
   sec('Time Stretching',row('Old',nm('',100))+row('New',nm('',100)),false)+
   sec('Stereoscopy',chk('Stereoscopy',false),false)+
@@ -21536,7 +21608,7 @@ function tgaURL(b){
 async function toURL(src){
   const bytes=src.bytes||new Uint8Array(await src.file.arrayBuffer());const mime=sniff(bytes);
   if(!mime&&/\.tga$/i.test(src.name||''))return tgaURL(bytes);
-  if(mime==='dds'||mime==='tiff')throw new Error((mime==='dds'?'DDS':'TIFF')+' cannot be decoded by browsers - convert it to PNG/JPG');
+  if(mime==='dds'||mime==='tiff'||/\.(exr|hdr)$/i.test(src.name||''))throw new Error((mime==='dds'?'DDS':mime==='tiff'?'TIFF':/\.exr$/i.test(src.name||'')?'OpenEXR':'HDR')+' cannot be decoded by this browser importer - convert it to PNG/JPG before importing');
   if(!mime&&!/\.(png|jpe?g|webp|gif|bmp)$/i.test(src.name||'')){try{return tgaURL(bytes);}catch(e){}}
   return toDataURL(new Blob([bytes],{type:mime||'image/png'}));}
 function setWrap(obj,w,h){try{const p2=(w&(w-1))===0&&(h&(h-1))===0;const w2=(typeof WebGL2RenderingContext!=='undefined'&&gl instanceof WebGL2RenderingContext);
@@ -21563,6 +21635,7 @@ async function importFBX(bytes,fname,extra){
     if(bin||ver<6000)throw new Error('This is a '+(bin?'binary ':'')+'FBX version '+ver+' file. Only ASCII FBX 6.x and any FBX 7.x are supported here (Blender also refuses anything below 7100). Re-save it as FBX 2014 or newer, or convert it with Autodesk FBX Converter.');
     doc=convert61(doc);rep.format+=' (old '+ver+', converted)';}
   const {O,kids,pars,G}=readScene(doc);
+  const skippedModelKinds=[...O.values()].filter(o=>o.type==='Model'&&!['Mesh','LimbNode','Limb','Root','Camera','Light'].includes(o.sub)).map(o=>({name:o.name||'',type:o.sub||'Model'}));
   const upAx=G.UpAxis?G.UpAxis[0]:1;
   const C=(upAx===2)?I4():new Float64Array([1,0,0,0, 0,0,1,0, 0,-1,0,0, 0,0,0,1]);
   const objs=[...O.values()];const models=objs.filter(o=>o.type==='Model');
@@ -21717,7 +21790,7 @@ async function importFBX(bytes,fname,extra){
   }
   if(created.length&&created.every(o=>o.texture))rep.texMissing=[];
   try{window.__makeGroup(fname,created,(boneIds.length&&window.BS)?[boneBase,boneBase+boneIds.length]:null);}catch(e){warnings.push('group: '+e.message);}
-  if(boneIds.length&&window.BS){try{BS.update();}catch(e){warnings.push('bone update: '+e.message);}try{BS.openPanel();}catch(e){}if(window.RIG&&RIG.redraw)RIG.redraw();}
+  if(boneIds.length&&window.BS){try{BS.update();}catch(e){warnings.push('bone update: '+e.message);}if(window.RIG){RIG.display='STICK';RIG.showBones=true;RIG.optimizeDraw=true;RIG.targetFPS=boneIds.length>700?18:boneIds.length>250?24:30;RIG.names=false;RIG.axes=false;RIG._forceDraw=true;}try{BS.openPanel();}catch(e){}if(window.RIG&&RIG.redraw)RIG.redraw();}
   try{fitViewportFull();}catch(e){}
   window.__fbxReport=rep;console.log('FBX import',rep);
   const withTex=created.filter(o=>o.texture).length;
@@ -21730,7 +21803,9 @@ async function importFBX(bytes,fname,extra){
     const texAll=objs.filter(o=>o.type==='Texture').map(x=>{const s=imageSource(x);return '  '+x.name+'  ->  '+(s.embedded?'embedded in FBX':s.file?'found: '+baseName(s.name):'NOT FOUND: '+s.missing);});
     const L=['FBX IMPORT REPORT: '+fname,'Format: '+rep.format+' v'+(ver||'?')+'   up-axis: '+(upAx===2?'Z':'Y'),
       'Mesh parts: '+rep.meshes+'   triangles: '+rep.tris,'Bones: '+rep.bones+'   skinned meshes: '+rep.skinnedMeshes+(rep.fit!==undefined?'   skeleton fit: '+rep.fit+'%':''),
+      'Non-mesh model nodes not converted: '+skippedModelKinds.length,
       'Textured parts: '+withTex+' of '+created.length+'   image files supplied: '+(extra||[]).length,'','Texture lookup:'].concat(texAll.length?texAll:['  (this FBX has no texture nodes)']);
+    if(skippedModelKinds.length){L.push('','Non-mesh FBX model nodes not converted:');skippedModelKinds.slice(0,80).forEach(x=>L.push('  '+x.name+' ['+x.type+']'));}
     if(rep.guessed.length)L.push('','Matched by file name: '+rep.guessed.join(', '));
     if(rep.texBad.length){L.push('','Texture errors:');rep.texBad.forEach(x=>L.push('  '+x));}
     if(warnings.length){L.push('','Warnings:');warnings.forEach(x=>L.push('  '+x));}
@@ -21991,7 +22066,11 @@ function materialInfo(B,maB){
   if(prin){const s=prin.inS.find(x=>/^Base Color$/i.test(x.str('name'))||/^Base Color$/i.test(x.str('identifier')))||prin.inS.find(x=>/color/i.test(x.str('name')));
     if(s){const l=linkTo.get(s.addr);if(l){const fn=nodeByAddr.get(l.get('fromnode'));info.image=imgOf(fn,0);}
       const dvp=s.get('default_value');if(dvp&&dvp!==0n){const db=B.ref(dvp,prin.owner);if(db&&db.len>=12){const c=B.f32(db,4);if(c.length>=3&&!info.image)info.color=[c[0],c[1],c[2]];}}}}
-  if(!info.image){const tn=nodes.find(n=>/TexImage/i.test(idn(n))&&n.get('id')&&n.get('id')!==0n);if(tn){const ib=B.ref(tn.get('id'),tn.owner);if(ib&&ib.code==='IM'){const nm=idName(B.view(ib));if(!/normal|rough|metal|bump|height|spec|_n$|_r$|_m$/i.test(nm))info.image=ib;}}}
+  if(!info.image){
+    const candidates=nodes.filter(n=>/TexImage/i.test(idn(n))&&n.get('id')&&n.get('id')!==0n);
+    const preferred=candidates.find(n=>{const ib=B.ref(n.get('id'),n.owner);if(!ib||ib.code!=='IM')return false;const nm=idName(B.view(ib));return /base|diff|albedo|color|colour|diffuse/i.test(nm)&&! /normal|rough|metal|bump|height|spec|_n$|_r$|_m$/i.test(nm);})||candidates.find(n=>{const ib=B.ref(n.get('id'),n.owner);if(!ib||ib.code!=='IM')return false;const nm=idName(B.view(ib));return !/normal|rough|metal|bump|height|spec|_n$|_r$|_m$/i.test(nm);});
+    if(preferred){const ib=B.ref(preferred.get('id'),preferred.owner);if(ib&&ib.code==='IM')info.image=ib;}
+  }
   return info;}
 function imageSource(B,imB){
   const im=B.view(imB);const name=idName(im);
@@ -22018,7 +22097,7 @@ async function toURL(src){
   let mime=sniff(bytes);
   if(!mime&&/\.tga$/i.test(src.name||''))return tgaURL(bytes);
   if(!mime&&!/\.(png|jpe?g|webp|gif|bmp)$/i.test(src.name||'')){try{return tgaURL(bytes);}catch(e){}}
-  if(mime==='dds'||mime==='tiff')throw new Error((mime==='dds'?'DDS':'TIFF')+' is not decodable in browsers - convert to PNG/JPG');
+  if(mime==='dds'||mime==='tiff'||/\.(exr|hdr)$/i.test(src.name||''))throw new Error((mime==='dds'?'DDS':mime==='tiff'?'TIFF':/\.exr$/i.test(src.name||'')?'OpenEXR':'HDR')+' is not decodable in this browser importer - convert to PNG/JPG');
   return toDataURL(new Blob([bytes],{type:mime||'image/png'}));}
 async function assignTo(obj,src){const url=await toURL(src);await new Promise((res,rej)=>{const img=new Image();img.onload=()=>{try{applyTextureToObjectFromImage(obj,img,url);setWrap(obj,img.width,img.height);try{setShadingMode('MATERIAL');}catch(e){}obj.colorHex='#ffffff';try{obj.colorRgb=hexToRgb('#ffffff');}catch(e){}state.needsRender=true;res();}catch(e){rej(e);}};img.onerror=()=>rej(new Error('browser could not decode image'));img.src=url;});}
 const GOOD=/base.?colou?r|diffuse|albedo|colou?r|_d\b|_bc\b|_col\b/i,BAD=/normal|_n\b|bump|spec|emis|ambient|occl|_ao\b|rough|metal|opac|alpha|displac|height|gloss|orm|mask/i;
@@ -22084,13 +22163,28 @@ async function importBlend(buf0,fname,extra){
     B.list(arm,'bonebase').forEach(b=>walk(b,-1,null,0));return list;}
   const arms=obs.filter(o=>o.v.get('type')===25);
   const meshObs=obs.filter(o=>o.v.get('type')===1);
-  if(!meshObs.length)throw new Error('No mesh objects found in this .blend');
+  const objectTypeName=t=>({0:'Empty',1:'Mesh',2:'Curve',3:'Surface',4:'Text',5:'Metaball',6:'Lattice',7:'Light',10:'Grease Pencil',25:'Armature',26:'Lattice'}[Number(t)]||('Object type '+String(t)));
+  const unsupportedObjects=obs.filter(o=>![1,25].includes(Number(o.v.get('type')))).map(o=>({name:idName(o.v),type:objectTypeName(o.v.get('type'))}));
+  if(!meshObs.length)throw new Error('No mesh objects found in this .blend. This browser importer currently converts mesh objects; export curves, text, Geometry Nodes and collection instances to mesh or GLB in Blender.');
+  function objectMaterials(o){
+    const ptr=o.v.get('mat');if(!ptr||ptr===0n)return [];
+    const blk=B.ref(ptr,o.v.owner);if(!blk)return [];
+    const total=num(o.v,['totcol'])||Math.floor(blk.len/B.psize);const count=Math.min(total,Math.floor(blk.len/B.psize));const out=[];
+    for(let i=0;i<count;i++){const q=B.rdPtr(blk.off+i*B.psize);out.push(q&&q!==0n?B.ref(q,o.v.owner):null);}
+    return out;
+  }
   const meshCache=new Map();const matCache=new Map();
   const parts=[];
   for(const o of meshObs){
     try{
       const dp=o.v.get('data');const meB=dp&&dp!==0n?B.ref(dp,o.v.owner):null;if(!meB||meB.code!=='ME'){rep.warnings.push(idName(o.v)+': mesh data missing or linked externally');continue;}
       let m=meshCache.get(meB.old);if(!m){m=readMesh(B,meB);meshCache.set(meB.old,m);}
+      // Blender Object material slots can override the Mesh datablock slots.
+      // Use a per-object slot list so two objects sharing one mesh keep their own materials.
+      const objMats=objectMaterials(o);
+      // Object slots override mesh slots, but a null per-object slot falls back
+      // to the datablock material at the same index.
+      const effectiveMats=objMats.length?objMats.map((slot,i)=>slot||m.mats[i]||null):m.mats;
       const W=worldOf(o);const flip=det3(W)<0;
       const nv=m.nv,wp=new Float64Array(nv*3);for(let i=0;i<nv;i++){const q=ptM(W,[m.pos[i*3],m.pos[i*3+1],m.pos[i*3+2]]);wp[i*3]=q[0];wp[i*3+1]=q[1];wp[i*3+2]=q[2];}
       const faceN=new Float64Array(m.nf*3),vn=new Float64Array(nv*3);
@@ -22103,7 +22197,7 @@ async function importBlend(buf0,fname,extra){
       let arm=null,bestHit=0;arms.forEach(a=>{let bl=[];try{bl=armBones(a)}catch(e){boneCache.set(a,[]);if(!rep.warnings.some(w=>w.includes('armature')))rep.warnings.push('armature skipped: '+e.message);}const names=new Set(bl.map(b=>b.name));const h=m.groups.filter(g=>names.has(g)).length;if(h>bestHit){bestHit=h;arm=a;}});
       const buckets=new Map();
       for(let f=0;f<m.nf;f++){const s=m.fstart[f],c=m.fcount[f];if(c<3)continue;
-        let mi=m.fmat[f];if(mi<0||mi>=Math.max(1,m.mats.length))mi=0;
+        let mi=m.fmat[f];if(mi<0||mi>=Math.max(1,effectiveMats.length))mi=0;
         let bk=buckets.get(mi);if(!bk){bk={P:[],N:[],U:[],J:[],W:[],mi};buckets.set(mi,bk);}
         const emit=k=>{const li=s+k,vi=m.cv[li];bk.P.push(wp[vi*3],wp[vi*3+1],wp[vi*3+2]);
           let nx,ny,nz;if(m.fsmooth[f]){nx=vn[vi*3];ny=vn[vi*3+1];nz=vn[vi*3+2];const l=Math.hypot(nx,ny,nz)||1;nx/=l;ny/=l;nz/=l;}else{nx=faceN[f*3];ny=faceN[f*3+1];nz=faceN[f*3+2];}
@@ -22115,7 +22209,7 @@ async function importBlend(buf0,fname,extra){
             for(let q=0;q<4;q++){if(top[q]){bk.J.push(top[q][0]);bk.W.push(top[q][1]/sum);}else{bk.J.push(-1);bk.W.push(0);}}}};
         for(let k=1;k+1<c;k++){emit(0);emit(flip?k+1:k);emit(flip?k:k+1);}}
       if(![...buckets.values()].some(b=>b.P.length>=9))throw new Error(idName(o.v)+': mesh has no triangulatable faces');
-      parts.push({o,m,arm,buckets,name:idName(o.v)});
+      parts.push({o,m,arm,buckets,name:idName(o.v),mats:effectiveMats});
     }catch(err){rep.warnings.push(err.message+' ['+String(err.stack||'').split('\n').slice(1,3).map(s=>s.trim().replace(/^at /,'').slice(0,90)).join(' < ')+']');console.error(err);}
   }
   if(!parts.length)throw new Error('Could not decode any mesh in this .blend (version '+B.ver+', '+meshObs.length+' mesh objects, '+arms.length+' armatures)'+(rep.warnings.length?': '+rep.warnings.join(' | '):''));
@@ -22138,7 +22232,7 @@ async function importBlend(buf0,fname,extra){
     for(const [mi,bk] of pt.buckets){
       const P=new Float32Array(bk.P.length);for(let i=0;i<P.length;i+=3){P[i]=bk.P[i]*sf-sf*cx;P[i+1]=bk.P[i+1]*sf-sf*cy;P[i+2]=bk.P[i+2]*sf-sf*cz;}
       const N=new Float32Array(bk.N);const U=bk.U.length?new Float32Array(bk.U):new Float32Array(0);if(!bk.U.length)rep.noUV++;
-      const maB=pt.m.mats[mi]||null;let mi2=null;if(maB){mi2=matCache.get(maB.old);if(!mi2){mi2=materialInfo(B,maB);matCache.set(maB.old,mi2);}}
+      const maB=(pt.mats||pt.m.mats)[mi]||null;let mi2=null;if(maB){mi2=matCache.get(maB.old);if(!mi2){mi2=materialInfo(B,maB);matCache.set(maB.old,mi2);}}
       let hex='#b8b8b8';if(mi2&&mi2.color)hex='#'+mi2.color.map(v=>Math.round(Math.max(0,Math.min(1,v))*255).toString(16).padStart(2,'0')).join('');
       let src=null;
       if(mi2&&mi2.image){const s=imageSource(B,mi2.image);
@@ -22154,7 +22248,7 @@ async function importBlend(buf0,fname,extra){
   if((extra||[]).length){try{await autoTexture(created,extra);}catch(e){rep.warnings.push('auto texture: '+e.message);}}
   if(created.length&&created.every(o=>o.texture))rep.texMissing=[];
   try{const lo=armBase.size?Math.min(...armBase.values()):0;window.__makeGroup(fname,created,(rep.bones&&window.BS)?[lo,BS.bones.length]:null);}catch(e){rep.warnings.push('group: '+e.message);}
-  if(rep.bones&&window.BS){try{BS.update();}catch(e){rep.warnings.push('bone update: '+e.message);}try{BS.openPanel();}catch(e){}if(window.RIG&&RIG.redraw)RIG.redraw();}
+  if(rep.bones&&window.BS){try{BS.update();}catch(e){rep.warnings.push('bone update: '+e.message);}if(window.RIG){RIG.display='STICK';RIG.showBones=true;RIG.optimizeDraw=true;RIG.targetFPS=rep.bones>700?18:rep.bones>250?24:30;RIG.names=false;RIG.axes=false;RIG._forceDraw=true;}try{BS.openPanel();}catch(e){}if(window.RIG&&RIG.redraw)RIG.redraw();}
   try{fitViewportFull();}catch(e){}
   window.__blendReport=rep;console.log('BLEND import',rep);
   const bits=[fname+': '+rep.meshes+' mesh part(s), '+rep.tris.toLocaleString()+' tris'];
@@ -22166,9 +22260,12 @@ async function importBlend(buf0,fname,extra){
     const L=['BLEND IMPORT REPORT: '+fname,'Blender file version: '+B.ver+(B.newfmt?' (5.x header)':'')+'   pointer size: '+B.psize*8+'-bit',
       'Objects: '+obs.length+'   mesh objects: '+meshObs.length+'   armatures: '+arms.length,
       'Mesh parts built: '+rep.meshes+'   triangles: '+rep.tris,'Bones created: '+rep.bones+'   skinned parts: '+rep.skinnedMeshes,
+      'Object-level material slots: enabled','Non-mesh objects not converted: '+unsupportedObjects.length,
+      'Importer scope: mesh data, material slots, packed images and armature weights. Modifiers/Geometry Nodes/instances are not evaluated.',
       'Textured parts: '+withTex+' of '+created.length+(rep.guessed.length?'   (matched by filename: '+rep.guessed.length+')':''),'','Parts:'];
     created.forEach(o=>L.push('  '+o.name+'  ->  '+(o.__fbxTex||'(no texture)')+(o.__fbxMat?'   [material '+o.__fbxMat+']':'')));
     if(rep.texMissing.length){L.push('','Textures referenced but not found:');[...new Set(rep.texMissing)].forEach(x=>L.push('  '+x));L.push('Use the buttons below to pick the texture images or folder.');}
+    if(unsupportedObjects.length){L.push('','Non-mesh objects not converted (convert these to Mesh in Blender or export as GLB):');unsupportedObjects.slice(0,80).forEach(x=>L.push('  '+x.name+' ['+x.type+']'));if(unsupportedObjects.length>80)L.push('  ... '+(unsupportedObjects.length-80)+' more');}
     if(rep.texBad.length){L.push('','Texture errors:');rep.texBad.forEach(x=>L.push('  '+x));}
     if(rep.warnings.length){L.push('','Warnings:');rep.warnings.forEach(x=>L.push('  '+x));}
     const old=document.getElementById('fbx-report');if(old)old.remove();
@@ -23303,7 +23400,7 @@ function openPanel(){closePanel();const API=window.STUDIO_API||{};
   const row=(title,sub,btns)=>{const r=document.createElement('div');r.style.cssText='display:flex;align-items:center;gap:8px;padding:6px 8px;background:#2f2f2f;border:1px solid #1a1a1a;border-radius:4px';const l=document.createElement('div');l.style.cssText='flex:1;min-width:0';l.innerHTML='<div style="color:#eee;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"></div><div style="color:#888;font-size:10px"></div>';l.children[0].textContent=title;l.children[1].textContent=sub;r.append(l,...btns);return r;};
   const ph=sec('Projects (saved in this browser)');ph.append(btn('Save current project now',()=>{if(API.saveQuiet&&API.saveQuiet())openPanel();},'#4772b3'));body.append(ph);
   const projs=(API.recents?API.recents():[]);
-  if(!projs.length){const e=document.createElement('div');e.style.color='#888';e.textContent='No saved projects yet. Your session also auto-saves every 30 seconds and restores when you reopen the app.';body.append(e);}
+  if(!projs.length){const e=document.createElement('div');e.style.color='#888';e.textContent='No saved projects yet. Use Save to store a project here, then choose Load when you want to reopen it.';body.append(e);}
   projs.forEach(r=>body.append(row(r.name,new Date(r.time).toLocaleString(),[btn('Open',()=>{closePanel();API.openRecent(r.name);}),btn('Delete',()=>{if(!confirm('Delete project "'+r.name+'" from the Studio?'))return;const l=(API.recents()||[]).filter(x=>x.name!==r.name);API.LS('studio-recent',l);API.LSdel('studio-file:'+r.name);openPanel();},'#8c3d3d')])));
   body.append(sec('Imported models'));const mh=document.createElement('div');body.append(mh);
   listModels(ms=>{if(!ms.length){mh.style.color='#888';mh.textContent='Models you import (GLB, FBX, OBJ, .blend, ZIP) are stored automatically and will show up here.';return;}
