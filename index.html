@@ -23829,339 +23829,266 @@ function installBundlePicker(){
 })();
 </script>
 
-<!-- Blender Web Studio MCP Bridge -->
-<script id="bws-mcp-bridge">
-/* Browser-side allow-listed command bridge for Blender Web Studio. */
+
+<style id="novaai-style">
+  #novaai-fab, #novaai-panel, #novaai-panel * { box-sizing: border-box; }
+  #novaai-fab {
+    position: fixed; right: 20px; bottom: 20px; z-index: 2147483000;
+    display: flex; align-items: center; justify-content: center; gap: 9px;
+    min-width: 62px; height: 62px; padding: 0 17px; border-radius: 999px;
+    border: 1px solid rgba(255,87,105,.75); color: #fff; cursor: pointer;
+    background: linear-gradient(145deg,#a51f36,#5e1022 70%,#280d17);
+    box-shadow: 0 10px 34px rgba(0,0,0,.48), 0 0 22px rgba(240,48,76,.22);
+    font: 700 13px/1 system-ui,-apple-system,Segoe UI,sans-serif; letter-spacing: .2px;
+    transition: transform .18s ease, box-shadow .18s ease;
+  }
+  #novaai-fab:hover { transform: translateY(-2px); box-shadow: 0 13px 38px rgba(0,0,0,.55),0 0 28px rgba(240,48,76,.3); }
+  #novaai-fab .novaai-mark { display:grid; place-items:center; width:28px; height:28px; border-radius:9px; background:rgba(255,255,255,.13); font-size:19px; }
+  #novaai-panel {
+    position: fixed; right: 20px; bottom: 94px; z-index: 2147482999;
+    display: none; flex-direction: column; width: min(370px,calc(100vw - 24px)); height: min(520px,calc(100dvh - 125px));
+    min-height: 330px; overflow: hidden; border-radius: 17px;
+    border: 1px solid rgba(206,65,86,.55); color: #eee;
+    background: linear-gradient(160deg,rgba(31,28,33,.985),rgba(17,17,21,.99) 58%,rgba(25,15,20,.99));
+    box-shadow: 0 18px 60px rgba(0,0,0,.62),0 0 32px rgba(196,36,62,.12);
+    font: 13px/1.45 system-ui,-apple-system,Segoe UI,sans-serif;
+    backdrop-filter: blur(18px);
+  }
+  #novaai-panel.open { display:flex; animation: novaai-in .18s ease-out; }
+  @keyframes novaai-in { from { opacity:0; transform:translateY(8px) scale(.985) } to { opacity:1; transform:translateY(0) scale(1) } }
+  .novaai-head { display:flex; align-items:center; gap:11px; padding:14px 15px 12px; border-bottom:1px solid #393238; background:linear-gradient(90deg,rgba(104,22,41,.42),rgba(33,25,31,.2)); }
+  .novaai-logo { display:grid; place-items:center; flex:0 0 38px; height:38px; border-radius:12px; color:#fff; background:linear-gradient(145deg,#c12c49,#70152c); font-size:22px; box-shadow:0 0 18px rgba(221,44,76,.22); }
+  .novaai-title { color:#fff; font-size:15px; font-weight:750; letter-spacing:.2px; }
+  .novaai-sub { margin-top:1px; color:#aaa0a7; font-size:10px; letter-spacing:1.15px; }
+  .novaai-ready { margin-left:auto; display:flex; align-items:center; gap:6px; color:#a9d5b1; font-size:9px; letter-spacing:.45px; white-space:nowrap; }
+  .novaai-dot { width:6px; height:6px; border-radius:50%; background:#64c783; box-shadow:0 0 8px #64c783; }
+  #novaai-close { align-self:flex-start; margin-left:7px; padding:3px 5px; border:0; color:#aaa; background:none; cursor:pointer; font-size:19px; }
+  #novaai-log { flex:1; min-height:0; overflow:auto; padding:15px 13px 10px; display:flex; flex-direction:column; gap:11px; scroll-behavior:smooth; }
+  .novaai-msg { max-width:88%; padding:10px 12px; border-radius:12px; white-space:pre-wrap; overflow-wrap:anywhere; }
+  .novaai-msg.ai { align-self:flex-start; color:#e6e1e5; border:1px solid #40363d; background:#262329; border-top-left-radius:4px; }
+  .novaai-msg.user { align-self:flex-end; color:#fff; border:1px solid #913347; background:linear-gradient(145deg,#712238,#4c1928); border-top-right-radius:4px; }
+  .novaai-suggestions { display:flex; flex-wrap:wrap; gap:7px; margin-top:2px; }
+  .novaai-suggestions button { padding:7px 10px; border:1px solid #67404b; border-radius:999px; color:#e7cbd2; background:#2b2026; cursor:pointer; font:inherit; font-size:11px; }
+  .novaai-suggestions button:hover { border-color:#c34b65; background:#3a242c; }
+  .novaai-compose { display:flex; align-items:center; gap:8px; padding:11px 12px; border-top:1px solid #393238; background:rgba(10,10,13,.45); }
+  #novaai-input { min-width:0; flex:1; height:40px; padding:0 12px; outline:none; border:1px solid #484047; border-radius:10px; color:#f3edf0; background:#1b191e; font:inherit; }
+  #novaai-input:focus { border-color:#aa3e55; box-shadow:0 0 0 2px rgba(170,62,85,.14); }
+  #novaai-input::placeholder { color:#827a81; }
+  #novaai-send { width:40px; height:40px; flex:0 0 40px; border:1px solid #b1425c; border-radius:10px; color:white; background:linear-gradient(145deg,#b42b49,#75162f); cursor:pointer; font-size:21px; }
+  .novaai-foot { padding:0 13px 10px; color:#817981; text-align:center; font-size:9px; letter-spacing:.25px; }
+  @media(max-width:520px) {
+    #novaai-fab { right:13px; bottom:13px; height:56px; min-width:56px; padding:0 13px; }
+    #novaai-panel { right:12px; bottom:80px; width:calc(100vw - 24px); height:min(500px,calc(100dvh - 100px)); }
+  }
+</style>
+
+<script id="novaai-core">
 (() => {
   'use strict';
 
-  const CONFIG_KEY = 'bws_mcp_pair_config_v1';
-  let socket = null;
-  let manuallyClosed = false;
-  let connected = false;
+  const trainingExamples = [
+    ['create_head','create a head'],['create_head','make a head'],['create_head','generate a human head'],
+    ['create_head','build a basic head'],['create_head','make me a face'],['create_head','create a simple human face'],
+    ['create_head','add a 3d head with eyes nose ears and mouth'],['create_head','build a character head'],
+    ['create_head','i want a head model'],['create_head','generate a basic 3d face'],['create_head','make a person head'],
+    ['create_head','create a cartoon head'],['create_head','make a simple human head for my scene'],
+    ['create_head','can you make a head'],['create_head','put a head in the viewport'],['create_head','create head model'],
+    ['create_head','make a face with two eyes'],['create_head','generate head geometry'],['create_head','build me a face'],
+    ['create_head','i need a human head'],['create_head','make a 3d head with facial features'],
+    ['help','help'],['help','what can you do'],['help','show commands'],['help','how do i use nova ai'],
+    ['help','what features do you have'],['help','give me examples'],['help','how does this work'],
+    ['help','what can nova create'],['help','list your tools'],
+    ['greeting','hello'],['greeting','hi nova'],['greeting','hey there'],['greeting','good morning'],
+    ['greeting','yo'],['greeting','hello nova ai'],
+    ['other','what is a normal map'],['other','explain topology'],['other','how do keyframes work'],
+    ['other','what is uv mapping'],['other','tell me about 3d modeling'],['other','how are you']
+  ];
 
-  const clamp01 = (n) => Math.max(0, Math.min(1, Number(n)));
-  const getObject = (id) => state.objects.find((o) => o.id === Number(id)) || null;
-  const refreshStudio = () => {
-    if (typeof updateUI === 'function') updateUI();
-    state.needsRender = true;
-  };
-  const toast = (message) => {
-    if (typeof showToast === 'function') showToast(message);
-  };
-  const ensureUndo = () => {
-    if (typeof pushUndoSnapshot === 'function') pushUndoSnapshot();
-  };
+  function words(text) { return (String(text).toLowerCase().match(/[a-z0-9]+/g) || []); }
+  const vocab = Array.from(new Set(trainingExamples.flatMap(x => words(x[1]))));
+  const classes = ['create_head','help','greeting','other'];
+  const feature = text => { const set = new Set(words(text)); return vocab.map(w => set.has(w) ? 1 : 0); };
+  const seedRand = (() => { let x = 73191; return () => { x = (x * 1664525 + 1013904223) >>> 0; return x / 4294967296; }; })();
+  const H = 12, V = vocab.length, C = classes.length;
+  const W1 = Array.from({length:V}, () => Array.from({length:H}, () => (seedRand() - .5) * .12));
+  const B1 = Array(H).fill(0);
+  const W2 = Array.from({length:H}, () => Array.from({length:C}, () => (seedRand() - .5) * .12));
+  const B2 = Array(C).fill(0);
+  const examples = trainingExamples.map(([label,text]) => ({x:feature(text), y:classes.indexOf(label)}));
+  function forward(x) {
+    const hidden = new Array(H);
+    for (let h=0; h<H; h++) { let z=B1[h]; for(let v=0;v<V;v++) z += x[v]*W1[v][h]; hidden[h]=Math.tanh(z); }
+    const logits = new Array(C);
+    for (let c=0;c<C;c++) { let z=B2[c]; for(let h=0;h<H;h++) z+=hidden[h]*W2[h][c]; logits[c]=z; }
+    const max=Math.max(...logits), ex=logits.map(z=>Math.exp(z-max)), sum=ex.reduce((a,b)=>a+b,0);
+    return {hidden, probs:ex.map(v=>v/sum)};
+  }
+  // A tiny neural intent model is trained locally from NovaAI's built-in examples.
+  for (let epoch=0; epoch<240; epoch++) {
+    for (let k=0;k<examples.length;k++) {
+      const ex=examples[(k*17 + epoch*7) % examples.length];
+      const {hidden,probs}=forward(ex.x), delta=probs.map((p,c)=>p-(c===ex.y?1:0));
+      const gradH=new Array(H).fill(0), lr=.045;
+      for(let h=0;h<H;h++) for(let c=0;c<C;c++) { gradH[h]+=delta[c]*W2[h][c]; W2[h][c]-=lr*delta[c]*hidden[h]; }
+      for(let c=0;c<C;c++) B2[c]-=lr*delta[c];
+      for(let h=0;h<H;h++) { const dz=gradH[h]*(1-hidden[h]*hidden[h]); for(let v=0;v<V;v++) W1[v][h]-=lr*dz*ex.x[v]; B1[h]-=lr*dz; }
+    }
+  }
+  function classify(text) {
+    const {probs}=forward(feature(text));
+    let best=0; for(let i=1;i<probs.length;i++) if(probs[i]>probs[best]) best=i;
+    return {intent:classes[best],confidence:probs[best]};
+  }
 
-  function publicObject(o) {
-    return {
-      id: o.id,
-      name: o.name,
-      type: o.entityType,
-      location: Array.from(o.pos || []),
-      rotation_radians: Array.from(o.rot || []),
-      scale: Array.from(o.scl || []),
-      visible: o.visible !== false,
-      selectable: o.selectable !== false,
-      color: o.colorHex || null,
-      metallic: Number(o.metallic || 0),
-      roughness: Number(o.roughness ?? 0.5),
-      emission: Number(o.emission || 0),
-      triangles: Number(o.triCount || 0)
+  let headCounter = 0;
+  let currentEyeColor = '#4b91c5';
+  let ui = null;
+  const sphereData = makeSphereData(16, 22);
+
+  function makeSphereData(rings,segs) {
+    const p=[], n=[], uv=[];
+    const point=(t,a)=>[Math.sin(t)*Math.cos(a),Math.sin(t)*Math.sin(a),Math.cos(t)];
+    const add=(a,b,c)=>{
+      [a,b,c].forEach(v=>{
+        p.push(v[0],v[1],v[2]);
+        const l=Math.hypot(v[0],v[1],v[2])||1; n.push(v[0]/l,v[1]/l,v[2]/l);
+      });
     };
-  }
-
-  window.__BWS_MCP_API = {
-    async execute(action, args = {}) {
-      if (typeof state === 'undefined' || !Array.isArray(state.objects)) {
-        throw new Error('Studio scene state is not ready yet.');
-      }
-
-      switch (action) {
-        case 'get_status': {
-          return {
-            connected: true,
-            app: document.title,
-            object_count: state.objects.length,
-            selected_object: publicObject(getObject(state.selectedId)),
-            interaction_mode: state.interactionMode,
-            viewport_shading: state.shadingMode,
-            render_engine: state.renderEngine?.engine || 'unknown',
-            current_frame: Number(state.frame || 1),
-            is_playing: Boolean(state.isPlaying),
-            scene_fps: Number(state.scene?.fps || 24),
-            visible_object_count: state.objects.filter((o) => o.visible !== false).length
-          };
-        }
-
-        case 'list_objects': {
-          return {
-            count: state.objects.length,
-            objects: state.objects.slice(0, 500).map(publicObject),
-            truncated: state.objects.length > 500
-          };
-        }
-
-        case 'select_object': {
-          const obj = getObject(args.object_id);
-          if (!obj) throw new Error(`No object with ID ${args.object_id}.`);
-          if (obj.selectable === false) throw new Error(`${obj.name} is not selectable.`);
-          selectObject(obj.id);
-          return { selected: publicObject(obj) };
-        }
-
-        case 'create_object': {
-          const allowed = ['CUBE', 'SPHERE', 'ICOSPHERE', 'PLANE', 'CYLINDER', 'CONE', 'TORUS', 'GRID', 'CIRCLE'];
-          const type = String(args.type || '').toUpperCase();
-          if (!allowed.includes(type)) throw new Error('Unsupported primitive type.');
-          const obj = addPrimitive(type, { skipPanel: true });
-          if (!obj) throw new Error('The studio did not create the object.');
-          if (args.name) {
-            obj.name = String(args.name).trim().slice(0, 80) || obj.name;
-            refreshStudio();
-          }
-          toast(`MCP created ${obj.name}`);
-          return { created: publicObject(obj) };
-        }
-
-        case 'transform_object': {
-          const obj = getObject(args.object_id);
-          if (!obj) throw new Error(`No object with ID ${args.object_id}.`);
-          const vec = (v, label) => {
-            if (!Array.isArray(v) || v.length !== 3 || !v.every(Number.isFinite)) {
-              throw new Error(`${label} must contain exactly three finite numbers.`);
-            }
-            return v.map(Number);
-          };
-          if (args.location !== undefined || args.rotation_degrees !== undefined || args.scale !== undefined) ensureUndo();
-          if (args.location !== undefined) obj.pos = vec(args.location, 'Location');
-          if (args.rotation_degrees !== undefined) obj.rot = vec(args.rotation_degrees, 'Rotation').map((n) => n * Math.PI / 180);
-          if (args.scale !== undefined) {
-            const scale = vec(args.scale, 'Scale');
-            if (scale.some((n) => n <= 0 || n > 10000)) throw new Error('Scale values must be greater than zero and no larger than 10000.');
-            obj.scl = scale;
-          }
-          refreshStudio();
-          toast(`MCP transformed ${obj.name}`);
-          return { transformed: publicObject(obj) };
-        }
-
-        case 'set_material': {
-          const obj = getObject(args.object_id);
-          if (!obj) throw new Error(`No object with ID ${args.object_id}.`);
-          ensureUndo();
-          if (args.color !== undefined) {
-            if (!/^#[0-9a-fA-F]{6}$/.test(args.color)) throw new Error('Color must be a six-digit hex value such as #cc3344.');
-            obj.colorHex = args.color;
-            obj.colorRgb = hexToRgb(args.color);
-          }
-          for (const key of ['metallic', 'roughness', 'emission']) {
-            if (args[key] !== undefined) obj[key] = clamp01(args[key]);
-          }
-          refreshStudio();
-          toast(`MCP updated material on ${obj.name}`);
-          return { material_updated: publicObject(obj) };
-        }
-
-        case 'rename_object': {
-          const obj = getObject(args.object_id);
-          if (!obj) throw new Error(`No object with ID ${args.object_id}.`);
-          const name = String(args.name || '').trim().slice(0, 80);
-          if (!name) throw new Error('Object name cannot be empty.');
-          ensureUndo();
-          obj.name = name;
-          if (typeof inferEntityType === 'function') obj.entityType = inferEntityType(name, obj.entityType);
-          refreshStudio();
-          toast(`MCP renamed object to ${name}`);
-          return { renamed: publicObject(obj) };
-        }
-
-        case 'set_visibility': {
-          const obj = getObject(args.object_id);
-          if (!obj) throw new Error(`No object with ID ${args.object_id}.`);
-          ensureUndo();
-          obj.visible = Boolean(args.visible);
-          refreshStudio();
-          toast(`${obj.name} ${obj.visible ? 'shown' : 'hidden'}`);
-          return { visibility_updated: publicObject(obj) };
-        }
-
-        case 'set_frame': {
-          if (!Number.isInteger(args.frame) || args.frame < 1 || args.frame > 100000) throw new Error('Frame must be an integer from 1 to 100000.');
-          setFrame(args.frame);
-          return { current_frame: Number(state.frame) };
-        }
-
-        case 'set_viewport_mode': {
-          const mode = String(args.mode || '').toUpperCase();
-          if (!['SOLID', 'WIRE', 'MATERIAL', 'RENDERED'].includes(mode)) throw new Error('Unsupported viewport shading mode.');
-          state.shadingMode = mode;
-          refreshStudio();
-          toast(`Viewport shading: ${mode}`);
-          return { viewport_shading: state.shadingMode };
-        }
-
-        case 'duplicate_object': {
-          const obj = getObject(args.object_id);
-          if (!obj) throw new Error(`No object with ID ${args.object_id}.`);
-          selectObject(obj.id);
-          duplicateSelected();
-          const copy = state.objects[state.objects.length - 1];
-          if (!copy || copy.id === obj.id) throw new Error('The studio did not duplicate the object.');
-          return { duplicated: publicObject(copy), source: publicObject(obj) };
-        }
-
-        default:
-          throw new Error(`Action is not allowed: ${String(action)}`);
-      }
+    for(let i=0;i<rings;i++) for(let j=0;j<segs;j++) {
+      const t0=i/rings*Math.PI,t1=(i+1)/rings*Math.PI,a0=j/segs*Math.PI*2,a1=(j+1)/segs*Math.PI*2;
+      const a=point(t0,a0),b=point(t1,a0),c=point(t1,a1),d=point(t0,a1);
+      add(a,b,c); add(a,c,d);
+      uv.push(j/segs,1-i/rings,(j/segs),1-(i+1)/rings,(j+1)/segs,1-(i+1)/rings);
+      uv.push(j/segs,1-i/rings,(j+1)/segs,1-(i+1)/rings,(j+1)/segs,1-i/rings);
     }
-  };
-
-  function savedConfig() {
-    try { return JSON.parse(localStorage.getItem(CONFIG_KEY) || '{}'); }
-    catch { return {}; }
+    return {positions:new Float32Array(p),normals:new Float32Array(n),uvs:new Float32Array(uv)};
   }
 
-  function saveConfig() {
-    const url = document.getElementById('bws-mcp-url')?.value.trim() || '';
-    const token = document.getElementById('bws-mcp-pair')?.value.trim() || '';
-    localStorage.setItem(CONFIG_KEY, JSON.stringify({ url }));
+  function addPart(groupNo, part, pos, scale, color, rot=[0,0,0]) {
+    const name=`NovaAI Head ${groupNo} - ${part}`;
+    const obj=createSceneObject(name,sphereData.positions,sphereData.normals,sphereData.uvs,color,'MESH');
+    obj.pos=pos.slice(); obj.scl=scale.slice(); obj.rot=rot.slice();
+    obj.roughness=.68; obj.metallic=0;
+    obj.novaAIGroup=groupNo; obj.novaAIPart=part;
+    return obj;
   }
 
-  function setStatus(message, isOnline = connected) {
-    const pill = document.getElementById('bws-mcp-pill');
-    const status = document.getElementById('bws-mcp-status');
-    if (pill) {
-      pill.textContent = isOnline ? 'MCP CONNECTED' : 'MCP OFFLINE';
-      pill.classList.toggle('online', Boolean(isOnline));
+  function latestGroup() {
+    const found=new Map();
+    state.objects.forEach(o=>{const m=/^NovaAI Head (\d+) - /.exec(o.name||'');if(!m)return;const n=Number(m[1]);if(!found.has(n))found.set(n,[]);found.get(n).push(o.id);});
+    if(!found.size)return null;
+    const group=Math.max(...found.keys());
+    return {group,ids:found.get(group)};
+  }
+
+  function buildHead() {
+    if (typeof state==='undefined' || typeof createSceneObject!=='function' || typeof pushUndoSnapshot!=='function') {
+      throw new Error('The 3D scene is not ready yet.');
     }
-    if (status) status.textContent = message;
+    const existing=latestGroup();
+    headCounter=Math.max(headCounter,existing?existing.group:0)+1;
+    const g=headCounter, offset=(g-1)*2.65, made=[];
+    const part=(name,p,s,c,r)=>made.push(addPart(g,name,[p[0]+offset,p[1],p[2]],s,c,r));
+    pushUndoSnapshot();
+    const skin='#c88f72', skinLight='#d7a58c', skinShade='#a66d58';
+    part('Skull',[0,0,1.15],[.82,.62,1.08],skin);
+    part('Left Ear',[ -.80,0,1.16],[.22,.18,.34],skin);
+    part('Right Ear',[ .80,0,1.16],[.22,.18,.34],skin);
+    part('Left Ear Inner',[-.835,-.145,1.16],[.105,.045,.22],'#9c6256');
+    part('Right Ear Inner',[.835,-.145,1.16],[.105,.045,.22],'#9c6256');
+    part('Left Eye Socket',[-.315,-.545,1.48],[.205,.075,.155],skinShade);
+    part('Right Eye Socket',[.315,-.545,1.48],[.205,.075,.155],skinShade);
+    part('Left Eye',[-.315,-.582,1.48],[.158,.085,.118],'#f4eee7');
+    part('Right Eye',[.315,-.582,1.48],[.158,.085,.118],'#f4eee7');
+    part('Left Iris',[-.315,-.658,1.48],[.078,.035,.082],currentEyeColor);
+    part('Right Iris',[.315,-.658,1.48],[.078,.035,.082],currentEyeColor);
+    part('Left Pupil',[-.315,-.690,1.48],[.038,.021,.052],'#17191f');
+    part('Right Pupil',[.315,-.690,1.48],[.038,.021,.052],'#17191f');
+    part('Left Brow',[-.32,-.59,1.69],[.22,.045,.055],skinShade,[0,-.07,-.04]);
+    part('Right Brow',[.32,-.59,1.69],[.22,.045,.055],skinShade,[0,.07,.04]);
+    part('Nose Bridge',[0,-.635,1.22],[.105,.19,.27],skinLight);
+    part('Nose Tip',[0,-.785,1.055],[.145,.13,.115],skinLight);
+    part('Left Nostril',[-.072,-.883,1.025],[.033,.018,.024],'#70463d');
+    part('Right Nostril',[.072,-.883,1.025],[.033,.018,.024],'#70463d');
+    part('Mouth',[0,-.624,.735],[.255,.045,.065],'#633a3b');
+    part('Lower Lip',[0,-.660,.675],[.19,.035,.035],'#b86f70');
+    part('Chin',[0,-.48,.43],[.34,.11,.16],skin);
+    state.camTarget=[offset,0,1.12];
+    state.camDistance=4.7; state.camYaw=.18; state.camPitch=.07; state.isOrtho=false;
+    state.needsRender=true;
+    selectObject(made[0].id);
+    updateUI();
+    return {count:made.length,group:g,ids:made.map(o=>o.id)};
   }
 
-  function closeConnection() {
-    manuallyClosed = true;
-    connected = false;
-    if (socket) {
-      try { socket.close(1000, 'Disconnected by user'); } catch {}
-    }
-    socket = null;
-    setStatus('Disconnected.');
+  function applyEyeColor(color) {
+    const map={blue:'#4b91c5',green:'#4c9a69',brown:'#865c3e',hazel:'#a37b3e',gray:'#8b9ba8',grey:'#8b9ba8'};
+    const key=String(color||'').toLowerCase(); const hex=map[key];
+    if(!hex) return false;
+    const latest=latestGroup();
+    if(!latest) return false;
+    pushUndoSnapshot(); currentEyeColor=hex;
+    latest.ids.forEach(id=>{const o=state.objects.find(x=>x.id===id); if(o && /Iris/.test(o.name)){o.colorHex=hex;o.colorRgb=hexToRgb(hex);}});
+    state.needsRender=true; updateUI(); return true;
   }
 
-  function connect() {
-    const urlInput = document.getElementById('bws-mcp-url');
-    const tokenInput = document.getElementById('bws-mcp-pair');
-    if (!urlInput || !tokenInput) return;
-    const base = urlInput.value.trim().replace(/\/$/, '');
-    const token = tokenInput.value.trim();
-    if (!base || !token) {
-      setStatus('Enter the server URL and the Studio pairing code.', false);
-      return;
-    }
-    let parsed;
-    try { parsed = new URL(base); }
-    catch { setStatus('That server URL is not valid.', false); return; }
-    if (!['http:', 'https:'].includes(parsed.protocol)) {
-      setStatus('Use an http:// or https:// server address.', false);
-      return;
-    }
-    if (parsed.protocol === 'http:' && !['localhost', '127.0.0.1'].includes(parsed.hostname)) {
-      setStatus('Remote servers must use HTTPS so the Studio connection is encrypted.', false);
-      return;
-    }
-    saveConfig();
-    manuallyClosed = false;
-    connected = false;
-    if (socket) { try { socket.close(); } catch {} }
-    const wsUrl = new URL('/studio', parsed.origin);
-    wsUrl.protocol = parsed.protocol === 'https:' ? 'wss:' : 'ws:';
-    setStatus('Connecting to MCP bridge…', false);
-    try { socket = new WebSocket(wsUrl.toString()); }
-    catch (error) { setStatus(`Could not open connection: ${error.message}`, false); return; }
-
-    socket.addEventListener('open', () => {
-      socket.send(JSON.stringify({ type: 'auth', token }));
-    });
-    socket.addEventListener('message', async (event) => {
-      let message;
-      try { message = JSON.parse(event.data); } catch { return; }
-      if (message.type === 'auth_ok') {
-        connected = true;
-        setStatus('Connected. Your connected AI clients can now reach this open Studio tab.', true);
-        return;
-      }
-      if (message.type === 'command' && typeof message.id === 'string') {
-        try {
-          const data = await window.__BWS_MCP_API.execute(message.action, message.args || {});
-          socket?.readyState === WebSocket.OPEN && socket.send(JSON.stringify({ type: 'result', id: message.id, ok: true, data }));
-        } catch (error) {
-          socket?.readyState === WebSocket.OPEN && socket.send(JSON.stringify({ type: 'result', id: message.id, ok: false, error: String(error?.message || error) }));
-        }
-      }
-    });
-    socket.addEventListener('error', () => setStatus('Connection error. Check the server URL and that the MCP server is running.', false));
-    socket.addEventListener('close', (event) => {
-      connected = false;
-      if (socket?.readyState === WebSocket.CLOSED) socket = null;
-      if (!manuallyClosed) setStatus(event.reason || 'Connection closed. Reconnect from this panel.', false);
-    });
+  function scaleFeature(feature,factor) {
+    const latest=latestGroup(); if(!latest) return false;
+    const re=new RegExp(feature,'i'); const targets=latest.ids.map(id=>state.objects.find(x=>x.id===id)).filter(o=>o && re.test(o.name));
+    if(!targets.length) return false;
+    pushUndoSnapshot(); targets.forEach(o=>{o.scl=o.scl.map(v=>Math.max(.02,Math.min(4,v*factor)));});
+    state.needsRender=true; updateUI(); return true;
   }
 
-  function mountPanel() {
-    if (document.getElementById('bws-mcp-pill')) return;
-    const css = document.createElement('style');
-    css.textContent = `
-      #bws-mcp-pill{position:fixed;right:16px;bottom:18px;z-index:2147483001;border:1px solid #7e2029;background:#171719;color:#eee;padding:9px 13px;border-radius:7px;font:700 11px/1.2 'Segoe UI',sans-serif;letter-spacing:.7px;box-shadow:0 5px 20px #0009;cursor:pointer}
-      #bws-mcp-pill.online{background:#17231d;border-color:#27764b;color:#a8f0c2}
-      #bws-mcp-panel{position:fixed;right:16px;bottom:62px;z-index:2147483002;width:min(360px,calc(100vw - 32px));background:#19191c;color:#eee;border:1px solid #6f252d;border-radius:10px;box-shadow:0 16px 50px #000c;padding:15px;font:13px/1.45 'Segoe UI',sans-serif;display:none}
-      #bws-mcp-panel.open{display:block}#bws-mcp-panel h3{font-size:14px;margin:0 0 8px;color:#ff737e;letter-spacing:.4px}
-      #bws-mcp-panel p{color:#b8b8bf;margin:0 0 11px;font-size:12px}#bws-mcp-panel label{display:block;font-size:11px;color:#c7c7ce;margin:9px 0 4px}
-      #bws-mcp-panel input{width:100%;box-sizing:border-box;background:#101012;border:1px solid #444;color:#fff;border-radius:5px;padding:9px;font:12px 'Segoe UI',sans-serif;outline:none}
-      #bws-mcp-panel input:focus{border-color:#d34b56}#bws-mcp-actions{display:flex;gap:8px;margin-top:12px}
-      #bws-mcp-actions button{flex:1;border:1px solid #7e2931;background:#922b36;color:white;border-radius:5px;padding:8px 10px;font-weight:700;cursor:pointer}
-      #bws-mcp-actions button.secondary{background:#29292e;border-color:#4b4b52;color:#ddd}
-      #bws-mcp-status{font-size:11px;color:#c6c6cc;margin-top:10px;min-height:16px;overflow-wrap:anywhere}
-      #bws-mcp-security{font-size:10px!important;color:#96969f!important;margin-top:9px!important;margin-bottom:0!important}
-    `;
-    document.head.appendChild(css);
-
-    const pill = document.createElement('button');
-    pill.id = 'bws-mcp-pill';
-    pill.type = 'button';
-    pill.textContent = 'MCP OFFLINE';
-    pill.setAttribute('aria-label', 'Open MCP connection settings');
-
-    const panel = document.createElement('section');
-    panel.id = 'bws-mcp-panel';
-    panel.innerHTML = `
-      <h3>BLENDER WEB STUDIO · MCP</h3>
-      <p>Connect this open Studio tab to your private Cloudflare MCP server. Claude can use it on Free, Pro and other supported plans.</p>
-      <label for="bws-mcp-url">Cloudflare Worker URL (without /mcp)</label>
-      <input id="bws-mcp-url" type="url" placeholder="https://your-worker.workers.dev">
-      <label for="bws-mcp-pair">Studio pairing key (STUDIO_PAIR_TOKEN)</label>
-      <input id="bws-mcp-pair" type="password" autocomplete="off" placeholder="Paste your private Studio pairing key">
-      <div id="bws-mcp-actions"><button id="bws-mcp-connect" type="button">CONNECT</button><button id="bws-mcp-disconnect" class="secondary" type="button">DISCONNECT</button></div>
-      <div id="bws-mcp-status" role="status">Not connected.</div>
-      <p id="bws-mcp-security">Paste STUDIO_PAIR_TOKEN here, not MCP_BEARER_TOKEN. The pairing key stays in this tab and is not saved by the page. Disconnect when finished.</p>
-    `;
-    document.body.append(pill, panel);
-
-    pill.addEventListener('click', () => panel.classList.toggle('open'));
-    panel.querySelector('#bws-mcp-connect').addEventListener('click', connect);
-    panel.querySelector('#bws-mcp-disconnect').addEventListener('click', closeConnection);
-    const cfg = savedConfig();
-    const localHost = ['localhost', '127.0.0.1'].includes(location.hostname);
-    panel.querySelector('#bws-mcp-url').value = cfg.url || (localHost ? location.origin : '');
-    panel.querySelector('#bws-mcp-pair').value = ''; 
-    setStatus('Not connected.');
-    
+  function createUI() {
+    const fab=document.createElement('button'); fab.id='novaai-fab'; fab.type='button'; fab.innerHTML='<span class="novaai-mark">✦</span><span>NovaAI</span>'; fab.setAttribute('aria-label','Open NovaAI 3D assistant');
+    const panel=document.createElement('section'); panel.id='novaai-panel'; panel.setAttribute('aria-label','NovaAI chat'); panel.innerHTML=`
+      <div class="novaai-head"><div class="novaai-logo">✦</div><div><div class="novaai-title">NovaAI</div><div class="novaai-sub">3D CREATION ASSISTANT</div></div><div class="novaai-ready"><i class="novaai-dot"></i>LOCAL BRAIN</div><button id="novaai-close" type="button" aria-label="Close NovaAI">×</button></div>
+      <div id="novaai-log" aria-live="polite"><div class="novaai-msg ai">hey i'm NovaAI. i can build simple 3D forms directly in your scene. try asking me to create a head with eyes, a nose, ears and a mouth.</div><div class="novaai-suggestions"><button type="button" data-prompt="create a simple human head">Create a head</button><button type="button" data-prompt="what can you do">What can you do?</button></div></div>
+      <form class="novaai-compose" id="novaai-form"><input id="novaai-input" autocomplete="off" maxlength="240" placeholder="Tell NovaAI what to create..." aria-label="Message NovaAI"><button id="novaai-send" type="submit" aria-label="Send message">↑</button></form>
+      <div class="novaai-foot">CUSTOM LOCAL MODEL · NO API KEY · NO TOKEN</div>`;
+    document.body.append(fab,panel);
+    const log=panel.querySelector('#novaai-log'), input=panel.querySelector('#novaai-input');
+    const addMessage=(value,role)=>{const el=document.createElement('div');el.className='novaai-msg '+(role==='user'?'user':'ai');el.textContent=value;log.append(el);log.scrollTop=log.scrollHeight;};
+    const send=()=>{const value=input.value.trim();if(!value)return;input.value='';addMessage(value,'user');setTimeout(()=>{try{addMessage(reply(value),'ai');}catch(err){console.error('NovaAI command failed',err);addMessage('i hit a problem while building that. try asking me to create a simple head again.','ai');}},40);};
+    fab.addEventListener('click',()=>{panel.classList.toggle('open');if(panel.classList.contains('open'))input.focus();});
+    panel.querySelector('#novaai-close').addEventListener('click',()=>panel.classList.remove('open'));
+    panel.querySelector('#novaai-form').addEventListener('submit',e=>{e.preventDefault();send();});
+    panel.querySelectorAll('[data-prompt]').forEach(btn=>btn.addEventListener('click',()=>{input.value=btn.dataset.prompt;send();}));
+    ui={fab,panel,log,input,addMessage};
   }
 
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mountPanel, { once: true });
-  else mountPanel();
+  function reply(raw) {
+    const text=String(raw||'').trim(), lower=text.toLowerCase();
+    if(!text) return 'type a 3d request and i will try to build it.';
+    if(/\b(blue|green|brown|hazel|gray|grey)\b/.test(lower) && /eye|iris/.test(lower)) {
+      const color=(lower.match(/\b(blue|green|brown|hazel|gray|grey)\b/)||[])[1];
+      return applyEyeColor(color) ? `done. i changed the latest head's eyes to ${color}.` : 'create a head first, then ask me to change its eye color.';
+    }
+    if(/\b(bigger|larger|enlarge)\b/.test(lower) && /eye/.test(lower)) return scaleFeature('Eye|Iris|Pupil',1.18)?'done. i made the eyes a little bigger.':'create a head first so i have eyes to edit.';
+    if(/\b(smaller|shrink)\b/.test(lower) && /eye/.test(lower)) return scaleFeature('Eye|Iris|Pupil',.84)?'done. i made the eyes a little smaller.':'create a head first so i have eyes to edit.';
+    if(/\b(bigger|larger|enlarge)\b/.test(lower) && /nose/.test(lower)) return scaleFeature('Nose',1.18)?'done. i made the nose a little bigger.':'create a head first so i have a nose to edit.';
+    const prediction=classify(text);
+    if(prediction.intent==='create_head' || /\b(create|make|build|generate|add)\b.*\b(head|face)\b/.test(lower) || /\b(head|face)\b.*\b(create|make|build|generate)\b/.test(lower)) {
+      const made=buildHead();
+      return `done. i built a basic 3d head with ${made.count} separate mesh parts: skull, ears, eyes, nose, brows and mouth. the head is selected in your scene. you can edit each part like a normal object.`;
+    }
+    if(prediction.intent==='help' || /\b(commands|what can you do|help)\b/.test(lower)) {
+      return 'right now i can create a basic human head, change its eye color (blue, green, brown, hazel or gray), and resize its eyes or nose. try: “create a simple human head” or “make the eyes blue”.';
+    }
+    if(prediction.intent==='greeting') return 'hey. tell me what you want to build in the 3d scene.';
+    if(prediction.intent==='other') return 'i’m still learning 3d-specific requests. i can create a head, explain the starter tools, change eye color, and resize facial features. ask me to create a head to start.';
+    return 'i don’t know that command yet. try “create a simple human head” or type “help”. this first version focuses on building and editing basic 3d forms.';
+  }
+
+  function start() {
+    if(document.getElementById('novaai-fab')) return;
+    createUI();
+    window.NovaAI={name:'NovaAI',version:'0.1.0',brain:'custom in-browser neural intent model',noApi:true,buildHead,reply,classify,trainingExamples:trainingExamples.length};
+  }
+  if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',start,{once:true}); else start();
 })();
-
 </script>
-<!-- End Blender Web Studio MCP Bridge -->
+
 </body>
 </html>
