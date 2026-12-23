@@ -24073,6 +24073,70 @@ function installBundlePicker(){
   }
 </style>
 
+<style id="novaai-compact-drag-style">
+  /* Compact graphite NovaAI controls with muted steel-blue accents. */
+  #novaai-fab {
+    position:fixed; right:14px; bottom:14px; left:auto; top:auto; z-index:2147483000;
+    width:42px; min-width:42px; height:42px; padding:0; gap:0;
+    display:grid; place-items:center; border-radius:12px;
+    border:1px solid rgba(125,151,169,.58); color:#e8eef2;
+    background:linear-gradient(145deg,#3b4853,#202a33 72%,#151c23);
+    box-shadow:0 5px 17px rgba(0,0,0,.48);
+    font:700 15px/1 system-ui,-apple-system,Segoe UI,sans-serif;
+    letter-spacing:0; cursor:grab; touch-action:none; user-select:none;
+    transition:box-shadow .15s ease,border-color .15s ease;
+  }
+  #novaai-fab:hover { transform:none; border-color:#9aafbd; box-shadow:0 7px 20px rgba(0,0,0,.56); }
+  #novaai-fab:active, #novaai-fab.dragging { cursor:grabbing; }
+  #novaai-fab .novaai-mark { width:24px; height:24px; border-radius:7px; background:transparent; color:#d8e3e9; font-size:15px; }
+  #novaai-panel {
+    position:fixed; right:14px; bottom:64px; left:auto; top:auto; z-index:2147482999;
+    width:min(348px,calc(100vw - 16px)); height:min(490px,calc(100dvh - 24px));
+    min-height:min(285px,calc(100dvh - 24px)); max-height:calc(100dvh - 16px);
+    border:1px solid rgba(110,132,148,.58); border-radius:14px;
+    color:#e7edf1;
+    background:linear-gradient(155deg,rgba(31,40,48,.985),rgba(19,25,31,.995) 62%,rgba(15,20,25,.995));
+    box-shadow:0 15px 42px rgba(0,0,0,.62);
+    backdrop-filter:blur(14px);
+  }
+  .novaai-head {
+    gap:9px; padding:10px 11px 9px; flex:0 0 auto;
+    border-bottom:1px solid #34404a;
+    background:linear-gradient(90deg,rgba(75,94,108,.24),rgba(29,39,47,.12));
+    cursor:grab; touch-action:none; user-select:none;
+  }
+  #novaai-panel.dragging .novaai-head { cursor:grabbing; }
+  .novaai-logo {
+    flex:0 0 30px; width:30px; height:30px; border-radius:9px;
+    color:#e9f0f4; background:linear-gradient(145deg,#5a6d7b,#2c3944);
+    font-size:15px; font-weight:800; box-shadow:none;
+  }
+  .novaai-title { color:#edf2f5; font-size:14px; }
+  .novaai-sub { color:#8fa1ad; font-size:9px; letter-spacing:.85px; }
+  #novaai-close { color:#aab7c0; margin-left:4px; }
+  #novaai-close:hover { color:#fff; }
+  .novaai-msg.ai { border-color:#35424c; background:#222c34; color:#e1e9ee; }
+  .novaai-msg.user { border-color:#4a6170; background:linear-gradient(145deg,#354a59,#263541); color:#f1f5f7; }
+  .novaai-suggestions button { border-color:#465864; color:#d2dde3; background:#26343e; }
+  .novaai-suggestions button:hover { border-color:#8299a8; background:#31424e; }
+  .novaai-compose { border-top-color:#34414b; background:rgba(9,14,18,.45); }
+  #novaai-input { border-color:#46545f; color:#edf2f5; background:#182129; }
+  #novaai-input:focus { border-color:#8299a8; box-shadow:0 0 0 2px rgba(130,153,168,.13); }
+  #novaai-send { border-color:#718796; color:#f2f6f8; background:linear-gradient(145deg,#607687,#354957); }
+  .novaai-foot { color:#8796a0; }
+  .novaai-activity-head { color:#d9e3e9; }
+  .novaai-activity-spinner { border-color:#465762; border-top-color:#a5bac7; }
+  .novaai-activity-row:before { color:#a4b8c5; }
+  .novaai-progress-track, #novaai-viewport-progress .nvp-track { background:#34414a; }
+  .novaai-progress-fill, #novaai-viewport-progress .nvp-fill { background:linear-gradient(90deg,#637d8d,#a2b8c6); }
+  #novaai-viewport-progress { color:#e5edf2; background:rgba(19,27,33,.92); border-color:rgba(113,139,157,.62); }
+  #novaai-viewport-progress .nvp-stage { color:#b5c3cc; }
+  @media(max-width:520px) {
+    #novaai-fab { right:12px; bottom:12px; width:40px; min-width:40px; height:40px; padding:0; }
+    #novaai-panel { width:min(340px,calc(100vw - 16px)); height:min(460px,calc(100dvh - 16px)); min-height:min(270px,calc(100dvh - 16px)); }
+  }
+</style>
+
 <script id="novaai-core">
 (() => {
   'use strict';
@@ -25003,9 +25067,9 @@ function installBundlePicker(){
   }
 
   function createUI(){
-    const fab=document.createElement('button');fab.id='novaai-fab';fab.type='button';fab.innerHTML='<span class="novaai-mark">✦</span><span>NovaAI</span>';fab.setAttribute('aria-label','Open NovaAI 3D assistant');
+    const fab=document.createElement('button');fab.id='novaai-fab';fab.type='button';fab.innerHTML='<span class="novaai-mark">N</span>';fab.setAttribute('aria-label','Open NovaAI 3D assistant');fab.title='NovaAI · drag to move · click to open';
     const panel=document.createElement('section');panel.id='novaai-panel';panel.setAttribute('aria-label','NovaAI chat');panel.innerHTML=`
-      <div class="novaai-head"><div class="novaai-logo">✦</div><div><div class="novaai-title">NovaAI</div><div class="novaai-sub">3D CREATION ASSISTANT</div></div><div class="novaai-ready"><i class="novaai-dot"></i><span id="novaai-status">AI BRAIN NOT LOADED</span></div><button id="novaai-close" type="button" aria-label="Close NovaAI">×</button></div>
+      <div class="novaai-head"><div class="novaai-logo">N</div><div><div class="novaai-title">NovaAI</div><div class="novaai-sub">3D ASSISTANT · DRAG TO MOVE</div></div><div class="novaai-ready"><i class="novaai-dot"></i><span id="novaai-status">AI BRAIN NOT LOADED</span></div><button id="novaai-close" type="button" aria-label="Close NovaAI">×</button></div>
       <div id="novaai-log" aria-live="polite"><div class="novaai-msg ai">hey, i'm NovaAI. describe what you want in normal language. i'll show what i'm working on and update the 3D viewport while i build.</div><div class="novaai-suggestions"><button type="button" data-prompt="build me a detailed human wearing a hoodie and sneakers">Build a human</button><button type="button" data-prompt="make a castle with a drawbridge and towers">Make a castle</button><button type="button" data-prompt="build a futuristic sports car">Build a car</button></div></div>
       <form class="novaai-compose" id="novaai-form"><textarea id="novaai-input" rows="1" autocomplete="off" placeholder="Message NovaAI…" aria-label="Message NovaAI"></textarea><button id="novaai-send" type="submit" aria-label="Send message">↑</button></form>
       <div class="novaai-foot">ON-DEVICE AI · LIVE BUILD STATUS · CHAT MEMORY SAVED IN THIS BROWSER</div>`;
@@ -25053,8 +25117,64 @@ function installBundlePicker(){
       catch(err){console.error('NovaAI command failed',err);activity.finish();const answer='NovaAI could not complete that instruction. The existing scene was left in place. '+String(err.message||err).slice(0,200);addMessage(answer,'ai');activity.element.remove();saveNovaTurn(value,answer);}
       finally{busy=false;input.disabled=false;sendBtn.disabled=false;status.textContent=novaWorkerReady?'NOVA AI READY':'BASIC MODE';input.focus();log.scrollTop=log.scrollHeight;}
     };
-    fab.addEventListener('click',()=>{panel.classList.toggle('open');if(panel.classList.contains('open'))input.focus();});
+    // Persist draggable positions and clamp them to the visible viewport.
+    const readPosition=(key)=>{try{const p=JSON.parse(localStorage.getItem(key)||'null');return p&&Number.isFinite(p.x)&&Number.isFinite(p.y)?p:null;}catch(_){return null;}};
+    const writePosition=(key,x,y)=>{try{localStorage.setItem(key,JSON.stringify({x,y}));}catch(_){}};
+    const clampPosition=(el,x,y)=>{const r=el.getBoundingClientRect(),w=r.width||el.offsetWidth||42,h=r.height||el.offsetHeight||42;return {x:Math.max(8,Math.min(Math.max(8,innerWidth-w-8),x)),y:Math.max(8,Math.min(Math.max(8,innerHeight-h-8),y))};};
+    const setPosition=(el,x,y,key,save=true)=>{const p=clampPosition(el,x,y);el.style.left=p.x+'px';el.style.top=p.y+'px';el.style.right='auto';el.style.bottom='auto';if(save)writePosition(key,p.x,p.y);return p;};
+    const fabKey='novaai-fab-position-v1',panelKey='novaai-panel-position-v1';
+    const storedFab=readPosition(fabKey);if(storedFab)setPosition(fab,storedFab.x,storedFab.y,fabKey,false);
+    const storedPanel=readPosition(panelKey);
+    let panelWasMoved=!!storedPanel,suppressFabClickUntil=0;
+    function placePanelNearFab(){
+      if(panelWasMoved){const saved=readPosition(panelKey);if(saved){setPosition(panel,saved.x,saved.y,panelKey,false);return;}}
+      const fr=fab.getBoundingClientRect(),pr=panel.getBoundingClientRect();
+      const width=pr.width||Math.min(348,innerWidth-16),height=pr.height||Math.min(490,innerHeight-24);
+      let x=fr.right-width,y=fr.top-height-10;
+      if(y<8)y=fr.bottom+10;
+      x=Math.max(8,Math.min(innerWidth-width-8,x));
+      y=Math.max(8,Math.min(innerHeight-height-8,y));
+      setPosition(panel,x,y,panelKey,false);
+    }
+    function makeDraggable(element,handle,key,onDragged){
+      let drag=null;
+      handle.addEventListener('pointerdown',event=>{
+        if(event.pointerType==='mouse'&&event.button!==0)return;
+        if(event.target.closest('button,input,textarea,select,a'))return;
+        const rect=element.getBoundingClientRect();
+        drag={id:event.pointerId,startX:event.clientX,startY:event.clientY,left:rect.left,top:rect.top,moved:false};
+        try{handle.setPointerCapture(event.pointerId);}catch(_){}
+      });
+      handle.addEventListener('pointermove',event=>{
+        if(!drag||event.pointerId!==drag.id)return;
+        const dx=event.clientX-drag.startX,dy=event.clientY-drag.startY;
+        if(!drag.moved&&Math.hypot(dx,dy)<4)return;
+        drag.moved=true;element.classList.add('dragging');
+        const p=setPosition(element,drag.left+dx,drag.top+dy,key,false);
+        if(onDragged)onDragged(p);
+        if(element===fab)suppressFabClickUntil=Date.now()+500;
+      });
+      const finish=event=>{
+        if(!drag||event.pointerId!==drag.id)return;
+        if(drag.moved){const r=element.getBoundingClientRect();writePosition(key,r.left,r.top);if(element===panel)panelWasMoved=true;if(element===fab)suppressFabClickUntil=Date.now()+500;}
+        element.classList.remove('dragging');drag=null;
+      };
+      handle.addEventListener('pointerup',finish);
+      handle.addEventListener('pointercancel',finish);
+      handle.addEventListener('lostpointercapture',finish);
+    }
+    makeDraggable(fab,fab,fabKey);
+    makeDraggable(panel,panel.querySelector('.novaai-head'),panelKey);
+    fab.addEventListener('click',event=>{
+      if(Date.now()<suppressFabClickUntil){event.preventDefault();event.stopPropagation();return;}
+      const opening=!panel.classList.contains('open');panel.classList.toggle('open');
+      if(opening){requestAnimationFrame(()=>{placePanelNearFab();input.focus();});}
+    });
     panel.querySelector('#novaai-close').addEventListener('click',()=>panel.classList.remove('open'));
+    window.addEventListener('resize',()=>{
+      const fr=fab.getBoundingClientRect();setPosition(fab,fr.left,fr.top,fabKey,false);
+      if(panel.classList.contains('open')){const pr=panel.getBoundingClientRect();setPosition(panel,pr.left,pr.top,panelKey,false);}
+    },{passive:true});
     panel.querySelector('#novaai-form').addEventListener('submit',e=>{e.preventDefault();send();});
     input.addEventListener('input',()=>{input.style.height='42px';input.style.height=Math.min(input.scrollHeight,130)+'px';});
     input.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();send();}});
