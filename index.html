@@ -24200,6 +24200,7 @@ function installBundlePicker(){
   }
   #novaai-fab:hover { transform:none; border-color:#9aafbd; box-shadow:0 7px 20px rgba(0,0,0,.56); }
   #novaai-fab:active, #novaai-fab.dragging { cursor:grabbing; }
+  #novaai-fab { touch-action:none; user-select:none; -webkit-user-select:none; }
   #novaai-fab .novaai-mark { width:24px; height:24px; border-radius:7px; background:transparent; color:#d8e3e9; font-size:15px; }
   #novaai-panel {
     position:fixed; right:14px; bottom:64px; left:auto; top:auto; z-index:2147482999;
@@ -25667,7 +25668,10 @@ function installBundlePicker(){
       let drag=null;
       handle.addEventListener('pointerdown',event=>{
         if(event.pointerType==='mouse'&&event.button!==0)return;
-        if(event.target.closest('button,input,textarea,select,a'))return;
+        // The floating NovaAI launcher is itself a button, so its own button
+        // element must remain draggable. Only ignore controls inside other
+        // drag handles (such as the chat header's close button).
+        if(element!==fab && event.target.closest('button,input,textarea,select,a'))return;
         const rect=element.getBoundingClientRect();
         drag={id:event.pointerId,startX:event.clientX,startY:event.clientY,left:rect.left,top:rect.top,moved:false};
         try{handle.setPointerCapture(event.pointerId);}catch(_){}
