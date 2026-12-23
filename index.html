@@ -1552,6 +1552,19 @@ body.km-max .area-split{display:none}
 #cycles-render-progress{flex:1;color:#ccc;font-size:10.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-family:Consolas,monospace}
 #rw-foot-btns{display:flex;gap:6px}
 #rw-foot-btns button{width:auto !important;padding:2px 12px;font-size:10.5px}
+
+/* Render Result lives inside the 3D viewport, like an editor area, not a full-app popup. */
+#canvas-container>#cycles-render-modal{position:absolute!important;inset:0!important;width:100%!important;height:100%!important;padding:0!important;background:#171717!important;z-index:60!important;align-items:stretch!important;justify-content:stretch!important;overflow:hidden!important}
+#canvas-container>#cycles-render-modal #cycles-render-window{width:100%!important;height:100%!important;max-width:none!important;max-height:none!important;min-width:0!important;border:0!important;border-radius:0!important;box-shadow:none!important}
+#canvas-container>#cycles-render-modal #rw-title,#canvas-container>#cycles-render-modal #rw-menubar{display:none!important}
+#canvas-container>#cycles-render-modal #cycles-render-stage{height:auto!important;min-height:0!important;flex:1 1 auto!important;width:100%!important}
+#canvas-container>#cycles-render-modal #cycles-render-foot{height:32px!important;min-height:32px!important;flex:0 0 32px!important;padding:0 7px!important;gap:7px!important}
+#canvas-container>#cycles-render-modal #rw-barwrap{flex:0 0 clamp(64px,18%,170px)!important;height:10px!important}
+#canvas-container>#cycles-render-modal #cycles-render-progress{font-size:10px!important}
+#canvas-container>#cycles-render-modal #rw-foot-btns button{padding:2px 7px!important;font-size:9.5px!important}
+#canvas-container>#cycles-render-modal #cycles-render-canvas{max-width:none!important;max-height:none!important}
+#canvas-container>#cycles-render-modal #rw-bar.preparing{width:34%!important;background:linear-gradient(90deg,#4772b3 0%,#93b9ee 50%,#4772b3 100%);background-size:220% 100%;animation:rwPrep 1.15s linear infinite}
+@keyframes rwPrep{from{background-position:100% 0}to{background-position:-120% 0}}
 #render-out-dlg{position:fixed;left:50%;top:22%;transform:translateX(-50%);width:340px;background:#2b2b2b;border:1px solid #111;border-radius:5px;box-shadow:0 12px 36px #000b;z-index:13500;color:#ddd;font:11px sans-serif;display:none}
 #render-out-dlg.show{display:block}
 #render-out-dlg h4{margin:0;padding:7px 10px;background:#1f1f1f;border-radius:5px 5px 0 0;font-size:11.5px}
@@ -4435,11 +4448,14 @@ function evaluateModifiers(obj) {
     return;
   }
 
-  let pos = new Float32Array(obj.basePositions);
-  let uv = new Float32Array(obj.baseUvs);
-  let norm = new Float32Array(obj.baseNormals);
+  const activeModifiers = (obj.modifiers || []).filter(mod => mod.enabled);
+  // With no live modifiers, the base buffers already are the evaluated mesh.
+  // Reuse them instead of cloning potentially huge vertex arrays on every new object.
+  let pos = activeModifiers.length ? new Float32Array(obj.basePositions) : obj.basePositions;
+  let uv = activeModifiers.length ? new Float32Array(obj.baseUvs) : obj.baseUvs;
+  let norm = activeModifiers.length ? new Float32Array(obj.baseNormals) : obj.baseNormals;
 
-  (obj.modifiers || []).forEach(mod => {
+  activeModifiers.forEach(mod => {
     if (!mod.enabled) return;
     if (mod.type === 'DISPLACE') {
       const strength = mod.strength ?? 0.25;
@@ -4491,21 +4507,23 @@ function evaluateModifiers(obj) {
       nextUv.set(uv); nextUv.set(extraUv, uv.length);
       pos = nextPos; norm = nextNorm; uv = nextUv;
     } else if (mod.type === 'ARRAY') {
-      const count = Math.max(1, Math.min(12, parseInt(mod.count || 3, 10)));
+      const count = Math.max(1, Math.floor(Number(mod.count) || 3));
       const ab = mod.useRelative ? computeMeshBounds(pos).size : [0,0,0];
       const ox = (mod.useConstant !== false ? (mod.offsetX ?? 1.8) : 0) + (mod.useRelative ? ab[0] * (mod.relativeX ?? 1) : 0), oy = (mod.useConstant !== false ? (mod.offsetY ?? 0) : 0) + (mod.useRelative ? ab[1] * (mod.relativeY ?? 0) : 0), oz = (mod.useConstant !== false ? (mod.offsetZ ?? 0) : 0) + (mod.useRelative ? ab[2] * (mod.relativeZ ?? 0) : 0);
-      const allPos = [], allNorm = [], allUv = [];
+      const sourcePos = pos, sourceNorm = norm, sourceUv = uv;
+      const posCount = sourcePos.length, uvCount = sourceUv.length;
+      const allPos = new Float32Array(posCount * count);
+      const allNorm = new Float32Array(sourceNorm.length * count);
+      const allUv = new Float32Array(uvCount * count);
       for (let c = 0; c < count; c++) {
-        const dx = c * ox, dy = c * oy, dz = c * oz;
-        for (let i = 0; i < pos.length; i += 3) {
-          allPos.push(pos[i] + dx, pos[i+1] + dy, pos[i+2] + dz);
-          allNorm.push(norm[i], norm[i+1], norm[i+2]);
+        const dx = c * ox, dy = c * oy, dz = c * oz, po = c * posCount, uo = c * uvCount;
+        for (let i = 0; i < posCount; i += 3) {
+          allPos[po+i] = sourcePos[i] + dx; allPos[po+i+1] = sourcePos[i+1] + dy; allPos[po+i+2] = sourcePos[i+2] + dz;
+          allNorm[po+i] = sourceNorm[i]; allNorm[po+i+1] = sourceNorm[i+1]; allNorm[po+i+2] = sourceNorm[i+2];
         }
-        for (let u = 0; u < uv.length; u++) allUv.push(uv[u]);
+        allUv.set(sourceUv, uo);
       }
-      pos = new Float32Array(allPos);
-      norm = new Float32Array(allNorm);
-      uv = new Float32Array(allUv);
+      pos = allPos; norm = allNorm; uv = allUv;
     }
   });
 
@@ -4517,18 +4535,21 @@ function evaluateModifiers(obj) {
   obj.triCount = Math.floor(pos.length / 9);
 
   const triCount = obj.triCount;
+  // Wireframe edge sampling is only a display buffer optimization; the mesh's
+  // full position/normal/UV buffers above always retain every face.
   const step = triCount > 60000 ? Math.ceil(triCount / 60000) : 1;
-  const wireVerts = [];
+  const wireArr = new Float32Array(Math.ceil(triCount / step) * 18);
+  let wireOffset = 0;
   for (let t = 0; t < triCount; t += step) {
-    const base = t * 9;
-    wireVerts.push(
-      pos[base], pos[base+1], pos[base+2], pos[base+3], pos[base+4], pos[base+5],
-      pos[base+3], pos[base+4], pos[base+5], pos[base+6], pos[base+7], pos[base+8],
-      pos[base+6], pos[base+7], pos[base+8], pos[base], pos[base+1], pos[base+2]
-    );
+    const b = t * 9;
+    wireArr[wireOffset++] = pos[b]; wireArr[wireOffset++] = pos[b+1]; wireArr[wireOffset++] = pos[b+2];
+    wireArr[wireOffset++] = pos[b+3]; wireArr[wireOffset++] = pos[b+4]; wireArr[wireOffset++] = pos[b+5];
+    wireArr[wireOffset++] = pos[b+3]; wireArr[wireOffset++] = pos[b+4]; wireArr[wireOffset++] = pos[b+5];
+    wireArr[wireOffset++] = pos[b+6]; wireArr[wireOffset++] = pos[b+7]; wireArr[wireOffset++] = pos[b+8];
+    wireArr[wireOffset++] = pos[b+6]; wireArr[wireOffset++] = pos[b+7]; wireArr[wireOffset++] = pos[b+8];
+    wireArr[wireOffset++] = pos[b]; wireArr[wireOffset++] = pos[b+1]; wireArr[wireOffset++] = pos[b+2];
   }
-  const wireArr = new Float32Array(wireVerts);
-  obj.wireVertCount = wireArr.length / 3;
+  obj.wireVertCount = wireOffset / 3;
 
   if (gl) {
     gl.bindBuffer(gl.ARRAY_BUFFER, obj.posBuf); gl.bufferData(gl.ARRAY_BUFFER, pos, gl.STATIC_DRAW);
@@ -4565,6 +4586,9 @@ function createSceneObject(name, positions, normals, uvs, colorHex = '#b8b8b8', 
     uArr = generateBoxUVs(pArr, nArr);
   }
 
+  const basePositions = new Float32Array(pArr);
+  const baseNormals = new Float32Array(nArr);
+  const baseUvs = new Float32Array(uArr);
   const entityType = inferEntityType(name, explicitType);
   const obj = {
     id: objIdCounter++,
@@ -4600,12 +4624,12 @@ function createSceneObject(name, positions, normals, uvs, colorHex = '#b8b8b8', 
     emission: 0.0,
     texture: null,
     textureDataUrl: null,
-    basePositions: new Float32Array(pArr),
-    baseNormals: new Float32Array(nArr),
-    baseUvs: new Float32Array(uArr),
-    positions: new Float32Array(pArr),
-    normals: new Float32Array(nArr),
-    uvs: new Float32Array(uArr),
+    basePositions,
+    baseNormals,
+    baseUvs,
+    positions: basePositions,
+    normals: baseNormals,
+    uvs: baseUvs,
     posBuf: gl ? gl.createBuffer() : null,
     normBuf: gl ? gl.createBuffer() : null,
     uvBuf: gl ? gl.createBuffer() : null,
@@ -4622,13 +4646,13 @@ function createSceneObject(name, positions, normals, uvs, colorHex = '#b8b8b8', 
   evaluateModifiers(obj);
   state.objects.push(obj);
   selectObject(obj.id);
-  updateUI();
+  if (!window.__novaAIBatch) updateUI();
   state.needsRender = true;
   return obj;
 }
 
-function addHelperEntity(entityType, baseName, lightType = 'POINT') {
-  pushUndoSnapshot();
+function addHelperEntity(entityType, baseName, lightType = 'POINT', options = {}) {
+  if (!options.skipUndo) pushUndoSnapshot();
   const existingCount = state.objects.filter(o => o.name.startsWith(baseName)).length;
   const finalName = existingCount > 0 ? `${baseName}.${String(existingCount).padStart(3, '0')}` : baseName;
   const obj = createSceneObject(
@@ -4753,7 +4777,7 @@ function showLastOperationPanel(type, obj, opts = {}) {
   const isIco = type === 'ICOSPHERE';
   panel.hidden = false;
   panel.innerHTML = `<div class="last-op-head"><span>⌄ ${labels[type] || 'Add Object'}</span><button onclick="document.getElementById('last-operation-panel').hidden=true" title="Close">×</button></div><div class="last-op-body">
-    ${isIco ? `<label class="last-op-row"><span>Subdivisions</span><input id="last-op-subdiv" type="number" min="1" max="5" value="${opts.subdivisions || 2}" onchange="updateLastIcoSubdiv(this.value)"></label>` : ''}
+    ${isIco ? `<label class="last-op-row"><span>Subdivisions</span><input id="last-op-subdiv" type="number" min="1" value="${opts.subdivisions || 2}" onchange="updateLastIcoSubdiv(this.value)"></label>` : ''}
     <label class="last-op-row"><span>Radius</span><input id="last-op-radius" type="number" min="0.01" max="100" step="0.1" value="${opts.radius || 1}" onchange="updateLastAddRadius(this.value)"></label>
     <label class="last-op-row"><span>Generate UVs</span><input type="checkbox" checked disabled title="UV coordinates are generated automatically"></label>
     <label class="last-op-row"><span>Align</span><select disabled><option>World</option><option>View</option><option>3D Cursor</option></select></label>
@@ -4776,7 +4800,7 @@ function updateLastAddRadius(value) {
 }
 
 function updateLastIcoSubdiv(value) {
-  const n = Math.max(1, Math.min(5, parseInt(value, 10) || 2));
+  const n = Math.max(1, Math.floor(Number(value) || 2));
   const old = getSelectedObject();
   if (!old) return;
   const pos = old.pos.slice();
@@ -4794,7 +4818,7 @@ function updateLastIcoSubdiv(value) {
 }
 
 function addPrimitive(type, opts = {}) {
-  pushUndoSnapshot();
+  if (!opts.skipUndo) pushUndoSnapshot();
   const pos = [], norm = [], uv = [];
   function pushTri(p1, p2, p3, u1, u2, u3) {
     const ux = p2[0]-p1[0], uy = p2[1]-p1[1], uz = p2[2]-p1[2];
@@ -4846,7 +4870,7 @@ function addPrimitive(type, opts = {}) {
     const t = (1 + Math.sqrt(5)) / 2;
     let verts = [[-1,t,0],[1,t,0],[-1,-t,0],[1,-t,0],[0,-1,t],[0,1,t],[0,-1,-t],[0,1,-t],[t,0,-1],[t,0,1],[-t,0,-1],[-t,0,1]].map(v => { const l = Math.hypot(...v); return v.map(x => x / l); });
     let faces = [[0,11,5],[0,5,1],[0,1,7],[0,7,10],[0,10,11],[1,5,9],[5,11,4],[11,10,2],[10,7,6],[7,1,8],[3,9,4],[3,4,2],[3,2,6],[3,6,8],[3,8,9],[4,9,5],[2,4,11],[6,2,10],[8,6,7],[9,8,1]];
-    const subdiv = Math.max(1, Math.min(5, opts.subdivisions || 2));
+    const subdiv = Math.max(1, Math.floor(Number(opts.subdivisions) || 2));
     for (let level = 0; level < subdiv; level++) {
       const cache = new Map(), mid = (a, b) => {
         const key = [Math.min(a, b), Math.max(a, b)].join(':');
@@ -4914,15 +4938,18 @@ function addPrimitive(type, opts = {}) {
     }
   }
 
-  const count = state.objects.filter(o => o.name.startsWith(name)).length;
-  const finalName = opts.baseName || (count > 0 ? `${name}.${String(count).padStart(3, '0')}` : name);
+  let finalName = opts.baseName;
+  if (!finalName) {
+    const count = state.objects.reduce((n, o) => n + (o.name.startsWith(name) ? 1 : 0), 0);
+    finalName = count > 0 ? `${name}.${String(count).padStart(3, '0')}` : name;
+  }
   const obj = createSceneObject(finalName, new Float32Array(pos), new Float32Array(norm), new Float32Array(uv), '#b8b8b8', 'MESH');
   obj._lastRadius = opts.radius || 1;
   if (!opts.skipOffset && state.objects.length > 1) {
     obj.pos = [(state.objects.length - 1) * 2.2, 0, 0];
     updateUI();
   }
-  showToast('Added ' + finalName);
+  if (!opts.quiet) showToast('Added ' + finalName);
   if (!opts.skipPanel) showLastOperationPanel(type, obj, opts);
   return obj;
 }
@@ -5445,7 +5472,8 @@ function toggleGrid() { state.showGrid = !state.showGrid; state.needsRender = tr
 
 function selectObject(id) {
   state.selectedId = id;
-  updateUI();
+  // NovaAI batches multi-part creation and refreshes the interface once at the end.
+  if (!window.__novaAIBatch) updateUI();
   state.needsRender = true;
 }
 
@@ -5557,38 +5585,55 @@ function centerSelectedOrigin() {
   obj.pos[0] += c[0]; obj.pos[1] += c[1]; obj.pos[2] += c[2];
   evaluateModifiers(obj); updateUI(); state.needsRender = true; showToast('Origin set to Geometry Center');
 }
-function subdivideSelectedMesh() {
+async function subdivideSelectedMesh() {
   const obj = getSelectedObject();
-  if (!obj || !obj.basePositions.length) return;
-  if (obj.triCount > 45000) { showToast('Mesh already high-poly (' + obj.triCount + ' tris)'); return; }
-  pushUndoSnapshot();
-  const p = obj.basePositions, n = obj.baseNormals, u = obj.baseUvs;
-  const nextPos = [], nextNorm = [], nextUv = [];
-  const mid3 = (a, b) => [(a[0]+b[0])*0.5, (a[1]+b[1])*0.5, (a[2]+b[2])*0.5];
-  const mid2 = (a, b) => [(a[0]+b[0])*0.5, (a[1]+b[1])*0.5];
-  const norm3 = (v) => { const l = Math.hypot(v[0],v[1],v[2])||1; return [v[0]/l,v[1]/l,v[2]/l]; };
-  for (let i = 0; i < p.length; i += 9) {
-    const v0 = [p[i],p[i+1],p[i+2]], v1 = [p[i+3],p[i+4],p[i+5]], v2 = [p[i+6],p[i+7],p[i+8]];
-    const m01 = mid3(v0,v1), m12 = mid3(v1,v2), m20 = mid3(v2,v0);
-    const n0 = [n[i],n[i+1],n[i+2]], n1 = [n[i+3],n[i+4],n[i+5]], n2 = [n[i+6],n[i+7],n[i+8]];
-    const nm01 = norm3(mid3(n0,n1)), nm12 = norm3(mid3(n1,n2)), nm20 = norm3(mid3(n2,n0));
-    const t0 = [u[(i/3)*2]||0, u[(i/3)*2+1]||0];
-    const t1 = [u[(i/3)*2+2]||0, u[(i/3)*2+3]||0];
-    const t2 = [u[(i/3)*2+4]||0, u[(i/3)*2+5]||0];
-    const tm01 = mid2(t0,t1), tm12 = mid2(t1,t2), tm20 = mid2(t2,t0);
-    const addTri = (a,b,c, na,nb,nc, ta,tb,tc) => {
-      nextPos.push(...a,...b,...c); nextNorm.push(...na,...nb,...nc); nextUv.push(...ta,...tb,...tc);
-    };
-    addTri(v0,m01,m20, n0,nm01,nm20, t0,tm01,tm20);
-    addTri(m01,v1,m12, nm01,n1,nm12, tm01,t1,tm12);
-    addTri(m20,m12,v2, nm20,nm12,n2, tm20,tm12,t2);
-    addTri(m01,m12,m20, nm01,nm12,nm20, tm01,tm12,tm20);
+  if (!obj || !obj.basePositions || !obj.basePositions.length) return;
+  const p = obj.basePositions, n = obj.baseNormals || obj.basePositions, u = obj.baseUvs || new Float32Array((p.length / 3) * 2);
+  const triTotal = Math.floor(p.length / 9);
+  if (!triTotal) return;
+  let nextPos, nextNorm, nextUv;
+  try {
+    // Typed-array preallocation keeps memory use predictable and avoids the large
+    // temporary arrays created by repeated Array.push(...values) calls.
+    nextPos = new Float32Array(p.length * 4);
+    nextNorm = new Float32Array(p.length * 4);
+    nextUv = new Float32Array(u.length * 4);
+  } catch (err) {
+    showToast('Not enough available memory to subdivide this mesh. Your original mesh is unchanged.');
+    return;
   }
-  obj.basePositions = new Float32Array(nextPos);
-  obj.baseNormals = new Float32Array(nextNorm);
-  obj.baseUvs = new Float32Array(nextUv);
-  evaluateModifiers(obj); updateUI(); state.needsRender = true;
-  showToast('Subdivided ' + obj.name + ' (' + obj.triCount + ' tris)');
+  pushUndoSnapshot();
+  const mid3=(a,b)=>[(a[0]+b[0])*.5,(a[1]+b[1])*.5,(a[2]+b[2])*.5];
+  const mid2=(a,b)=>[(a[0]+b[0])*.5,(a[1]+b[1])*.5];
+  const norm3=v=>{const l=Math.hypot(v[0],v[1],v[2])||1;return [v[0]/l,v[1]/l,v[2]/l];};
+  let po=0,no=0,uo=0;
+  const putTri=(a,b,c,na,nb,nc,ta,tb,tc)=>{
+    nextPos.set(a,po);nextPos.set(b,po+3);nextPos.set(c,po+6);po+=9;
+    nextNorm.set(na,no);nextNorm.set(nb,no+3);nextNorm.set(nc,no+6);no+=9;
+    nextUv.set(ta,uo);nextUv.set(tb,uo+2);nextUv.set(tc,uo+4);uo+=6;
+  };
+  try {
+    for(let i=0;i<p.length;i+=9){
+      const v0=[p[i],p[i+1],p[i+2]],v1=[p[i+3],p[i+4],p[i+5]],v2=[p[i+6],p[i+7],p[i+8]];
+      const m01=mid3(v0,v1),m12=mid3(v1,v2),m20=mid3(v2,v0);
+      const n0=[n[i],n[i+1],n[i+2]],n1=[n[i+3],n[i+4],n[i+5]],n2=[n[i+6],n[i+7],n[i+8]];
+      const nm01=norm3(mid3(n0,n1)),nm12=norm3(mid3(n1,n2)),nm20=norm3(mid3(n2,n0));
+      const ui=(i/3)*2;
+      const t0=[u[ui]||0,u[ui+1]||0],t1=[u[ui+2]||0,u[ui+3]||0],t2=[u[ui+4]||0,u[ui+5]||0];
+      const tm01=mid2(t0,t1),tm12=mid2(t1,t2),tm20=mid2(t2,t0);
+      putTri(v0,m01,m20,n0,nm01,nm20,t0,tm01,tm20);
+      putTri(m01,v1,m12,nm01,n1,nm12,tm01,t1,tm12);
+      putTri(m20,m12,v2,nm20,nm12,n2,tm20,tm12,t2);
+      putTri(m01,m12,m20,nm01,nm12,nm20,tm01,tm12,tm20);
+      if(((i/9)+1)%2048===0 && i+9<p.length) await new Promise(resolve=>setTimeout(resolve,0));
+    }
+    obj.basePositions=nextPos;obj.baseNormals=nextNorm;obj.baseUvs=nextUv;
+    evaluateModifiers(obj);updateUI();state.needsRender=true;
+    showToast('Subdivided '+obj.name+' ('+obj.triCount.toLocaleString()+' tris)');
+  } catch(err) {
+    console.error('Subdivide failed',err);
+    showToast('Subdivide could not finish. The original mesh was preserved.');
+  }
 }
 function bevelSelectedMesh() {
   const obj = getSelectedObject();
@@ -6858,7 +6903,7 @@ function restoreVFXObjectSnapshot(o, data) {
   Object.assign(o, vfxObjectSnapshotProps(data || {}));
 }
 
-function pushUndoSnapshot() {
+function pushUndoSnapshot(options = {}) {
   const snap = {
     selectedId: state.selectedId,
     camTarget: [...state.camTarget],
@@ -6903,9 +6948,9 @@ function pushUndoSnapshot() {
       specular: o.specular,
       emission: o.emission,
       textureDataUrl: o.textureDataUrl,
-      basePositions: _undoShare(o, 'basePositions'),
-      baseNormals: _undoShare(o, 'baseNormals'),
-      baseUvs: _undoShare(o, 'baseUvs'),
+      basePositions: options.shareGeometry ? o.basePositions : _undoShare(o, 'basePositions'),
+      baseNormals: options.shareGeometry ? o.baseNormals : _undoShare(o, 'baseNormals'),
+      baseUvs: options.shareGeometry ? o.baseUvs : _undoShare(o, 'baseUvs'),
       modifiers: JSON.parse(JSON.stringify(o.modifiers || [])),
       keyframes: JSON.parse(JSON.stringify(o.keyframes || [])),
       spinAnim: !!o.spinAnim,
@@ -8974,22 +9019,31 @@ function mainLoop(now) {
     }
   }
 
-  /* Adaptive interaction resolution: while the view/objects are continuously changing in Solid/Material, draw at reduced pixel density;
-     once input stops for ~160ms restore native resolution and let progressive samples converge (final image identical). Rendered/Cycles untouched. */
-  {
-    const sm = state.shadingMode, eligible = (sm === 'SOLID' || sm === 'MATERIAL') && state.adaptiveRes !== false;
-    if (state.needsRender) { state.__busyFrames = (state.__busyFrames || 0) + 1; state.__lastBusy = now; } else if (now - (state.__lastBusy || 0) > 160) state.__busyFrames = 0;
-    const want = eligible && (state.__busyFrames || 0) >= 3 ? (sm === 'MATERIAL' ? 0.6 : 0.7) : 1;
-    if (!eligible && state.__lowResScale && state.__lowResScale !== 1) { state.__lowResScale = 1; resizeCanvasToContainer(); }
-    else if (want !== (state.__lowResScale || 1)) { state.__lowResScale = want; resizeCanvasToContainer(); }
-    else if ((state.__lowResScale || 1) !== 1 && !state.needsRender && now - (state.__lastBusy || 0) > 160) { state.__lowResScale = 1; resizeCanvasToContainer(); }
-  }
-  if (state.needsRender) {
-    state.needsRender = false;
-    GPUacc.count = 0;
-    renderGL();
-  } else if (GPU.ok && GPUacc.target > 0 && GPUacc.count < GPUacc.target) {
-    renderGL();      // progressive sample accumulation (soft shadows, AO, anti-aliasing converge)
+  const aiBuilding = !!window.__novaAIBuildingNovaAI;
+  if (aiBuilding) {
+    // Render a real viewport preview occasionally while geometry is being added.
+    // The interval avoids re-running the full scene renderer for every single part.
+    const previewDue = window.__novaAIPreviewPending && (now - (window.__novaAIPreviewLast || 0) >= 320);
+    if (previewDue) {
+      window.__novaAIPreviewPending = false;
+      window.__novaAIPreviewLast = now;
+      const keepDirty = !!state.needsRender;
+      state.needsRender = false;
+      GPUacc.count = 0;
+      renderGL();
+      state.needsRender = keepDirty || !!state.needsRender;
+    }
+  } else {
+    // Keep the user's selected render resolution and shading quality. Avoid
+    // silently lowering the viewport resolution during ordinary interaction.
+    if (state.__lowResScale && state.__lowResScale !== 1) { state.__lowResScale = 1; resizeCanvasToContainer(); }
+    if (state.needsRender) {
+      state.needsRender = false;
+      GPUacc.count = 0;
+      renderGL();
+    } else if (GPU.ok && GPUacc.target > 0 && GPUacc.count < GPUacc.target) {
+      renderGL(); // full-quality progressive sample accumulation
+    }
   }
 
   requestAnimationFrame(mainLoop);
@@ -10333,10 +10387,10 @@ function bindMeshAttribs(P, o, withUV) {
 function unbindTexUnits() { for (let i = 0; i < 6; i++) { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, null); } gl.activeTexture(gl.TEXTURE0); }
 function disableAllAttribs() { for (let i = 0; i < 8; i++) gl.disableVertexAttribArray(i); }
 
-function renderShadowMaps(lights, sIdx, shadowOn) {
+function renderShadowMaps(lights, sIdx, shadowOn, drawItems) {
   const used = [];
   if (!shadowFboReady || !shadowOn) return used;
-  const meshes = gpuMeshes();
+  const meshes = drawItems || gpuMeshes().map(o => ({ o, model: Mat4.compose(o.pos, o.rot, o.scl) }));
   gl.useProgram(shadowProg);
   gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LESS); gl.depthMask(true);
   gl.colorMask(true, true, true, true); gl.disable(gl.BLEND);
@@ -10357,9 +10411,10 @@ function renderShadowMaps(lights, sIdx, shadowOn) {
     gl.viewport(0, 0, SHADOW_MAP_SIZE, SHADOW_MAP_SIZE);
     gl.clearColor(1, 1, 1, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     gl.uniformMatrix4fv(shadowLoc.uLightViewProj, false, M);
-    for (const o of meshes) {
+    for (const item of meshes) {
+      const o = item.o || item;
       if (o.vfxShadowCatcher || o.vfxBackgroundPlane) continue;
-      gl.uniformMatrix4fv(shadowLoc.uModel, false, Mat4.compose(o.pos, o.rot, o.scl));
+      gl.uniformMatrix4fv(shadowLoc.uModel, false, item.model || Mat4.compose(o.pos, o.rot, o.scl));
       gl.bindBuffer(gl.ARRAY_BUFFER, o.posBuf);
       gl.enableVertexAttribArray(shadowLoc.aPosition);
       gl.vertexAttribPointer(shadowLoc.aPosition, 3, gl.FLOAT, false, 0, 0);
@@ -10409,6 +10464,12 @@ function renderSamplePass(T, cfg, sIdx) {
   const xray = state.xrayEnabled;
   const cull = !!state.backfaceCulling;
   const meshes = gpuMeshes();
+  // Reuse transforms across all raster passes in this sample. This changes no geometry,
+  // textures, samples or shading; it only avoids repeating identical matrix work.
+  const drawItems = meshes.map(o => {
+    const model = Mat4.compose(o.pos, o.rot, o.scl);
+    return { o, model, normal: Mat4.normalFromMat4(model) };
+  });
 
   // ----- lights & shadows -----
   let lights = [];
@@ -10424,7 +10485,7 @@ function renderSamplePass(T, cfg, sIdx) {
     if (lights.length === 0) lights = [fallbackSunLight()];
     lights = lights.slice(0, 4);
   }
-  const shadowUsed = renderShadowMaps(lights, sIdx, shadowsOn && lights.length > 0 && state.shadingMode !== 'WIRE');
+  const shadowUsed = renderShadowMaps(lights, sIdx, shadowsOn && lights.length > 0 && state.shadingMode !== 'WIRE', drawItems);
 
   gl.disable(gl.SCISSOR_TEST);
   gl.colorMask(true, true, true, true);
@@ -10440,9 +10501,9 @@ function renderSamplePass(T, cfg, sIdx) {
   gpuSet(GP.aux, 'uViewProj', vp);
   gpuSet(GP.aux, 'uAuxMode', 0);
   gpuSet(GP.aux, 'uEyePos', new Float32Array(cam.eye));
-  for (const o of meshes) {
-    const mm = Mat4.compose(o.pos, o.rot, o.scl);
-    gpuSet(GP.aux, 'uModel', mm); gpuSet(GP.aux, 'uNormalMat', Mat4.normalFromMat4(mm));
+  for (const item of drawItems) {
+    const o = item.o;
+    gpuSet(GP.aux, 'uModel', item.model); gpuSet(GP.aux, 'uNormalMat', item.normal);
     gpuSet(GP.aux, 'uObjId', objIdByte(o));
     { const ac = (o.alphaCut || 0) > 0 && !!o.texture; gpuSet(GP.aux, 'uHasTexture', ac ? 1 : 0); gpuSet(GP.aux, 'uAlphaCut', ac ? o.alphaCut : 0); if (ac) { bindTex(0, o.texture); gpuSet(GP.aux, 'uTexture', 0); } }
     bindMeshAttribs(GP.aux, o);
@@ -10454,9 +10515,9 @@ function renderSamplePass(T, cfg, sIdx) {
     gl.bindFramebuffer(gl.FRAMEBUFFER, T.mat.fbo);
     gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     gpuSet(GP.aux, 'uAuxMode', 1);
-    for (const o of meshes) {
-      const mm = Mat4.compose(o.pos, o.rot, o.scl);
-      gpuSet(GP.aux, 'uModel', mm); gpuSet(GP.aux, 'uNormalMat', Mat4.normalFromMat4(mm));
+    for (const item of drawItems) {
+      const o = item.o;
+      gpuSet(GP.aux, 'uModel', item.model); gpuSet(GP.aux, 'uNormalMat', item.normal);
       gpuSet(GP.aux, 'uBaseColor', new Float32Array(rgbLin(o.colorRgb)));
       gpuSet(GP.aux, 'uMetallic', o.metallic || 0); gpuSet(GP.aux, 'uRoughness', o.roughness ?? 0.5); gpuSet(GP.aux, 'uSpecular', o.specular ?? 0.5);
       const useTex = !!o.texture && cfg.pipe !== 'WB_SOLID';
@@ -10522,9 +10583,9 @@ function renderSamplePass(T, cfg, sIdx) {
     gpuSet(S, 'uLVP' + i, (shadowUsed[i] && shadowUsed[i].M) ? shadowUsed[i].M : Mat4.identity());
   }
   const wbColorType = re.wbColorType || 'MATERIAL';
-  for (const o of meshes) {
-    const mm = Mat4.compose(o.pos, o.rot, o.scl);
-    gpuSet(S, 'uModel', mm); gpuSet(S, 'uNormalMat', Mat4.normalFromMat4(mm));
+  for (const item of drawItems) {
+    const o = item.o;
+    gpuSet(S, 'uModel', item.model); gpuSet(S, 'uNormalMat', item.normal);
     let base;
     let useTex = false;
     if (isWB) {
@@ -10738,6 +10799,11 @@ function renderGL() {
   if (sh === 'RENDERED') pipe = re.engine === 'WORKBENCH' ? 'WB_RENDER' : (re.engine === 'CYCLES' ? 'CYCLES' : 'EEVEE');
   else if (sh === 'MATERIAL') pipe = 'EEVEE_MP';
   else pipe = 'WB_SOLID';
+  // While NovaAI is adding model parts, don't rebuild the Cycles BVH/path-trace
+  // scene for every small batch. Show the same full-geometry scene through the
+  // fast raster preview, then return to the user's selected renderer after build.
+  const novaBuildPreview = !!window.__novaAIBuildingNovaAI && pipe === 'CYCLES';
+  if (novaBuildPreview) pipe = 'EEVEE';
   GPUstat.pipeline = pipe;
   const T = getViewportTargets(w, h);
   if (!T.ok) { GPUacc.target = 0; renderGLLegacy(); return; }
@@ -11296,16 +11362,41 @@ if (bounce === 0 && aovOn) {
     self.postMessage(out, tr);
   }
 
+  function postSceneReady(m) {
+    if (m.requestSharedBVH && !gpuBVHSent) {
+      gpuBVHSent = true;
+      const bvh = {
+        nb: B.nb.slice(), ni: B.ni.slice(), tv: B.tv.slice(), gn: B.gn.slice(),
+        order: B.order.slice(), mat: B.mat.slice(), cut: B.cut ? B.cut.slice() : null, nodes: B.nodes
+      };
+      const transfer = [bvh.nb.buffer, bvh.ni.buffer, bvh.tv.buffer, bvh.gn.buffer, bvh.order.buffer, bvh.mat.buffer];
+      if (bvh.cut) transfer.push(bvh.cut.buffer);
+      self.postMessage({ type: 'sharedBVH', sceneId: S.sceneId, bvh }, transfer);
+    }
+    if (m.requestBVH && !gpuBVHSent) {
+      gpuBVHSent = true;
+      const nb = B.nb.slice(), ni = B.ni.slice(), tv = B.tv.slice(), order = B.order.slice(), mat = B.mat.slice();
+      self.postMessage({ type: 'gpuBVH', sceneId: S.sceneId, nb, ni, tv, order, mat }, [nb.buffer, ni.buffer, tv.buffer, order.buffer, mat.buffer]);
+    }
+    self.postMessage({ type: 'ready', sceneId: m.sceneId, tris: S.M.length });
+  }
+
   self.onmessage = (e) => {
     const m = e.data;
     if (m.type === 'scene') {
-      S = m; cur = { epoch: -1 }; gpuBVHSent = false; buildBVH();
-      if (m.requestBVH && !gpuBVHSent) {
-        gpuBVHSent = true;
-        const nb = B.nb.slice(), ni = B.ni.slice(), tv = B.tv.slice(), order = B.order.slice(), mat = B.mat.slice();
-        self.postMessage({ type: 'gpuBVH', sceneId: S.sceneId, nb, ni, tv, order, mat }, [nb.buffer, ni.buffer, tv.buffer, order.buffer, mat.buffer]);
+      S = m; cur = { epoch: -1 }; gpuBVHSent = false;
+      if (m.prebuiltBVH) {
+        B = m.prebuiltBVH;
+        postSceneReady(m);
+      } else {
+        self.postMessage({ type: 'buildingBVH', sceneId: m.sceneId, tris: S.M.length });
+        // Let the main thread paint its preparation status before the synchronous BVH build begins.
+        setTimeout(() => {
+          if (!S || S.sceneId !== m.sceneId) return;
+          try { buildBVH(); postSceneReady(m); }
+          catch (err) { self.postMessage({ type: 'sceneError', sceneId: m.sceneId, message: String(err && err.message || err) }); }
+        }, 0);
       }
-      self.postMessage({ type: 'ready', sceneId: m.sceneId, tris: S.M.length });
     }
     else if (m.type === 'stop') { cur = { epoch: -1 }; }
     else if (m.type === 'render') { renderOnePass(m); }
@@ -11324,7 +11415,8 @@ const Cyc = {
   pendingPacket: null, tris: 0, floatOK: false, noiseMean: null, noiseM2: null,
   pixelCount: null, activeMask: null, batchMask: null, batchId: 0, batchDone: 0, expectedBatch: 0,
   recycledBuffers: [], avgPixelSamples: 0, activePixels: 0, adaptiveActive: false, detailMap: null,
-  gpuWanted: false, gpuActive: false, gpuPacket: null, gpuStartPromise: null, gpuBVH: null
+  gpuWanted: false, gpuActive: false, gpuPacket: null, gpuStartPromise: null, gpuBVH: null,
+  prepareState: '', pendingPacket: null
 };
 
 function cycEnsureWorkers() {
@@ -11623,26 +11715,75 @@ function cycSendScene(packet) {
   Cyc.ready = Cyc.ready.map(() => false);
   Cyc.tris = packet.tris;
   cycStopAll();
-  // each CPU worker keeps its own copy of the textures, so cap the total (the GPU path always uses the full-size packet)
-  const cpuPix = Math.max(4e6, Math.min(32e6, 768e6 / 4 / Math.max(1, Cyc.workers.length)));
-  const cpuTexs = cycFitTexBudget(packet.texs || [], cpuPix);
+  // Strip worker-only flags left on the GPU packet before preparing the CPU fallback path.
+  const workerPacket = Object.assign({}, packet);
+  delete workerPacket.requestBVH; delete workerPacket.requestSharedBVH; delete workerPacket.prebuiltBVH;
+  Cyc.pendingPacket = workerPacket;
   Cyc.gpuOnlyW0 = !!Cyc.gpuWanted;
-  Cyc.workers.forEach((w, i) => {
-    // GPU render: only worker zero builds the BVH (so the laptop isn't hit by N copies of the scene at once).
-    if (Cyc.gpuWanted && i > 0) return;
-    const msg = Object.assign({}, packet, { texs: cpuTexs }, Cyc.gpuWanted ? { requestBVH: i === 0 } : {});
-    w.postMessage(msg);
-  });
+  Cyc.prepareState = Cyc.gpuWanted ? 'gpu-bvh' : 'building-bvh';
+  // Preserve the texture resolution chosen in Render Properties. The previous CPU-only
+  // budget silently resized maps again, making CPU fallback lower quality than GPU.
+  const sceneTextures = workerPacket.texs || [];
+  if (Cyc.gpuWanted) {
+    // The GPU path needs only one BVH builder. Other workers are not needed for GPU sampling.
+    Cyc.workers[0].postMessage(Object.assign({}, workerPacket, { requestBVH: true, texs: sceneTextures }));
+  } else {
+    // Build the BVH once, then share its typed-array data with the other render workers.
+    // This avoids three simultaneous full BVH builds on small CPUs (the 0-sample pause).
+    Cyc.workers[0].postMessage(Object.assign({}, workerPacket, { requestSharedBVH: true, texs: sceneTextures }));
+  }
+
 }
 
 function cycOnMessage(i, m) {
-  if (m.type === 'gpuBVH') {
+  if (m.type === 'buildingBVH') {
+    if (m.sceneId !== Cyc.sceneId) return;
+    Cyc.prepareState = 'building-bvh';
+    if (RW.active) cycRWUpdate();
+  } else if (m.type === 'sharedBVH') {
+    if (m.sceneId !== Cyc.sceneId || Cyc.gpuWanted || !Cyc.pendingPacket) return;
+    Cyc.prepareState = 'distributing-bvh';
+    if (RW.active) cycRWUpdate();
+    const src = m.bvh;
+    for (let wi = 1; wi < Cyc.workers.length; wi++) {
+      const bvh = {
+        nb: src.nb.slice(), ni: src.ni.slice(), tv: src.tv.slice(), gn: src.gn.slice(),
+        order: src.order.slice(), mat: src.mat.slice(), cut: src.cut ? src.cut.slice() : null, nodes: src.nodes
+      };
+      const transfer = [bvh.nb.buffer, bvh.ni.buffer, bvh.tv.buffer, bvh.gn.buffer, bvh.order.buffer, bvh.mat.buffer];
+      if (bvh.cut) transfer.push(bvh.cut.buffer);
+      Cyc.workers[wi].postMessage(Object.assign({}, Cyc.pendingPacket, { prebuiltBVH: bvh }), transfer);
+    }
+  } else if (m.type === 'sceneError') {
+    if (m.sceneId !== Cyc.sceneId) return;
+    const message = String(m.message || 'unknown worker error');
+    Cyc.prepareState = ''; Cyc.active = false; Cyc.doneFlag = true; Cyc.pendingPacket = null;
+    cycStopAll();
+    if (RW.active && RW.kind === 'CYCLES') {
+      RW.active = false; Cyc.onProgress = null; Cyc.onDone = null;
+      if (typeof restoreVFXRenderMode === 'function') restoreVFXRenderMode();
+    }
+    const prog = document.getElementById('cycles-render-progress');
+    if (prog) prog.textContent = 'Cycles preparation failed: ' + message;
+    state.needsRender = true;
+    console.error('Cycles scene preparation failed:', message);
+  } else if (m.type === 'gpuBVH') {
     if (m.sceneId !== Cyc.sceneId || !Cyc.gpuWanted) return;
+    Cyc.pendingPacket = null;
+    Cyc.prepareState = 'uploading-gpu';
+    if (RW.active) cycRWUpdate();
     cycStartGPUFromBVH({ nb: m.nb, ni: m.ni, tv: m.tv, order: m.order, mat: m.mat });
   } else if (m.type === 'ready') {
     if (m.sceneId !== Cyc.sceneId) return;
     Cyc.ready[i] = true;
-    if (Cyc.active && !Cyc.gpuWanted && Cyc.ready.every(Boolean)) cycDispatchBatch();
+    if (!Cyc.gpuWanted && Cyc.ready.every(Boolean)) {
+      Cyc.prepareState = '';
+      Cyc.pendingPacket = null; Cyc.gpuPacket = null; Cyc.gpuBVH = null;
+      if (RW.active) cycRWUpdate();
+      if (Cyc.active) cycDispatchBatch();
+    } else if (Cyc.gpuWanted && Cyc.ready.every(Boolean)) {
+      Cyc.pendingPacket = null;
+    }
   } else if (m.type === 'pass') {
     if (m.epoch !== Cyc.epoch || m.batchId !== Cyc.batchId || !Cyc.active) return;
     const s = Cyc.sum, b = m.buf, mask = Cyc.batchMask;
@@ -12519,7 +12660,10 @@ const CycGPU = {
       const attempts = [
         { label: 'high-performance', options: { powerPreference: 'high-performance' } },
         { label: 'default', options: undefined },
-        { label: 'low-power', options: { powerPreference: 'low-power' } }
+        { label: 'low-power', options: { powerPreference: 'low-power' } },
+        // Chrome's WebGPU compatibility mode can expose adapters on some older graphics stacks.
+        { label: 'compatibility mode', options: { featureLevel: 'compatibility', powerPreference: 'high-performance' } },
+        { label: 'compatibility mode default', options: { featureLevel: 'compatibility' } }
       ];
       let adapter = null, adapterErrors = [];
       for (const attempt of attempts) {
@@ -12547,7 +12691,7 @@ const CycGPU = {
       this.adapter = adapter;
       this.device = device;
       this.lost = false;
-      this.fallbackAdapter = !!adapter.isFallbackAdapter;
+      this.fallbackAdapter = !!(adapter.info && adapter.info.isFallbackAdapter !== undefined ? adapter.info.isFallbackAdapter : adapter.isFallbackAdapter);
       device.lost.then(info => {
         if (this.device !== device) return;
         this.lost = true; this.device = null; this.pipeline = null;
@@ -12647,8 +12791,9 @@ function cycGPUPackScene(packet, bvh) {
   });
   const metaWords = packet.texs.length * 4;
   const maxWords = Math.floor((CycGPU.device.limits.maxStorageBufferBindingSize / 4) * 0.9) - metaWords;
-  const gpuTexs = cycFitTexBudget(packet.texs, Math.max(1024, maxWords));
+  const gpuTexs = packet.texs || [];
   let pixels = 0; for (const t of gpuTexs) pixels += t.w * t.h;
+  if (pixels > maxWords) throw new Error('Full-resolution textures exceed this GPU adapter storage-buffer capacity. Keeping the original texture sizes and switching to CPU instead of downscaling them.');
   const textureWords = new Uint32Array(Math.max(1, metaWords + pixels));
   let offset = metaWords;
   gpuTexs.forEach((t, i) => {
@@ -12745,6 +12890,7 @@ async function cycGPUExecute(packet, bvh) {
   };
   const started = performance.now();
   Cyc.gpuActive = true; Cyc.gpuWanted = true;
+  Cyc.prepareState = '';
   setCycGPUStatus('running', CycGPU.info);
   // Windows (D3D12) kills GPU work that runs >~2 s (TDR) and caps one dispatch dimension at 65535 workgroups,
   // so work is split into short, adaptively sized dispatches over a 2D grid. No fixed resolution limit remains.
@@ -12895,22 +13041,28 @@ async function cycGPUExecute(packet, bvh) {
 async function cycStartRenderBackend(packet) {
   const useGPU = state.renderEngine.cyclesDevice === 'GPU_COMPUTE';
   if (useGPU) {
+    Cyc.prepareState = 'initializing-gpu';
+    if (RW.active) cycRWUpdate();
     setCycGPUStatus('initializing');
     try {
       await CycGPU.init();
       if (!RW.active) return;
       Cyc.gpuWanted = true; Cyc.gpuActive = false; Cyc.gpuPacket = packet; packet.requestBVH = true;
+      Cyc.prepareState = 'gpu-bvh';
+      if (RW.active) cycRWUpdate();
       setCycGPUStatus('ready', CycGPU.info);
       showToast('WebGPU ready: ' + CycGPU.info);
     } catch (err) {
       console.warn('WebGPU unavailable; preserving GPU selection and using CPU fallback:', err);
       if (CycGPU.device) { try { CycGPU.device.destroy(); } catch (_) {} CycGPU.device = null; CycGPU.pipeline = null; CycGPU.lost = true; }
       Cyc.gpuWanted = false;
+      Cyc.prepareState = 'building-bvh';
+      if (RW.active) cycRWUpdate();
       // Do not overwrite the user's requested device. This lets the next render
       // retry WebGPU after browser/driver settings are corrected.
       setCycGPUStatus('fallback', err && err.message || err);
       syncRenderEngineUI();
-      showToast('WebGPU unavailable; CPU fallback active. GPU remains selected. ' + String(err && err.message || err).slice(0, 95));
+      showToast('WebGPU Core/compatibility adapter unavailable; CPU fallback active. GPU remains selected. ' + String(err && err.message || err).slice(0, 95));
     }
   }
   if (!RW.active) return;
@@ -12992,6 +13144,7 @@ function renderSnapshot() {
     Cyc.sum = new Float32Array(w * h * 3); Cyc.samples = 0; cycResetNoiseStats(w, h); Cyc.aovA = null; Cyc.active = false; Cyc.doneFlag = false; Cyc.t0 = performance.now();
     Cyc.onProgress = cycRWUpdate; Cyc.onDone = cycRWDone;
     Cyc.gpuWanted = false; Cyc.gpuActive = false; Cyc.gpuStartPromise = null; Cyc.gpuBVH = null; Cyc.gpuPacket = packet;
+    Cyc.prepareState = '';
     RW.label = 'Path Tracing';
     cycRWUpdate();
     cycStartRenderBackend(packet);
@@ -13040,6 +13193,16 @@ function cycRWUpdate() {
   const elapsed = fmtTime(now - RW.t0);
   const re = state.renderEngine;
   if (Cyc.doneFlag) return;
+  if (Cyc.prepareState) {
+      const stage = Cyc.prepareState === 'initializing-gpu' ? 'Initializing WebGPU device and shader' :
+      Cyc.prepareState === 'building-bvh' ? 'Building one acceleration structure' :
+      Cyc.prepareState === 'distributing-bvh' ? 'Sharing acceleration data with render workers' :
+      Cyc.prepareState === 'gpu-bvh' ? 'Preparing geometry for WebGPU' :
+      Cyc.prepareState === 'uploading-gpu' ? 'Uploading scene data to WebGPU' : 'Preparing Cycles scene';
+    const backend = Cyc.gpuWanted ? 'WebGPU' : (re.cyclesDevice === 'GPU_COMPUTE' ? 'GPU unavailable · CPU fallback' : 'CPU');
+    prog.textContent = `Cycles preparation · ${stage} · ${backend} · ${Cyc.tris.toLocaleString()} triangles · ${Cyc.nW} workers · ${elapsed}`;
+    return;
+  }
   const activePct = Cyc.w * Cyc.h ? Math.round(100 * Cyc.activePixels / (Cyc.w * Cyc.h)) : 100;
   const backendLabel = Cyc.gpuActive ? ('WebGPU ' + CycGPU.info) : (re.cyclesDevice === 'GPU_COMPUTE' ? 'CPU fallback (GPU unavailable)' : 'CPU');
   prog.textContent = `Path Tracing · ${backendLabel}: ${Cyc.samples} / ${Cyc.target} max spp • ${Cyc.avgPixelSamples.toFixed(1)} avg spp • ${activePct}% pixels refining • ${elapsed} • ${Cyc.gpuActive ? 'GPU compute' : Cyc.nW + ' workers'} • ${Cyc.tris.toLocaleString()} tris`;
@@ -14746,6 +14909,9 @@ const foot=document.createElement('div');foot.id='cycles-render-foot';
 foot.innerHTML='<div id="rw-barwrap"><div id="rw-bar"></div></div><span id="cycles-render-progress">Ready</span><div id="rw-foot-btns"><button id="rw-cancel" class="blender-btn">Cancel (Esc)</button><button id="cycles-save-png-btn" class="blender-btn primary" onclick="downloadCyclesRenderCanvas()">Save As...</button><button id="rw-save-anim" class="blender-btn primary" style="display:none">Save Animation</button><button id="rw-close" class="blender-btn">Close</button></div>';
 win.appendChild(t);win.appendChild(mb);win.appendChild(stage);win.appendChild(foot);
 stage.innerHTML='';stage.appendChild(cv);stage.style.position='relative';
+// Blender-style Render Result is now docked over the 3D view only. The rest of the studio stays visible and usable.
+const viewportDock=$('canvas-container');
+if(viewportDock&&modal.parentElement!==viewportDock)viewportDock.appendChild(modal);
 const bar=$('rw-bar'),pg=$('cycles-render-progress'),btnC=$('rw-cancel'),btnS=$('cycles-save-png-btn'),btnA=$('rw-save-anim'),btnX=$('rw-close');
 let Z=1,PX=0,PY=0,lastW=0,lastH=0,animBlob=null,animName='',animBusy=false,cancelled=false,status='';
 function applyView(){cv.style.transform='translate('+PX+'px,'+PY+'px) scale('+Z+')';}
@@ -14773,7 +14939,7 @@ function cancelAll(){
  if(!busy())return;
  cancelled=true;
  if(RW.active){RW.cancelled=true;RW.active=false;cancelAnimationFrame(RW.raf);if(RW.T){destroyTargetSet(RW.T);RW.T=null;}
-  if(RW.kind==='CYCLES'){cycStopAll();Cyc.active=false;Cyc.mode='viewport';Cyc.sceneSig='';Cyc.onProgress=null;Cyc.onDone=null;}}
+  if(RW.kind==='CYCLES'){cycStopAll();Cyc.active=false;Cyc.prepareState='';Cyc.pendingPacket=null;Cyc.mode='viewport';Cyc.sceneSig='';Cyc.onProgress=null;Cyc.onDone=null;}}
  status='cancel';pg.textContent='Render cancelled'+(animBusy?'':' (partial result kept)');state.needsRender=true;
 }
 function tryClose(){if(busy()){showToast('Render in progress: press Esc to cancel it first');return;}hide();}
@@ -14811,10 +14977,13 @@ setInterval(()=>{
  $('rw-r-cancel').classList.toggle('dis',!run);
  const m=/Sample\s+(\d+)\s*\/\s*(\d+)/.exec(pg.textContent);
  if(!animBusy){
-  if(run&&m)bar.style.width=(100*m[1]/m[2])+'%';
-  if(!run&&status==='cancel'){bar.className='cancel';}
-  else if(!run&&/^Finished/.test(pg.textContent)){bar.style.width='100%';bar.className='done';}
-  else bar.className='';
+  if(Cyc.prepareState){bar.className='preparing';bar.style.width='34%';}
+  else{
+   if(run&&m)bar.style.width=(100*m[1]/m[2])+'%';
+   if(!run&&status==='cancel'){bar.className='cancel';}
+   else if(!run&&/^Finished/.test(pg.textContent)){bar.style.width='100%';bar.className='done';}
+   else bar.className='';
+  }
  }
  const ti=$('cycles-render-title');
 },120);
@@ -15068,7 +15237,7 @@ GEN.PLANE=()=>({mb:param((u,v)=>[(u*2-1)*1.5,(v*2-1)*1.5,0],8,8,{dir:[0,0,1]}),n
 GEN.CUBE=()=>({mb:box(1,1,1),name:'Cube'});
 GEN.CIRCLE=()=>({mb:disc(1,64,0,true),name:'Circle'});
 GEN.SPHERE=()=>({mb:sphere(1.1,64,32),name:'Sphere'});
-GEN.ICOSPHERE=o=>({mb:icosphere((o&&o.radius)||1.1,Math.max(1,Math.min(5,(o&&o.subdivisions)||3))),name:'Icosphere'});
+GEN.ICOSPHERE=o=>({mb:icosphere((o&&o.radius)||1.1,Math.max(1,Math.floor(Number((o&&o.subdivisions)||3)))),name:'Icosphere'});
 GEN.CYLINDER=()=>({mb:cylinder(1,-1,1,64),name:'Cylinder'});
 GEN.CONE=()=>({mb:cone(1,-1,1,64),name:'Cone'});
 GEN.TORUS=()=>({mb:torus(1,0.35,64,28),name:'Torus'});
@@ -23832,6 +24001,26 @@ function installBundlePicker(){
 
 <style id="novaai-style">
   #novaai-fab, #novaai-panel, #novaai-panel * { box-sizing: border-box; }
+  #novaai-panel { width:min(420px,calc(100vw - 24px)); height:min(640px,calc(100dvh - 125px)); }
+  #novaai-log { gap:13px; padding:16px 14px 12px; scroll-behavior:auto; }
+  .novaai-msg { max-width:94%; line-height:1.55; }
+  .novaai-working { width:min(96%,370px); max-width:96%; padding:12px 13px; }
+  .novaai-activity-head { display:flex; align-items:center; gap:8px; margin-bottom:8px; color:#f0d6dd; font-weight:700; }
+  .novaai-activity-spinner { width:13px; height:13px; border:2px solid #68404a; border-top-color:#ff7188; border-radius:50%; animation:novaai-spin .8s linear infinite; flex:0 0 13px; }
+  @keyframes novaai-spin { to { transform:rotate(360deg) } }
+  .novaai-activity-list { display:flex; flex-direction:column; gap:6px; color:#c5bdc2; font-size:12px; }
+  .novaai-activity-row { display:flex; align-items:flex-start; gap:8px; }
+  .novaai-activity-row:before { content:'›'; color:#e76b82; font-weight:800; flex:0 0 auto; }
+  .novaai-activity-row.done { color:#a9d5b1; }
+  .novaai-progress-track { height:4px; margin-top:10px; border-radius:99px; overflow:hidden; background:#3b3036; }
+  .novaai-progress-fill { height:100%; width:0; border-radius:99px; background:linear-gradient(90deg,#9e2842,#fa718b); transition:width .16s ease; }
+  #novaai-input { width:100%; min-height:42px; max-height:130px; height:42px; padding:10px 12px; resize:none; line-height:1.45; overflow-y:auto; }
+  #novaai-viewport-progress { position:absolute; z-index:20; top:14px; left:14px; width:min(330px,calc(100% - 28px)); padding:11px 13px; color:#f4edf0; background:rgba(20,17,21,.88); border:1px solid rgba(221,86,112,.65); border-radius:10px; box-shadow:0 8px 28px #0008; backdrop-filter:blur(10px); pointer-events:none; display:none; font:12px/1.4 system-ui,-apple-system,Segoe UI,sans-serif; }
+  #novaai-viewport-progress.show { display:block; }
+  #novaai-viewport-progress .nvp-title { display:flex; justify-content:space-between; gap:10px; font-weight:750; }
+  #novaai-viewport-progress .nvp-stage { margin-top:4px; color:#c9bdc3; overflow-wrap:anywhere; }
+  #novaai-viewport-progress .nvp-track { height:4px; margin-top:9px; border-radius:99px; overflow:hidden; background:#44323a; }
+  #novaai-viewport-progress .nvp-fill { height:100%; width:0; background:linear-gradient(90deg,#9e2842,#fa718b); transition:width .18s ease; }
   #novaai-fab {
     position: fixed; right: 20px; bottom: 20px; z-index: 2147483000;
     display: flex; align-items: center; justify-content: center; gap: 9px;
@@ -23875,6 +24064,8 @@ function installBundlePicker(){
   #novaai-input:focus { border-color:#aa3e55; box-shadow:0 0 0 2px rgba(170,62,85,.14); }
   #novaai-input::placeholder { color:#827a81; }
   #novaai-send { width:40px; height:40px; flex:0 0 40px; border:1px solid #b1425c; border-radius:10px; color:white; background:linear-gradient(145deg,#b42b49,#75162f); cursor:pointer; font-size:21px; }
+  #novaai-send:disabled { opacity:.45; cursor:wait; }
+  #novaai-input:disabled { opacity:.65; cursor:wait; }
   .novaai-foot { padding:0 13px 10px; color:#817981; text-align:center; font-size:9px; letter-spacing:.25px; }
   @media(max-width:520px) {
     #novaai-fab { right:13px; bottom:13px; height:56px; min-width:56px; padding:0 13px; }
@@ -23886,207 +24077,995 @@ function installBundlePicker(){
 (() => {
   'use strict';
 
-  const trainingExamples = [
-    ['create_head','create a head'],['create_head','make a head'],['create_head','generate a human head'],
-    ['create_head','build a basic head'],['create_head','make me a face'],['create_head','create a simple human face'],
-    ['create_head','add a 3d head with eyes nose ears and mouth'],['create_head','build a character head'],
-    ['create_head','i want a head model'],['create_head','generate a basic 3d face'],['create_head','make a person head'],
-    ['create_head','create a cartoon head'],['create_head','make a simple human head for my scene'],
-    ['create_head','can you make a head'],['create_head','put a head in the viewport'],['create_head','create head model'],
-    ['create_head','make a face with two eyes'],['create_head','generate head geometry'],['create_head','build me a face'],
-    ['create_head','i need a human head'],['create_head','make a 3d head with facial features'],
-    ['help','help'],['help','what can you do'],['help','show commands'],['help','how do i use nova ai'],
-    ['help','what features do you have'],['help','give me examples'],['help','how does this work'],
-    ['help','what can nova create'],['help','list your tools'],
-    ['greeting','hello'],['greeting','hi nova'],['greeting','hey there'],['greeting','good morning'],
-    ['greeting','yo'],['greeting','hello nova ai'],
-    ['other','what is a normal map'],['other','explain topology'],['other','how do keyframes work'],
-    ['other','what is uv mapping'],['other','tell me about 3d modeling'],['other','how are you']
-  ];
-
-  function words(text) { return (String(text).toLowerCase().match(/[a-z0-9]+/g) || []); }
-  const vocab = Array.from(new Set(trainingExamples.flatMap(x => words(x[1]))));
-  const classes = ['create_head','help','greeting','other'];
-  const feature = text => { const set = new Set(words(text)); return vocab.map(w => set.has(w) ? 1 : 0); };
-  const seedRand = (() => { let x = 73191; return () => { x = (x * 1664525 + 1013904223) >>> 0; return x / 4294967296; }; })();
-  const H = 12, V = vocab.length, C = classes.length;
-  const W1 = Array.from({length:V}, () => Array.from({length:H}, () => (seedRand() - .5) * .12));
-  const B1 = Array(H).fill(0);
-  const W2 = Array.from({length:H}, () => Array.from({length:C}, () => (seedRand() - .5) * .12));
-  const B2 = Array(C).fill(0);
-  const examples = trainingExamples.map(([label,text]) => ({x:feature(text), y:classes.indexOf(label)}));
-  function forward(x) {
-    const hidden = new Array(H);
-    for (let h=0; h<H; h++) { let z=B1[h]; for(let v=0;v<V;v++) z += x[v]*W1[v][h]; hidden[h]=Math.tanh(z); }
-    const logits = new Array(C);
-    for (let c=0;c<C;c++) { let z=B2[c]; for(let h=0;h<H;h++) z+=hidden[h]*W2[h][c]; logits[c]=z; }
-    const max=Math.max(...logits), ex=logits.map(z=>Math.exp(z-max)), sum=ex.reduce((a,b)=>a+b,0);
-    return {hidden, probs:ex.map(v=>v/sum)};
-  }
-  // A tiny neural intent model is trained locally from NovaAI's built-in examples.
-  for (let epoch=0; epoch<240; epoch++) {
-    for (let k=0;k<examples.length;k++) {
-      const ex=examples[(k*17 + epoch*7) % examples.length];
-      const {hidden,probs}=forward(ex.x), delta=probs.map((p,c)=>p-(c===ex.y?1:0));
-      const gradH=new Array(H).fill(0), lr=.045;
-      for(let h=0;h<H;h++) for(let c=0;c<C;c++) { gradH[h]+=delta[c]*W2[h][c]; W2[h][c]-=lr*delta[c]*hidden[h]; }
-      for(let c=0;c<C;c++) B2[c]-=lr*delta[c];
-      for(let h=0;h<H;h++) { const dz=gradH[h]*(1-hidden[h]*hidden[h]); for(let v=0;v<V;v++) W1[v][h]-=lr*dz*ex.x[v]; B1[h]-=lr*dz; }
+  // NovaAI v2.2 uses an on-device language planner and local scene executor.
+  // Prompts and scene data stay in this browser; progress is mirrored in chat and viewport.
+  let ui = null;
+  let busy = false;
+  let headCounter = 0;
+  let lastCreatedGroupIds = [];
+  let lastCreatedGroupName = '';
+  let currentEyeColor = '#4b91c5';
+  let activeActivityCallback = null;
+  let viewportProgressEl = null;
+  function reportNovaActivity(label, progress=null, done=false) {
+    const message=String(label||'Working…');
+    if(activeActivityCallback) { try { activeActivityCallback(message,progress,done); } catch(err) { console.warn('NovaAI activity callback failed',err); } }
+    const el=viewportProgressEl||document.getElementById('novaai-viewport-progress');
+    if(el){
+      el.classList.add('show');
+      const stage=el.querySelector('.nvp-stage'),fill=el.querySelector('.nvp-fill'),pct=el.querySelector('.nvp-pct');
+      if(stage)stage.textContent=message;
+      if(fill&&Number.isFinite(progress))fill.style.width=Math.max(0,Math.min(100,progress*100))+'%';
+      if(pct)pct.textContent=Number.isFinite(progress)?Math.round(progress*100)+'%':'';
+      if(done){if(fill)fill.style.width='100%';if(pct)pct.textContent='100%';setTimeout(()=>el.classList.remove('show'),1600);}
     }
   }
-  function classify(text) {
-    const {probs}=forward(feature(text));
-    let best=0; for(let i=1;i<probs.length;i++) if(probs[i]>probs[best]) best=i;
-    return {intent:classes[best],confidence:probs[best]};
-  }
+  function requestNovaViewportPreview(){window.__novaAIPreviewPending=true;state.needsRender=true;}
+  const COLOR_MAP = {
+    red:'#e34848', crimson:'#a51f36', orange:'#ed8a36', yellow:'#f0d34d', gold:'#d9ad35',
+    green:'#4c9a69', lime:'#93bf43', teal:'#39a89b', cyan:'#45bdd0', blue:'#4b91c5',
+    navy:'#253b70', purple:'#8b63bf', violet:'#8052ad', pink:'#df82aa', magenta:'#c64d9b',
+    brown:'#865c3e', tan:'#b99572', beige:'#d4bd9c', skin:'#c88f72', white:'#f2f0eb',
+    black:'#17191f', gray:'#8b929a', grey:'#8b929a', silver:'#b8c0c8'
+  };
+  const SHAPES = [
+    ['ICOSPHERE',/\b(ico\s*spheres?|icospheres?)\b/i],
+    ['SPHERE',/\b(spheres?|balls?|orbs?)\b/i],
+    ['CUBE',/\b(cubes?|boxes?|blocks?)\b/i],
+    ['CYLINDER',/\b(cylinders?|tubes?)\b/i],
+    ['CONE',/\bcones?\b/i],
+    ['TORUS',/\b(toruses?|donuts?|doughnuts?)\b/i],
+    ['PLANE',/\b(planes?|flat surface)\b/i],
+    ['GRID',/\bgrids?\b/i],
+    ['CIRCLE',/\bcircles?\b/i]
+  ];
+  const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
+  const clean=s=>String(s||'').toLowerCase().replace(/[^a-z0-9#.=+\-\s]/g,' ').replace(/\s+/g,' ').trim();
+  // Break up scene generation into separate tasks so Chrome can process input
+  // and paint the UI instead of holding the main thread until the model is done.
+  const yieldToBrowser=()=>{
+    if(window.scheduler&&typeof window.scheduler.yield==='function')return window.scheduler.yield();
+    return new Promise(resolve=>setTimeout(resolve,0));
+  };
+  const colorFromText=(text)=>{
+    const hex=(String(text).match(/#(?:[0-9a-f]{6}|[0-9a-f]{3})\b/i)||[])[0];
+    if(hex) return hex.length===4 ? '#'+hex[1]+hex[1]+hex[2]+hex[2]+hex[3]+hex[3] : hex;
+    const words=String(text).toLowerCase().match(/[a-z]+/g)||[];
+    for(const w of words) if(COLOR_MAP[w]) return COLOR_MAP[w];
+    return null;
+  };
+  const colorNameFromText=(text)=>{
+    const words=String(text).toLowerCase().match(/[a-z]+/g)||[];
+    return words.find(w=>COLOR_MAP[w])||null;
+  };
+  const lastColorFromText=(text)=>{const words=String(text).toLowerCase().match(/[a-z]+/g)||[];for(let i=words.length-1;i>=0;i--)if(COLOR_MAP[words[i]])return words[i];return null;};
+  const parseNumber=(text,re,fallback=null)=>{const m=String(text).match(re);return m?Number(m[1]):fallback;};
+  const uniqueName=(base)=>{
+    const used=new Set(state.objects.map(o=>o.name));
+    if(!used.has(base)) return base;
+    let i=1; while(used.has(`${base}.${String(i).padStart(3,'0')}`)) i++;
+    return `${base}.${String(i).padStart(3,'0')}`;
+  };
+  function beginBatch(){window.__novaAIBatch=true;}
+  function endBatch(){window.__novaAIBatch=false;updateUI();state.needsRender=true;}
 
-  let headCounter = 0;
-  let currentEyeColor = '#4b91c5';
-  let ui = null;
-  const sphereData = makeSphereData(16, 22);
-
-  function makeSphereData(rings,segs) {
-    const p=[], n=[], uv=[];
+  // Low-poly shared source mesh keeps each generated head feature inexpensive.
+  function makeSphereData(rings=10,segs=14){
+    const p=[],n=[],uv=[];
     const point=(t,a)=>[Math.sin(t)*Math.cos(a),Math.sin(t)*Math.sin(a),Math.cos(t)];
-    const add=(a,b,c)=>{
-      [a,b,c].forEach(v=>{
-        p.push(v[0],v[1],v[2]);
-        const l=Math.hypot(v[0],v[1],v[2])||1; n.push(v[0]/l,v[1]/l,v[2]/l);
-      });
-    };
-    for(let i=0;i<rings;i++) for(let j=0;j<segs;j++) {
+    const tri=(a,b,c)=>{[a,b,c].forEach(v=>{p.push(v[0],v[1],v[2]);const l=Math.hypot(v[0],v[1],v[2])||1;n.push(v[0]/l,v[1]/l,v[2]/l);});};
+    for(let i=0;i<rings;i++) for(let j=0;j<segs;j++){
       const t0=i/rings*Math.PI,t1=(i+1)/rings*Math.PI,a0=j/segs*Math.PI*2,a1=(j+1)/segs*Math.PI*2;
       const a=point(t0,a0),b=point(t1,a0),c=point(t1,a1),d=point(t0,a1);
-      add(a,b,c); add(a,c,d);
-      uv.push(j/segs,1-i/rings,(j/segs),1-(i+1)/rings,(j+1)/segs,1-(i+1)/rings);
+      tri(a,b,c);tri(a,c,d);
+      uv.push(j/segs,1-i/rings,j/segs,1-(i+1)/rings,(j+1)/segs,1-(i+1)/rings);
       uv.push(j/segs,1-i/rings,(j+1)/segs,1-(i+1)/rings,(j+1)/segs,1-i/rings);
     }
     return {positions:new Float32Array(p),normals:new Float32Array(n),uvs:new Float32Array(uv)};
   }
+  const sphereData=makeSphereData(20,28);
 
-  function addPart(groupNo, part, pos, scale, color, rot=[0,0,0]) {
-    const name=`NovaAI Head ${groupNo} - ${part}`;
-    const obj=createSceneObject(name,sphereData.positions,sphereData.normals,sphereData.uvs,color,'MESH');
-    obj.pos=pos.slice(); obj.scl=scale.slice(); obj.rot=rot.slice();
-    obj.roughness=.68; obj.metallic=0;
-    obj.novaAIGroup=groupNo; obj.novaAIPart=part;
-    return obj;
+  function latestHeadGroup(){
+    const groups=new Map();
+    state.objects.forEach(o=>{const m=/^NovaAI Head (\d+) - /.exec(o.name||'');if(m){const n=+m[1];if(!groups.has(n))groups.set(n,[]);groups.get(n).push(o);}});
+    if(!groups.size)return null;
+    const group=Math.max(...groups.keys());return {group,objects:groups.get(group)};
   }
-
-  function latestGroup() {
-    const found=new Map();
-    state.objects.forEach(o=>{const m=/^NovaAI Head (\d+) - /.exec(o.name||'');if(!m)return;const n=Number(m[1]);if(!found.has(n))found.set(n,[]);found.get(n).push(o.id);});
-    if(!found.size)return null;
-    const group=Math.max(...found.keys());
-    return {group,ids:found.get(group)};
+  function addHeadPart(group,part,pos,scale,color,rot=[0,0,0]){
+    const obj=createSceneObject(`NovaAI Head ${group} - ${part}`,sphereData.positions,sphereData.normals,sphereData.uvs,color,'MESH');
+    obj.pos=pos.slice();obj.scl=scale.slice();obj.rot=rot.slice();obj.roughness=.72;obj.metallic=0;
+    obj.novaAIGroup=group;obj.novaAIPart=part;return obj;
   }
-
-  function buildHead() {
-    if (typeof state==='undefined' || typeof createSceneObject!=='function' || typeof pushUndoSnapshot!=='function') {
-      throw new Error('The 3D scene is not ready yet.');
+  function headPartCategory(name){
+    const side=/^Left\b/.test(name)?'Left ':/^Right\b/.test(name)?'Right ':'';
+    if(/Ear Inner/.test(name))return side+'Inner Ear';
+    if(/\bEar$/.test(name))return side+'Ear';
+    if(/Eye Socket/.test(name))return side+'Eye Socket';
+    if(/^Left Eye$|^Right Eye$/.test(name))return side+'Eye';
+    if(/Iris/.test(name))return side+'Iris';
+    if(/Pupil/.test(name))return side+'Pupil';
+    if(/Brow/.test(name))return side+'Brow';
+    if(/Nose Bridge|Nose Tip/.test(name))return 'Nose';
+    if(/Nostril/.test(name))return side+'Nostril';
+    if(/^Mouth$|Lower Lip/.test(name))return 'Mouth';
+    return 'Skull and Chin';
+  }
+  function rotateHeadVector(v,rot){
+    let [x,y,z]=v;const rx=(rot?.[0]||0)*Math.PI/180,ry=(rot?.[1]||0)*Math.PI/180,rz=(rot?.[2]||0)*Math.PI/180;
+    let c=Math.cos(rx),q=Math.sin(rx);[y,z]=[y*c-z*q,y*q+z*c];
+    c=Math.cos(ry);q=Math.sin(ry);[x,z]=[x*c+z*q,-x*q+z*c];
+    c=Math.cos(rz);q=Math.sin(rz);[x,y]=[x*c-y*q,x*q+y*c];
+    return [x,y,z];
+  }
+  async function mergeHeadParts(parts,size){
+    const groups=new Map();let processed=0;const status=document.getElementById('novaai-status');
+    for(const part of parts){
+      const [name,pos,scale,color,rot]=part,category=headPartCategory(name);
+      if(!groups.has(category))groups.set(category,{names:[],color,positions:[],normals:[],uvs:[]});
+      const g=groups.get(category);g.names.push(name);
+      const sx=scale[0]*size,sy=scale[1]*size,sz=scale[2]*size,tx=pos[0]*size,ty=pos[1]*size,tz=pos[2]*size;
+      for(let i=0;i<sphereData.positions.length;i+=3){
+        const v=rotateHeadVector([sphereData.positions[i]*sx,sphereData.positions[i+1]*sy,sphereData.positions[i+2]*sz],rot);
+        g.positions.push(v[0]+tx,v[1]+ty,v[2]+tz);
+        const n=rotateHeadVector([sphereData.normals[i]/Math.max(.0001,scale[0]),sphereData.normals[i+1]/Math.max(.0001,scale[1]),sphereData.normals[i+2]/Math.max(.0001,scale[2])],rot);
+        const nl=Math.hypot(n[0],n[1],n[2])||1;g.normals.push(n[0]/nl,n[1]/nl,n[2]/nl);
+      }
+      for(let i=0;i<sphereData.uvs.length;i++)g.uvs.push(sphereData.uvs[i]);
+      processed++;if(status)status.textContent=`PREPARING HEAD ${processed}/${parts.length}`;
+      if(processed%3===0&&processed<parts.length)await yieldToBrowser();
     }
-    const existing=latestGroup();
-    headCounter=Math.max(headCounter,existing?existing.group:0)+1;
-    const g=headCounter, offset=(g-1)*2.65, made=[];
-    const part=(name,p,s,c,r)=>made.push(addPart(g,name,[p[0]+offset,p[1],p[2]],s,c,r));
-    pushUndoSnapshot();
-    const skin='#c88f72', skinLight='#d7a58c', skinShade='#a66d58';
-    part('Skull',[0,0,1.15],[.82,.62,1.08],skin);
-    part('Left Ear',[ -.80,0,1.16],[.22,.18,.34],skin);
-    part('Right Ear',[ .80,0,1.16],[.22,.18,.34],skin);
-    part('Left Ear Inner',[-.835,-.145,1.16],[.105,.045,.22],'#9c6256');
-    part('Right Ear Inner',[.835,-.145,1.16],[.105,.045,.22],'#9c6256');
-    part('Left Eye Socket',[-.315,-.545,1.48],[.205,.075,.155],skinShade);
-    part('Right Eye Socket',[.315,-.545,1.48],[.205,.075,.155],skinShade);
-    part('Left Eye',[-.315,-.582,1.48],[.158,.085,.118],'#f4eee7');
-    part('Right Eye',[.315,-.582,1.48],[.158,.085,.118],'#f4eee7');
-    part('Left Iris',[-.315,-.658,1.48],[.078,.035,.082],currentEyeColor);
-    part('Right Iris',[.315,-.658,1.48],[.078,.035,.082],currentEyeColor);
-    part('Left Pupil',[-.315,-.690,1.48],[.038,.021,.052],'#17191f');
-    part('Right Pupil',[.315,-.690,1.48],[.038,.021,.052],'#17191f');
-    part('Left Brow',[-.32,-.59,1.69],[.22,.045,.055],skinShade,[0,-.07,-.04]);
-    part('Right Brow',[.32,-.59,1.69],[.22,.045,.055],skinShade,[0,.07,.04]);
-    part('Nose Bridge',[0,-.635,1.22],[.105,.19,.27],skinLight);
-    part('Nose Tip',[0,-.785,1.055],[.145,.13,.115],skinLight);
-    part('Left Nostril',[-.072,-.883,1.025],[.033,.018,.024],'#70463d');
-    part('Right Nostril',[.072,-.883,1.025],[.033,.018,.024],'#70463d');
-    part('Mouth',[0,-.624,.735],[.255,.045,.065],'#633a3b');
-    part('Lower Lip',[0,-.660,.675],[.19,.035,.035],'#b86f70');
-    part('Chin',[0,-.48,.43],[.34,.11,.16],skin);
-    state.camTarget=[offset,0,1.12];
-    state.camDistance=4.7; state.camYaw=.18; state.camPitch=.07; state.isOrtho=false;
-    state.needsRender=true;
-    selectObject(made[0].id);
-    updateUI();
-    return {count:made.length,group:g,ids:made.map(o=>o.id)};
+    return [...groups.entries()].map(([category,g])=>({category,...g,
+      positions:new Float32Array(g.positions),normals:new Float32Array(g.normals),uvs:new Float32Array(g.uvs)}));
+  }
+  async function buildHead(opts={}){
+    if(typeof state==='undefined'||typeof createSceneObject!=='function'||typeof pushUndoSnapshot!=='function')throw new Error('the 3D scene is not ready yet');
+    const old=latestHeadGroup();headCounter=Math.max(headCounter,old?old.group:0)+1;
+    let maxX=0;for(const o of state.objects)if(o.entityType==='MESH'&&Number.isFinite(o.pos?.[0]))maxX=Math.max(maxX,o.pos[0]);
+    const offset=state.objects.some(o=>o.entityType==='MESH')?maxX+2.4:0;
+    const size=clamp(Number(opts.scale)||1,.35,3),skin=opts.color||'#c88f72';
+    const skinLight=skin==='#c88f72'?'#d7a58c':skin,skinShade=skin==='#c88f72'?'#a66d58':skin;
+    const parts=[
+      ['Skull',[0,0,1.15],[.82,.62,1.08],skin],['Chin',[0,-.48,.43],[.34,.11,.16],skin],
+      ['Left Ear',[-.80,0,1.16],[.22,.18,.34],skin],['Right Ear',[.80,0,1.16],[.22,.18,.34],skin],
+      ['Left Ear Inner',[-.835,-.145,1.16],[.105,.045,.22],'#9c6256'],['Right Ear Inner',[.835,-.145,1.16],[.105,.045,.22],'#9c6256'],
+      ['Left Eye Socket',[-.315,-.545,1.48],[.205,.075,.155],skinShade],['Right Eye Socket',[.315,-.545,1.48],[.205,.075,.155],skinShade],
+      ['Left Eye',[-.315,-.582,1.48],[.158,.085,.118],'#f4eee7'],['Right Eye',[.315,-.582,1.48],[.158,.085,.118],'#f4eee7'],
+      ['Left Iris',[-.315,-.658,1.48],[.078,.035,.082],currentEyeColor],['Right Iris',[.315,-.658,1.48],[.078,.035,.082],currentEyeColor],
+      ['Left Pupil',[-.315,-.690,1.48],[.038,.021,.052],'#17191f'],['Right Pupil',[.315,-.690,1.48],[.038,.021,.052],'#17191f'],
+      ['Left Brow',[-.32,-.59,1.69],[.22,.045,.055],skinShade,[0,-.07,-.04]],['Right Brow',[.32,-.59,1.69],[.22,.045,.055],skinShade,[0,.07,.04]],
+      ['Nose Bridge',[0,-.635,1.22],[.105,.19,.27],skinLight],['Nose Tip',[0,-.785,1.055],[.145,.13,.115],skinLight],
+      ['Left Nostril',[-.072,-.883,1.025],[.033,.018,.024],'#70463d'],['Right Nostril',[.072,-.883,1.025],[.033,.018,.024],'#70463d'],
+      ['Mouth',[0,-.624,.735],[.255,.045,.065],'#633a3b'],['Lower Lip',[0,-.660,.675],[.19,.035,.035],'#b86f70']
+    ];
+    const status=document.getElementById('novaai-status');
+    const made=[];
+    reportNovaActivity('Building head geometry…',0);
+    // Keep the browser responsive while the viewport receives throttled live previews.
+    window.__novaAIBuildingNovaAI=true;
+    try{
+      const merged=await mergeHeadParts(parts,size);
+      pushUndoSnapshot({shareGeometry:true});
+      beginBatch();
+      try{
+        for(let i=0;i<merged.length;i++){
+          const g=merged[i],name=`NovaAI Head ${headCounter} - ${g.category}`;
+          const obj=createSceneObject(name,g.positions,g.normals,g.uvs,g.color,'MESH');
+          obj.pos=[offset,0,0];obj.scl=[1,1,1];obj.rot=[0,0,0];obj.roughness=.72;obj.metallic=0;
+          obj.novaAIGroup=headCounter;obj.novaAIGroupId='novaai-head-'+headCounter;obj.novaAIGroupName='head';obj.novaAIPart=g.category;made.push(obj);
+          if(status)status.textContent=`BUILDING HEAD ${i+1}/${merged.length}`;
+          if((i+1)%2===0&&i+1<merged.length){reportNovaActivity(`Building facial mesh groups · ${i+1}/${merged.length}`,(i+1)/merged.length);requestNovaViewportPreview();await yieldToBrowser();}
+        }
+      }finally{window.__novaAIBatch=false;}
+      state.camTarget=[offset,0,1.12*size];state.camDistance=4.7*size;state.camYaw=.18;state.camPitch=.07;state.isOrtho=false;
+      state.selectedId=made[0]?.id||null;lastCreatedGroupIds=made.map(o=>o.id);lastCreatedGroupName='head';
+      updateUI();requestNovaViewportPreview();reportNovaActivity('Head geometry ready · arranging the viewport',1);
+      return {count:parts.length,meshCount:made.length,group:headCounter,objects:made};
+    }finally{
+      window.__novaAIBatch=false;
+      window.__novaAIBuildingNovaAI=false;
+      if(status)status.textContent='LOCAL COMMAND BRAIN';
+      state.needsRender=true;
+    }
   }
 
-  function applyEyeColor(color) {
-    const map={blue:'#4b91c5',green:'#4c9a69',brown:'#865c3e',hazel:'#a37b3e',gray:'#8b9ba8',grey:'#8b9ba8'};
-    const key=String(color||'').toLowerCase(); const hex=map[key];
-    if(!hex) return false;
-    const latest=latestGroup();
-    if(!latest) return false;
-    pushUndoSnapshot(); currentEyeColor=hex;
-    latest.ids.forEach(id=>{const o=state.objects.find(x=>x.id===id); if(o && /Iris/.test(o.name)){o.colorHex=hex;o.colorRgb=hexToRgb(hex);}});
-    state.needsRender=true; updateUI(); return true;
+  function featureTargets(lower){
+    const h=latestHeadGroup();if(!h)return [];
+    const active=state.objects.find(o=>o.id===state.selectedId);
+    if(active?.novaAIGroupName&&active.novaAIGroupName!=='head'&&!/\b(head|face)\b/.test(lower))return [];
+    let re=null;
+    if(/\b(eyes?|iris|pupils?)\b/.test(lower))re=/(Eye|Iris|Pupil|Socket)/i;
+    else if(/\b(nose|nostrils?)\b/.test(lower))re=/Nose|Nostril/i;
+    else if(/\b(ears?)\b/.test(lower))re=/Ear/i;
+    else if(/\b(mouth|lips?)\b/.test(lower))re=/Mouth|Lip/i;
+    else if(/\b(brows?|eyebrows?)\b/.test(lower))re=/Brow/i;
+    else if(/\b(head|face|skull|all of it)\b/.test(lower))return h.objects;
+    if(!re)return [];
+    const side=(lower.match(/\b(left|right)\b/)||[])[1];
+    return h.objects.filter(o=>re.test(o.name)&&(!side||new RegExp('\\b'+side+'\\b','i').test(o.name)));
+  }
+  function targetObjects(raw){
+    const lower=clean(raw),feature=featureTargets(lower);
+    const selected=state.objects.find(o=>o.id===state.selectedId)||null;
+    const aliases=[['cube',['cube','box','block']],['sphere',['sphere','ball','orb']],['cylinder',['cylinder','tube']],['cone',['cone']],['torus',['torus','donut']],['plane',['plane']],['camera',['camera']],['light',['light','pointlight','spotlight','sunlight','arealight']]];
+    for(const [_,words] of aliases)if(words.some(w=>new RegExp(`\\b${w}s?\\b`,'i').test(lower))){
+      const found=state.objects.filter(o=>words.some(w=>(o.name||'').toLowerCase().includes(w)));
+      const pluralAsked=words.some(w=>new RegExp('\\b'+w+'(?:s|es)\\b','i').test(lower));
+      if(found.length)return (/\b(all|every|each|both)\b/i.test(lower)||pluralAsked)?found:[(/\b(first|oldest)\b/i.test(lower)?found[0]:found[found.length-1])];
+    }
+    const named=state.objects.filter(o=>{const n=(o.name||'').toLowerCase();return n.length>2&&lower.includes(n);});
+    if(named.length)return [named[named.length-1]];
+    const groupAliases={person:['person','people','human','humanoid','character'],dog:['dog','puppy'],cat:['cat','kitten'],airplane:['airplane','jet'],spaceship:['spaceship','space ship'],car:['car','vehicle'],house:['house','home'],bird:['bird'],flower:['flower'],dragon:['dragon'],tree:['tree'],robot:['robot'],snowman:['snowman'],table:['table'],chair:['chair'],laptop:['laptop','notebook computer'],dinosaur:['dinosaur'],castle:['castle'],rocket:['rocket'],boat:['boat'],bicycle:['bicycle','bike'],sofa:['sofa','couch'],bed:['bed'],clock:['clock'],train:['train'],tower:['tower'],motorcycle:['motorcycle','motorbike'],truck:['truck','lorry'],helicopter:['helicopter','heli'],submarine:['submarine','sub'],drone:['drone'],bridge:['bridge'],octopus:['octopus','octopi'],shark:['shark'],whale:['whale'],owl:['owl'],rabbit:['rabbit'],fish:['fish'],horse:['horse']};
+    const namedGroups=state.objects.filter(o=>o.novaAIGroupId&&o.novaAIGroupName&&((groupAliases[o.novaAIGroupName]||[o.novaAIGroupName,o.novaAIGroupName.split(/\s+/).pop()]).some(w=>(' '+lower+' ').includes(' '+w+' '))));
+    const matchedGroupId=namedGroups.length?namedGroups[namedGroups.length-1].novaAIGroupId:null;
+    const groupObjects=matchedGroupId?state.objects.filter(o=>o.novaAIGroupId===matchedGroupId):state.objects.filter(o=>lastCreatedGroupIds.includes(o.id));
+    const partAliases=[['wing',['wing','wings']],['horn',['horn','horns']],['leg',['leg','legs']],['arm',['arm','arms']],['tail',['tail','tails']],['tentacle',['tentacle','tentacles']],['eye',['eye','eyes']],['head',['head','heads']],['body',['body','torso']],['roof',['roof']],['wheel',['wheel','wheels']],['window',['window','windows']],['door',['door','doors']],['stem',['stem']],['petal',['petal','petals']],['leaf',['leaf','leaves']],['handle',['handle']],['screen',['screen','display']],['keyboard',['keyboard','keys']],['ear',['ear','ears']],['nose',['nose']],['mouth',['mouth','lips']],['brow',['brow','brows','eyebrow','eyebrows']],['neck',['neck']],['snout',['snout','muzzle']],['beak',['beak']],['fin',['fin','fins']],['spike',['spike','spikes']],['paw',['paw','paws','foot','feet']],['chimney',['chimney']],['balcony',['balcony']],['stair',['stair','stairs']],['bumper',['bumper']],['headlight',['headlight','headlights']],['seat',['seat','seats']],['exhaust',['exhaust','exhausts']],['propeller',['propeller','propellers']],['pillow',['pillow','pillows']],['cushion',['cushion','cushions']],['screen',['screen','display']],['mattress',['mattress']],['mast',['mast']],['sail',['sail','sails']],['gate',['gate']],['tower',['tower']],['stack',['stack','smokestack']],['fin',['fin','fins']],['snout',['snout','muzzle']],['spine',['spine','spikes']]];
+    for(const [part,words] of partAliases){if(words.some(w=>new RegExp('\\b'+w+'\\b','i').test(lower))){const found=groupObjects.filter(o=>new RegExp('\\b'+part+'\\b','i').test((o.name||'').toLowerCase()));if(found.length){const side=(lower.match(/\\b(left|right|front|back)\\b/i)||[])[1];const sided=side?found.filter(o=>new RegExp('\\b'+side+'\\b','i').test((o.name||'').toLowerCase())):[];if(sided.length)return sided;const plural=/\\b(all|every|each|both)\\b/i.test(lower)||words.some(w=>w.endsWith('s')&&new RegExp('\\b'+w+'\\b','i').test(lower));return plural?found:[found[found.length-1]];}}}
+    if(feature.length)return feature;
+    if(matchedGroupId&&groupObjects.length)return groupObjects;
+    const wantsWholeGroup=/\b(it|this|that|whole|entire|model|group)\b/i.test(lower)||(lastCreatedGroupName&&new RegExp('\\b'+lastCreatedGroupName.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'\\b','i').test(lower));
+    if(wantsWholeGroup&&selected&&groupObjects.some(o=>o.id===selected.id)&&groupObjects.length>1)return groupObjects;
+    if(selected)return [selected];
+    return [];
+  }
+  function setColorOnTargets(raw,targets){
+    const colorName=lastColorFromText(raw),color=(colorName&&COLOR_MAP[colorName])||colorFromText(raw);if(!color||!targets.length)return false;
+    pushUndoSnapshot({shareGeometry:true});targets.forEach(o=>{o.colorHex=color;o.colorRgb=hexToRgb(color);});state.needsRender=true;updateUI();return true;
+  }
+  function scaleTargets(targets,factor){
+    if(!targets.length)return false;pushUndoSnapshot({shareGeometry:true});
+    targets.forEach(o=>{o.scl=o.scl.map(v=>clamp(v*factor,.01,100));});
+    state.needsRender=true;updateUI();return true;
+  }
+  function removeTargets(targets){
+    if(!targets.length)return false;pushUndoSnapshot({shareGeometry:true});const ids=new Set(targets.map(o=>o.id));
+    targets.forEach(o=>{if(gl)[o.posBuf,o.normBuf,o.uvBuf,o.wireBuf].forEach(b=>{if(b)try{gl.deleteBuffer(b)}catch(_){}});if(gl&&o.texture)try{gl.deleteTexture(o.texture)}catch(_){}});
+    state.objects=state.objects.filter(o=>!ids.has(o.id));
+    state.selectedId=state.objects.length?state.objects[state.objects.length-1].id:null;lastCreatedGroupIds=lastCreatedGroupIds.filter(id=>!ids.has(id));
+    updateUI();state.needsRender=true;return true;
+  }
+  function copyTargets(targets){
+    if(!targets.length)return 0;pushUndoSnapshot({shareGeometry:true});const made=[];beginBatch();
+    const usedNames=new Set(state.objects.map(o=>o.name));
+    const reserveCopyName=base=>{let name=base,i=1;while(usedNames.has(name))name=base+'.'+String(i++).padStart(3,'0');usedNames.add(name);return name;};
+    try{targets.forEach((o,i)=>{const c=createSceneObject(reserveCopyName((o.name||'Object')+'_copy'),o.basePositions,o.baseNormals,o.baseUvs,o.colorHex,o.entityType);c.pos=[o.pos[0]+1.5,o.pos[1]+.35,o.pos[2]];c.rot=o.rot.slice();c.scl=o.scl.slice();c.metallic=o.metallic;c.roughness=o.roughness;c.specular=o.specular;c.emission=o.emission;c.visible=o.visible;c.lightType=o.lightType;c.lightColor=o.lightColor;c.lightEnergy=o.lightEnergy;c.lightRadius=o.lightRadius;c.modifiers=JSON.parse(JSON.stringify(o.modifiers||[]));evaluateModifiers(c);made.push(c);});}finally{window.__novaAIBatch=false;}
+    state.selectedId=made[made.length-1].id;lastCreatedGroupIds=made.map(o=>o.id);lastCreatedGroupName=(made[0]?.name||'').replace(/\s+(?:Main Body|Body|Torso|Hull|Base|Stem|Seat|Top|Head|Trunk|Fuselage).*$/i,'').toLowerCase();const copyGroupId='novaai-copy-'+Date.now()+'-'+Math.random().toString(36).slice(2,8);made.forEach(o=>{o.novaAIGroupId=copyGroupId;o.novaAIGroupName=lastCreatedGroupName;});updateUI();state.needsRender=true;return made.length;
   }
 
-  function scaleFeature(feature,factor) {
-    const latest=latestGroup(); if(!latest) return false;
-    const re=new RegExp(feature,'i'); const targets=latest.ids.map(id=>state.objects.find(x=>x.id===id)).filter(o=>o && re.test(o.name));
-    if(!targets.length) return false;
-    pushUndoSnapshot(); targets.forEach(o=>{o.scl=o.scl.map(v=>Math.max(.02,Math.min(4,v*factor)));});
-    state.needsRender=true; updateUI(); return true;
+  async function createPrimitiveBatch(specs){
+    if(!specs.length)return 0;
+    pushUndoSnapshot({shareGeometry:true});
+    const made=[],status=document.getElementById('novaai-status');
+    const wasBuilding=!!window.__novaAIBuildingNovaAI;
+    window.__novaAIBuildingNovaAI=true;
+    const usedNames=new Set(state.objects.map(o=>o.name));
+    const reserveName=(base)=>{let name=base,i=1;while(usedNames.has(name)){name=base+'.'+String(i++).padStart(3,'0');}usedNames.add(name);return name;};
+    let chunkStart=performance.now();
+    try{
+      reportNovaActivity('Preparing editable model parts…',0);
+      for(let i=0;i<specs.length;i++){
+        beginBatch();
+        try{
+          const spec=specs[i];
+          const baseName=spec.name||('NovaAI '+spec.type[0]+spec.type.slice(1).toLowerCase());
+          const o=addPrimitive(spec.type,{baseName:reserveName(baseName),skipOffset:true,skipPanel:true,skipUndo:true,quiet:true});
+          o.pos=(spec.pos||[0,0,0]).slice();o.rot=(spec.rot||[0,0,0]).slice();o.scl=(spec.scale||[1,1,1]).slice();
+          if(spec.color){o.colorHex=spec.color;o.colorRgb=hexToRgb(spec.color);}if(spec.metallic!==undefined)o.metallic=spec.metallic;if(spec.roughness!==undefined)o.roughness=spec.roughness;
+          made.push(o);
+        }finally{window.__novaAIBatch=false;}
+        const elapsed=performance.now()-chunkStart;
+        if((i+1)%2===0||elapsed>12){
+          const pct=(i+1)/specs.length;
+          if(status)status.textContent=`BUILDING MODEL ${i+1}/${specs.length}`;
+          reportNovaActivity(`Creating model geometry · ${(i+1).toLocaleString()}/${specs.length.toLocaleString()} parts`,pct);
+          requestNovaViewportPreview();
+          await yieldToBrowser();
+          chunkStart=performance.now();
+        }
+      }
+      state.selectedId=made[made.length-1].id;
+      lastCreatedGroupIds=made.map(o=>o.id);
+      lastCreatedGroupName=(made[0]?.name||'').replace(/\s+(?:Main Body|Body|Torso|Hull|Base|Stem|Seat|Top|Head|Trunk|Fuselage).*$/i,'').toLowerCase();
+      const groupId='novaai-'+Date.now()+'-'+Math.random().toString(36).slice(2,8);
+      made.forEach(o=>{o.novaAIGroupId=groupId;o.novaAIGroupName=lastCreatedGroupName;});
+      updateUI();state.needsRender=true;requestNovaViewportPreview();
+      reportNovaActivity('Model parts created · organizing the scene…',1);
+      return made.length;
+    }finally{
+      window.__novaAIBatch=false;
+      window.__novaAIBuildingNovaAI=wasBuilding;
+      if(status)status.textContent='NOVA AI WORKING';
+      state.needsRender=true;
+    }
   }
 
-  function createUI() {
-    const fab=document.createElement('button'); fab.id='novaai-fab'; fab.type='button'; fab.innerHTML='<span class="novaai-mark">✦</span><span>NovaAI</span>'; fab.setAttribute('aria-label','Open NovaAI 3D assistant');
-    const panel=document.createElement('section'); panel.id='novaai-panel'; panel.setAttribute('aria-label','NovaAI chat'); panel.innerHTML=`
-      <div class="novaai-head"><div class="novaai-logo">✦</div><div><div class="novaai-title">NovaAI</div><div class="novaai-sub">3D CREATION ASSISTANT</div></div><div class="novaai-ready"><i class="novaai-dot"></i>LOCAL BRAIN</div><button id="novaai-close" type="button" aria-label="Close NovaAI">×</button></div>
-      <div id="novaai-log" aria-live="polite"><div class="novaai-msg ai">hey i'm NovaAI. i can build simple 3D forms directly in your scene. try asking me to create a head with eyes, a nose, ears and a mouth.</div><div class="novaai-suggestions"><button type="button" data-prompt="create a simple human head">Create a head</button><button type="button" data-prompt="what can you do">What can you do?</button></div></div>
-      <form class="novaai-compose" id="novaai-form"><input id="novaai-input" autocomplete="off" maxlength="240" placeholder="Tell NovaAI what to create..." aria-label="Message NovaAI"><button id="novaai-send" type="submit" aria-label="Send message">↑</button></form>
-      <div class="novaai-foot">CUSTOM LOCAL MODEL · NO API KEY · NO TOKEN</div>`;
+  function parseScaleHint(text){
+    let n=parseNumber(text,/\b(?:scale|size|at)\s*(?:to|of)?\s*(\d+(?:\.\d+)?)\s*x\b/i,null);
+    if(n===null)n=parseNumber(text,/\b(?:scale|size)\s*(?:to|of)\s*(\d+(?:\.\d+)?)\b/i,null);
+    if(n===null&&/\b(large|big|bigger|huge)\b/i.test(text))n=1.5;
+    if(n===null&&/\b(small|tiny|smaller)\b/i.test(text))n=.65;
+    return clamp(n===null?1:n,.1,10);
+  }
+  function positionHint(text, fallback){
+    const out=(fallback||[0,0,0]).slice();let used=false;
+    for(let i=0;i<3;i++){const a='xyz'[i],m=text.match(new RegExp('\\b'+a+'\\s*(?:=|to|at)\\s*(-?\\d+(?:\\.\\d+)?)','i'));if(m){out[i]=Number(m[1]);used=true;}}
+    return {pos:out,used};
+  }
+  function baseCreatePosition(){const active=state.objects.find(o=>o.id===state.selectedId);return active?[active.pos[0]+2.4,active.pos[1],active.pos[2]]:[0,0,0];}
+  function prefabSpecs(kind,origin,color,rawPrompt=''){
+    const promptText=String(rawPrompt||'').toLowerCase();
+    const pickPromptColor=(context,fallback)=>{const words=Object.keys(COLOR_MAP).join('|');const re1=new RegExp('(?:'+words+')\\s+(?:[a-z-]+\\s+){0,2}(?:'+context+')\\b');const re2=new RegExp('(?:'+context+')\\b.{0,24}?(?:'+words+')');const m=promptText.match(re1)||promptText.match(re2);if(!m)return fallback;const hit=(m[0].match(new RegExp(words))||[])[0];return hit?COLOR_MAP[hit]:fallback;};
+    const P=(type,name,dx,dy,dz,sx,sy,sz,rot=[0,0,0],col=null)=>({type,name,pos:[origin[0]+dx,origin[1]+dy,origin[2]+dz],scale:[sx,sy,sz],rot,color:color||col||'#b8b8b8'});
+    if(kind==='tree')return [P('CYLINDER','Tree Trunk',0,0,.65,.22,.22,.7,[0,0,0],'#795236'),P('CONE','Tree Leaves Lower',0,0,1.55,.95,.95,.9,[0,0,0],'#34774a'),P('CONE','Tree Leaves Upper',0,0,2.15,.68,.68,.8,[0,0,0],'#448b50')];
+    if(kind==='house')return [P('CUBE','House Body',0,0,.95,1,1,.95,[0,0,0],'#d4b38c'),P('CONE','House Roof',0,0,2.05,1.35,1.35,.72,[0,0,45],'#9c4141'),P('CUBE','House Door',0,-1.02,.55,.24,.055,.55,[0,0,0],'#654332'),P('CUBE','House Window Left',-.58,-1.03,1.15,.19,.045,.19,[0,0,0],'#74b7d4'),P('CUBE','House Window Right',.58,-1.03,1.15,.19,.045,.19,[0,0,0],'#74b7d4')];
+    if(kind==='snowman')return [P('SPHERE','Snowman Base',0,0,.62,.68,.68,.68,[0,0,0],'#e8edf2'),P('SPHERE','Snowman Body',0,0,1.55,.49,.49,.49,[0,0,0],'#e8edf2'),P('SPHERE','Snowman Head',0,0,2.25,.34,.34,.34,[0,0,0],'#e8edf2'),P('SPHERE','Snowman Left Eye',-.13,-.31,2.32,.045,.035,.045,[0,0,0],'#17191f'),P('SPHERE','Snowman Right Eye',.13,-.31,2.32,.045,.035,.045,[0,0,0],'#17191f'),P('CONE','Snowman Nose',0,-.4,2.2,.11,.11,.3,[90,0,0],'#ed8a36')];
+    if(kind==='person'){
+      const skin=pickPromptColor('skin|complexion','#c88f72'),skinShade='#a66d58',shirt=pickPromptColor('shirt|hoodie|jacket|sweater|top','#42658b'),pants=pickPromptColor('jeans|pants|trousers','#303b50'),shoe=pickPromptColor('shoes|sneakers|boots','#25282e'),hair=pickPromptColor('hair','#342922');
+      const specs=[
+        P('CYLINDER','Person Torso',0,0,1.62,.43,.29,.62,[0,0,0],shirt),
+        P('SPHERE','Person Chest',0,-.015,1.9,.43,.29,.34,[0,0,0],shirt),
+        P('SPHERE','Person Pelvis',0,0,1.05,.34,.27,.24,[0,0,0],pants),
+        P('CYLINDER','Person Neck',0,0,2.22,.14,.14,.24,[0,0,0],skin),
+        P('SPHERE','Person Head',0,-.015,2.61,.34,.32,.43,[0,0,0],skin),
+        P('SPHERE','Person Left Ear',-.345,-.02,2.62,.09,.075,.14,[0,0,0],skin),
+        P('SPHERE','Person Right Ear',.345,-.02,2.62,.09,.075,.14,[0,0,0],skin),
+        P('SPHERE','Person Nose',0,-.335,2.57,.075,.09,.13,[0,0,0],skinShade),
+        P('SPHERE','Person Left Eye',-.135,-.306,2.69,.055,.035,.045,[0,0,0],'#f2eee7'),
+        P('SPHERE','Person Right Eye',.135,-.306,2.69,.055,.035,.045,[0,0,0],'#f2eee7'),
+        P('SPHERE','Person Left Pupil',-.135,-.339,2.69,.022,.018,.027,[0,0,0],'#20232a'),
+        P('SPHERE','Person Right Pupil',.135,-.339,2.69,.022,.018,.027,[0,0,0],'#20232a'),
+        P('CYLINDER','Person Mouth',0,-.325,2.45,.095,.025,.018,[90,0,0],'#743f43'),
+        P('SPHERE','Person Hair Cap',0,.005,2.91,.35,.33,.17,[0,0,0],hair),
+        P('CYLINDER','Person Left Upper Arm',-.55,0,1.83,.13,.13,.33,[0,0,-18],shirt),
+        P('CYLINDER','Person Right Upper Arm',.55,0,1.83,.13,.13,.33,[0,0,18],shirt),
+        P('CYLINDER','Person Left Forearm',-.68,-.005,1.39,.105,.105,.31,[0,0,-8],skin),
+        P('CYLINDER','Person Right Forearm',.68,-.005,1.39,.105,.105,.31,[0,0,8],skin),
+        P('SPHERE','Person Left Hand',-.72,-.025,1.13,.13,.09,.15,[0,0,0],skin),
+        P('SPHERE','Person Right Hand',.72,-.025,1.13,.13,.09,.15,[0,0,0],skin),
+        P('CYLINDER','Person Left Upper Leg',-.22,0,.78,.17,.17,.36,[0,0,0],pants),
+        P('CYLINDER','Person Right Upper Leg',.22,0,.78,.17,.17,.36,[0,0,0],pants),
+        P('CYLINDER','Person Left Lower Leg',-.22,0,.34,.13,.13,.34,[0,0,0],pants),
+        P('CYLINDER','Person Right Lower Leg',.22,0,.34,.13,.13,.34,[0,0,0],pants),
+        P('CUBE','Person Left Shoe',-.22,-.13,.105,.16,.29,.105,[0,0,0],shoe),
+        P('CUBE','Person Right Shoe',.22,-.13,.105,.16,.29,.105,[0,0,0],shoe)
+      ];
+      return specs;
+    }
+    if(kind==='robot')return [P('CUBE','Robot Torso',0,0,1.25,.62,.38,.72,[0,0,0],'#75889a'),P('CUBE','Robot Head',0,0,2.25,.48,.4,.45,[0,0,0],'#a9b6c1'),P('SPHERE','Robot Left Eye',-.18,-.405,2.32,.09,.045,.09,[0,0,0],'#42d6ed'),P('SPHERE','Robot Right Eye',.18,-.405,2.32,.09,.045,.09,[0,0,0],'#42d6ed'),P('CYLINDER','Robot Left Arm',-.82,0,1.38,.14,.14,.58,[0,0,-12],'#8596a3'),P('CYLINDER','Robot Right Arm',.82,0,1.38,.14,.14,.58,[0,0,12],'#8596a3'),P('CYLINDER','Robot Left Leg',-.28,0,.48,.17,.17,.48,[0,0,0],'#647582'),P('CYLINDER','Robot Right Leg',.28,0,.48,.17,.17,.48,[0,0,0],'#647582'),P('CONE','Robot Antenna',0,0,2.92,.09,.09,.2,[0,0,0],'#d8a83b')];
+    if(kind==='table')return [P('CUBE','Table Top',0,0,1.05,1.2,.82,.13,[0,0,0],'#9a6944'),P('CYLINDER','Table Leg FL',-.98,-.62,.5,.09,.09,.52,[0,0,0],'#805735'),P('CYLINDER','Table Leg FR',.98,-.62,.5,.09,.09,.52,[0,0,0],'#805735'),P('CYLINDER','Table Leg BL',-.98,.62,.5,.09,.09,.52,[0,0,0],'#805735'),P('CYLINDER','Table Leg BR',.98,.62,.5,.09,.09,.52,[0,0,0],'#805735')];
+    if(kind==='chair')return [P('CUBE','Chair Seat',0,0,.95,.72,.68,.13,[0,0,0],'#9a6944'),P('CUBE','Chair Back',0,.58,1.6,.72,.13,.68,[0,0,0],'#9a6944'),P('CYLINDER','Chair Leg FL',-.56,-.5,.45,.08,.08,.46,[0,0,0],'#805735'),P('CYLINDER','Chair Leg FR',.56,-.5,.45,.08,.08,.46,[0,0,0],'#805735'),P('CYLINDER','Chair Leg BL',-.56,.5,.45,.08,.08,.46,[0,0,0],'#805735'),P('CYLINDER','Chair Leg BR',.56,.5,.45,.08,.08,.46,[0,0,0],'#805735')];
+    if(kind==='car')return [P('CUBE','Car Body',0,0,.62,1.5,.68,.36,[0,0,0],'#c74747'),P('CUBE','Car Cabin',-.12,0,1.12,.78,.56,.34,[0,0,0],'#5d9dbb'),P('TORUS','Car Wheel FL',-1,-.66,.34,.34,.34,.16,[90,0,0],'#20242a'),P('TORUS','Car Wheel FR',1,-.66,.34,.34,.34,.16,[90,0,0],'#20242a'),P('TORUS','Car Wheel BL',-1,.66,.34,.34,.34,.16,[90,0,0],'#20242a'),P('TORUS','Car Wheel BR',1,.66,.34,.34,.34,.16,[90,0,0],'#20242a')];
+    if(kind==='dog'||kind==='cat')return [P('SPHERE',kind==='dog'?'Dog Body':'Cat Body',0,0,.95,.88,.42,.48,[0,0,0],'#a9784f'),P('SPHERE',kind==='dog'?'Dog Head':'Cat Head',0,-.48,1.35,.43,.4,.43,[0,0,0],'#bd916d'),P('SPHERE',kind==='dog'?'Dog Muzzle':'Cat Muzzle',0,-.78,1.18,.24,.18,.17,[0,0,0],'#d0a17d'),P('CONE',kind+' Left Ear',-.27,-.47,1.72,.16,.16,.31,[0,0,-12],'#9a694b'),P('CONE',kind+' Right Ear',.27,-.47,1.72,.16,.16,.31,[0,0,12],'#9a694b'),P('SPHERE',kind+' Left Eye',-.16,-.84,1.43,.055,.04,.055,[0,0,0],'#17191f'),P('SPHERE',kind+' Right Eye',.16,-.84,1.43,.055,.04,.055,[0,0,0],'#17191f'),P('CYLINDER',kind+' Front Left Leg',-.48,-.23,.35,.12,.12,.38,[0,0,0],'#a9784f'),P('CYLINDER',kind+' Front Right Leg',.48,-.23,.35,.12,.12,.38,[0,0,0],'#a9784f'),P('CYLINDER',kind+' Back Left Leg',-.48,.25,.35,.12,.12,.38,[0,0,0],'#a9784f'),P('CYLINDER',kind+' Back Right Leg',.48,.25,.35,.12,.12,.38,[0,0,0],'#a9784f'),P('CYLINDER',kind+' Tail',0,.55,1.12,.09,.09,.48,[40,0,0],'#9a694b')];
+    if(kind==='bird')return [P('SPHERE','Bird Body',0,0,1,.52,.38,.48,[0,0,0],'#4d85bd'),P('SPHERE','Bird Head',0,-.35,1.42,.31,.3,.31,[0,0,0],'#4d85bd'),P('CONE','Bird Beak',0,-.68,1.38,.13,.13,.3,[90,0,0],'#e8ad39'),P('SPHERE','Bird Left Wing',-.48,.02,1.08,.42,.12,.3,[0,0,-22],'#376b9b'),P('SPHERE','Bird Right Wing',.48,.02,1.08,.42,.12,.3,[0,0,22],'#376b9b'),P('SPHERE','Bird Left Eye',-.12,-.62,1.5,.045,.035,.045,[0,0,0],'#17191f'),P('SPHERE','Bird Right Eye',.12,-.62,1.5,.045,.035,.045,[0,0,0],'#17191f')];
+    if(kind==='flower')return [P('CYLINDER','Flower Stem',0,0,.82,.075,.075,.82,[0,0,0],'#43844d'),P('SPHERE','Flower Center',0,0,1.72,.2,.2,.2,[0,0,0],'#e7bd42'),P('SPHERE','Flower Petal Top',0,0,2.02,.17,.17,.22,[0,0,0],'#d979a4'),P('SPHERE','Flower Petal Bottom',0,0,1.42,.17,.17,.22,[0,0,0],'#d979a4'),P('SPHERE','Flower Petal Left',-.3,0,1.72,.17,.17,.22,[0,0,0],'#d979a4'),P('SPHERE','Flower Petal Right',.3,0,1.72,.17,.17,.22,[0,0,0],'#d979a4'),P('SPHERE','Flower Leaf Left',-.2,0,.72,.28,.1,.13,[0,0,-25],'#43844d'),P('SPHERE','Flower Leaf Right',.2,0,.92,.28,.1,.13,[0,0,25],'#43844d')];
+    if(kind==='mushroom')return [P('CYLINDER','Mushroom Stem',0,0,.68,.27,.27,.68,[0,0,0],'#e8ddc9'),P('SPHERE','Mushroom Cap',0,0,1.42,.82,.82,.42,[0,0,0],'#ba544a'),P('SPHERE','Mushroom Spot 1',-.28,-.57,1.62,.13,.09,.07,[0,0,0],'#f1e7d9'),P('SPHERE','Mushroom Spot 2',.24,-.57,1.62,.13,.09,.07,[0,0,0],'#f1e7d9')];
+    if(kind==='lamp')return [P('CYLINDER','Lamp Base',0,0,.12,.52,.52,.12,[0,0,0],'#6e737c'),P('CYLINDER','Lamp Stem',0,0,.95,.075,.075,.85,[0,0,0],'#b5a16b'),P('CONE','Lamp Shade',0,0,1.9,.62,.62,.58,[0,0,0],'#e4d6ae'),P('SPHERE','Lamp Bulb',0,0,1.5,.16,.16,.16,[0,0,0],'#f5df8c')];
+    if(kind==='airplane')return [P('CYLINDER','Airplane Fuselage',0,0,1.2,.24,.24,1.65,[90,0,0],'#c8d2db'),P('CUBE','Airplane Wing',-.05,0,1.15,1.35,.12,.34,[0,0,0],'#7d9db5'),P('CUBE','Airplane Tail Wing',0,.95,1.18,.55,.1,.18,[0,0,0],'#7d9db5'),P('CONE','Airplane Nose',0,-1.63,1.2,.24,.24,.34,[90,0,0],'#bfcbd5')];
+    if(kind==='spaceship')return [P('CYLINDER','Spaceship Hull',0,0,1,.58,.58,1.25,[0,0,0],'#8999aa'),P('CONE','Spaceship Nose',0,0,2.3,.58,.58,.55,[0,0,0],'#c7d3df'),P('CONE','Spaceship Engine',0,0,-.1,.35,.35,.48,[180,0,0],'#d98b45'),P('CUBE','Spaceship Left Fin',-.62,0,.45,.42,.14,.42,[0,0,-18],'#5d7a9a'),P('CUBE','Spaceship Right Fin',.62,0,.45,.42,.14,.42,[0,0,18],'#5d7a9a')];
+    if(kind==='dragon')return [
+      P('SPHERE','Dragon Body',0,0,1.05,.85,.48,.5,[0,0,0],'#477b55'),P('SPHERE','Dragon Chest',0,-.35,1.18,.46,.28,.43,[0,0,0],'#568e61'),
+      P('SPHERE','Dragon Head',0,-.67,1.63,.42,.38,.38,[0,0,0],'#477b55'),P('CONE','Dragon Snout',0,-1,1.48,.25,.22,.2,[90,0,0],'#679b68'),
+      P('CONE','Dragon Horn Left',-.25,-.61,2.03,.1,.1,.33,[0,0,-18],'#d5c49b'),P('CONE','Dragon Horn Right',.25,-.61,2.03,.1,.1,.33,[0,0,18],'#d5c49b'),
+      P('CUBE','Dragon Wing Left',-.9,.08,1.52,.63,.12,.48,[0,0,-25],'#8a4d50'),P('CUBE','Dragon Wing Right',.9,.08,1.52,.63,.12,.48,[0,0,25],'#8a4d50'),
+      P('CYLINDER','Dragon Tail',0,.82,.91,.12,.12,.72,[65,0,0],'#477b55'),P('CONE','Dragon Tail Spike',0,1.43,.9,.16,.16,.32,[90,0,0],'#d5c49b'),
+      P('CYLINDER','Dragon Front Leg Left',-.5,-.25,.36,.13,.13,.42,[0,0,0],'#477b55'),P('CYLINDER','Dragon Front Leg Right',.5,-.25,.36,.13,.13,.42,[0,0,0],'#477b55'),
+      P('CYLINDER','Dragon Back Leg Left',-.5,.42,.36,.13,.13,.42,[0,0,0],'#477b55'),P('CYLINDER','Dragon Back Leg Right',.5,.42,.36,.13,.13,.42,[0,0,0],'#477b55'),
+      P('SPHERE','Dragon Eye Left',-.2,-.99,1.72,.055,.04,.055,[0,0,0],'#f2c84b'),P('SPHERE','Dragon Eye Right',.2,-.99,1.72,.055,.04,.055,[0,0,0],'#f2c84b')];
+    if(kind==='dinosaur')return [
+      P('SPHERE','Dinosaur Body',0,0,.95,.88,.48,.52,[0,0,0],'#6b9762'),P('SPHERE','Dinosaur Head',0,-.63,1.57,.42,.4,.4,[0,0,0],'#6b9762'),
+      P('SPHERE','Dinosaur Snout',0,-.98,1.43,.28,.25,.2,[0,0,0],'#7eaa72'),P('CYLINDER','Dinosaur Neck',0,-.45,1.35,.22,.22,.43,[18,0,0],'#6b9762'),
+      P('CYLINDER','Dinosaur Tail',0,.82,.88,.14,.14,.78,[65,0,0],'#6b9762'),P('CONE','Dinosaur Back Spike 1',-.38,.14,1.52,.12,.12,.24,[0,0,-10],'#d3a85d'),P('CONE','Dinosaur Back Spike 2',0,.2,1.57,.12,.12,.25,[0,0,0],'#d3a85d'),P('CONE','Dinosaur Back Spike 3',.38,.14,1.52,.12,.12,.24,[0,0,10],'#d3a85d'),
+      P('CYLINDER','Dinosaur Leg Left',-.48,.22,.35,.16,.16,.42,[0,0,0],'#6b9762'),P('CYLINDER','Dinosaur Leg Right',.48,.22,.35,.16,.16,.42,[0,0,0],'#6b9762'),P('CYLINDER','Dinosaur Arm Left',-.43,-.42,.9,.08,.08,.28,[0,0,-25],'#6b9762'),P('CYLINDER','Dinosaur Arm Right',.43,-.42,.9,.08,.08,.28,[0,0,25],'#6b9762'),
+      P('SPHERE','Dinosaur Eye Left',-.2,-.91,1.68,.05,.04,.05,[0,0,0],'#17191f'),P('SPHERE','Dinosaur Eye Right',.2,-.91,1.68,.05,.04,.05,[0,0,0],'#17191f')];
+    if(kind==='castle')return [
+      P('CUBE','Castle Main Keep',0,0,1.15,1.05,.85,1.15,[0,0,0],'#9a9da5'),P('CUBE','Castle Front Wall',0,-.92,.82,1.75,.16,.82,[0,0,0],'#aaaeb5'),
+      P('CUBE','Castle Left Wall',-1.55,0,.8,.18,.9,.8,[0,0,0],'#aaaeb5'),P('CUBE','Castle Right Wall',1.55,0,.8,.18,.9,.8,[0,0,0],'#aaaeb5'),
+      P('CYLINDER','Castle Left Tower',-1.55,-.02,1.35,.39,.39,1.35,[0,0,0],'#8d929b'),P('CYLINDER','Castle Right Tower',1.55,-.02,1.35,.39,.39,1.35,[0,0,0],'#8d929b'),
+      P('CYLINDER','Castle Rear Tower Left',-.78,.82,1.22,.34,.34,1.22,[0,0,0],'#9da1a9'),P('CYLINDER','Castle Rear Tower Right',.78,.82,1.22,.34,.34,1.22,[0,0,0],'#9da1a9'),
+      P('CONE','Castle Roof Main',0,0,2.55,1.22,1.02,.72,[0,0,0],'#8b4b4b'),P('CONE','Castle Roof Left',-1.55,-.02,2.85,.48,.48,.58,[0,0,0],'#8b4b4b'),P('CONE','Castle Roof Right',1.55,-.02,2.85,.48,.48,.58,[0,0,0],'#8b4b4b'),
+      P('CUBE','Castle Gate',0,-1.11,.52,.36,.06,.52,[0,0,0],'#5d4536'),P('CUBE','Castle Window Left',-.5,-1.11,1.45,.13,.05,.22,[0,0,0],'#6ca3c2'),P('CUBE','Castle Window Right',.5,-1.11,1.45,.13,.05,.22,[0,0,0],'#6ca3c2')];
+    if(kind==='rocket')return [P('CYLINDER','Rocket Body',0,0,1.25,.42,.42,1.25,[0,0,0],'#c8d1d9'),P('CONE','Rocket Nose',0,0,2.72,.42,.42,.58,[0,0,0],'#c64c4c'),P('CONE','Rocket Engine',0,0,-.18,.24,.24,.48,[180,0,0],'#e39a45'),P('CUBE','Rocket Fin Left',-.47,0,.45,.33,.14,.48,[0,0,-20],'#47739a'),P('CUBE','Rocket Fin Right',.47,0,.45,.33,.14,.48,[0,0,20],'#47739a'),P('CUBE','Rocket Window',0,-.435,1.65,.19,.035,.19,[0,0,0],'#62bad7')];
+    if(kind==='boat')return [P('CUBE','Boat Hull',0,0,.55,1.35,.62,.28,[0,0,0],'#80553e'),P('CUBE','Boat Deck',0,0,.82,1.05,.48,.12,[0,0,0],'#b99572'),P('CUBE','Boat Cabin',0,-.05,1.2,.4,.35,.35,[0,0,0],'#e4e3dc'),P('CYLINDER','Boat Mast',0,.1,1.95,.045,.045,.78,[0,0,0],'#775536'),P('CONE','Boat Sail',-.28,.12,1.95,.5,.06,.7,[0,0,90],'#eee6d5'),P('CUBE','Boat Window',0,-.41,1.25,.13,.035,.13,[0,0,0],'#64a6c4')];
+    if(kind==='bicycle')return [P('TORUS','Bicycle Front Wheel',-.88,0,.55,.48,.48,.09,[90,0,0],'#333940'),P('TORUS','Bicycle Rear Wheel',.88,0,.55,.48,.48,.09,[90,0,0],'#333940'),P('CYLINDER','Bicycle Frame Bar 1',-.38,0,.55,.055,.055,.58,[0,0,-55],'#c94e4e'),P('CYLINDER','Bicycle Frame Bar 2',.38,0,.55,.055,.055,.58,[0,0,55],'#c94e4e'),P('CYLINDER','Bicycle Frame Bar 3',0,0,.78,.055,.055,.6,[0,0,90],'#c94e4e'),P('CYLINDER','Bicycle Seat Post',.18,0,.95,.045,.045,.3,[0,0,0],'#555b62'),P('CUBE','Bicycle Seat',.18,0,1.12,.25,.12,.07,[0,0,0],'#252a30'),P('CYLINDER','Bicycle Handlebar',-.65,0,1.12,.045,.045,.38,[0,0,90],'#555b62')];
+    if(kind==='laptop')return [P('CUBE','Laptop Base',0,0,.13,1.05,.72,.08,[0,0,0],'#8e969e'),P('CUBE','Laptop Screen Housing',0,.56,.72,1.05,.08,.68,[0,0,0],'#66717c'),P('CUBE','Laptop Display',0,.475,.73,.9,.025,.53,[0,0,0],'#263e52'),P('CUBE','Laptop Keyboard',0,-.08,.225,.82,.4,.025,[0,0,0],'#454d56'),P('CUBE','Laptop Trackpad',0,-.48,.23,.3,.18,.018,[0,0,0],'#aeb5bc')];
+    if(kind==='sofa')return [P('CUBE','Sofa Base',0,0,.55,1.35,.62,.35,[0,0,0],'#57758d'),P('CUBE','Sofa Back',0,.52,1.12,1.35,.18,.72,[0,0,0],'#6486a0'),P('CUBE','Sofa Left Arm',-1.2,-.02,.88,.18,.62,.55,[0,0,0],'#496b85'),P('CUBE','Sofa Right Arm',1.2,-.02,.88,.18,.62,.55,[0,0,0],'#496b85'),P('CUBE','Sofa Cushion Left',-.55,-.14,.79,.58,.42,.14,[0,0,0],'#7898b1'),P('CUBE','Sofa Cushion Right',.55,-.14,.79,.58,.42,.14,[0,0,0],'#7898b1')];
+    if(kind==='bed')return [P('CUBE','Bed Frame',0,0,.48,1.28,1.85,.22,[0,0,0],'#765a43'),P('CUBE','Bed Mattress',0,-.04,.68,1.22,1.72,.22,[0,0,0],'#e5e2dc'),P('CUBE','Bed Headboard',0,.98,1.08,1.3,.14,.72,[0,0,0],'#765a43'),P('CUBE','Bed Pillow Left',-.48,.62,.91,.38,.32,.12,[0,0,0],'#c7d1db'),P('CUBE','Bed Pillow Right',.48,.62,.91,.38,.32,.12,[0,0,0],'#c7d1db')];
+    if(kind==='clock')return [P('CYLINDER','Clock Body',0,0,1.25,.78,.14,.78,[90,0,0],'#8c6749'),P('CYLINDER','Clock Face',0,-.15,1.25,.67,.035,.67,[90,0,0],'#eee9dd'),P('CYLINDER','Clock Hour Hand',0,-.2,1.38,.035,.025,.28,[25,0,0],'#333940'),P('CYLINDER','Clock Minute Hand',.15,-.21,1.25,.025,.025,.43,[90,0,0],'#333940')];
+    if(kind==='train')return [P('CUBE','Train Engine Body',0,0,.85,1.15,.55,.55,[0,0,0],'#536f91'),P('CYLINDER','Train Boiler',-.25,-.34,1.12,.38,.38,.9,[90,0,0],'#536f91'),P('CONE','Train Front',-.25,-.83,1.12,.38,.38,.28,[90,0,0],'#444b55'),P('CYLINDER','Train Stack',-.55,-.18,1.8,.12,.12,.32,[0,0,0],'#333940'),P('CUBE','Train Cabin',.62,.08,1.35,.42,.48,.8,[0,0,0],'#8a4d4d'),P('TORUS','Train Wheel Left',-.65,-.58,.4,.28,.28,.1,[90,0,0],'#24282e'),P('TORUS','Train Wheel Right',.55,-.58,.4,.28,.28,.1,[90,0,0],'#24282e')];
+    if(kind==='tower')return [P('CYLINDER','Tower Base',0,0,.22,.8,.8,.22,[0,0,0],'#969ba3'),P('CYLINDER','Tower Shaft',0,0,1.3,.48,.48,1.25,[0,0,0],'#b4b6ba'),P('CONE','Tower Roof',0,0,2.72,.68,.68,.62,[0,0,0],'#7c4a4a'),P('CUBE','Tower Door',0,-.5,.5,.2,.05,.42,[0,0,0],'#674a38'),P('CUBE','Tower Window',0,-.5,1.55,.14,.05,.24,[0,0,0],'#6ea7c6')];
+    if(kind==='motorcycle')return [P('TORUS','Motorcycle Front Wheel',-.75,0,.48,.42,.42,.1,[90,0,0],'#262a30'),P('TORUS','Motorcycle Rear Wheel',.78,0,.48,.42,.42,.1,[90,0,0],'#262a30'),P('CUBE','Motorcycle Frame',0,0,.88,.72,.16,.14,[0,0,0],'#a94848'),P('CUBE','Motorcycle Fuel Tank',-.12,-.02,1.12,.42,.32,.28,[0,0,0],'#bd4b4b'),P('CUBE','Motorcycle Seat',.38,.02,1.08,.42,.25,.12,[0,0,0],'#30343a'),P('CYLINDER','Motorcycle Fork',-.68,0,.88,.055,.055,.62,[0,0,-12],'#9099a2'),P('CYLINDER','Motorcycle Handlebar',-.72,0,1.38,.045,.045,.36,[0,0,90],'#525a63'),P('SPHERE','Motorcycle Headlight',-.94,-.04,1.28,.13,.12,.13,[0,0,0],'#eadb9a'),P('CYLINDER','Motorcycle Exhaust',.48,.26,.7,.08,.08,.42,[0,90,0],'#858c94')];
+    if(kind==='truck')return [P('CUBE','Truck Chassis',0,0,.58,1.55,.58,.2,[0,0,0],'#555e68'),P('CUBE','Truck Cargo Bed',.55,.02,1.02,.92,.66,.42,[0,0,0],'#4d7895'),P('CUBE','Truck Cabin',-.86,0,1.05,.62,.62,.52,[0,0,0],'#3f789a'),P('CUBE','Truck Windshield',-.86,-.33,1.15,.4,.045,.3,[0,0,0],'#86b8cf'),P('CUBE','Truck Bumper',-1.55,-.02,.48,.16,.72,.13,[0,0,0],'#777f88'),P('TORUS','Truck Wheel Front Left',-.95,-.62,.38,.29,.29,.12,[90,0,0],'#24282e'),P('TORUS','Truck Wheel Front Right',-.95,.62,.38,.29,.29,.12,[90,0,0],'#24282e'),P('TORUS','Truck Wheel Rear Left',.88,-.62,.38,.29,.29,.12,[90,0,0],'#24282e'),P('TORUS','Truck Wheel Rear Right',.88,.62,.38,.29,.29,.12,[90,0,0],'#24282e'),P('SPHERE','Truck Headlight Left',-1.42,-.33,.68,.09,.05,.08,[0,0,0],'#f0df9b'),P('SPHERE','Truck Headlight Right',-1.42,.33,.68,.09,.05,.08,[0,0,0],'#f0df9b')];
+    if(kind==='helicopter')return [P('CUBE','Helicopter Cabin',0,-.15,1.15,.68,.65,.58,[0,0,0],'#587e91'),P('SPHERE','Helicopter Nose',0,-.65,1.08,.48,.36,.38,[0,0,0],'#6d97a8'),P('CYLINDER','Helicopter Tail Boom',0,.9,1.25,.12,.12,1.05,[70,0,0],'#647984'),P('CYLINDER','Helicopter Rotor Mast',0,0,1.92,.07,.07,.36,[0,0,0],'#40474f'),P('CUBE','Helicopter Rotor Blade A',0,0,2.15,1.25,.055,.06,[0,0,0],'#333940'),P('CUBE','Helicopter Rotor Blade B',0,0,2.15,.055,1.25,.06,[0,0,0],'#333940'),P('CUBE','Helicopter Tail Rotor A',0,1.82,1.36,.3,.045,.045,[0,0,0],'#333940'),P('CUBE','Helicopter Tail Rotor B',0,1.82,1.36,.045,.3,.045,[0,0,0],'#333940'),P('CYLINDER','Helicopter Skid Left',-.48,0,.38,.045,.045,.85,[90,0,0],'#555d65'),P('CYLINDER','Helicopter Skid Right',.48,0,.38,.045,.045,.85,[90,0,0],'#555d65')];
+    if(kind==='submarine')return [P('SPHERE','Submarine Hull',0,0,1,.62,1.45,.58,[0,0,0],'#d2b94c'),P('CYLINDER','Submarine Conning Tower',0,0,1.72,.28,.32,.48,[0,0,0],'#bba23b'),P('CUBE','Submarine Sail',0,-.02,2.18,.34,.18,.14,[0,0,0],'#bba23b'),P('TORUS','Submarine Propeller',0,1.48,1,.32,.32,.08,[0,0,0],'#8a929a'),P('CUBE','Submarine Rear Fin',0,1.12,1.42,.5,.15,.28,[0,0,0],'#9c8a38'),P('SPHERE','Submarine Porthole Left',-.36,-.15,1.18,.12,.04,.12,[0,0,0],'#63a6c4'),P('SPHERE','Submarine Porthole Right',.36,-.15,1.18,.12,.04,.12,[0,0,0],'#63a6c4')];
+    if(kind==='drone')return [P('CUBE','Drone Body',0,0,1.12,.38,.38,.14,[0,0,0],'#59626c'),P('CUBE','Drone Arm Front Left',-.68,-.58,1.12,.68,.09,.08,[0,0,-35],'#777f88'),P('CUBE','Drone Arm Front Right',.68,-.58,1.12,.68,.09,.08,[0,0,35],'#777f88'),P('CUBE','Drone Arm Rear Left',-.68,.58,1.12,.68,.09,.08,[0,0,35],'#777f88'),P('CUBE','Drone Arm Rear Right',.68,.58,1.12,.68,.09,.08,[0,0,-35],'#777f88'),P('TORUS','Drone Rotor FL',-.96,-.78,1.25,.3,.3,.045,[0,0,0],'#3f464e'),P('TORUS','Drone Rotor FR',.96,-.78,1.25,.3,.3,.045,[0,0,0],'#3f464e'),P('TORUS','Drone Rotor BL',-.96,.78,1.25,.3,.3,.045,[0,0,0],'#3f464e'),P('TORUS','Drone Rotor BR',.96,.78,1.25,.3,.3,.045,[0,0,0],'#3f464e'),P('SPHERE','Drone Camera',0,-.38,.85,.16,.16,.12,[0,0,0],'#aeb8c2')];
+    if(kind==='bridge')return [P('CUBE','Bridge Deck',0,0,.86,2.1,.5,.14,[0,0,0],'#777e87'),P('CYLINDER','Bridge Tower Left',-.95,0,1.75,.15,.15,1.05,[0,0,0],'#a7adb4'),P('CYLINDER','Bridge Tower Right',.95,0,1.75,.15,.15,1.05,[0,0,0],'#a7adb4'),P('CYLINDER','Bridge Cable Left',-.95,-.02,1.15,.045,.045,.75,[0,0,-45],'#5e6b79'),P('CYLINDER','Bridge Cable Right',.95,-.02,1.15,.045,.045,.75,[0,0,45],'#5e6b79'),P('CYLINDER','Bridge Pillar Left',-1.55,0,.43,.24,.24,.43,[0,0,0],'#8c9299'),P('CYLINDER','Bridge Pillar Right',1.55,0,.43,.24,.24,.43,[0,0,0],'#8c9299'),P('CYLINDER','Bridge Rail Left',0,-.48,1.05,.045,.045,2.1,[0,90,0],'#555c65'),P('CYLINDER','Bridge Rail Right',0,.48,1.05,.045,.045,2.1,[0,90,0],'#555c65')];
+    if(kind==='octopus')return [P('SPHERE','Octopus Head',0,0,1.55,.72,.66,.65,[0,0,0],'#9b6cae'),P('SPHERE','Octopus Eye Left',-.22,-.59,1.67,.1,.07,.11,[0,0,0],'#f3eee7'),P('SPHERE','Octopus Eye Right',.22,-.59,1.67,.1,.07,.11,[0,0,0],'#f3eee7'),...Array.from({length:8},(_,i)=>{const a=i*Math.PI/4;return P('CYLINDER',`Octopus Tentacle ${i+1}`,Math.cos(a)*.72,Math.sin(a)*.72,.42,.11,.11,.78,[Math.cos(a)*-35,Math.sin(a)*35,0],'#8b5f9e');})];
+    if(kind==='shark')return [P('SPHERE','Shark Body',0,0,1,.58,1.35,.55,[0,0,0],'#758b99'),P('CONE','Shark Nose',0,-1.25,1,.42,.42,.58,[90,0,0],'#718895'),P('CONE','Shark Tail Top',0,1.45,1.45,.08,.12,.72,[0,0,0],'#667d8b'),P('CONE','Shark Tail Bottom',0,1.45,.62,.08,.12,.48,[180,0,0],'#667d8b'),P('CONE','Shark Dorsal Fin',0,.2,1.62,.3,.24,.46,[0,0,0],'#667d8b'),P('CONE','Shark Pectoral Fin Left',-.72,.18,.75,.42,.22,.14,[0,0,-18],'#667d8b'),P('CONE','Shark Pectoral Fin Right',.72,.18,.75,.42,.22,.14,[0,0,18],'#667d8b'),P('SPHERE','Shark Eye Left',-.48,-.65,1.16,.055,.04,.055,[0,0,0],'#17191f'),P('SPHERE','Shark Eye Right',.48,-.65,1.16,.055,.04,.055,[0,0,0],'#17191f')];
+    if(kind==='whale')return [P('SPHERE','Whale Body',0,0,1.05,.82,1.35,.72,[0,0,0],'#526f89'),P('SPHERE','Whale Head',0,-.9,1.12,.64,.58,.52,[0,0,0],'#587b95'),P('CUBE','Whale Tail Fluke Left',-.48,1.2,1.1,.55,.35,.1,[0,0,-18],'#526f89'),P('CUBE','Whale Tail Fluke Right',.48,1.2,1.1,.55,.35,.1,[0,0,18],'#526f89'),P('CONE','Whale Fin Left',-.78,.05,.82,.28,.3,.46,[0,0,-35],'#526f89'),P('CONE','Whale Fin Right',.78,.05,.82,.28,.3,.46,[0,0,35],'#526f89'),P('SPHERE','Whale Eye Left',-.48,-1.12,1.3,.055,.045,.055,[0,0,0],'#17191f'),P('SPHERE','Whale Eye Right',.48,-1.12,1.3,.055,.045,.055,[0,0,0],'#17191f'),P('CYLINDER','Whale Spout',0,-.08,1.92,.045,.045,.3,[0,0,0],'#b8d7e7')];
+    if(kind==='owl')return [P('SPHERE','Owl Body',0,0,.95,.62,.45,.65,[0,0,0],'#8a674d'),P('SPHERE','Owl Head',0,-.28,1.65,.58,.48,.48,[0,0,0],'#967153'),P('SPHERE','Owl Eye Ring Left',-.23,-.72,1.7,.2,.06,.2,[0,0,0],'#e8dfc9'),P('SPHERE','Owl Eye Ring Right',.23,-.72,1.7,.2,.06,.2,[0,0,0],'#e8dfc9'),P('SPHERE','Owl Eye Left',-.23,-.78,1.7,.085,.04,.085,[0,0,0],'#17191f'),P('SPHERE','Owl Eye Right',.23,-.78,1.7,.085,.04,.085,[0,0,0],'#17191f'),P('CONE','Owl Beak',0,-.82,1.48,.1,.1,.22,[90,0,0],'#d5a13d'),P('CONE','Owl Ear Tuft Left',-.38,-.18,2.08,.12,.12,.28,[0,0,-18],'#76573f'),P('CONE','Owl Ear Tuft Right',.38,-.18,2.08,.12,.12,.28,[0,0,18],'#76573f'),P('SPHERE','Owl Wing Left',-.58,.02,1.02,.28,.12,.48,[0,0,-18],'#76573f'),P('SPHERE','Owl Wing Right',.58,.02,1.02,.28,.12,.48,[0,0,18],'#76573f')];
+    if(kind==='rabbit')return [P('SPHERE','Rabbit Body',0,.1,.78,.62,.42,.48,[0,0,0],'#d5d1c9'),P('SPHERE','Rabbit Head',0,-.38,1.36,.38,.36,.38,[0,0,0],'#e0ddd6'),P('CONE','Rabbit Ear Left',-.22,-.34,1.95,.12,.12,.58,[0,0,-8],'#d5b2b2'),P('CONE','Rabbit Ear Right',.22,-.34,1.95,.12,.12,.58,[0,0,8],'#d5b2b2'),P('SPHERE','Rabbit Eye Left',-.15,-.7,1.42,.045,.04,.045,[0,0,0],'#242329'),P('SPHERE','Rabbit Eye Right',.15,-.7,1.42,.045,.04,.045,[0,0,0],'#242329'),P('SPHERE','Rabbit Tail',0,.55,.82,.16,.16,.16,[0,0,0],'#eee9e1'),P('CYLINDER','Rabbit Leg Front Left',-.32,-.2,.28,.11,.11,.28,[0,0,0],'#d5d1c9'),P('CYLINDER','Rabbit Leg Front Right',.32,-.2,.28,.11,.11,.28,[0,0,0],'#d5d1c9'),P('CYLINDER','Rabbit Leg Back Left',-.36,.35,.28,.14,.14,.3,[0,0,0],'#d5d1c9'),P('CYLINDER','Rabbit Leg Back Right',.36,.35,.28,.14,.14,.3,[0,0,0],'#d5d1c9')];
+    if(kind==='fish')return [P('SPHERE','Fish Body',0,0,1,.58,.92,.44,[0,0,0],'#d78b42'),P('CONE','Fish Tail',0,.98,1,.08,.08,.62,[90,0,0],'#d78b42'),P('CONE','Fish Dorsal Fin',0,.08,1.5,.16,.16,.4,[0,0,0],'#e7a64e'),P('CONE','Fish Side Fin Left',-.5,.22,.85,.28,.15,.16,[0,0,-35],'#e7a64e'),P('CONE','Fish Side Fin Right',.5,.22,.85,.28,.15,.16,[0,0,35],'#e7a64e'),P('SPHERE','Fish Eye Left',-.27,-.7,1.14,.06,.04,.06,[0,0,0],'#17191f'),P('SPHERE','Fish Eye Right',.27,-.7,1.14,.06,.04,.06,[0,0,0],'#17191f')];
+    if(kind==='horse')return [P('SPHERE','Horse Body',0,.12,1.15,.92,.43,.52,[0,0,0],'#8b5c3d'),P('CYLINDER','Horse Neck',0,-.42,1.65,.26,.26,.64,[22,0,0],'#8b5c3d'),P('SPHERE','Horse Head',0,-.78,2.05,.34,.32,.4,[0,0,0],'#8b5c3d'),P('SPHERE','Horse Muzzle',0,-1.04,1.88,.25,.22,.18,[0,0,0],'#a9775a'),P('CONE','Horse Ear Left',-.2,-.74,2.42,.09,.09,.24,[0,0,-10],'#74482f'),P('CONE','Horse Ear Right',.2,-.74,2.42,.09,.09,.24,[0,0,10],'#74482f'),P('CYLINDER','Horse Front Leg Left',-.52,-.2,.45,.11,.11,.48,[0,0,0],'#74482f'),P('CYLINDER','Horse Front Leg Right',.52,-.2,.45,.11,.11,.48,[0,0,0],'#74482f'),P('CYLINDER','Horse Back Leg Left',-.52,.5,.45,.11,.11,.48,[0,0,0],'#74482f'),P('CYLINDER','Horse Back Leg Right',.52,.5,.45,.11,.11,.48,[0,0,0],'#74482f'),P('CYLINDER','Horse Tail',0,.65,1.15,.08,.08,.55,[45,0,0],'#4b332a')];
+    return null;
+  }
+
+  async function buildCustomBlockout(raw,lower,origin,color,scale){
+    if(/\b(gun|firearm|pistol|rifle|knife|dagger|sword|blade|bomb|explosive)\b/i.test(lower))return 'i can help build harmless props and models, but not weapon or explosive models.';
+    let phrase=(String(raw).match(/\b(?:create|make|build|generate|spawn|add)\s+(?:me\s+)?(.+?)(?:\s+with\b|\s+that\s+has\b|\s+at\s+[xyz]\b|\s+using\b|\s+made\s+of\b|$)/i)||String(raw).match(/\b(?:i want|i need)\s+(?:a|an|some|new)?\s*(.+?)(?:\s+with\b|\s+that\s+has\b|$)/i)||[])[1]||'custom model';
+    phrase=phrase.replace(/^\s*(?:a|an|the|some|new|another)\s+/i,'').replace(/\b(?:simple|basic|detailed|realistic|low poly|high poly|3d|model|object)\b/gi,' ').replace(/\b(?:red|crimson|orange|yellow|gold|green|lime|teal|cyan|blue|navy|purple|violet|pink|magenta|brown|tan|beige|skin|white|black|gray|grey|silver)\b/gi,' ').replace(/\s+/g,' ').trim();
+    const title=(phrase||'custom model').slice(0,32),label=title.replace(/\b\w/g,c=>c.toUpperCase());
+    const base=color||'#8a9aa9',parts=[];
+    const add=(type,part,dx,dy,dz,sx,sy,sz,partColor=base,rot=[0,0,0])=>parts.push({type,name:`${label} ${part}`,pos:[origin[0]+dx,origin[1]+dy,origin[2]+dz],scale:[sx*scale,sy*scale,sz*scale],color:partColor,rot});
+    const animal=/\b(animal|creature|dragon|dinosaur|monster|horse|cow|rabbit|fish|turtle|fox|wolf|bear)\b/i.test(title);
+    const mountain=/\b(mountain|volcano|hill|peak)\b/i.test(title);
+    if(mountain){add('CONE','Main Peak',0,0,1.05,1.2,1.2,1.6,'#777e87');add('CONE','Side Peak',.85,.18,.62,.72,.72,1.05,'#9299a1');add('SPHERE','Rock Base',0,0,.12,1.25,.95,.28,'#666d75');}
+    else if(animal){add('SPHERE','Body',0,0,.92,.86,.42,.48);add('SPHERE','Head',0,-.5,1.38,.42,.38,.4);}
+    else {add('CUBE','Main Body',0,0,.85,1,.62,.68);add('CUBE','Top Detail',0,0,1.58,.42,.4,.28);}
+    if(/\b(neck)\b/i.test(lower))add('CYLINDER','Neck',0,-.12,1.42,.19,.19,.42,base);
+    if(/\b(snout|muzzle)\b/i.test(lower))add('SPHERE','Snout',0,-.72,1.22,.31,.26,.22,'#b58d75');
+    if(/\b(beak)\b/i.test(lower))add('CONE','Beak',0,-.67,1.36,.18,.18,.38,'#e8ad39',[90,0,0]);
+    if(/\b(fins?)\b/i.test(lower)){add('CONE','Left Fin',-.92,.05,.92,.28,.18,.55,base,[0,0,-90]);add('CONE','Right Fin',.92,.05,.92,.28,.18,.55,base,[0,0,90]);}
+    if(/\b(spikes?)\b/i.test(lower)){for(let i=0;i<5;i++)add('CONE',`Back Spike ${i+1}`,-.55+i*.275,.28,1.48,.12,.12,.28,'#d4d7dc',[0,0,0]);}
+    if(/\b(paws?|feet)\b/i.test(lower)){for(const x of [-.48,.48])add('SPHERE',`Paw ${x<0?'Left':'Right'}`,x,-.3,.16,.24,.3,.14,base);}
+    if(/\b(chimney)\b/i.test(lower))add('CYLINDER','Chimney',.62,.28,2.2,.16,.16,.48,'#8c6253');
+    if(/\b(balcony)\b/i.test(lower))add('CUBE','Balcony',0,-1.05,1.15,.85,.22,.09,'#b9b4aa');
+    if(/\b(stairs?)\b/i.test(lower)){for(let i=0;i<3;i++)add('CUBE',`Step ${i+1}`,0,-.82-i*.28,.18+i*.12,.58,.16,.12,'#aaa39a');}
+    if(/\b(bumpers?)\b/i.test(lower))add('CUBE','Front Bumper',0,-.73,.48,1.05,.16,.13,'#555b62');
+    if(/\b(headlights?)\b/i.test(lower)){add('SPHERE','Left Headlight',-.92,-.71,.68,.13,.06,.1,'#f3e7bd');add('SPHERE','Right Headlight',.92,-.71,.68,.13,.06,.1,'#f3e7bd');}
+    if(/\b(seats?)\b/i.test(lower)){add('CUBE','Left Seat',-.35,0,.94,.26,.28,.42,'#444b55');add('CUBE','Right Seat',.35,0,.94,.26,.28,.42,'#444b55');}
+    if(/\b(exhausts?)\b/i.test(lower)){add('CYLINDER','Exhaust',.68,.48,.3,.11,.11,.34,'#686f78');}
+    if(/\b(propellers?)\b/i.test(lower)){for(let i=0;i<2;i++){const x=i?-.72:.72;add('CYLINDER',`Propeller Shaft ${i+1}`,x,0,1.5,.08,.08,.22,'#777f88');add('CUBE',`Propeller Blade ${i+1}`,x,0,1.73,.42,.07,.1,'#aab4bc');}}
+    if(/\b(wings?)\b/i.test(lower)){add('CUBE','Left Wing',-.95,0,1.08,.62,.12,.28,base,[0,0,-18]);add('CUBE','Right Wing',.95,0,1.08,.62,.12,.28,base,[0,0,18]);}
+    if(/\b(horns?)\b/i.test(lower)){add('CONE','Left Horn',-.24,-.48,1.83,.13,.13,.38,'#d7c8a5',[0,0,-12]);add('CONE','Right Horn',.24,-.48,1.83,.13,.13,.38,'#d7c8a5',[0,0,12]);}
+    if(/\b(legs?|feet)\b/i.test(lower)){for(const x of [-.48,.48])for(const y of [-.23,.24])add('CYLINDER',`Leg ${x<0?'Left':'Right'} ${y<0?'Front':'Back'}`,x,y,.28,.13,.13,.38,base);}
+    if(/\b(arms?)\b/i.test(lower)){add('CYLINDER','Left Arm',-.72,0,1.02,.12,.12,.48,base,[0,0,-18]);add('CYLINDER','Right Arm',.72,0,1.02,.12,.12,.48,base,[0,0,18]);}
+    if(/\b(tails?)\b/i.test(lower))add('CYLINDER','Tail',0,.62,1.02,.1,.1,.55,base,[35,0,0]);
+    if(/\b(wheels?)\b/i.test(lower)){for(const x of [-.72,.72])for(const y of [-.57,.57])add('TORUS',`Wheel ${x<0?'Left':'Right'} ${y<0?'Front':'Back'}`,x,y,.35,.28,.28,.13,'#24282e',[90,0,0]);}
+    if(/\b(eyes?)\b/i.test(lower)){add('SPHERE','Left Eye',-.2,-.54,1.42,.075,.06,.08,'#f3eee7');add('SPHERE','Right Eye',.2,-.54,1.42,.075,.06,.08,'#f3eee7');}
+    if(/\b(windows?)\b/i.test(lower)){add('CUBE','Left Window',-.42,-.64,1.12,.22,.045,.2,'#6fb3d1');add('CUBE','Right Window',.42,-.64,1.12,.22,.045,.2,'#6fb3d1');}
+    if(/\b(roof|roofs)\b/i.test(lower))add('CONE','Roof',0,0,1.9,1.25,1.1,.55,'#a14c4c');
+    if(/\b(door|doors)\b/i.test(lower))add('CUBE','Door',0,-.66,.52,.22,.045,.5,'#694b37');
+    if(/\b(leaves|leaf)\b/i.test(lower)){add('SPHERE','Left Leaf',-.48,0,1.4,.38,.12,.18,'#4d8d52');add('SPHERE','Right Leaf',.48,0,1.58,.38,.12,.18,'#4d8d52');}
+    if(/\b(handle|handles)\b/i.test(lower))add('TORUS','Handle',.68,-.02,.88,.26,.26,.09,'#858b92',[90,0,0]);
+    if(/\b(teeth|fangs)\b/i.test(lower)){for(let i=0;i<4;i++)add('CONE',`Tooth ${i+1}`,-.18+i*.12,-.78,.93,.045,.04,.11,'#eee9df',[180,0,0]);}
+    if(/\b(claws?)\b/i.test(lower)){for(const x of [-.55,.55])add('CONE',`Claw ${x<0?'Left':'Right'}`,x,-.42,.12,.08,.08,.22,'#e2dfd4',[0,0,0]);}
+    if(/\b(shell)\b/i.test(lower))add('SPHERE','Shell',0,.12,1.12,.68,.62,.43,'#8b8058');
+    if(/\b(pillars?|columns?)\b/i.test(lower)){for(const x of [-.72,0,.72])add('CYLINDER',`Column ${x}`,x,-.78,.9,.11,.11,.9,'#b9b4aa');}
+    if(/\b(gears?)\b/i.test(lower)){add('TORUS','Gear Ring',0,-.72,1.22,.42,.42,.12,'#929ba4');add('CYLINDER','Gear Hub',0,-.72,1.22,.18,.18,.14,'#b0b7bf');}
+    if(/\b(pipes?)\b/i.test(lower)){add('CYLINDER','Pipe Vertical',.62,.1,1.28,.09,.09,.64,'#808b95');add('CYLINDER','Pipe Horizontal',.35,.1,1.88,.09,.09,.35,'#808b95',[0,90,0]);}
+    if(/\b(drawbridge)\b/i.test(lower))add('CUBE','Drawbridge',0,-1.18,.24,.55,.08,.18,'#795a3d',[0,0,-12]);
+    if(/\b(battlements?|crenellations?)\b/i.test(lower)){for(let i=0;i<5;i++)add('CUBE',`Battlement ${i+1}`,-.8+i*.4,-.9,1.75,.14,.14,.17,'#aeb1b7');}
+    if(/\b(arches?)\b/i.test(lower)){add('TORUS','Arch',0,-.83,.9,.48,.12,.48,'#aeb1b7',[90,0,0]);}
+    if(/\b(rails?|railings?)\b/i.test(lower)){add('CYLINDER','Rail Top Left',-.6,-.82,1.3,.035,.035,.55,'#8c9197',[0,0,90]);add('CYLINDER','Rail Top Right',.6,-.82,1.3,.035,.035,.55,'#8c9197',[0,0,90]);}
+    if(/\b(antenna|antennas)\b/i.test(lower)){add('CYLINDER','Antenna',0,0,2.02,.035,.035,.38,'#9aa7b2');add('SPHERE','Antenna Tip',0,0,2.42,.09,.09,.09,'#d6b54a');}
+    if(/\b(screen|display|monitor)\b/i.test(lower))add('CUBE','Screen',0,-.3,1.55,.78,.08,.55,'#253442');
+    if(/\b(keyboard|keyboards|keys)\b/i.test(lower)){add('CUBE','Keyboard Base',0,-.5,.14,.78,.38,.07,'#454b52');for(let row=0;row<2;row++)for(let col=0;col<4;col++)add('CUBE',`Key ${row+1}-${col+1}`,-.55+col*.36,-.56+row*.22,.23,.13,.075,.025,'#c5cbd2');}
+    if(/\b(button|buttons)\b/i.test(lower)){for(let i=0;i<3;i++)add('CYLINDER',`Button ${i+1}`,-.3+i*.3,-.67,.28,.07,.07,.035,'#d8ad4c');}
+    if(/\b(sail|sails)\b/i.test(lower))add('CONE','Sail',0,.05,1.72,.62,.08,.9,'#e8e0ce',[90,0,0]);
+    if(/\b(clock hands|hands of a clock)\b/i.test(lower)){add('CYLINDER','Clock Hand Long',0,-.12,1.65,.025,.025,.48,'#30363d',[0,0,-15]);add('CYLINDER','Clock Hand Short',.14,0,1.65,.025,.025,.32,'#30363d',[0,0,55]);}
+    const n=await createPrimitiveBatch(parts);lastCreatedGroupName=title.toLowerCase();state.objects.filter(o=>lastCreatedGroupIds.includes(o.id)).forEach(o=>o.novaAIGroupName=lastCreatedGroupName);state.camTarget=[origin[0],origin[1],origin[2]+1];state.camDistance=6;state.needsRender=true;
+    return `built a rough ${title} blockout from ${n} editable mesh parts. i used the parts you mentioned; you can now move, scale, recolor and edit each one separately.`;
+  }
+
+  async function createFromPrompt(raw){
+    const lower=clean(raw),color=colorFromText(raw),scale=parseScaleHint(lower);let origin=baseCreatePosition();
+    const explicitPos=positionHint(lower,origin);if(explicitPos.used)origin=explicitPos.pos;
+    if(/\b(human|humanoid|person|people|character)\b/.test(lower)&&!(/\b(?:human head|person head|head only|face only|just the head)\b/.test(lower))){const specs=prefabSpecs('person',origin,null,raw);const n=await createPrimitiveBatch(specs);lastCreatedGroupName='person';state.camTarget=[origin[0],origin[1],origin[2]+1];state.camDistance=6;state.needsRender=true;await addPromptFeatures(raw,'person');return `built a complete person from ${n} editable body parts, plus any requested details.`;}
+    for(const kind of ['snowman','person','robot','house','tree','table','chair','car','dog','cat','bird','flower','mushroom','lamp','airplane','spaceship','dragon','dinosaur','castle','rocket','boat','bicycle','laptop','sofa','bed','clock','train','tower','motorcycle','truck','helicopter','submarine','drone','bridge','octopus','shark','whale','owl','rabbit','fish','horse']){
+      const modelAliases={octopus:/\boctop(?:us|i)\b/i,shark:/\bsharks?\b/i,whale:/\bwhales?\b/i,owl:/\bowls?\b/i,rabbit:/\brabbits?\b/i,fish:/\bfish(?:es)?\b/i,horse:/\bhorses?\b/i,bicycle:/\b(?:bicycle|bike)\b/i,sofa:/\b(?:sofa|couch)\b/i,airplane:/\b(?:airplane|plane|jet)\b/i,spaceship:/\b(?:spaceship|space ship|spacecraft)\b/i,truck:/\b(?:truck|lorry)\b/i,motorcycle:/\b(?:motorcycle|motorbike)\b/i,helicopter:/\b(?:helicopter|heli)\b/i,submarine:/\b(?:submarine|sub)\b/i};
+      const matcher=modelAliases[kind]||new RegExp('\\b'+kind+'\\b','i');
+      if(matcher.test(lower)){
+        const specs=prefabSpecs(kind,origin,color,raw);const n=await createPrimitiveBatch(specs);lastCreatedGroupName=kind;state.objects.filter(o=>lastCreatedGroupIds.includes(o.id)).forEach(o=>o.novaAIGroupName=kind);state.camTarget=[origin[0],origin[1],origin[2]+1];state.camDistance=kind==='car'?7:6;state.needsRender=true;await addPromptFeatures(raw,kind);
+        return `built ${/^[aeiou]/i.test(kind)?'an':'a'} ${kind} from ${n} editable mesh parts. select any part in the outliner to adjust it.`;
+      }
+    }
+    const wantsCamera=/\bcameras?\b/i.test(lower)&&/\b(add|create|make|build|generate|spawn)\b/i.test(lower);
+    const wantsLight=/\blights?\b/i.test(lower)&&/\b(add|create|make|build|generate|spawn)\b/i.test(lower);
+    if(wantsCamera||wantsLight){
+      const countFor=(word)=>{const words={one:1,two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9,ten:10,eleven:11,twelve:12,thirteen:13,fourteen:14,fifteen:15,sixteen:16,seventeen:17,eighteen:18,nineteen:19,twenty:20};const match=lower.match(new RegExp('\\b(\\d+|'+Object.keys(words).join('|')+')\\s+(?:(?:point|spot|area|sun)\\s+)?'+word+'\\b'));return match?Math.max(1,Number(match[1])||words[match[1]]||1):1;};
+      const cameraCount=wantsCamera?countFor('cameras?'):0,lightCount=wantsLight?countFor('lights?'):0;
+      const lightType=/\bsun\b/i.test(lower)?'SUN':/\bspot\b/i.test(lower)?'SPOT':/\barea\b/i.test(lower)?'AREA':'POINT';
+      pushUndoSnapshot({shareGeometry:true});beginBatch();const made=[];
+      try{
+        for(let i=0;i<cameraCount;i++)made.push(addHelperEntity('CAMERA','Camera','POINT',{skipUndo:true}));
+        for(let i=0;i<lightCount;i++)made.push(addHelperEntity('LIGHT',lightType==='SUN'?'SunLight':lightType==='SPOT'?'SpotLight':lightType==='AREA'?'AreaLight':'PointLight',lightType,{skipUndo:true}));
+      }finally{window.__novaAIBatch=false;}
+      updateUI();state.needsRender=true;
+      return `added ${cameraCount?cameraCount+' camera'+(cameraCount===1?'':'s'):''}${cameraCount&&lightCount?' and ':''}${lightCount?lightCount+' '+lightType.toLowerCase()+' light'+(lightCount===1?'':'s'):''}.`;
+    }
+    if(/\b(human head|face|head|person's head|character head)\b/i.test(lower)){
+      const eyeColor=colorNameFromText(raw);if(eyeColor&&/\b(eyes?|iris)\b/i.test(lower))currentEyeColor=COLOR_MAP[eyeColor];
+      const skinColor=/\b(skin|skin tone|skin color|skin colour)\b/i.test(lower)||(!/\b(eyes?|iris)\b/i.test(lower)&&/\b(red|blue|green|brown|tan|beige|pink|gray|grey)\s+(?:human\s+)?head\b/i.test(lower))?color:null;
+      const result=await buildHead({color:skinColor,scale});await addPromptFeatures(raw,'head');return `created a head with ${result.count} facial features grouped into ${result.meshCount} editable mesh objects. you can move, scale, recolor or edit its eyes, nose, ears, mouth and brows.`;
+    }
+    const shapeTerms=[...lower.matchAll(/\b(icospheres?|spheres?|balls?|orbs?|cubes?|boxes?|blocks?|cylinders?|tubes?|cones?|toruses?|donuts?|doughnuts?|planes?|grids?|circles?)\b/gi)];
+    if(shapeTerms.length){
+      const specs=[],numberWords={one:1,two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9,ten:10,eleven:11,twelve:12};
+      const wordType=(w)=>/ico/.test(w)?'ICOSPHERE':/sphere|ball|orb/.test(w)?'SPHERE':/cube|box|block/.test(w)?'CUBE':/cylinder|tube/.test(w)?'CYLINDER':/cone/.test(w)?'CONE':/torus|donut|doughnut/.test(w)?'TORUS':/plane/.test(w)?'PLANE':/grid/.test(w)?'GRID':'CIRCLE';
+      for(const match of shapeTerms){
+        const word=match[1].toLowerCase(),type=wordType(word),before=lower.slice(Math.max(0,match.index-48),match.index);
+        const q=before.match(/\b(\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\b(?:\s+[a-z]+){0,3}\s*$/i);
+        const qty=q?Math.max(1,numberWords[q[1].toLowerCase()]||parseInt(q[1],10)||1):1;
+        const localName=lastColorFromText(before)||lastColorFromText(lower.slice(match.index+match[0].length,match.index+match[0].length+18));
+        const localColor=(localName&&COLOR_MAP[localName])||(shapeTerms.length===1?color:null);
+        for(let j=0;j<qty;j++){
+          const name='NovaAI '+({CUBE:'Cube',SPHERE:'Sphere',ICOSPHERE:'Icosphere',CYLINDER:'Cylinder',CONE:'Cone',TORUS:'Torus',PLANE:'Plane',GRID:'Grid',CIRCLE:'Circle'}[type]||type);
+          const pos=origin.slice();pos[0]+=specs.length*2.5;
+          specs.push({type,name,pos,scale:[scale,scale,scale],color:localColor});
+        }
+      }
+      const n=await createPrimitiveBatch(specs);return `created ${n} ${n===1?'object':'objects'} in the scene. each one is a separate editable mesh.`;
+    }
+    if(/\b(monkey|suzanne)\b/i.test(lower)){
+      if(typeof addMonkeyHeadPreset==='function'){addMonkeyHeadPreset();return 'added the Suzanne monkey mesh.';}
+    }
+    return await buildCustomBlockout(raw,lower,origin,color,scale);
+  }
+
+  async function addPartToExisting(raw){
+    const m=String(raw).match(/^\s*(?:please\s+)?(?:add|attach|put|give)\s+(?:me\s+)?(?:a|an|some|two|three|four|five)?\s*([a-z -]+?)\s+(?:to|onto|on)\s+(?:the\s+)?(.+?)\s*$/i);
+    if(!m)return null;
+    const partText=clean(m[1]),targetText=clean(m[2]);
+    const partAliases={
+      tail:/\btails?\b/,tentacle:/\btentacles?\b/,wing:/\bwings?\b/,horn:/\bhorns?\b/,leg:/\blegs?\b/,arm:/\barms?\b/,ear:/\bears?\b/,eye:/\beyes?\b/,fin:/\bfins?\b/,spike:/\bspikes?\b/,wheel:/\bwheels?\b/,window:/\bwindows?\b/,door:/\bdoors?\b/,roof:/\broofs?\b/,antenna:/\bantennas?\b/,hair:/\bhair\b/,beard:/\bbeard\b/,glasses:/\bglasses\b/,teeth:/\bteeth|fangs\b/,claw:/\bclaws?\b/,paw:/\bpaws?\b/,propeller:/\bpropellers?\b/,leaf:/\bleaves?\b/,petal:/\bpetals?\b/,chimney:/\bchimneys?\b/,stairs:/\bstairs?\b/,balcony:/\bbalconies|balcony\b/,muzzle:/\b(?:snout|muzzle)\b/,shell:/\bshells?\b/,hat:/\bhats?\b/,crown:/\bcrowns?\b/,backpack:/\bbackpacks?\b/,collar:/\bcollars?\b/,scarf:/\bscarves|scarf\b/,drawbridge:/\bdrawbridges?\b/,moat:/\bmoats?\b/,flag:/\bflags?\b/,battlement:/\bbattlements?|crenellations?\b/,arch:/\barches?\b/,column:/\bcolumns?|pillars?\b/,gear:/\bgears?\b/,pipe:/\bpipes?\b/,rail:/\brails?|railings?\b/,button:/\bbuttons?\b/,screen:/\b(?:screen|monitor|display)\b/,key:/\bkeyboards?|keys\b/,sail:/\bsails?\b/,exhaust:/\bexhausts?\b/,headlight:/\bheadlights?\b/
+    };
+    const part=Object.keys(partAliases).find(k=>partAliases[k].test(partText));
+    if(!part)return null;
+    const aliases={person:['person','human','humanoid','character'],dog:['dog','puppy'],cat:['cat','kitten'],airplane:['airplane','jet'],spaceship:['spaceship','space ship'],car:['car','vehicle'],house:['house','home'],bird:['bird'],flower:['flower'],dragon:['dragon'],dinosaur:['dinosaur'],castle:['castle'],rocket:['rocket'],boat:['boat'],bicycle:['bicycle','bike'],laptop:['laptop','notebook computer'],sofa:['sofa','couch'],bed:['bed'],clock:['clock'],train:['train'],tower:['tower'],motorcycle:['motorcycle','motorbike'],truck:['truck','lorry'],helicopter:['helicopter','heli'],submarine:['submarine','sub'],drone:['drone'],bridge:['bridge'],octopus:['octopus','octopi'],shark:['shark'],whale:['whale'],owl:['owl'],rabbit:['rabbit'],fish:['fish'],horse:['horse'],robot:['robot'],snowman:['snowman'],table:['table'],chair:['chair'],tree:['tree'],mushroom:['mushroom'],lamp:['lamp'],head:['head','face']};
+    let groupName=null,groupObjects=[];
+    for(const [name,words] of Object.entries(aliases)){
+      if(words.some(w=>new RegExp('\\b'+w.replace(/[.*+?^${}()|[\\]\\]/g,'\\$&')+'\\b','i').test(targetText))){
+        const found=state.objects.filter(o=>o.novaAIGroupId&&o.novaAIGroupName===name);
+        if(found.length){groupName=name;groupObjects=found;break;}
+      }
+    }
+    if(!groupObjects.length){
+      const active=state.objects.find(o=>o.id===state.selectedId),activeName=active?.novaAIGroupName||'';
+      const customNames=[...new Set(state.objects.filter(o=>o.novaAIGroupId&&o.novaAIGroupName).map(o=>o.novaAIGroupName))].sort((a,b)=>b.length-a.length).reverse();
+      const matches=name=>targetText.includes(name)||targetText.includes(name.split(/\s+/).pop());
+      const chosen=activeName&&matches(activeName)?activeName:customNames.find(matches);
+      if(chosen){const found=state.objects.filter(o=>o.novaAIGroupId&&o.novaAIGroupName===chosen);if(found.length){groupName=chosen;groupObjects=found;}}
+    }
+    if(!groupObjects.length&&/\b(selected|active)\b/.test(targetText)){
+      const selected=state.objects.find(o=>o.id===state.selectedId);
+      if(selected?.novaAIGroupId){groupName=selected.novaAIGroupName||'custom model';groupObjects=state.objects.filter(o=>o.novaAIGroupId===selected.novaAIGroupId);}
+    }
+    if(!groupObjects.length)return `i couldn't find a generated model called “${targetText}”. create or select a model first.`;
+    const xs=groupObjects.map(o=>o.pos[0]),ys=groupObjects.map(o=>o.pos[1]),zs=groupObjects.map(o=>o.pos[2]);
+    const sx=groupObjects.map(o=>Math.max(...(o.scl||[1,1,1])));
+    const cx=(Math.min(...xs)+Math.max(...xs))/2,cy=(Math.min(...ys)+Math.max(...ys))/2,cz=(Math.min(...zs)+Math.max(...zs))/2;
+    let width=Math.max(1,Math.max(...xs)-Math.min(...xs)+Math.max(...sx)*.5),height=Math.max(1.2,Math.max(...zs)-Math.min(...zs)+Math.max(...sx)*.7),front=Math.min(...ys)-.55;
+    if(groupName==='head'){width=1.65;height=2.35;front=-.85;}
+    const side=partText.match(/\b(left|right)\b/i)?.[1]?.toLowerCase();
+    const sideXs=side?[side==='left'?-1:1]:[-1,1];
+    const specs=[];
+    const add=(type,name,x,y,z,a,b,d,color='#8a9aa9',rot=[0,0,0])=>specs.push({type,name:`${groupName[0].toUpperCase()+groupName.slice(1)} Added ${name}`,pos:[x,y,z],scale:[a,b,d],color,rot});
+    if(part==='tail')add('CYLINDER','Tail',cx,cy+width*.55,cz,.13,.13,height*.48,'#8a9aa9',[55,0,0]);
+    if(part==='tentacle')for(let i=0;i<8;i++){const a=i*Math.PI/4;add('CYLINDER',`Tentacle ${i+1}`,cx+Math.cos(a)*width*.42,cy+Math.sin(a)*width*.42,Math.max(.18,cz-height*.24),.075,.075,height*.42,'#8b5f9e',[Math.cos(a)*-30,Math.sin(a)*30,0]);}
+    if(part==='wing')for(const sign of sideXs)add('CUBE',`${sign<0?'Left':'Right'} Wing`,cx+sign*width*.72,cy,cz+height*.16,width*.42,.12,height*.2,'#7c5966',[0,0,sign*22]);
+    if(part==='horn')for(const sign of sideXs)add('CONE',`${sign<0?'Left':'Right'} Horn`,cx+sign*width*.16,front,cz+height*.53,.13,.13,.38,'#d6c7a5',[0,0,sign*14]);
+    if(part==='leg'||part==='paw')for(const sign of sideXs)add(part==='paw'?'SPHERE':'CYLINDER',`${sign<0?'Left':'Right'} ${part==='paw'?'Paw':'Leg'}`,cx+sign*width*.3,cy,.18,.16,.16,.4,'#8a9aa9');
+    if(part==='arm')for(const sign of sideXs)add('CYLINDER',`${sign<0?'Left':'Right'} Arm`,cx+sign*width*.58,cy,cz,.12,.12,.52,'#8a9aa9',[0,0,sign*22]);
+    if(part==='ear')for(const sign of sideXs)add('CONE',`${sign<0?'Left':'Right'} Ear`,cx+sign*width*.38,front,cz+height*.43,.15,.14,.34,'#b98572',[0,0,sign*12]);
+    if(part==='eye')for(const sign of sideXs)add('SPHERE',`${sign<0?'Left':'Right'} Eye`,cx+sign*.2,front-.04,cz+height*.28,.09,.055,.09,'#f3eee7');
+    if(part==='fin')for(const sign of sideXs)add('CONE',`${sign<0?'Left':'Right'} Fin`,cx+sign*width*.62,cy,cz,.25,.15,.48,'#8a9aa9',[0,0,sign*85]);
+    if(part==='spike'){const qty=Math.max(1,parseInt((partText.match(/\d+/)||[])[0]||'3',10));for(let i=0;i<qty;i++)add('CONE',`Spike ${i+1}`,cx-width*.35+i*(width*.7/Math.max(1,qty-1)),cy+width*.22,cz+height*.42,.1,.1,.26,'#d5c7a3');}
+    if(part==='wheel')for(const sign of sideXs)add('TORUS',`${sign<0?'Left':'Right'} Wheel`,cx+sign*width*.58,cy-width*.32,.36,.3,.3,.11,'#252a30',[90,0,0]);
+    if(part==='window')for(const sign of sideXs)add('CUBE',`${sign<0?'Left':'Right'} Window`,cx+sign*width*.24,front,cz+height*.25,.18,.045,.2,'#6ca9c7');
+    if(part==='door')add('CUBE','Door',cx,front,Math.max(.38,cz-height*.3),.24,.05,.48,'#704f3c');
+    if(part==='roof')add('CONE','Roof',cx,cy,cz+height*.55,width*.62,width*.56,.48,'#9a5550');
+    if(part==='antenna')add('CYLINDER','Antenna',cx,cy,cz+height*.6,.04,.04,.45,'#8a9aa9');
+    if(part==='hair'){
+      const hairColor=colorFromText(raw)||'#332820';
+      add('SPHERE','Hair Cap',cx,cy-.02,cz+height*.48,.62,.52,.32,hairColor);
+      if(/long|shoulder/.test(partText)){for(const sign of sideXs)add('CUBE',`${sign<0?'Left':'Right'} Long Hair`,cx+sign*.58,cy-.02,cz+height*.22,.16,.24,.52,hairColor);}
+    }
+    if(part==='beard'||part==='muzzle')add('SPHERE',part==='beard'?'Beard':'Muzzle',cx,front-.04,cz-height*.08,.3,.16,.22,part==='beard'?'#3b302b':'#b58d75');
+    if(part==='glasses'){for(const sign of sideXs)add('TORUS',`${sign<0?'Left':'Right'} Glass Lens`,cx+sign*.2,front-.08,cz+height*.28,.17,.17,.035,'#2c3844',[90,0,0]);add('CYLINDER','Glasses Bridge',cx,front-.1,cz+height*.28,.025,.025,.21,'#2c3844',[0,90,0]);}
+    if(part==='teeth')for(let i=0;i<4;i++)add('CONE',`Tooth ${i+1}`,cx-.18+i*.12,front-.08,cz-height*.08,.045,.04,.11,'#eee9df',[180,0,0]);
+    if(part==='claw')for(const sign of sideXs)add('CONE',`${sign<0?'Left':'Right'} Claw`,cx+sign*width*.38,cy,Math.max(.14,cz-height*.38),.08,.08,.2,'#e1ded4');
+    if(part==='propeller'){for(const sign of sideXs){add('CYLINDER',`${sign<0?'Left':'Right'} Propeller Shaft`,cx+sign*width*.5,cy,cz+height*.4,.07,.07,.2,'#858d96');add('CUBE',`${sign<0?'Left':'Right'} Propeller Blade`,cx+sign*width*.5,cy,cz+height*.54,.4,.06,.08,'#b5bdc5');}}
+    if(part==='leaf')for(const sign of sideXs)add('SPHERE',`${sign<0?'Left':'Right'} Leaf`,cx+sign*.38,cy,cz+height*.2,.35,.12,.16,'#4d8d52');
+    if(part==='petal')for(let i=0;i<5;i++){const a=i*Math.PI*2/5;add('SPHERE',`Petal ${i+1}`,cx+Math.cos(a)*.32,cy,cz+Math.sin(a)*.22,.2,.12,.22,colorFromText(raw)||'#d979a4');}
+    if(part==='chimney')add('CYLINDER','Chimney',cx+width*.35,cy+width*.2,cz+height*.7,.14,.14,.46,'#8c6253');
+    if(part==='stairs')for(let i=0;i<3;i++)add('CUBE',`Step ${i+1}`,cx,front-.1-i*.22,.16+i*.12,.6,.14,.12,'#aaa39a');
+    if(part==='balcony')add('CUBE','Balcony',cx,front-.2,cz,.8,.24,.08,'#b9b4aa');
+    if(part==='shell')add('SPHERE','Shell',cx,cy+width*.12,cz+height*.08,width*.48,width*.4,height*.25,'#8b8058');
+    if(part==='hat'){add('CYLINDER','Hat Brim',cx,front,cz+height*.55,.42,.42,.07,'#343a42');add('CYLINDER','Hat Crown',cx,front,cz+height*.72,.28,.28,.24,'#343a42');}
+    if(part==='crown')for(let i=0;i<5;i++){const a=i*Math.PI*2/5;add('CONE',`Crown Point ${i+1}`,cx+Math.cos(a)*.28,front,cz+height*.62+Math.sin(a)*.08,.08,.08,.22,'#d6b54c');}
+    if(part==='backpack')add('CUBE','Backpack',cx,cy+width*.42,cz,.42,.24,.5,colorFromText(raw)||'#8a5862');
+    if(part==='collar')add('TORUS','Collar',cx,front,cz-height*.08,.3,.3,.06,colorFromText(raw)||'#b9a15d');
+    if(part==='scarf')add('CUBE','Scarf',cx,front,cz+height*.08,.48,.09,.12,colorFromText(raw)||'#a84848');
+    if(part==='drawbridge')add('CUBE','Drawbridge',cx,front-.55,.24,.72,.1,.2,'#795a3d',[0,0,-12]);
+    if(part==='moat')add('TORUS','Moat',cx,cy,.12,width*1.5,width*1.5,.045,'#4c91bd');
+    if(part==='flag'){add('CYLINDER','Flag Pole',cx,cy,cz+height*.65,.035,.035,.55,'#a5a9ae');add('CUBE','Flag',cx+.18,cy,cz+height*.83,.28,.035,.18,colorFromText(raw)||'#b94d55');}
+    if(part==='battlement')for(let i=0;i<5;i++)add('CUBE',`Battlement ${i+1}`,cx-width*.42+i*width*.21,front,cz+height*.48,.14,.14,.18,'#aeb1b7');
+    if(part==='arch')add('TORUS','Arch',cx,front-.12,cz,.48,.12,.48,'#aeb1b7',[90,0,0]);
+    if(part==='column')for(const sign of sideXs)add('CYLINDER',`${sign<0?'Left':'Right'} Column`,cx+sign*width*.35,front,.9,.11,.11,.9,'#b9b4aa');
+    if(part==='gear'){add('TORUS','Gear Ring',cx,front-.08,cz,.42,.42,.12,'#929ba4');add('CYLINDER','Gear Hub',cx,front-.1,cz,.18,.18,.14,'#b0b7bf');}
+    if(part==='pipe'){add('CYLINDER','Pipe Vertical',cx+width*.3,cy,cz+.35,.09,.09,.5,'#808b95');add('CYLINDER','Pipe Horizontal',cx+width*.2,cy,cz+.78,.09,.09,.32,'#808b95',[0,90,0]);}
+    if(part==='rail')for(const sign of sideXs)add('CYLINDER',`${sign<0?'Left':'Right'} Rail`,cx+sign*width*.36,front-.12,cz+height*.25,.035,.035,.55,'#8c9197',[0,0,90]);
+    if(part==='button')for(let i=0;i<3;i++)add('CYLINDER',`Button ${i+1}`,cx-.3+i*.3,front-.08,cz,.07,.07,.04,'#d8ad4c');
+    if(part==='screen')add('CUBE','Screen',cx,front-.08,cz+height*.3,.68,.05,.46,'#263e52');
+    if(part==='key')for(let row=0;row<2;row++)for(let col=0;col<4;col++)add('CUBE',`Key ${row+1}-${col+1}`,cx-.52+col*.34,front-.12+row*.16,cz,.12,.065,.025,'#c5cbd2');
+    if(part==='sail')add('CONE','Sail',cx,cy,cz+height*.5,.62,.08,.9,'#e8e0ce',[90,0,0]);
+    if(part==='exhaust')add('CYLINDER','Exhaust',cx+width*.36,cy+width*.2,.3,.11,.11,.34,'#686f78');
+    if(part==='headlight')for(const sign of sideXs)add('SPHERE',`${sign<0?'Left':'Right'} Headlight`,cx+sign*width*.42,front-.08,cz-height*.1,.13,.06,.1,'#f3e7bd');
+    if(!specs.length)return null;
+    const requestedColor=colorFromText(raw);if(requestedColor)specs.forEach(spec=>spec.color=requestedColor);
+    const groupId=groupObjects[0].novaAIGroupId,oldIds=groupObjects.map(o=>o.id),oldName=groupName;
+    const n=await createPrimitiveBatch(specs);
+    const added=state.objects.filter(o=>lastCreatedGroupIds.includes(o.id));
+    added.forEach(o=>{o.novaAIGroupId=groupId;o.novaAIGroupName=oldName;});
+    lastCreatedGroupIds=oldIds.concat(added.map(o=>o.id));lastCreatedGroupName=oldName;
+    return `added ${specs.length} ${part} part${specs.length===1?'':'s'} to the ${oldName}.`;
+  }
+
+  async function addPromptFeatures(raw,groupName){
+    const m=String(raw).match(/\b(?:with|including|featuring|that has|that have)\s+(.+)$/i);
+    if(!m)return;
+    const extra=m[1].toLowerCase();
+    const features=[
+      ['long hair',/\blong hair\b/],['hair',/\bhair\b/],['hat',/\bhats?\b/],['crown',/\bcrowns?\b/],['backpack',/\bbackpacks?\b/],['collar',/\bcollars?\b/],['scarf',/\bscarves|scarf\b/],['shell',/\bshells?\b/],['glasses',/\bglasses\b/],['beard',/\bbeard\b/],['teeth',/\b(?:teeth|fangs)\b/],['claws',/\bclaws?\b/],['wings',/\bwings?\b/],['horns',/\bhorns?\b/],['spikes',/\bspikes?\b/],['tail',/\btails?\b/],['fins',/\bfins?\b/],['drawbridge',/\bdrawbridge\b/],['moat',/\bmoats?\b/],['battlements',/\b(?:battlements?|crenellations?)\b/],['flags',/\bflags?\b/],['arches',/\barches?\b/],['columns',/\b(?:columns?|pillars?)\b/],['stairs',/\bstairs?\b/],['balcony',/\bbalcon(?:y|ies)\b/],['chimney',/\bchimneys?\b/],['propellers',/\bpropellers?\b/],['windows',/\bwindows?\b/],['doors',/\bdoors?\b/],['antenna',/\bantennas?\b/],['keyboard',/\b(?:keyboard|keys)\b/],['screen',/\b(?:screen|display|monitor)\b/],['sail',/\bsails?\b/]
+    ];
+    for(const [command,re] of features){
+      if(!re.test(extra))continue;
+      const group=state.objects.filter(o=>o.novaAIGroupName===groupName&&o.novaAIGroupId);
+      const nameRe=command==='long hair'?/long hair/i:new RegExp(command.replace(/[.*+?^${}()|[\]\\]/g,'\\$&').replace(/s$/,''),'i');
+      if(group.some(o=>nameRe.test(o.name||'')))continue;
+      await addPartToExisting(`add ${command} to the ${groupName}`);
+    }
+  }
+
+  function targetLabel(targets){return targets.length===1?targets[0].name:`${targets.length} objects`;}
+  function applyTransform(raw){
+    const lower=clean(raw),targets=targetObjects(lower);if(!targets.length)return null;
+    const ids=new Set(targets.map(o=>o.id));
+    const groupId=targets[0]?.novaAIGroupId;
+    const wholeGroup=groupId?targets.every(o=>o.novaAIGroupId===groupId)&&state.objects.filter(o=>o.novaAIGroupId===groupId).length===targets.length:(lastCreatedGroupIds.length>1&&targets.length===lastCreatedGroupIds.length&&lastCreatedGroupIds.every(id=>ids.has(id)));
+    const center=()=>targets.reduce((a,o)=>[a[0]+o.pos[0]/targets.length,a[1]+o.pos[1]/targets.length,a[2]+o.pos[2]/targets.length],[0,0,0]);
+    const rotateVector=(v,axis,rad)=>{
+      const c=Math.cos(rad),s=Math.sin(rad),[x,y,z]=v;
+      if(axis==='x')return [x,y*c-z*s,y*s+z*c];
+      if(axis==='y')return [x*c+z*s,y,-x*s+z*c];
+      return [x*c-y*s,x*s+y*c,z];
+    };
+    if(/\b(reset|clear)\s+(location|position)\b/.test(lower)){pushUndoSnapshot({shareGeometry:true});if(wholeGroup){const c=center();targets.forEach(o=>o.pos=o.pos.map((v,i)=>v-c[i]));}else targets.forEach(o=>o.pos=[0,0,0]);}
+    else if(/\b(reset|clear)\s+rotation\b/.test(lower)){pushUndoSnapshot({shareGeometry:true});targets.forEach(o=>o.rot=[0,0,0]);}
+    else if(/\b(reset|clear)\s+scale\b/.test(lower)){pushUndoSnapshot({shareGeometry:true});targets.forEach(o=>o.scl=[1,1,1]);}
+    else if(/\b(move|translate|position|put)\b/.test(lower)){
+      const axes=['x','y','z'];let absolute=false,values={};
+      axes.forEach(a=>{const m=lower.match(new RegExp('\\b'+a+'\\s*(?:=|to|at)\\s*(-?\\d+(?:\\.\\d+)?)'));if(m){values[a]=Number(m[1]);absolute=true;}});
+      let delta=[0,0,0];const amount=parseNumber(lower,/\b(?:by|for)\s+(-?\d+(?:\.\d+)?)/,parseNumber(lower,/(-?\d+(?:\.\d+)?)\s*(?:units?|meters?|metres?)\b/,0));
+      if(/\b(up|higher|above)\b/.test(lower))delta[2]+=amount||1;
+      if(/\b(down|lower|below)\b/.test(lower))delta[2]-=amount||1;
+      if(/\b(right)\b/.test(lower))delta[0]+=amount||1;
+      if(/\b(left)\b/.test(lower))delta[0]-=amount||1;
+      if(/\b(forward|forwards|toward|towards)\b/.test(lower))delta[1]-=amount||1;
+      if(/\b(back|backward|backwards)\b/.test(lower))delta[1]+=amount||1;
+      ['x','y','z'].forEach((a,i)=>{const m=lower.match(new RegExp('\\b'+a+'(?:\\s*axis)?\\s+by\\s+(-?\\d+(?:\\.\\d+)?)'));if(m)delta[i]+=Number(m[1]);});
+      if(!absolute&&delta.every(v=>v===0)){const m=lower.match(/\bmove\s+(?:it\s+)?(-?\d+(?:\.\d+)?)\s+along\s+([xyz])\b/);if(m)delta['xyz'.indexOf(m[2])]=Number(m[1]);}
+      if(absolute&&wholeGroup){const c=center();axes.forEach((a,i)=>{if(values[a]!==undefined)delta[i]=values[a]-c[i];});}
+      pushUndoSnapshot({shareGeometry:true});targets.forEach(o=>{if(absolute&&!wholeGroup){axes.forEach(a=>{if(values[a]!==undefined)o.pos['xyz'.indexOf(a)]=values[a];});}else o.pos=o.pos.map((v,i)=>v+delta[i]);});
+    }else if(/\b(rotate|turn)\b/.test(lower)){
+      const deg=parseNumber(lower,/(-?\d+(?:\.\d+)?)\s*(?:degrees?|deg)\b/,15);const axis=(lower.match(/\b(?:around|on|about)\s+([xyz])\b/)||lower.match(/\b([xyz])\s*axis\b/)||[])[1]||'z';const idx='xyz'.indexOf(axis),rad=deg*Math.PI/180,c=wholeGroup?center():null;
+      pushUndoSnapshot({shareGeometry:true});targets.forEach(o=>{if(wholeGroup){const offset=o.pos.map((v,i)=>v-c[i]),rotated=rotateVector(offset,axis,rad);o.pos=rotated.map((v,i)=>v+c[i]);}o.rot[idx]+=deg;});
+    }else if(/\b(scale|resize|bigger|larger|smaller|shrink|enlarge|double)\b/.test(lower)){
+      let factor=parseNumber(lower,/\b(?:by|factor\s+of|to)\s+(\d+(?:\.\d+)?)\s*x\b/,null);if(factor===null)factor=parseNumber(lower,/\b(?:by|factor\s+of)\s+(\d+(?:\.\d+)?)\s*x?\b/,null);
+      if(factor===null){const pct=parseNumber(lower,/\bby\s+(\d+(?:\.\d+)?)\s*%/,null);if(pct!==null)factor=/\b(smaller|shrink|half)\b/.test(lower)?1-pct/100:1+pct/100;}
+      if(factor===null&&/\b(double|twice)\b/.test(lower))factor=2;
+      if(factor===null&&/\bhalf\b/.test(lower))factor=.5;
+      if(factor===null)factor=/\b(smaller|shrink)\b/.test(lower)?.8:1.2;
+      const set=parseNumber(lower,/\bscale\s+(?:it\s+)?to\s+(\d+(?:\.\d+)?)/,null);
+      if(set!==null)factor=set;
+      factor=clamp(factor,.05,20);
+      const axis=(lower.match(/\b([xyz])\s*axis\b/)||[])[1],c=wholeGroup?center():null;
+      pushUndoSnapshot({shareGeometry:true});targets.forEach(o=>{
+        if(wholeGroup){const offset=o.pos.map((v,i)=>v-c[i]);o.pos=offset.map((v,i)=>c[i]+v*(axis?(i==='xyz'.indexOf(axis)?factor:1):factor));}
+        o.scl=o.scl.map((v,i)=>clamp(v*(axis?(i==='xyz'.indexOf(axis)?factor:1):factor),.01,100));
+      });
+    }else return null;
+    updateUI();state.needsRender=true;return `updated ${targetLabel(targets)}${wholeGroup?' as one group':''}.`;
+  }
+
+  function applyModifierCommand(lower,targets){
+    if(!targets.length)return null;
+    if(/\b(remove|delete)\b/.test(lower)&&/\bmodifier\b/.test(lower)){
+      pushUndoSnapshot({shareGeometry:true});let removed=0;
+      targets.forEach(o=>{const before=(o.modifiers||[]).length;o.modifiers=(o.modifiers||[]).filter(m=>!lower.includes(String(m.type).toLowerCase()));removed+=before-o.modifiers.length;evaluateModifiers(o);});
+      updateUI();state.needsRender=true;return removed?`removed ${removed} modifier(s).`:'no matching modifier was found.';
+    }
+    let type=null;
+    if(/\bmirror\b/.test(lower))type='MIRROR';else if(/\barray|repeat|copies\b/.test(lower))type='ARRAY';else if(/\bdisplace\b/.test(lower))type='DISPLACE';else if(/\btwist\b/.test(lower))type='TWIST';else if(/\binflate|fatten\b/.test(lower))type='INFLATE';
+    if(!type)return null;
+    const count=parseNumber(lower,/\b(?:count|repeat)\s*(?:to|=)?\s*(\d{1,2})\b/,parseNumber(lower,/\b(\d{1,2})\s*(?:times|copies)\b/,3));
+    const angle=parseNumber(lower,/(-?\d+(?:\.\d+)?)\s*(?:degrees?|deg)\b/,45);
+    const strength=parseNumber(lower,/\bstrength\s*(?:to|=)?\s*(\d+(?:\.\d+)?)/,.2);
+    pushUndoSnapshot({shareGeometry:true});let added=0;
+    targets.filter(o=>o.entityType==='MESH'&&o.basePositions&&o.basePositions.length).forEach(o=>{
+      o.modifiers=o.modifiers||[];
+      o.modifiers.push({id:Date.now()+Math.random(),type,enabled:true,count:clamp(count,1,12),offsetX:2,offsetY:0,offsetZ:0,strength:clamp(strength,0,5),freq:3,angle,amount:.15});
+      evaluateModifiers(o);added++;
+    });
+    updateUI();state.needsRender=true;return added?`added a ${type.toLowerCase()} modifier to ${added} object(s).`:'that modifier needs a mesh object.';
+  }
+
+  function executeOne(raw){
+    const lower=clean(raw);if(!lower)return 'type a 3D instruction.';
+    if(/^(help|what can you do|commands|show commands|examples)$/.test(lower))return 'i can build editable heads, people, robots, animals, dragons, dinosaurs, castles, houses, cars, trucks, motorcycles, trains, boats, bridges, bicycles, helicopters, submarines, drones, rockets, spaceships, laptops, sofas, beds, clocks, towers, furniture, plants, octopuses, sharks, whales, owls, rabbits, fish, horses and custom blockouts from the parts you describe. i can add primitive meshes, cameras and lights; move, rotate, scale, recolor, rename, duplicate, select, hide, show and delete objects; add mirror, array, displace, twist and inflate modifiers; change materials, timeline frame, background, viewport shading and views. examples: “make a red cube”, “make a castle with a drawbridge”, “make a dragon with wings and spikes”, “make the wings blue”, “move the whole model up by 2”, “add a camera and area light”, “set frame to 80”, “add a mirror modifier to the selected object”. if a request is outside its current command set, it will say so rather than claiming it worked.';
+    if(/^(hi|hello|hey|yo|hey nova)$/.test(lower))return 'hey. tell me what to build or change in your 3D scene.';
+    if(/^(undo|undo last|undo last action)$/.test(lower)){undoAction();return 'undid the last studio action.';}
+    if(/^(redo|redo last|redo last action)$/.test(lower)){redoAction();return 'redid the last studio action.';}
+    if(/\b(list|show|inspect)\b/.test(lower)&&/\b(objects|scene|everything)\b/.test(lower)){
+      const names=state.objects.map(o=>o.name);return `scene has ${names.length} objects. active: ${state.objects.find(o=>o.id===state.selectedId)?.name||'none'}. objects: ${names.slice(0,18).join(', ')}${names.length>18?', and '+(names.length-18)+' more':''}.`;
+    }
+    const frameNumber=parseNumber(lower,/\b(?:set|go\s+to|jump\s+to)\s+(?:the\s+)?frame\s*(?:to|=)?\s*(\d{1,5})\b/,null);
+    if(frameNumber!==null){setFrame(frameNumber);return `moved the timeline to frame ${state.frame}.`;}
+    if(/\b(frame all|fit all|show all objects|fit the scene)\b/.test(lower)){fitViewportFull();return 'framed the full scene.';}
+    if(/\b(frame selected|focus selected|focus on it|look at selected)\b/.test(lower)){focusSelected();return 'focused the viewport on the selected object.';}
+    if(/\b(front view|right view|top view|reset perspective|perspective view)\b/.test(lower)){setCameraPreset(/\bright/.test(lower)?'RIGHT':/\btop/.test(lower)?'TOP':/\bfront/.test(lower)?'FRONT':'PERSP');return 'changed the viewport view.';}
+    if(/\b(wireframe|solid shading|material preview|material view|rendered view)\b/.test(lower)){setShadingMode(/wireframe/.test(lower)?'WIRE':/material/.test(lower)?'MATERIAL':/rendered/.test(lower)?'RENDERED':'SOLID');return 'changed viewport shading.';}
+    if(/\b(toggle|turn)\s+(the\s+)?grid\b|\bgrid\s+(on|off)\b/.test(lower)){const wantOff=/\boff\b/.test(lower)||/hide/.test(lower);if(state.showGrid===wantOff)toggleGrid();return `floor grid is now ${state.showGrid?'on':'off'}.`;}
+    if(/\b(render engine|cycles|eevee|workbench)\b/.test(lower)&&/\b(set|switch|use|change|engine|cycles|eevee|workbench)\b/.test(lower)){const e=/cycles/.test(lower)?'CYCLES':/workbench/.test(lower)?'WORKBENCH':'EEVEE';setRenderEngine(e);return `render engine set to ${e}.`;}
+    const allSceneRequested=/\b(all|every|entire)\s+(?:scene\s+)?objects?\b|\bthe whole scene\b|\beverything\b/.test(lower);
+    if(allSceneRequested&&/\b(delete|remove|hide|show|unhide|reveal|select|duplicate|copy)\b/.test(lower)){
+      const all=state.objects.slice();if(/\b(delete|remove)\b/.test(lower)){const n=all.length;removeTargets(all);return `deleted ${n} scene object(s).`;}
+      if(/\b(hide)\b/.test(lower)){pushUndoSnapshot({shareGeometry:true});all.forEach(o=>o.visible=false);updateUI();state.needsRender=true;return `hid all ${all.length} scene object(s).`;}
+      if(/\b(show|unhide|reveal)\b/.test(lower)){pushUndoSnapshot({shareGeometry:true});all.forEach(o=>o.visible=true);updateUI();state.needsRender=true;return `showed all ${all.length} scene object(s).`;}
+      if(/\b(select)\b/.test(lower)&&all.length){selectObject(all[0].id);return `selected the first of ${all.length} scene objects.`;}
+      if(/\b(duplicate|copy)\b/.test(lower)&&all.length)return `duplicated ${copyTargets(all)} scene object(s).`;
+    }
+    const targets=targetObjects(lower);
+    if(/\b(modifier|mirror|array|displace|twist|inflate|fatten)\b/.test(lower)){const mr=applyModifierCommand(lower,targets);if(mr)return mr;}
+    const makeNewObject=/^(?:please\s+)?(?:create|add|build|generate|spawn|draw|model)\b/.test(lower)||/^(?:(?:please\s+)?(?:can|could|would) you\s+)(?:please\s+)?(?:create|add|build|generate|spawn|draw|model|make)\b/.test(lower)||/^(?:please\s+)?make\s+(?:me\s+)?(?:a|an|some|new|another|\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\b/.test(lower)||/\b(?:i want|i need|i would like)\s+(?:(?:you\s+to\s+)?(?:create|build|make|draw)\s+)?(?:a|an|some|new|\d+|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\b/.test(lower);
+    const makeExisting=/^make\s+(?:the|this|it|selected|that)\b/.test(lower);
+    if(makeNewObject&&!makeExisting&&!/\bmodifier\b/.test(lower))return {create:true};
+    if(/\b(background|world color|world colour)\b/.test(lower)){const c=colorFromText(raw);if(c){updateWorldBg(c);return 'changed the world background color.';}}
+    if(/\b(blue|green|brown|hazel|gray|grey|red|orange|yellow|purple|pink|black|white|teal|cyan)\b/.test(lower)&&/\b(eye|eyes|iris)\b/.test(lower)){
+      const color=colorNameFromText(lower),side=(lower.match(/\b(left|right)\b/)||[])[1];
+      const headTargets=targets.filter(o=>/^NovaAI Head \d+ - /.test(o.name||''));
+      if(headTargets.length){const h=latestHeadGroup();const iris=h.objects.filter(o=>/Iris/.test(o.name)&&(!side||new RegExp('\\b'+side+'\\b','i').test(o.name)));if(!iris.length)return 'i could not find that iris part.';setColorOnTargets(lower,iris);currentEyeColor=COLOR_MAP[color]||currentEyeColor;return `changed ${side?`the ${side} eye`:'the eyes'} to ${color}.`;}
+      if(targets.length&&setColorOnTargets(lower,targets))return `changed ${targetLabel(targets)} to ${color}.`;
+      return 'select a model with eyes first, then tell me which eye color to use.';
+    }
+    if(/\b(power|energy|brightness|watts?)\b/.test(lower)&&targets.some(o=>o.entityType==='LIGHT')){
+      const power=parseNumber(lower,/\b(?:power|energy|brightness)\s*(?:to|=)?\s*(\d+(?:\.\d+)?)/,null);
+      if(power!==null){pushUndoSnapshot({shareGeometry:true});targets.filter(o=>o.entityType==='LIGHT').forEach(o=>o.lightEnergy=clamp(power,0,10000000));updateUI();state.needsRender=true;return `set light power to ${power}.`;}
+    }
+    if(/\b(color|colour|paint|red|blue|green|yellow|orange|purple|pink|black|white|brown|gold|silver|gray|grey|crimson|teal|cyan|magenta|beige|tan)\b/.test(lower)&&targets.length){
+      const c=colorFromText(lower);if(c&&setColorOnTargets(lower,targets))return `changed ${targetLabel(targets)} to ${colorNameFromText(lower)||c}.`;
+    }
+    if(/\b(metallic|metal|shiny|glossy|matte|roughness)\b/.test(lower)&&targets.length){
+      pushUndoSnapshot({shareGeometry:true});const metal=parseNumber(lower,/\bmetallic\s*(?:to|=)?\s*(0?\.\d+|0|1(?:\.0+)?)\b/,null),rough=parseNumber(lower,/\broughness\s*(?:to|=)?\s*(0?\.\d+|0|1(?:\.0+)?)\b/,null);
+      targets.forEach(o=>{if(metal!==null)o.metallic=metal;else if(/\b(metal|metallic|shiny)\b/.test(lower))o.metallic=.75;if(rough!==null)o.roughness=rough;else if(/\b(glossy|shiny)\b/.test(lower))o.roughness=.18;else if(/\b(matte|rough)\b/.test(lower))o.roughness=.85;});updateUI();state.needsRender=true;return `updated the material on ${targetLabel(targets)}.`;
+    }
+    if(/\b(rename|name)\b/.test(lower)){
+      const m=String(raw).match(/\b(?:rename|name)\s+(?:it|this|the selected object|selected object|the [a-z0-9_. -]+)?\s*(?:to|as)\s+(.+)$/i);if(m&&targets.length){selectObject(targets[0].id);renameSelectedObject(m[1].trim());return `renamed the object to ${m[1].trim()}.`;}
+    }
+    if(/\b(duplicate|copy)\b/.test(lower)&&targets.length){return `duplicated ${copyTargets(targets)} object(s).`;}
+    if(/\b(delete|remove)\b/.test(lower)&&targets.length){const n=targets.length;removeTargets(targets);return `deleted ${n} object(s).`;}
+    if(/\b(hide)\b/.test(lower)&&targets.length){pushUndoSnapshot({shareGeometry:true});targets.forEach(o=>o.visible=false);updateUI();state.needsRender=true;return `hid ${targetLabel(targets)}.`;}
+    if(/\b(show|unhide|reveal)\b/.test(lower)&&targets.length){pushUndoSnapshot({shareGeometry:true});targets.forEach(o=>o.visible=true);updateUI();state.needsRender=true;return `showing ${targetLabel(targets)}.`;}
+    const transform=applyTransform(lower);if(transform)return transform;
+    if(/\b(select|activate)\b/.test(lower)&&targets.length){selectObject(targets[0].id);return `selected ${targets[0].name}.`;}
+    if(/\b(frame|focus)\b/.test(lower)&&targets.length){selectObject(targets[0].id);focusSelected();return `focused on ${targets[0].name}.`;}
+    return null;
+  }
+  // NovaAI's language brain runs in a dedicated Web Worker. Model weights are
+  // downloaded from the public model repository and inference stays on-device.
+  // No API key, bearer token, or remote inference endpoint is used.
+  const NOVA_MEMORY_KEY='novaai.local.memory.v2';
+  let novaMemory={messages:[],facts:[]};
+  try{const saved=JSON.parse(localStorage.getItem(NOVA_MEMORY_KEY)||'null');if(saved&&typeof saved==='object'){novaMemory.messages=Array.isArray(saved.messages)?saved.messages.slice(-24):[];novaMemory.facts=Array.isArray(saved.facts)?saved.facts.slice(-20):[];}}catch{}
+  let novaWorker=null,novaWorkerUrl=null,novaInitPromise=null,novaWorkerReady=false,novaReq=0;
+  const novaPending=new Map();
+  let novaStatusHandler=null;
+  function persistNovaMemory(){try{localStorage.setItem(NOVA_MEMORY_KEY,JSON.stringify({messages:novaMemory.messages.slice(-24),facts:novaMemory.facts.slice(-20)}));}catch(e){console.warn('NovaAI memory could not be saved',e);}}
+  function saveNovaTurn(user,assistant){novaMemory.messages.push({role:'user',content:String(user).slice(0,500)},{role:'assistant',content:String(assistant).slice(0,900)});novaMemory.messages=novaMemory.messages.slice(-24);persistNovaMemory();}
+  function sceneMemory(){
+    const active=state.objects.find(o=>o.id===state.selectedId);
+    const groups=[...new Set(state.objects.map(o=>o.novaAIGroupName).filter(Boolean))].slice(-12);
+    return `Scene has ${state.objects.length} objects. Active object: ${active?.name||'none'}. Active group: ${active?.novaAIGroupName||lastCreatedGroupName||'none'}. Recent generated groups: ${groups.join(', ')||'none'}. Object names: ${state.objects.slice(-36).map(o=>o.name).join(', ')||'empty'}.`;
+  }
+  function novaSystemPrompt(){
+    return `You are NovaAI, the natural-language planning brain for a Blender-like 3D editor. Understand ordinary descriptions and turn them into safe, concrete scene commands. The user should NEVER need to choose a preset or model category. They can say things casually, describe appearance, proportions, materials, parts, style, and follow-up edits.\n\nReturn ONLY valid JSON with this shape: {"commands":["command 1","command 2"],"reply":"brief natural response"}. commands must be an array of strings. No markdown and no extra keys.\n\nThe scene executor understands: create/build/make a named object or custom blockout with described parts; add/attach parts to an existing named group; add primitives; create cameras and lights; move/rotate/scale objects or whole named groups; recolor objects or named parts; rename, duplicate, delete, hide, show, select, focus; add/remove mirror, array, displace, twist and inflate modifiers; change material roughness/metallic; set timeline frame; change viewport view/shading/grid/background; undo and redo; inspect/list objects.\n\nPlanning rules: (1) Interpret the whole user request, not just the noun. (2) For “build me a human/person/character”, create a complete standing human with head, neck, torso, pelvis, two arms, forearms, hands, two legs, feet, eyes, nose, ears and mouth. Add requested hair, clothes, accessories, style and colors. (3) For an unfamiliar object, create a custom blockout using a main body plus the specific parts the user described; do not say they must choose a preset. (4) Use scene context and recent conversation to resolve “it”, “him”, “that”, “the left one”, “make it taller”, etc. (5) Translate user language to short imperative commands understood by the executor. (6) If one command is a follow-up edit, target the named or most recently created group. (7) Never claim work has happened; commands are executed after your plan is returned. (8) If the user is only chatting or asking a question, return commands:[] and answer in reply. (9) Never output JavaScript, HTML, SQL, URLs, or arbitrary code. (10) Do not invent object names that conflict with scene context.\n\nExamples:\nUser: “build me a human” -> {"commands":["build a detailed human with head, neck, torso, arms, forearms, hands, legs, feet, eyes, nose, ears and mouth"],"reply":"I’ll build a complete standing human with separate editable parts."}\nUser: “make him taller” with a human group in scene -> {"commands":["scale the whole person taller"],"reply":"I’ll make the person taller."}\nUser: “make a tiny red robot with four arms and a glass dome” -> {"commands":["build a small red robot with four arms and a glass dome"],"reply":"I’ll build that robot."}\nUser: “make the left eye blue” -> {"commands":["make the left eye blue"],"reply":"I’ll recolor the left eye."}\nUser: “what did I ask you to build?” -> {"commands":[],"reply":"Use the recent conversation and scene context to answer honestly."}`;
+  }
+  const NOVA_WORKER_SOURCE=`
+    import { CreateMLCEngine } from "https://esm.run/@mlc-ai/web-llm@0.2.89";
+    let engine=null;
+    const desktopModels=["Qwen2.5-1.5B-Instruct-q4f16_1-MLC","Qwen2.5-0.5B-Instruct-q4f16_1-MLC"];
+    // Phones automatically use a smaller first model to reduce browser-tab memory pressure.
+    const mobileModels=["Llama-3.2-1B-Instruct-q4f16_1-MLC","SmolLM2-360M-Instruct-q4f16_1-MLC"];
+    self.onmessage=async(event)=>{
+      const data=event.data||{};
+      if(data.type==='init'){
+        if(engine){self.postMessage({type:'ready'});return;}
+        if(!self.navigator||!self.navigator.gpu){self.postMessage({type:'fatal',error:'This browser does not expose WebGPU to workers.'});return;}
+        let lastError=null;const models=data.mobile?mobileModels:desktopModels;
+        for(let i=0;i<models.length;i++){
+          try{
+            self.postMessage({type:'progress',text:i===0?'Loading NovaAI language model…':'Trying the smaller automatic fallback model…',progress:0});
+            engine=await CreateMLCEngine(models[i],{initProgressCallback:(p)=>self.postMessage({type:'progress',text:p.text||'Downloading model…',progress:typeof p.progress==='number'?p.progress:null})});
+            self.postMessage({type:'ready',model:models[i]});return;
+          }catch(err){lastError=err;engine=null;}
+        }
+        self.postMessage({type:'fatal',error:String(lastError&&lastError.message||lastError||'Model initialization failed')});return;
+      }
+      if(data.type==='plan'){
+        if(!engine){self.postMessage({type:'result',id:data.id,error:'NovaAI language model is not ready.'});return;}
+        try{
+          const result=await engine.chat.completions.create({
+            messages:data.messages,
+            temperature:0.15,
+            top_p:0.85,
+            max_tokens:460,
+            response_format:{type:'json_object'}
+          });
+          self.postMessage({type:'result',id:data.id,content:result.choices?.[0]?.message?.content||''});
+        }catch(err){self.postMessage({type:'result',id:data.id,error:String(err&&err.message||err)});}
+      }
+    };
+  `;
+  function ensureNovaWorker(onStatus){
+    if(novaStatusHandler===null&&onStatus)novaStatusHandler=onStatus;
+    else if(onStatus)novaStatusHandler=onStatus;
+    if(novaWorkerReady)return Promise.resolve(true);
+    if(novaInitPromise)return novaInitPromise;
+    if(!('Worker' in window)||!('gpu' in navigator))return Promise.reject(new Error('This browser does not support WebGPU language-model inference.'));
+    novaInitPromise=new Promise((resolve,reject)=>{
+      try{
+        novaWorkerUrl=URL.createObjectURL(new Blob([NOVA_WORKER_SOURCE],{type:'text/javascript'}));
+        novaWorker=new Worker(novaWorkerUrl,{type:'module',name:'NovaAI-Language-Brain'});
+        novaWorker.onmessage=(event)=>{
+          const d=event.data||{};
+          if(d.type==='progress'){if(novaStatusHandler)novaStatusHandler(d.text||'Loading NovaAI…',d.progress);return;}
+          if(d.type==='ready'){novaWorkerReady=true;if(novaStatusHandler)novaStatusHandler('NOVA AI READY',1);resolve(true);return;}
+          if(d.type==='fatal'){const error=new Error(d.error||'NovaAI could not load its language model.');novaInitPromise=null;try{novaWorker.terminate();}catch{}novaWorker=null;if(novaStatusHandler)novaStatusHandler('BASIC MODE');reject(error);return;}
+          if(d.type==='result'){
+            const pending=novaPending.get(d.id);if(!pending)return;novaPending.delete(d.id);if(d.error)pending.reject(new Error(d.error));else pending.resolve(d.content);
+          }
+        };
+        novaWorker.onerror=(event)=>{const error=new Error(event.message||'NovaAI worker failed to load.');if(!novaWorkerReady){novaInitPromise=null;reject(error);}else{for(const [id,p] of novaPending){p.reject(error);novaPending.delete(id);}}};
+        novaWorker.postMessage({type:'init',mobile:/iPhone|iPad|iPod|Android/i.test(navigator.userAgent||'')});
+      }catch(err){novaInitPromise=null;reject(err);}
+    });
+    return novaInitPromise;
+  }
+  async function askNovaLanguageBrain(userText,onStatus){
+    await ensureNovaWorker(onStatus);
+    const recent=novaMemory.messages.slice(-10).map(m=>({role:m.role,content:m.content}));
+    const context=`CURRENT SCENE CONTEXT: ${sceneMemory()}\nSAVED USER NOTES: ${novaMemory.facts.slice(-12).join(' | ')||'none'}\nRECENT CONVERSATION IS INCLUDED BELOW. Resolve follow-ups using it.`;
+    const messages=[{role:'system',content:novaSystemPrompt()+'\n\n'+context},...recent,{role:'user',content:userText}];
+    const id=++novaReq;
+    return new Promise((resolve,reject)=>{novaPending.set(id,{resolve,reject});novaWorker.postMessage({type:'plan',id,messages});});
+  }
+  function parseNovaPlan(raw){
+    let text=String(raw||'').trim().replace(/^```(?:json)?\s*/i,'').replace(/\s*```$/,'');
+    const start=text.indexOf('{'),end=text.lastIndexOf('}');if(start>=0&&end>start)text=text.slice(start,end+1);
+    const plan=JSON.parse(text);
+    if(!plan||!Array.isArray(plan.commands)||!plan.commands.every(c=>typeof c==='string'))throw new Error('NovaAI returned an invalid scene plan.');
+    return {commands:plan.commands.map(c=>c.trim()).filter(Boolean),reply:typeof plan.reply==='string'?plan.reply.slice(0,700):''};
+  }
+  function rememberInstruction(raw){
+    const m=String(raw||'').match(/^\s*(?:please\s+)?remember\s+(?:that\s+)?(.{3,300})$/i);
+    if(m){const fact=m[1].trim();novaMemory.facts=novaMemory.facts.filter(x=>x.toLowerCase()!==fact.toLowerCase());novaMemory.facts.push(fact);persistNovaMemory();return `i'll remember: ${fact}. this note stays in this browser on this device.`;}
+    if(/^\s*(?:forget everything|clear nova memory|forget all my notes)\s*$/i.test(raw)){novaMemory.facts=[];novaMemory.messages=[];persistNovaMemory();return 'cleared NovaAI chat memory and saved notes on this device.';}
+    return null;
+  }
+  async function runNovaCommands(commands){
+    const results=[];
+    for(let index=0;index<commands.length;index++){
+      const step=commands[index];
+      reportNovaActivity(`Step ${index+1}/${commands.length} · ${step}`,index/Math.max(1,commands.length));
+      let result=await addPartToExisting(step);
+      if(result===null)result=executeOne(step);
+      if(result&&result.create)result=await createFromPrompt(step)||'i could not build that request with the current geometry tools yet.';
+      if(result===null)result='i could not safely map that scene action yet. try describing the object and its parts in plain language.';
+      results.push(result);reportNovaActivity(result,Math.min(1,(index+1)/Math.max(1,commands.length)));if(commands.length>1)await yieldToBrowser();
+    }
+    return results.join('\n');
+  }
+  async function reply(raw,onStatus,onActivity){
+    const text=String(raw||'').trim();if(!text)return 'tell me what you want to build or change.';
+    const previousCallback=activeActivityCallback;activeActivityCallback=onActivity||previousCallback;
+    try {
+      const memoryAction=rememberInstruction(text);if(memoryAction)return memoryAction;
+      let plan=null,brainError=null;
+      reportNovaActivity('Understanding your request…',0);
+      try{
+        if(onStatus)onStatus('PLANNING SCENE');
+        reportNovaActivity('Planning the 3D scene…',0.08);
+        const rawPlan=await askNovaLanguageBrain(text,onStatus);
+        plan=parseNovaPlan(rawPlan);
+      }catch(err){brainError=err;console.warn('NovaAI language model unavailable; using deterministic fallback:',err);}
+      if(plan){
+        if(!plan.commands.length){reportNovaActivity('Ready · no scene changes needed',1,true);return plan.reply||'i understood that as a chat question, not a scene edit.';}
+        reportNovaActivity(`Plan ready · ${plan.commands.length} scene action${plan.commands.length===1?'':'s'}`,0.14);
+        const result=await runNovaCommands(plan.commands);
+        reportNovaActivity('Done · scene updated',1,true);
+        return (plan.reply?plan.reply+'\n':'')+result;
+      }
+      if(onStatus)onStatus('BASIC MODE · WEBGPU UNAVAILABLE');
+      reportNovaActivity('Using the available local scene commands…',0.12);
+      const steps=text.split(/\s+(?:then|and then)\s+|\s+and\s+(?=(?:create|make|build|add|move|translate|rotate|turn|scale|resize|delete|remove|duplicate|copy|rename|select|hide|show|change|set)\b)|;\s*/i).map(x=>x.trim()).filter(Boolean);
+      const result=await runNovaCommands(steps);
+      reportNovaActivity('Done · scene updated',1,true);
+      return result+'\n\n(full natural-language brain could not start in this browser: '+String(brainError?.message||brainError||'unknown error').slice(0,180)+'. basic scene commands are still available.)';
+    } finally {activeActivityCallback=previousCallback;}
+  }
+  function classify(text){
+    const lower=clean(text);let intent='unknown';
+    if(/\b(create|make|build|add|generate|spawn)\b/.test(lower))intent='create';
+    else if(/\b(move|translate|rotate|turn|scale|resize)\b/.test(lower))intent='transform';
+    else if(/\b(color|colour|paint|material|metallic|roughness)\b/.test(lower))intent='material';
+    else if(/\b(delete|remove|duplicate|copy|rename|select|hide|show)\b/.test(lower))intent='object';
+    else if(/\b(help|commands|what can you do)\b/.test(lower))intent='help';
+    return {intent,local:true};
+  }
+
+  function createUI(){
+    const fab=document.createElement('button');fab.id='novaai-fab';fab.type='button';fab.innerHTML='<span class="novaai-mark">✦</span><span>NovaAI</span>';fab.setAttribute('aria-label','Open NovaAI 3D assistant');
+    const panel=document.createElement('section');panel.id='novaai-panel';panel.setAttribute('aria-label','NovaAI chat');panel.innerHTML=`
+      <div class="novaai-head"><div class="novaai-logo">✦</div><div><div class="novaai-title">NovaAI</div><div class="novaai-sub">3D CREATION ASSISTANT</div></div><div class="novaai-ready"><i class="novaai-dot"></i><span id="novaai-status">AI BRAIN NOT LOADED</span></div><button id="novaai-close" type="button" aria-label="Close NovaAI">×</button></div>
+      <div id="novaai-log" aria-live="polite"><div class="novaai-msg ai">hey, i'm NovaAI. describe what you want in normal language. i'll show what i'm working on and update the 3D viewport while i build.</div><div class="novaai-suggestions"><button type="button" data-prompt="build me a detailed human wearing a hoodie and sneakers">Build a human</button><button type="button" data-prompt="make a castle with a drawbridge and towers">Make a castle</button><button type="button" data-prompt="build a futuristic sports car">Build a car</button></div></div>
+      <form class="novaai-compose" id="novaai-form"><textarea id="novaai-input" rows="1" autocomplete="off" placeholder="Message NovaAI…" aria-label="Message NovaAI"></textarea><button id="novaai-send" type="submit" aria-label="Send message">↑</button></form>
+      <div class="novaai-foot">ON-DEVICE AI · LIVE BUILD STATUS · CHAT MEMORY SAVED IN THIS BROWSER</div>`;
     document.body.append(fab,panel);
-    const log=panel.querySelector('#novaai-log'), input=panel.querySelector('#novaai-input');
-    const addMessage=(value,role)=>{const el=document.createElement('div');el.className='novaai-msg '+(role==='user'?'user':'ai');el.textContent=value;log.append(el);log.scrollTop=log.scrollHeight;};
-    const send=()=>{const value=input.value.trim();if(!value)return;input.value='';addMessage(value,'user');setTimeout(()=>{try{addMessage(reply(value),'ai');}catch(err){console.error('NovaAI command failed',err);addMessage('i hit a problem while building that. try asking me to create a simple head again.','ai');}},40);};
+    const log=panel.querySelector('#novaai-log'),input=panel.querySelector('#novaai-input'),sendBtn=panel.querySelector('#novaai-send'),status=panel.querySelector('#novaai-status');
+    const addMessage=(value,role)=>{const el=document.createElement('div');el.className='novaai-msg '+(role==='user'?'user':'ai');el.textContent=value;log.append(el);log.scrollTop=log.scrollHeight;return el;};
+    const activityMessage=()=>{
+      const wrap=document.createElement('div');wrap.className='novaai-msg ai novaai-working';
+      const head=document.createElement('div');head.className='novaai-activity-head';
+      const spinner=document.createElement('span');spinner.className='novaai-activity-spinner';
+      const title=document.createElement('span');title.textContent='Working on your request';head.append(spinner,title);
+      const list=document.createElement('div');list.className='novaai-activity-list';
+      const track=document.createElement('div');track.className='novaai-progress-track';const fill=document.createElement('div');fill.className='novaai-progress-fill';track.append(fill);
+      wrap.append(head,list,track);log.append(wrap);log.scrollTop=log.scrollHeight;
+      let last='',rows=[];
+      const update=(message,progress,done=false)=>{
+        const text=String(message||'Working…');
+        if(text!==last){const row=document.createElement('div');row.className='novaai-activity-row';row.textContent=text;list.append(row);rows.push(row);last=text;if(rows.length>10){rows[0].remove();rows.shift();}}
+        if(Number.isFinite(progress))fill.style.width=Math.max(0,Math.min(100,progress*100))+'%';
+        if(done){spinner.style.display='none';title.textContent='Finished';fill.style.width='100%';rows.forEach(r=>r.classList.add('done'));}
+        log.scrollTop=log.scrollHeight;
+      };
+      return {element:wrap,update,finish:()=>{spinner.style.display='none';title.textContent='Finished';fill.style.width='100%';rows.forEach(r=>r.classList.add('done'));}};
+    };
+    const viewport=document.getElementById('canvas-container');
+    if(viewport&&!document.getElementById('novaai-viewport-progress')){
+      viewportProgressEl=document.createElement('div');viewportProgressEl.id='novaai-viewport-progress';
+      viewportProgressEl.innerHTML='<div class="nvp-title"><span>NovaAI · LIVE BUILD</span><span class="nvp-pct"></span></div><div class="nvp-stage">Preparing…</div><div class="nvp-track"><div class="nvp-fill"></div></div>';
+      viewport.append(viewportProgressEl);
+    } else viewportProgressEl=document.getElementById('novaai-viewport-progress');
+    // Restore a compact local conversation so NovaAI can remember follow-up context.
+    if(novaMemory.messages.length){log.querySelector('.novaai-msg.ai')?.remove();log.querySelector('.novaai-suggestions')?.remove();}
+    for(const item of novaMemory.messages.slice(-12)){if(item&&typeof item.content==='string')addMessage(item.content,item.role==='user'?'user':'ai');}
+    const send=async()=>{
+      const value=input.value.trim();if(!value||busy)return;input.value='';input.style.height='42px';addMessage(value,'user');busy=true;input.disabled=true;sendBtn.disabled=true;status.textContent='STARTING AI';
+      const activity=activityMessage();
+      const updateActivity=(label,progress,done=false)=>activity.update(label,progress,done);
+      // Let the browser paint the chat and viewport HUD before model inference begins.
+      await yieldToBrowser();
+      try{
+        const answer=await reply(value,(label,progress)=>{status.textContent=label;if(progress!==null&&progress!==undefined&&Number.isFinite(progress))updateActivity(label+' · '+Math.round(progress*100)+'%',progress);else if(label)updateActivity(label);},updateActivity);
+        activity.finish();
+        addMessage(answer,'ai');activity.element.remove();saveNovaTurn(value,answer);
+      }
+      catch(err){console.error('NovaAI command failed',err);activity.finish();const answer='NovaAI could not complete that instruction. The existing scene was left in place. '+String(err.message||err).slice(0,200);addMessage(answer,'ai');activity.element.remove();saveNovaTurn(value,answer);}
+      finally{busy=false;input.disabled=false;sendBtn.disabled=false;status.textContent=novaWorkerReady?'NOVA AI READY':'BASIC MODE';input.focus();log.scrollTop=log.scrollHeight;}
+    };
     fab.addEventListener('click',()=>{panel.classList.toggle('open');if(panel.classList.contains('open'))input.focus();});
     panel.querySelector('#novaai-close').addEventListener('click',()=>panel.classList.remove('open'));
     panel.querySelector('#novaai-form').addEventListener('submit',e=>{e.preventDefault();send();});
+    input.addEventListener('input',()=>{input.style.height='42px';input.style.height=Math.min(input.scrollHeight,130)+'px';});
+    input.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();send();}});
     panel.querySelectorAll('[data-prompt]').forEach(btn=>btn.addEventListener('click',()=>{input.value=btn.dataset.prompt;send();}));
     ui={fab,panel,log,input,addMessage};
   }
-
-  function reply(raw) {
-    const text=String(raw||'').trim(), lower=text.toLowerCase();
-    if(!text) return 'type a 3d request and i will try to build it.';
-    if(/\b(blue|green|brown|hazel|gray|grey)\b/.test(lower) && /eye|iris/.test(lower)) {
-      const color=(lower.match(/\b(blue|green|brown|hazel|gray|grey)\b/)||[])[1];
-      return applyEyeColor(color) ? `done. i changed the latest head's eyes to ${color}.` : 'create a head first, then ask me to change its eye color.';
-    }
-    if(/\b(bigger|larger|enlarge)\b/.test(lower) && /eye/.test(lower)) return scaleFeature('Eye|Iris|Pupil',1.18)?'done. i made the eyes a little bigger.':'create a head first so i have eyes to edit.';
-    if(/\b(smaller|shrink)\b/.test(lower) && /eye/.test(lower)) return scaleFeature('Eye|Iris|Pupil',.84)?'done. i made the eyes a little smaller.':'create a head first so i have eyes to edit.';
-    if(/\b(bigger|larger|enlarge)\b/.test(lower) && /nose/.test(lower)) return scaleFeature('Nose',1.18)?'done. i made the nose a little bigger.':'create a head first so i have a nose to edit.';
-    const prediction=classify(text);
-    if(prediction.intent==='create_head' || /\b(create|make|build|generate|add)\b.*\b(head|face)\b/.test(lower) || /\b(head|face)\b.*\b(create|make|build|generate)\b/.test(lower)) {
-      const made=buildHead();
-      return `done. i built a basic 3d head with ${made.count} separate mesh parts: skull, ears, eyes, nose, brows and mouth. the head is selected in your scene. you can edit each part like a normal object.`;
-    }
-    if(prediction.intent==='help' || /\b(commands|what can you do|help)\b/.test(lower)) {
-      return 'right now i can create a basic human head, change its eye color (blue, green, brown, hazel or gray), and resize its eyes or nose. try: “create a simple human head” or “make the eyes blue”.';
-    }
-    if(prediction.intent==='greeting') return 'hey. tell me what you want to build in the 3d scene.';
-    if(prediction.intent==='other') return 'i’m still learning 3d-specific requests. i can create a head, explain the starter tools, change eye color, and resize facial features. ask me to create a head to start.';
-    return 'i don’t know that command yet. try “create a simple human head” or type “help”. this first version focuses on building and editing basic 3d forms.';
+  function start(){
+    if(document.getElementById('novaai-fab'))return;createUI();
+    window.NovaAI={name:'NovaAI',version:'2.2.0',brain:'on-device WebLLM natural-language planner with local 3D scene executor and browser memory',noApi:true,buildHead,reply,classify,capabilities:['primitive creation','procedural blockouts from described parts','head/person/animal/robot/house/tree/car/airplane/spaceship/dragon/dinosaur/castle/rocket/boat/bicycle/laptop/sofa/bed/clock/train/tower, octopus, shark, whale, owl, rabbit, fish and horse presets','group and component editing','object transforms','materials and colors','supported mesh modifiers','select/rename/duplicate/delete/hide/show','lights and cameras','timeline and viewport controls']};
   }
-
-  function start() {
-    if(document.getElementById('novaai-fab')) return;
-    createUI();
-    window.NovaAI={name:'NovaAI',version:'0.1.0',brain:'custom in-browser neural intent model',noApi:true,buildHead,reply,classify,trainingExamples:trainingExamples.length};
-  }
-  if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',start,{once:true}); else start();
+  if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',start,{once:true});else start();
 })();
 </script>
 
