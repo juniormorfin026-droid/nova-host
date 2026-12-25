@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <meta name="theme-color" content="#101820">
-<title>Yakima Afterglow | Build 024 Cinematic Loading Fix</title>
+<title>Yakima Afterglow | Build 025 Cinematic + GIS Pagination Fix</title>
 <style>
 :root{color-scheme:dark;--panel:rgba(13,20,25,.88);--line:rgba(255,255,255,.14);--muted:#aeb9bd;--text:#f3f4ef;--gold:#d4ae78;--green:#a8c58d}
 *{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#9aa9b0;font-family:Inter,ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:var(--text)}button{font:inherit}#game{position:fixed;inset:0;width:100%;height:100%;display:block;outline:0}
@@ -80,7 +80,7 @@ body{background:#171615;color:#f3eee7}
 
 #wantedReadout{display:none}
 
-/* BUILD 024: full-screen Yakima photo loading sequence */
+/* BUILD 025: full-screen Yakima photo loading sequence */
 #loadingScreen{display:none;position:fixed;inset:0;z-index:20;align-items:stretch;justify-content:stretch;padding:0;overflow:hidden;background:#080b0e;color:#fff}
 .loading-cinema{position:absolute;inset:0;overflow:hidden;isolation:isolate;background:#080b0e}
 .loading-photo{position:absolute;inset:-2%;z-index:0;opacity:0;background-size:cover;background-position:center center;background-repeat:no-repeat;transform:scale(1.08);filter:saturate(.82) contrast(1.05) brightness(.85);transition:opacity .95s ease;will-change:opacity,transform,clip-path,filter}
@@ -127,7 +127,7 @@ body{background:#171615;color:#f3eee7}
 <body>
 <canvas id="game" aria-label="Yakima 3D game"></canvas>
 <div id="hud">
-  <div class="brand glass"><b>YAKIMA PROJECT</b><span>YAKIMA VALLEY · AFTERGLOW BUILD 024</span></div>
+  <div class="brand glass"><b>YAKIMA PROJECT</b><span>YAKIMA VALLEY · AFTERGLOW BUILD 025</span></div>
   <div class="stats glass"><div class="statlabel">CASH</div><div class="statvalue" id="cashReadout">$100.00</div><div class="statlabel">TIME / SKY</div><div class="statvalue" id="timeReadout">DAY · 12:00</div><div class="statlabel">MOVEMENT</div><div class="statvalue" id="movementReadout">IDLE</div><div class="statlabel">POLICE ATTENTION</div><div class="statvalue wanted-stars" id="wantedReadout">☆☆☆☆☆</div><div class="statlabel">SYSTEM / FPS · DRAW CALLS</div><div class="statvalue" id="perfReadout">WARMING UP</div></div>
   <div class="actions"><button class="btn primary" id="mapButton">MAP [M]</button><button class="btn" id="settingsButton">SETTINGS [O]</button></div>
   <div class="help glass"><b>W / A / S / D</b> move · <b>SHIFT</b> jog · <b>SPACE</b> jump<br><b>Q</b> scanner focus · <b>LEFT CLICK</b> scan pulse<br><b>RIGHT MOUSE</b> hold to look around<br><b>E</b> interact · hold <b>E</b> inventory<br><b>R</b> handbrake while driving · <b>M</b> map · <b>O</b> settings</div>
@@ -142,7 +142,7 @@ body{background:#171615;color:#f3eee7}
   <div class="product"><div class="emoji">🍎</div><b>Apple</b><div class="price">$1.00</div><button data-item="apple">BUY</button></div>
   <div class="product"><div class="emoji">🍊</div><b>Orange</b><div class="price">$1.00</div><button data-item="orange">BUY</button></div>
 </div><div class="shopstatus" id="shopStatus">Choose a drink or fruit.</div></div></div>
-<div id="startScreen" style="display:flex"><div class="startcard menu-card"><div class="eyebrow">AN ORIGINAL OPEN-WORLD STORY · WASHINGTON</div><div class="menu-kicker">YAKIMA VALLEY / 1980s-INSPIRED NIGHTLIFE</div><h1 class="menu-title">AFTERGLOW <span>YAKIMA</span></h1><p>Warm asphalt. Long valley sunsets. Neon storefronts. A changing city that feels lived in. Explore a fictionalized Yakima district built for this original open-world project.</p><div class="menu-divider"></div><div class="controls"><div class="control"><b>W / A / S / D</b><span>Move around</span></div><div class="control"><b>SHIFT</b><span>Jog</span></div><div class="control"><b>RIGHT MOUSE</b><span>Hold to look</span></div><div class="control"><b>Q</b><span>Toggle scanner focus</span></div><div class="control"><b>SPACE</b><span>Jump</span></div><div class="control"><b>E</b><span>Tap to interact · hold for inventory</span></div><div class="control"><b>R</b><span>Handbrake / drift</span></div><div class="control"><b>W A S D</b><span>Drive when in the car</span></div><div class="control"><b>M</b><span>Open custom map</span></div><div class="control"><b>O</b><span>Settings</span></div></div><button id="startButton">ENTER THE VALLEY</button><div class="menu-foot">SINGLE PLAYER · LOCAL SAVE · BUILD 024</div></div></div>
+<div id="startScreen" style="display:flex"><div class="startcard menu-card"><div class="eyebrow">AN ORIGINAL OPEN-WORLD STORY · WASHINGTON</div><div class="menu-kicker">YAKIMA VALLEY / 1980s-INSPIRED NIGHTLIFE</div><h1 class="menu-title">AFTERGLOW <span>YAKIMA</span></h1><p>Warm asphalt. Long valley sunsets. Neon storefronts. A changing city that feels lived in. Explore a fictionalized Yakima district built for this original open-world project.</p><div class="menu-divider"></div><div class="controls"><div class="control"><b>W / A / S / D</b><span>Move around</span></div><div class="control"><b>SHIFT</b><span>Jog</span></div><div class="control"><b>RIGHT MOUSE</b><span>Hold to look</span></div><div class="control"><b>Q</b><span>Toggle scanner focus</span></div><div class="control"><b>SPACE</b><span>Jump</span></div><div class="control"><b>E</b><span>Tap to interact · hold for inventory</span></div><div class="control"><b>R</b><span>Handbrake / drift</span></div><div class="control"><b>W A S D</b><span>Drive when in the car</span></div><div class="control"><b>M</b><span>Open custom map</span></div><div class="control"><b>O</b><span>Settings</span></div></div><button id="startButton">ENTER THE VALLEY</button><div class="menu-foot">SINGLE PLAYER · LOCAL SAVE · BUILD 025</div></div></div>
 <div id="loadingScreen" aria-live="polite">
  <div class="loading-cinema" id="loadingCinema">
   <div class="loading-photo active" id="loadingPhotoA" aria-hidden="true"></div>
@@ -164,7 +164,7 @@ body{background:#171615;color:#f3eee7}
   </div>
  </div>
 </div>
-<div id="errorScreen"><div class="startcard"><div class="eyebrow">STARTUP ERROR · BUILD 024</div><h1>3D ENGINE DID NOT LOAD</h1><p>The game could not finish starting. Check the message below, then reload the page.</p><div id="errorText"></div><button class="btn primary" style="margin-top:16px;width:100%" onclick="location.reload()">RELOAD GAME</button></div></div>
+<div id="errorScreen"><div class="startcard"><div class="eyebrow">STARTUP ERROR · BUILD 025</div><h1>3D ENGINE DID NOT LOAD</h1><p>The game could not finish starting. Check the message below, then reload the page.</p><div id="errorText"></div><button class="btn primary" style="margin-top:16px;width:100%" onclick="location.reload()">RELOAD GAME</button></div></div>
 <script>
 // Install a tiny boot listener before the large 3D module initializes. This captures
 // an early click and reports module/import errors instead of leaving a dead start button.
@@ -971,9 +971,31 @@ function packWorldBuildings(features){
 }
 async function loadBuildingFeatures(geom){
  const base={where:'1=1',geometry:geom,geometryType:'esriGeometryEnvelope',inSR:'4326',spatialRel:'esriSpatialRelIntersects',outFields:'OBJECTID,status,redrawn,outline_id',returnGeometry:'true',outSR:'4326',f:'geojson',resultRecordCount:'2000',maxAllowableOffset:'0.000006',geometryPrecision:'7',returnZ:'false',returnM:'false',orderByFields:'OBJECTID ASC'};
- const all=[],pageSize=2000,maxGroups=60;
- for(let group=0;group<maxGroups;group+=3){const offsets=[group,group+1,group+2].map(i=>i*pageSize);const pages=await Promise.all(offsets.map(async offset=>{try{const q=new URLSearchParams({...base,resultOffset:String(offset)});return(await fetchJSON(footprintURL+q)).features||[];}catch(err){if(offset===0)throw err;console.warn('Footprint page failed at '+offset,err);return[];}}));let last=false;for(const page of pages){all.push(...page);if(page.length<pageSize)last=true;}postMessage({type:'building-progress',count:all.length});if(last)break;}
- return all;
+ const all=[],pageSize=2000,maxGroups=100;
+ async function getPage(offset){
+  let lastError;
+  for(let attempt=1;attempt<=4;attempt++){
+   try{
+    const q=new URLSearchParams({...base,resultOffset:String(offset)});
+    const result=await fetchJSON(footprintURL+q);
+    if(!Array.isArray(result.features))throw new Error('GIS building page returned no feature array at offset '+offset);
+    return result.features;
+   }catch(err){lastError=err;console.warn('Building page '+offset+' attempt '+attempt+' failed',err);if(attempt<4)await new Promise(resolve=>setTimeout(resolve,350*attempt));}
+  }
+  throw new Error('Could not retrieve building page at offset '+offset+' after 4 attempts: '+(lastError?.message||lastError));
+ }
+ for(let group=0;group<maxGroups;group+=3){
+  const offsets=[group,group+1,group+2].map(i=>i*pageSize);
+  const pages=await Promise.all(offsets.map(getPage));
+  let reachedEnd=false;
+  for(let i=0;i<pages.length;i++){
+   const page=pages[i];all.push(...page);
+   if(page.length<pageSize){reachedEnd=true;break;}
+  }
+  postMessage({type:'building-progress',count:all.length});
+  if(reachedEnd)return all;
+ }
+ throw new Error('Building pagination exceeded the safety limit of '+(maxGroups*pageSize)+' records; refusing to report a partial city.');
 }
 async function loadData(){if(loading||loaded)return;loading=true;try{
  const bp=new URLSearchParams({where:"CityName IN ('Yakima','Union Gap')",outFields:'CityName',returnGeometry:'true',outSR:'4326',f:'geojson'});
@@ -985,7 +1007,7 @@ async function loadData(){if(loading||loaded)return;loading=true;try{
  roads=all.filter(f=>f.geometry?.coordinates);if(!roads.length)throw new Error('No road centerlines were returned for the selected city area.');
  // Real road centre-lines and parcel building outlines feed the 3D scene as well as the map.
  loaded=true;postMessage({type:'ready',roads:roads.length,boundaries:boundaries.length,water:0});if(lastRender)renderMap(lastRender);
- try{const buildingFeatures=await loadBuildingFeatures(geom);const worldRoads=packWorldRoads(roads),worldBuildings=packWorldBuildings(buildingFeatures);postMessage({type:'world',roads:worldRoads,buildings:worldBuildings,roadCount:roads.length,buildingCount:worldBuildings.length,center:[WORLD_CENTER_LON,WORLD_CENTER_LAT],scale:WORLD_SCALE,extent:[extent.west,extent.south,extent.east,extent.north]});}catch(worldErr){postMessage({type:'world-error',message:String(worldErr?.message||worldErr)});}
+ try{const buildingFeatures=await loadBuildingFeatures(geom);const worldRoads=packWorldRoads(roads),worldBuildings=packWorldBuildings(buildingFeatures);postMessage({type:'world',roads:worldRoads,buildings:worldBuildings,roadCount:roads.length,buildingCount:worldBuildings.length,sourceBuildingCount:buildingFeatures.length,filteredBuildingCount:Math.max(0,buildingFeatures.length-worldBuildings.length),center:[WORLD_CENTER_LON,WORLD_CENTER_LAT],scale:WORLD_SCALE,extent:[extent.west,extent.south,extent.east,extent.north]});}catch(worldErr){postMessage({type:'world-error',message:String(worldErr?.message||worldErr)});}
  const waterBase='https://maps.yakimacounty.us/server/rest/services/Planning/Primary_Critical_Areas/MapServer/';
  const waterResults=await Promise.allSettled([5,6].map(id=>{const q=new URLSearchParams({where:'1=1',geometry:geom,geometryType:'esriGeometryEnvelope',inSR:'4326',spatialRel:'esriSpatialRelIntersects',outFields:'*',returnGeometry:'true',outSR:'4326',f:'geojson',resultRecordCount:'450',maxAllowableOffset:'0.00008',geometryPrecision:'5',returnZ:'false',returnM:'false'});return fetchJSON(waterBase+id+'/query?'+q);}));
  water=waterResults.filter(x=>x.status==='fulfilled').flatMap(x=>x.value.features||[]).filter(f=>f.geometry);
