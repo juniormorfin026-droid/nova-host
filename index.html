@@ -22157,8 +22157,8 @@ const GOOD=/base.?colou?r|diffuse|albedo|colou?r|_d\b|_bc\b|_col\b/i;
 const EXC=/normal|bump|spec|emis|ambient|occl|\bao\b|rough|metal|opac|transp|displac|reflect|shin|height|gloss|mask/i;
 const INC=/diffuse|base.?colou?r|colou?r.?map|albedo|^color$|^tex_color|^diffusecolor$/i;
 const pending=[];window.__fbxPending=pending;
-async function importFBX(bytes,fname,extra){
-  const warnings=[];const rep={meshes:0,tris:0,bones:0,texOK:0,texMissing:[],texBad:[],noUV:0,skinnedMeshes:0,autoBound:0,warnings,texList:[],guessed:[],format:''};
+async function importFBX(bytes,fname,extra,sourcePath){
+  const warnings=[];const rep={meshes:0,tris:0,bones:0,texOK:0,texMissing:[],texBad:[],noUV:0,skinnedMeshes:0,autoBound:0,warnings,texList:[],guessed:[],format:'',sourcePath:sourcePath||baseName(fname)+'.fbx'};
   toast('Parsing '+fname+'.fbx ('+(bytes.length/1048576).toFixed(1)+' MB)...');await tick();
   const bin=TD.decode(bytes.subarray(0,18))==='Kaydara FBX Binary';rep.format=bin?'binary':'ASCII';
   let doc=bin?await parseBinary(bytes):parseAscii(TD.decode(bytes));
@@ -22184,8 +22184,18 @@ async function importFBX(bytes,fname,extra){
   function glob(id,d){if(gc.has(id))return gc.get(id);const p=parentOf(id);const M=(p!==null&&(d||0)<512)?mul(glob(p,(d||0)+1),local(id)):local(id);gc.set(id,M);return M;}
   const geomM=P=>{const g=(k,d)=>P[k]?P[k].slice(0,3).map(Number):d;return mul(trans(g('GeometricTranslation',[0,0,0])),mul(euler(g('GeometricRotation',[0,0,0]),'XYZ'),scal(g('GeometricScaling',[1,1,1]))));};
 
+  // FBX exporters do not all label geometry-bearing Model nodes as "Mesh".
+  // Some label them "Null" or use exporter-specific subtypes while still
+  // connecting a valid Mesh Geometry object. Keep geometry discovery separate
+  // from the Model subtype so rigs do not import without their actual surfaces.
+  const relatedIds=(id)=>[...(kids.get(id)||[]),...(pars.get(id)||[])]
+    .filter(x=>x.kind==='OO').map(x=>x.id);
+  const relatedOfType=(id,type,sub)=>[...new Set(relatedIds(id))]
+    .filter(x=>O.has(x)&&O.get(x).type===type&&(!sub||O.get(x).sub===sub)).map(x=>O.get(x));
+  const isMeshGeometry=geo=>{const v=kid(geo&&geo.node,'Vertices'),pi=kid(geo&&geo.node,'PolygonVertexIndex');
+    return !!(v&&pi&&v.props[0]&&pi.props[0]&&v.props[0].length>=9&&pi.props[0].length>=3);};
   const clusters=objs.filter(o=>o.type==='Deformer'&&o.sub==='Cluster');
-  const clusterBone=new Map();clusters.forEach(c=>{const e=(kids.get(c.id)||[]).find(x=>isModel(x.id));if(e)clusterBone.set(c.id,e.id);});
+  const clusterBone=new Map();clusters.forEach(c=>{const e=relatedOfType(c.id,'Model').find(m=>isModel(m.id));if(e)clusterBone.set(c.id,e.id);});
   // Seed the skeleton with actual FBX joint nodes. The top-level FBX
   // armature container is an Object in Blender, not a deform bone.
   const boneSet=new Set(clusterBone.values());
@@ -22201,8 +22211,6 @@ async function importFBX(bytes,fname,extra){
     if(p!==null&&actualBoneIds.has(p))between.forEach(x=>placeholderIds.add(x));
   });
   placeholderIds.forEach(id=>boneSet.add(id));
-  skippedModelKinds=[...O.values()].filter(o=>o.type==='Model'&&!['Mesh','LimbNode','Limb','Root','Camera','Light'].includes(o.sub)&&!placeholderIds.has(o.id))
-    .map(o=>({name:o.name||'',type:o.sub||'Model'}));
   const depthOf=id=>{let d=0,p=parentOf(id);while(p!==null&&d<512){d++;p=parentOf(p);}return d;};
   const boneIds=[...boneSet].sort((a,b)=>depthOf(a)-depthOf(b));const boneIdx=new Map();boneIds.forEach((id,i)=>boneIdx.set(id,i));
   const tl=new Map();clusters.forEach(c=>{const b=clusterBone.get(c.id),t=kid(c.node,'TransformLink');if(b!==undefined&&t&&t.props[0]&&t.props[0].length===16&&!tl.has(b))tl.set(b,Float64Array.from(t.props[0]));});
@@ -22210,16 +22218,37 @@ async function importFBX(bytes,fname,extra){
   function bindG(id){if(bindCache.has(id))return bindCache.get(id);let M;if(tl.has(id))M=tl.get(id);else{const p=parentOf(id);M=(p!==null&&boneSet.has(p))?mul(bindG(p),local(id)):glob(id);}bindCache.set(id,M);return M;}
 
   const meshes=[];
-  models.filter(m=>m.sub==='Mesh').forEach(m=>{
-    const ge=(kids.get(m.id)||[]).find(x=>O.has(x.id)&&O.get(x.id).type==='Geometry'&&O.get(x.id).sub==='Mesh');if(!ge)return;
-    const mats=(kids.get(m.id)||[]).filter(x=>O.has(x.id)&&O.get(x.id).type==='Material').map(x=>x.id);
-    const geo=O.get(ge.id);const skins=childrenOfType(geo.id,'Deformer','Skin');
-    // An FBX mesh may carry more than one Skin deformer / armature modifier.
-    // Collect the clusters from every Skin instead of silently keeping only the first.
-    const cl=[...new Set(skins.flatMap(sk=>childrenOfType(sk.id,'Deformer','Cluster').map(x=>x.id)))].filter(id=>clusterBone.has(id));
+  const meshGeometries=new Set();
+  models.forEach(m=>{
+    // Read Geometry links in either direction. The normal FBX convention is
+    // Geometry -> Model, but a few exporters reverse the OO link.
+    const geos=relatedOfType(m.id,'Geometry').filter(isMeshGeometry);
+    const mats=relatedOfType(m.id,'Material').map(x=>x.id);
+    geos.forEach(geo=>{
+      meshGeometries.add(geo.id);
+      const skins=relatedOfType(geo.id,'Deformer','Skin');
+      // An FBX mesh may carry more than one Skin deformer / armature modifier.
+      const cl=[...new Set(skins.flatMap(sk=>relatedOfType(sk.id,'Deformer','Cluster').map(x=>x.id)))].filter(id=>clusterBone.has(id));
+      let Mbind=null;for(const cid of cl){const t=kid(O.get(cid).node,'Transform');if(t&&t.props[0]&&t.props[0].length===16){Mbind=Float64Array.from(t.props[0]);break;}}
+      meshes.push({model:m,geo,mats,cl,Mbind});
+    });
+  });
+  // Last-resort association for exporters that omit the Geometry/Model OO link:
+  // pair a single unlinked geometry with a single geometry-capable Model. Never
+  // guess when several candidates exist, as that can attach the wrong surface.
+  const orphanGeos=objs.filter(o=>o.type==='Geometry'&&!meshGeometries.has(o.id)&&isMeshGeometry(o));
+  const orphanModels=models.filter(m=>!meshes.some(x=>x.model.id===m.id)&&!['LimbNode','Limb','Root','Camera','Light'].includes(m.sub));
+  if(orphanGeos.length===1&&orphanModels.length===1){
+    const geo=orphanGeos[0],m=orphanModels[0],skins=relatedOfType(geo.id,'Deformer','Skin');
+    const cl=[...new Set(skins.flatMap(sk=>relatedOfType(sk.id,'Deformer','Cluster').map(x=>x.id)))].filter(id=>clusterBone.has(id));
     let Mbind=null;for(const cid of cl){const t=kid(O.get(cid).node,'Transform');if(t&&t.props[0]&&t.props[0].length===16){Mbind=Float64Array.from(t.props[0]);break;}}
-    meshes.push({model:m,geo,mats,cl,Mbind});});
-  if(!meshes.length)throw new Error('No mesh geometry found in this FBX');
+    meshes.push({model:m,geo,mats:relatedOfType(m.id,'Material').map(x=>x.id),cl,Mbind});
+    warnings.push('Recovered one unlinked Geometry/Model pair by unique match.');
+  }
+  if(!meshes.length)throw new Error('No connected mesh geometry found in this FBX. The archive may contain an armature-only FBX, or the file may have missing Geometry/Model links.');
+  const meshModelIds=new Set(meshes.map(x=>x.model.id));
+  skippedModelKinds=[...O.values()].filter(o=>o.type==='Model'&&!meshModelIds.has(o.id)&&!['Mesh','LimbNode','Limb','Root','Camera','Light'].includes(o.sub)&&!placeholderIds.has(o.id))
+    .map(o=>({name:o.name||'',type:o.sub||'Model'}));
   rep.skinnedMeshes=0; // Filled after each mesh has been bound.
   let meshMode=0,boneMode=0;
   // Choose the FBX mesh/bone bind-space convention before creating bones.
@@ -22381,7 +22410,7 @@ async function importFBX(bytes,fname,extra){
   toast(bits.join(' | '));
   try{
     const texAll=objs.filter(o=>o.type==='Texture').map(x=>{const s=imageSource(x);return '  '+x.name+'  ->  '+(s.embedded?'embedded in FBX':s.file?'found: '+baseName(s.name):'NOT FOUND: '+s.missing);});
-    const L=['FBX IMPORT REPORT: '+fname,'Format: '+rep.format+' v'+(ver||'?')+'   up-axis: '+(upAx===2?'Z':'Y'),
+    const L=['FBX IMPORT REPORT: '+fname,'Source entry: '+rep.sourcePath,'Format: '+rep.format+' v'+(ver||'?')+'   up-axis: '+(upAx===2?'Z':'Y'),
       'Mesh parts: '+rep.meshes+'   triangles: '+rep.tris,'Bones: '+rep.bones+'   skinned meshes: '+rep.skinnedMeshes+'   auto-weighted fallback: '+rep.autoBound+(rep.fit!==undefined?'   skeleton fit: '+rep.fit+'%':''),
       'Non-mesh model nodes not converted: '+skippedModelKinds.length,
       'Textured parts: '+withTex+' of '+created.length+'   image files supplied: '+(extra||[]).length,'','Texture lookup:'].concat(texAll.length?texAll:['  (this FBX has no texture nodes)']);
@@ -22415,17 +22444,58 @@ function showErr(title,err){
     d.innerHTML='<div style="padding:8px 12px;background:#4a2222;font-weight:bold;display:flex;justify-content:space-between"><span></span><span style="cursor:pointer" onclick="this.parentNode.parentNode.remove()">&#10005;</span></div><div style="padding:12px;white-space:pre-wrap;user-select:text"></div>';
     d.children[0].children[0].textContent=title;d.children[1].textContent=msg;document.body.appendChild(d);}catch(e){}
   toast(title+': '+msg);}
+async function inspectFBXCandidate(file){
+  const bytes=file.bytes||new Uint8Array(await file.arrayBuffer());
+  const bin=TD.decode(bytes.subarray(0,18))==='Kaydara FBX Binary';
+  let doc=bin?await parseBinary(bytes):parseAscii(TD.decode(bytes));
+  if(doc.version&&doc.version<7000&& !bin && doc.version>=6000)doc=convert61(doc);
+  const {O,kids,pars}=readScene(doc);
+  const related=(id)=>[...(kids.get(id)||[]),...(pars.get(id)||[])].filter(x=>x.kind==='OO').map(x=>x.id);
+  const geoNodes=[...O.values()].filter(o=>o.type==='Geometry').filter(o=>{
+    const v=kid(o.node,'Vertices'),pi=kid(o.node,'PolygonVertexIndex');
+    return !!(v&&pi&&v.props[0]&&pi.props[0]&&v.props[0].length>=9&&pi.props[0].length>=3);
+  });
+  let linked=0,triangles=0,vertices=0;
+  for(const g of geoNodes){
+    const pi=kid(g.node,'PolygonVertexIndex').props[0],v=kid(g.node,'Vertices').props[0];
+    let corners=0;for(let i=0;i<pi.length;i++){corners++;if(pi[i]<0){if(corners>=3)triangles+=corners-2;corners=0;}}
+    vertices+=Math.floor(v.length/3);
+    if(related(g.id).some(id=>O.has(id)&&O.get(id).type==='Model'))linked++;
+  }
+  const clusterNodes=[...O.values()].filter(o=>o.type==='Deformer'&&o.sub==='Cluster');
+  const boneNodes=[...O.values()].filter(o=>o.type==='Model'&&/^(LimbNode|Limb|Root)$/i.test(o.sub));
+  return {file,version:doc.version,format:bin?'binary':'ASCII',geometries:geoNodes.length,linked,triangles,vertices,
+    clusters:clusterNodes.length,bones:boneNodes.length,
+    // A real connected mesh always outranks a skeleton-only/animation-only FBX.
+    score:[linked,geoNodes.length,triangles,vertices,clusterNodes.length,boneNodes.length,/\bsource\//i.test(file.name)?1:0]};
+}
+function compareFBXCandidates(a,b){for(let i=0;i<a.score.length;i++){if(a.score[i]!==b.score[i])return b.score[i]-a.score[i];}return (b.file.size||0)-(a.file.size||0);}
 async function handleFiles(list,format){
   const files=[];const warn=[];
   try{for(const f of [...list]){
       if(/\.zip$/i.test(f.name)){toast('Opening '+f.name+'...');await tick();const z=await readZip(new Uint8Array(await f.arrayBuffer()),0,warn);files.push(...z);toast('Opened '+f.name+': '+z.length+' file(s) inside');}
       else files.push(await fromAny(f));}}
   catch(err){showErr('ZIP error',err);return;}
-  const rank=f=>(/(^|\/)source\//i.test(f.name)?0:1);
-  const byName=(a,b)=>rank(a)-rank(b)||b.size-a.size;
-  const fbx=files.filter(f=>/\.fbx$/i.test(f.name)).sort(byName)[0];
-  const glb=files.filter(f=>/\.glb$/i.test(f.name)).sort(byName)[0];
+  const fbxCandidates=files.filter(f=>/\.fbx$/i.test(f.name));
+  const inspected=[];
+  for(const f of fbxCandidates){
+    try{inspected.push(await inspectFBXCandidate(f));}
+    catch(err){warn.push(f.name+': FBX preflight failed: '+err.message);}
+    await tick();
+  }
+  inspected.sort(compareFBXCandidates);
+  const viable=inspected.filter(x=>x.geometries>0);
+  const chosen=viable[0]||null;
+  const fbx=chosen?chosen.file:(inspected.length===1?inspected[0].file:null);
+  const glb=files.filter(f=>/\.glb$/i.test(f.name)).sort((a,b)=>(b.size||0)-(a.size||0))[0];
   const imgs=files.filter(f=>IMG.test(f.name));
+  if(fbxCandidates.length>1&&chosen){
+    console.info('FBX ZIP selection',inspected.map(x=>({file:x.file.name,geometry:x.geometries,linked:x.linked,triangles:x.triangles,bones:x.bones,chosen:x.file===chosen.file})));
+    toast('Selected '+baseName(chosen.file.name)+' ('+chosen.triangles.toLocaleString()+' triangles found)');
+  }
+  if(fbxCandidates.length&&!chosen&&format==='fbx'){
+    showErr('No model mesh found in ZIP','Found '+fbxCandidates.length+' FBX file(s), but none contained usable mesh geometry. This archive may contain only a rig/armature or animation FBX. Files: '+fbxCandidates.slice(0,8).map(f=>f.name).join(', '));return;
+  }
   if(format==='fbx'&&!fbx&&!imgs.length){showErr('Requested model not found','Expected FBX; found: '+files.slice(0,20).map(f=>f.name).join(', '));return;}
   if(glb&&!fbx&&format!=='fbx'){
     if(!window.__importGLBFile){showErr('GLB import unavailable','The glTF importer did not load.');return;}
@@ -22436,7 +22506,7 @@ async function handleFiles(list,format){
     if(files.some(f=>/\.(obj|gltf)$/i.test(f.name))){toast('No supported model found. Use File > Import > Wavefront for OBJ or glTF for .gltf.');return;}
     if(imgs.length)return attachImages(imgs);
     showErr('Nothing to import','Pick an .fbx, a .glb, or a .zip that contains one (you can add texture images in the same selection).');return;}
-  try{await importFBX(fbx.bytes,baseName(fbx.name).replace(/\.fbx$/i,''),imgs);if(warn.length)console.warn('zip warnings',warn);}
+  try{console.info('Importing FBX archive entry:',fbx.name);await importFBX(fbx.bytes,baseName(fbx.name).replace(/\.fbx$/i,''),imgs,fbx.name);if(warn.length)console.warn('zip warnings',warn);}
   catch(err){showErr('FBX import failed',err);}}
 function pickModel(format){const i=document.createElement('input');i.type='file';i.multiple=true;i.style.display='none';document.body.appendChild(i);i.oncancel=()=>i.remove();
   i.onchange=()=>{const files=[...i.files];i.remove();if(files.length)handleFiles(files,format);};i.click();}
@@ -22466,7 +22536,7 @@ window.__activateImportedRig=function(base,count){
   return true;
 };
 window.importFBXFiles=handleFiles;
-window.__fbxImporter={readZip,importFBX,parseBinary,parseAscii};
+window.__fbxImporter={readZip,importFBX,parseBinary,parseAscii,inspectFBXCandidate,handleFiles};
 window.addEventListener('dragover',e=>{if(e.dataTransfer&&[...e.dataTransfer.types].includes('Files'))e.preventDefault();});
 window.addEventListener('drop',e=>{const fl=e.dataTransfer&&e.dataTransfer.files;if(!fl||!fl.length)return;const a=[...fl];
   if(a.some(f=>/\.(fbx|zip|glb)$/i.test(f.name))||(a.every(f=>IMG.test(f.name))&&pending.length)){e.preventDefault();handleFiles(a);}});
