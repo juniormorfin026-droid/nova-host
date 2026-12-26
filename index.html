@@ -22233,18 +22233,36 @@ async function importFBX(bytes,fname,extra,sourcePath){
       meshes.push({model:m,geo,mats,cl,Mbind});
     });
   });
-  // Last-resort association for exporters that omit the Geometry/Model OO link:
-  // pair a single unlinked geometry with a single geometry-capable Model. Never
-  // guess when several candidates exist, as that can attach the wrong surface.
+  // Recovery for exporters that omit Geometry -> Model OO links. This is not
+  // limited to a single mesh: associate each orphan geometry by a matching
+  // model/attribute name first, then by a sole non-bone transform node. If an
+  // exporter omitted the transform node too, create an identity model so the
+  // actual surface is still imported instead of silently leaving only bones.
   const orphanGeos=objs.filter(o=>o.type==='Geometry'&&!meshGeometries.has(o.id)&&isMeshGeometry(o));
-  const orphanModels=models.filter(m=>!meshes.some(x=>x.model.id===m.id)&&!['LimbNode','Limb','Root','Camera','Light'].includes(m.sub));
-  if(orphanGeos.length===1&&orphanModels.length===1){
-    const geo=orphanGeos[0],m=orphanModels[0],skins=relatedOfType(geo.id,'Deformer','Skin');
+  const usedFallbackModels=new Set();
+  const normLinkName=v=>String(v||'').replace(/^.*::/,'').replace(/[^a-z0-9]/gi,'').toLowerCase();
+  const fallbackModels=models.filter(m=>!meshes.some(x=>x.model.id===m.id)&&!['LimbNode','Limb','Root','Camera','Light'].includes(m.sub));
+  const attrName=m=>{const a=kid(m.node,'NodeAttributeName');return a&&a.props.length?String(a.props[0]).replace(/^.*::/,''):'';};
+  function fallbackModelFor(geo){
+    const gn=normLinkName(geo.name),matches=fallbackModels.filter(m=>{
+      const mn=normLinkName(m.name),an=normLinkName(attrName(m));
+      return (gn&&mn&&gn===mn)||(gn&&an&&gn===an)||(mn&&gn&&(mn.includes(gn)||gn.includes(mn)));
+    });
+    if(matches.length===1&&!usedFallbackModels.has(matches[0].id)){usedFallbackModels.add(matches[0].id);return matches[0];}
+    const available=fallbackModels.filter(m=>!usedFallbackModels.has(m.id));
+    if(available.length===1){usedFallbackModels.add(available[0].id);return available[0];}
+    const id='__fbx_recovered_model_'+geo.id;
+    const synthetic={id,type:'Model',name:geo.name||('RecoveredMesh_'+geo.id),sub:'Mesh',node:{name:'Model',props:[id,id,'Mesh'],children:[]},P:{}};
+    O.set(id,synthetic);return synthetic;
+  }
+  orphanGeos.forEach(geo=>{
+    const m=fallbackModelFor(geo),skins=relatedOfType(geo.id,'Deformer','Skin');
     const cl=[...new Set(skins.flatMap(sk=>relatedOfType(sk.id,'Deformer','Cluster').map(x=>x.id)))].filter(id=>clusterBone.has(id));
     let Mbind=null;for(const cid of cl){const t=kid(O.get(cid).node,'Transform');if(t&&t.props[0]&&t.props[0].length===16){Mbind=Float64Array.from(t.props[0]);break;}}
-    meshes.push({model:m,geo,mats:relatedOfType(m.id,'Material').map(x=>x.id),cl,Mbind});
-    warnings.push('Recovered one unlinked Geometry/Model pair by unique match.');
-  }
+    meshes.push({model:m,geo,mats:[...new Set([...relatedOfType(m.id,'Material').map(x=>x.id),...relatedOfType(geo.id,'Material').map(x=>x.id)])],cl,Mbind});
+    meshGeometries.add(geo.id);
+    warnings.push('Recovered unlinked geometry '+geo.name+' using '+(m.id.startsWith('__fbx_recovered_model_')?'identity transform':('model '+m.name))+'.');
+  });
   if(!meshes.length)throw new Error('No connected mesh geometry found in this FBX. The archive may contain an armature-only FBX, or the file may have missing Geometry/Model links.');
   const meshModelIds=new Set(meshes.map(x=>x.model.id));
   skippedModelKinds=[...O.values()].filter(o=>o.type==='Model'&&!meshModelIds.has(o.id)&&!['Mesh','LimbNode','Limb','Root','Camera','Light'].includes(o.sub)&&!placeholderIds.has(o.id))
@@ -22313,11 +22331,16 @@ async function importFBX(bytes,fname,extra,sourcePath){
         const nx=nl[0]*a+nl[3]*c+nl[6]*d,ny=nl[1]*a+nl[4]*c+nl[7]*d,nz=nl[2]*a+nl[5]*c+nl[8]*d,l=Math.hypot(nx,ny,nz)||1;b.N.push(nx/l,ny/l,nz/l);}
       if(LU){const k=pick(LU,s,cp,cf);b.U.push(LU.data[k*2]||0,LU.data[k*2+1]||0);}
       if(cpJ){for(let q=0;q<4;q++){b.J.push(cpJ[cp*4+q]);b.W.push(cpW[cp*4+q]);}}};
-    for(let s=0;s<PI.length;s++){if(PI[s]>=0)continue;const cnt=s-start+1;
+    const emitPolygon=(end)=>{const cnt=end-start+1;if(cnt<3){start=end+1;f++;return;}
       let mi=0;if(matArr)mi=matMap==='ByPolygon'?matArr[f]:matArr[0];if(mi===undefined||mi===null)mi=0;
       const b=getB(mi);cf=f;
       for(let k=1;k+1<cnt;k++){corner(b,start);corner(b,flip?start+k+1:start+k);corner(b,flip?start+k:start+k+1);}
-      start=s+1;f++;}
+      start=end+1;f++;};
+    for(let s=0;s<PI.length;s++){if(PI[s]>=0)continue;emitPolygon(s);}
+    // Be tolerant of exporter files that omit the final negative polygon-end
+    // marker. The last complete face is still valid vertex data and should not
+    // disappear while the armature imports successfully.
+    if(start<PI.length)emitPolygon(PI.length-1);
     bk.forEach(b=>buckets.push(b));
   }catch(err){warnings.push('mesh '+ms.model.name+': '+err.message);console.error(err);}}
   if(!buckets.length)throw new Error('FBX contained no triangles');
@@ -22411,7 +22434,8 @@ async function importFBX(bytes,fname,extra,sourcePath){
   try{
     const texAll=objs.filter(o=>o.type==='Texture').map(x=>{const s=imageSource(x);return '  '+x.name+'  ->  '+(s.embedded?'embedded in FBX':s.file?'found: '+baseName(s.name):'NOT FOUND: '+s.missing);});
     const L=['FBX IMPORT REPORT: '+fname,'Source entry: '+rep.sourcePath,'Format: '+rep.format+' v'+(ver||'?')+'   up-axis: '+(upAx===2?'Z':'Y'),
-      'Mesh parts: '+rep.meshes+'   triangles: '+rep.tris,'Bones: '+rep.bones+'   skinned meshes: '+rep.skinnedMeshes+'   auto-weighted fallback: '+rep.autoBound+(rep.fit!==undefined?'   skeleton fit: '+rep.fit+'%':''),
+      'Mesh parts: '+rep.meshes+'   triangles: '+rep.tris,
+      'Recovery notes: '+warnings.length,'Bones: '+rep.bones+'   skinned meshes: '+rep.skinnedMeshes+'   auto-weighted fallback: '+rep.autoBound+(rep.fit!==undefined?'   skeleton fit: '+rep.fit+'%':''),
       'Non-mesh model nodes not converted: '+skippedModelKinds.length,
       'Textured parts: '+withTex+' of '+created.length+'   image files supplied: '+(extra||[]).length,'','Texture lookup:'].concat(texAll.length?texAll:['  (this FBX has no texture nodes)']);
     if(skippedModelKinds.length){L.push('','Non-mesh FBX model nodes not converted:');skippedModelKinds.slice(0,80).forEach(x=>L.push('  '+x.name+' ['+x.type+']'));}
