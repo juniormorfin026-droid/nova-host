@@ -22483,6 +22483,9 @@ async function inspectFBXCandidate(file){
   for(const g of geoNodes){
     const pi=kid(g.node,'PolygonVertexIndex').props[0],v=kid(g.node,'Vertices').props[0];
     let corners=0;for(let i=0;i<pi.length;i++){corners++;if(pi[i]<0){if(corners>=3)triangles+=corners-2;corners=0;}}
+    // Match the importer: tolerate exporters that omit the last negative
+    // polygon terminator, but only count a trailing face with at least 3 corners.
+    if(corners>=3)triangles+=corners-2;
     vertices+=Math.floor(v.length/3);
     if(related(g.id).some(id=>O.has(id)&&O.get(id).type==='Model'))linked++;
   }
@@ -22508,9 +22511,11 @@ async function handleFiles(list,format){
     await tick();
   }
   inspected.sort(compareFBXCandidates);
-  const viable=inspected.filter(x=>x.geometries>0);
+  const viable=inspected.filter(x=>x.geometries>0&&x.triangles>0);
   const chosen=viable[0]||null;
-  const fbx=chosen?chosen.file:(inspected.length===1?inspected[0].file:null);
+  // Never treat a skeleton-only FBX as a model just because it is the only
+  // FBX in the archive. A rig can import successfully while its mesh is absent.
+  const fbx=chosen?chosen.file:null;
   const glb=files.filter(f=>/\.glb$/i.test(f.name)).sort((a,b)=>(b.size||0)-(a.size||0))[0];
   const imgs=files.filter(f=>IMG.test(f.name));
   if(fbxCandidates.length>1&&chosen){
@@ -22527,6 +22532,12 @@ async function handleFiles(list,format){
     try{await new Promise(r=>setTimeout(r,30));await window.__importGLBFile(glb,imgs);}
     catch(err){showErr('GLB import failed',err);}return;}
   if(!fbx){
+    if(fbxCandidates.length&&!chosen){
+      const details=inspected.map(x=>x.file.name+': '+x.geometries+' mesh geometry object(s), '+x.triangles.toLocaleString()+' triangles').join('\n');
+      const parseIssues=warn.length?'\n\nPreflight notes: '+warn.slice(0,6).join(' | '):'';
+      showErr('No usable mesh geometry found', 'The archive contained FBX file(s), but none passed the mesh check. A skeleton by itself is not a model.\n\n'+(details||'No FBX candidate could be inspected.')+parseIssues);
+      return;
+    }
     if(files.some(f=>/\.(obj|gltf)$/i.test(f.name))){toast('No supported model found. Use File > Import > Wavefront for OBJ or glTF for .gltf.');return;}
     if(imgs.length)return attachImages(imgs);
     showErr('Nothing to import','Pick an .fbx, a .glb, or a .zip that contains one (you can add texture images in the same selection).');return;}
