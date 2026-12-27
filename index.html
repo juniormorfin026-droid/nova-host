@@ -13503,6 +13503,29 @@ requestAnimationFrame(mainLoop);
     bufs.forEach(b=>{out.set(b,q);q+=b.length;});
     dl(new Blob([out],{type:'model/gltf-binary'}),'scene_export.glb');showToast('Exported scene_export.glb');
   };
+  // Create one selectable Outliner parent for every imported GLB/FBX model.
+  // Keep mesh objects separate so their material assignments and skin bindings survive.
+  window.__makeGroup=function(groupName,objects,boneRange){
+    const children=(objects||[]).filter(o=>o&&state.objects.includes(o));
+    if(!children.length)return null;
+    const base=String(groupName||'Imported Model').trim()||'Imported Model';
+    const duplicateCount=state.objects.filter(o=>o.name===base).length;
+    const finalName=duplicateCount?base+'.'+String(duplicateCount).padStart(3,'0'):base;
+    const group=createSceneObject(finalName,new Float32Array(0),new Float32Array(0),new Float32Array(0),'#90caf9','EMPTY');
+    group.__isGroup=true;
+    group.__glbImportGroup=true;
+    group.__armRange=Array.isArray(boneRange)&&boneRange.length===2?[Number(boneRange[0]),Number(boneRange[1])]:null;
+    // Imported mesh coordinates are already converted into scene space. Keep this
+    // parent at identity so adding it does not change the model's current placement.
+    group.pos=[0,0,0];group.rot=[0,0,0];group.scl=[1,1,1];
+    const parentMatrix=new Float64Array(Mat4.compose(group.pos,group.rot,group.scl));
+    children.forEach(child=>{child.parentId=group.id;child._pm=new Float64Array(parentMatrix);});
+    state.selectedId=group.id;
+    if(state.multi instanceof Set)state.multi=new Set([group.id]);
+    updateUI();state.needsRender=true;
+    return group;
+  };
+
   window.triggerGLBImport=function(){const i=mk('input');i.type='file';i.multiple=true;i.accept='.glb,.png,.jpg,.jpeg,.webp';i.onchange=()=>{const files=Array.from(i.files||[]),f=files.find(x=>/\.glb$/i.test(x.name));if(!f){showToast('Select a .glb file, plus any external PNG/JPG files it uses');return;}
     const extra=files.filter(x=>x!==f);const r=new FileReader();r.onload=e=>{showToast('Importing '+f.name+' ...');setTimeout(async()=>{try{await importGLB(e.target.result,f.name.replace(/\.glb$/i,''),extra);}catch(err){console.error(err);showToast('GLB import failed: '+err.message);}},40);};r.readAsArrayBuffer(f);};i.click();};
   async function importGLB(buf,name,extraFiles=[]){
@@ -15055,7 +15078,7 @@ function childrenOf(obj){
   kids.push({key:'m',icon:'\u25B3',label:obj.name+' (Mesh)',meta:v+' verts, '+Math.floor(v/3)+' tris'});
  }else if(obj.entityType==='LIGHT'){
   kids.push({key:'l',icon:'\u2600',label:(obj.lightType||'POINT')+' Light',meta:'energy '+(obj.lightEnergy||0)});
- }else{
+ }else if(!obj.__isGroup){
   kids.push({key:'d',icon:'\u25A3',label:obj.entityType+' data'});
  }
  const mats=[];
