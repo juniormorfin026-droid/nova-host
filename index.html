@@ -65,6 +65,9 @@ document.addEventListener('DOMContentLoaded',addCtl);window.addEventListener('lo
 })();
 </script>
 <meta charset="UTF-8">
+<script type="importmap">
+{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/"}}
+</script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Blender 3D Web Studio - WebGPU Cycles Edition · Motion Tracking Stability Fix</title>
 <style>
@@ -21906,675 +21909,214 @@ if(document.readyState==='complete')setTimeout(init,300);else window.addEventLis
 </script>
 
 <script>
-/* ===== Nova FBX importer v2.1 (rewritten from scratch): binary+ASCII FBX (7.x, plus ASCII 6.x), Sketchfab ZIPs (nested), embedded/external textures, skeleton + skin weights ===== */
+/* ===== FBX import bridge: Three.js FBXLoader -> GLB -> native Studio importer ===== */
 (function(){
 'use strict';
-const TD=new TextDecoder('utf-8');
-const toast=m=>{try{showToast(m);}catch(e){console.log(m);}};
-const tick=()=>new Promise(r=>setTimeout(r,0));
-const baseName=f=>String(f||'').split(/[\\/]/).pop();
-const stem=f=>baseName(f).replace(/\.[^.]*$/,'').toLowerCase();
-const normN=s=>stem(s).replace(/[^a-z0-9]/g,'');
 const IMG=/\.(png|jpe?g|webp|gif|bmp|tga|dds|tiff?)$/i;
-const I4=()=>new Float64Array([1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]);
-function mul(a,b){const o=new Float64Array(16);for(let c=0;c<4;c++)for(let r=0;r<4;r++){let s=0;for(let k=0;k<4;k++)s+=a[k*4+r]*b[c*4+k];o[c*4+r]=s;}return o;}
-function inv4(m){const a=m,o=new Float64Array(16);
-  const b00=a[0]*a[5]-a[1]*a[4],b01=a[0]*a[6]-a[2]*a[4],b02=a[0]*a[7]-a[3]*a[4],b03=a[1]*a[6]-a[2]*a[5],b04=a[1]*a[7]-a[3]*a[5],b05=a[2]*a[7]-a[3]*a[6],
-        b06=a[8]*a[13]-a[9]*a[12],b07=a[8]*a[14]-a[10]*a[12],b08=a[8]*a[15]-a[11]*a[12],b09=a[9]*a[14]-a[10]*a[13],b10=a[9]*a[15]-a[11]*a[13],b11=a[10]*a[15]-a[11]*a[14];
-  let d=b00*b11-b01*b10+b02*b09+b03*b08-b04*b07+b05*b06;if(!d)return I4();d=1/d;
-  o[0]=(a[5]*b11-a[6]*b10+a[7]*b09)*d;o[1]=(a[2]*b10-a[1]*b11-a[3]*b09)*d;o[2]=(a[13]*b05-a[14]*b04+a[15]*b03)*d;o[3]=(a[10]*b04-a[9]*b05-a[11]*b03)*d;
-  o[4]=(a[6]*b08-a[4]*b11-a[7]*b07)*d;o[5]=(a[0]*b11-a[2]*b08+a[3]*b07)*d;o[6]=(a[14]*b02-a[12]*b05-a[15]*b01)*d;o[7]=(a[8]*b05-a[10]*b02+a[11]*b01)*d;
-  o[8]=(a[4]*b10-a[5]*b08+a[7]*b06)*d;o[9]=(a[1]*b08-a[0]*b10-a[3]*b06)*d;o[10]=(a[12]*b04-a[13]*b02+a[15]*b00)*d;o[11]=(a[9]*b02-a[8]*b04-a[11]*b00)*d;
-  o[12]=(a[5]*b07-a[4]*b09-a[6]*b06)*d;o[13]=(a[0]*b09-a[1]*b07+a[2]*b06)*d;o[14]=(a[13]*b01-a[12]*b03-a[14]*b00)*d;o[15]=(a[8]*b03-a[9]*b01+a[10]*b00)*d;return o;}
-const trans=t=>{const m=I4();m[12]=t[0];m[13]=t[1];m[14]=t[2];return m;};
-const scal=s=>{const m=I4();m[0]=s[0];m[5]=s[1];m[10]=s[2];return m;};
-function rotAx(ax,deg){const a=deg*Math.PI/180,c=Math.cos(a),s=Math.sin(a),m=I4();
-  if(ax==='X'){m[5]=c;m[6]=s;m[9]=-s;m[10]=c;}else if(ax==='Y'){m[0]=c;m[2]=-s;m[8]=s;m[10]=c;}else{m[0]=c;m[1]=s;m[4]=-s;m[5]=c;}return m;}
-const ORD=['XYZ','XZY','YZX','YXZ','ZXY','ZYX'];
-function euler(r,order){let M=I4();for(let i=0;i<3;i++){const ch=order[i];M=mul(rotAx(ch,r['XYZ'.indexOf(ch)]),M);}return M;}
-function transposeRot(m){const o=new Float64Array(m);o[1]=m[4];o[4]=m[1];o[2]=m[8];o[8]=m[2];o[6]=m[9];o[9]=m[6];return o;}
-const det3=M=>M[0]*(M[5]*M[10]-M[6]*M[9])-M[4]*(M[1]*M[10]-M[2]*M[9])+M[8]*(M[1]*M[6]-M[2]*M[5]);
-const ptM=(M,p)=>[M[0]*p[0]+M[4]*p[1]+M[8]*p[2]+M[12],M[1]*p[0]+M[5]*p[1]+M[9]*p[2]+M[13],M[2]*p[0]+M[6]*p[1]+M[10]*p[2]+M[14]];
-
+const EMPTY_PNG='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/p2cAAAAASUVORK5CYII=';
+const tick=()=>new Promise(r=>setTimeout(r,0));
+const baseName=f=>String(f||'').replace(/\\/g,'/').split('/').pop();
+const stem=f=>baseName(f).replace(/\.[^.]*$/,'').toLowerCase();
+const toast=m=>{try{showToast(m);}catch(e){console.log(m);}};
+let enginePromise=null;
+function getEngine(){
+  if(!enginePromise){
+    enginePromise=Promise.all([
+      import('three'),
+      import('three/addons/loaders/FBXLoader.js'),
+      import('three/addons/exporters/GLTFExporter.js')
+    ]).then(([THREE,loader,exporter])=>({THREE,FBXLoader:loader.FBXLoader,GLTFExporter:exporter.GLTFExporter}))
+      .catch(err=>{enginePromise=null;throw new Error('Could not load the FBX import engine. Check your internet connection and reload the page. '+(err&&err.message||err));});
+  }
+  return enginePromise;
+}
 function mkFile(name,bytes){return {name,size:bytes.length,bytes,arrayBuffer:async()=>bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength)};}
 async function fromAny(f){if(f&&f.bytes)return f;return mkFile(f.name,new Uint8Array(await f.arrayBuffer()));}
 async function inflate(u8,raw){
-  if(typeof DecompressionStream==='undefined')throw new Error('This browser has no DecompressionStream - use a current Chrome, Edge or Firefox');
-  const st=new Blob([u8]).stream().pipeThrough(new DecompressionStream(raw?'deflate-raw':'deflate'));
-  return new Uint8Array(await new Response(st).arrayBuffer());}
-async function readZip(u8,depth,warn){
+  if(typeof DecompressionStream==='undefined')throw new Error('This browser cannot extract compressed ZIP files. Try a current Safari or Chrome version.');
+  const stream=new Blob([u8]).stream().pipeThrough(new DecompressionStream(raw?'deflate-raw':'deflate'));
+  return new Uint8Array(await new Response(stream).arrayBuffer());
+}
+async function readZip(u8,depth=0,warn=[]){
   const dv=new DataView(u8.buffer,u8.byteOffset,u8.byteLength);let e=-1;
   for(let i=u8.length-22;i>=Math.max(0,u8.length-66000);i--){if(dv.getUint32(i,true)===0x06054b50){e=i;break;}}
-  if(e<0)throw new Error('not a valid ZIP file');
-  let n=dv.getUint16(e+10,true),p=dv.getUint32(e+16,true);
-  if((n===0xFFFF||p===0xFFFFFFFF)&&e>=20&&dv.getUint32(e-20,true)===0x07064b50){const z=Number(dv.getBigUint64(e-12,true));
-    if(dv.getUint32(z,true)===0x06064b50){n=Number(dv.getBigUint64(z+32,true));p=Number(dv.getBigUint64(z+48,true));}}
+  if(e<0)throw new Error('This ZIP archive is not valid or uses an unsupported ZIP layout.');
+  let count=dv.getUint16(e+10,true),p=dv.getUint32(e+16,true);
+  if((count===0xFFFF||p===0xFFFFFFFF)&&e>=20&&dv.getUint32(e-20,true)===0x07064b50){
+    const z=Number(dv.getBigUint64(e-12,true));
+    if(dv.getUint32(z,true)===0x06064b50){count=Number(dv.getBigUint64(z+32,true));p=Number(dv.getBigUint64(z+48,true));}
+  }
   const out=[];
-  for(let k=0;k<n;k++){
-    if(dv.getUint32(p,true)!==0x02014b50)break;
+  for(let k=0;k<count;k++){
+    if(p+46>u8.length||dv.getUint32(p,true)!==0x02014b50)break;
     const method=dv.getUint16(p+10,true);let cs=dv.getUint32(p+20,true),us=dv.getUint32(p+24,true);
     const nl=dv.getUint16(p+28,true),el=dv.getUint16(p+30,true),cl=dv.getUint16(p+32,true);let lo=dv.getUint32(p+42,true);
-    const name=TD.decode(u8.subarray(p+46,p+46+nl)).replace(/\\/g,'/');
-    if(cs===0xFFFFFFFF||us===0xFFFFFFFF||lo===0xFFFFFFFF){let q=p+46+nl;const end=q+el;
-      while(q+4<=end){const id=dv.getUint16(q,true),sz=dv.getUint16(q+2,true);
-        if(id===1){let r=q+4;if(us===0xFFFFFFFF){us=Number(dv.getBigUint64(r,true));r+=8;}if(cs===0xFFFFFFFF){cs=Number(dv.getBigUint64(r,true));r+=8;}if(lo===0xFFFFFFFF){lo=Number(dv.getBigUint64(r,true));}}
-        q+=4+sz;}}
+    const name=new TextDecoder().decode(u8.subarray(p+46,p+46+nl)).replace(/\\/g,'/');
+    if(cs===0xFFFFFFFF||us===0xFFFFFFFF||lo===0xFFFFFFFF){
+      let q=p+46+nl,end=q+el;
+      while(q+4<=end){const id=dv.getUint16(q,true),sz=dv.getUint16(q+2,true);if(id===1){let r=q+4;if(us===0xFFFFFFFF){us=Number(dv.getBigUint64(r,true));r+=8;}if(cs===0xFFFFFFFF){cs=Number(dv.getBigUint64(r,true));r+=8;}if(lo===0xFFFFFFFF)lo=Number(dv.getBigUint64(r,true));}q+=4+sz;}
+    }
     p+=46+nl+el+cl;
-    if(name.endsWith('/')||/(^|\/)__MACOSX\//.test(name)||/(^|\/)\.DS_Store$/.test(name))continue;
+    if(name.endsWith('/')||/(^|\/)__MACOSX\//i.test(name)||/(^|\/)\.DS_Store$/i.test(name))continue;
     try{
-      const lnl=dv.getUint16(lo+26,true),lel=dv.getUint16(lo+28,true),ds=lo+30+lnl+lel,raw=u8.subarray(ds,ds+cs);
-      let bytes;if(method===0)bytes=raw.slice();else if(method===8)bytes=await inflate(raw,true);else{warn.push(name+': unsupported ZIP method '+method);continue;}
-      if(/\.zip$/i.test(name)&&depth<4){try{const inner=await readZip(bytes,depth+1,warn);out.push(...inner);continue;}catch(err){warn.push(name+': '+err.message);}}
+      if(lo+30>u8.length)throw new Error('invalid local ZIP entry');
+      const lnl=dv.getUint16(lo+26,true),lel=dv.getUint16(lo+28,true),ds=lo+30+lnl+lel;
+      if(ds+cs>u8.length)throw new Error('truncated ZIP entry');
+      const raw=u8.subarray(ds,ds+cs);let bytes;
+      if(method===0)bytes=raw.slice();else if(method===8)bytes=await inflate(raw,true);else{warn.push(name+': unsupported ZIP compression '+method);continue;}
+      if(/\.zip$/i.test(name)&&depth<4){try{out.push(...await readZip(bytes,depth+1,warn));continue;}catch(err){warn.push(name+': '+err.message);}}
       out.push(mkFile(name,bytes));
     }catch(err){warn.push(name+': '+err.message);}
     if(k%20===19)await tick();
   }
-  return out;}
-
-const clean=s=>{s=String(s);const i=s.indexOf('\u0000\u0001');return i>=0?s.slice(0,i):s;};
-async function parseBinary(u8){
-  if(!(u8 instanceof Uint8Array))u8=new Uint8Array(u8);
-  if(u8.length<27)throw new Error('FBX binary file is shorter than its 27-byte header');
-  const sig=TD.decode(u8.subarray(0,21));
-  if(sig!=='Kaydara FBX Binary  \0'||u8[21]!==0x1a)throw new Error('Invalid FBX binary signature');
-  const byteOrder=u8[22];if(byteOrder!==0&&byteOrder!==1)throw new Error('FBX binary byte-order flag must be 0 (little-endian) or 1 (big-endian)');
-  const le=byteOrder===0,dv=new DataView(u8.buffer,u8.byteOffset,u8.byteLength);
-  const version=dv.getUint32(23,le),wide=version>=7500,hs=wide?25:13;
-  const jobs=[];let pos=27,nodeCount=0;
-  const safeNum=(v,label)=>{const n=Number(v);if(!Number.isSafeInteger(n)||n<0)throw new Error('FBX '+label+' exceeds the safe file-size range');return n;};
-  const have=(at,n,label)=>{if(!Number.isSafeInteger(at)||!Number.isSafeInteger(n)||at<0||n<0||at+n>u8.length)throw new Error('Truncated FBX binary '+label+' at byte '+at);};
-  const getHeadNum=(at)=>wide?safeNum(dv.getBigUint64(at,le),'node offset/count'):dv.getUint32(at,le);
-  const stride={f:4,d:8,i:4,l:8,b:1};
-  const arrType={f:Float32Array,d:Float64Array,i:Int32Array,l:null,b:Uint8Array};
-  function makeArray(t,bytes,len){
-    const size=stride[t];if(!size)throw new Error('FBX unsupported array type '+t);
-    const need=len*size;if(!Number.isSafeInteger(need)||bytes.length!==need)throw new Error('FBX '+t+' array byte count mismatch (expected '+need+', got '+bytes.length+')');
-    if(t==='b')return bytes.slice();
-    if(t==='l'){
-      const out=new Array(len),v=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
-      for(let i=0;i<len;i++){const n=v.getBigInt64(i*8,le);out[i]=n>=-9007199254740991n&&n<=9007199254740991n?Number(n):n.toString();}
-      return out;
-    }
-    const C=arrType[t],out=new C(len),v=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
-    for(let i=0;i<len;i++){
-      const at=i*size;
-      if(t==='f')out[i]=v.getFloat32(at,le);
-      else if(t==='d')out[i]=v.getFloat64(at,le);
-      else out[i]=v.getInt32(at,le);
-    }
-    return out;
-  }
-  function readNode(at,depth=0){
-    if(depth>512)throw new Error('FBX node tree nesting exceeds 512 levels');
-    have(at,hs,'node header');
-    if(++nodeCount>2000000)throw new Error('FBX file contains too many node records');
-    const end=getHeadNum(at),np=getHeadNum(at+(wide?8:4)),pl=getHeadNum(at+(wide?16:8)),nl=dv.getUint8(at+(wide?24:12));
-    if(end===0){pos=at+hs;return null;}
-    const nameAt=at+hs;have(nameAt,nl,'node name');
-    const name=TD.decode(u8.subarray(nameAt,nameAt+nl));
-    const propStart=nameAt+nl,propEnd=propStart+pl;
-    if(!Number.isSafeInteger(propEnd)||propEnd>end||end>u8.length)throw new Error('FBX node '+name+' has an invalid end offset or property-list length');
-    let p=propStart;const props=[];
-    for(let i=0;i<np;i++){
-      have(p,1,'property type');const t=String.fromCharCode(u8[p++]);let need=0;
-      switch(t){
-        case 'Y':have(p,2,'int16 property');props.push(dv.getInt16(p,le));p+=2;break;
-        case 'Z':have(p,1,'int8 property');props.push(dv.getInt8(p));p+=1;break;
-        case 'C':{have(p,1,'boolean property');const x=dv.getUint8(p++);props.push(x===0?false:x===1?true:String.fromCharCode(x));break;}
-        case 'I':have(p,4,'int32 property');props.push(dv.getInt32(p,le));p+=4;break;
-        case 'F':have(p,4,'float property');props.push(dv.getFloat32(p,le));p+=4;break;
-        case 'D':have(p,8,'double property');props.push(dv.getFloat64(p,le));p+=8;break;
-        case 'L':{have(p,8,'int64 property');const v=dv.getBigInt64(p,le);props.push(v>=-9007199254740991n&&v<=9007199254740991n?Number(v):v.toString());p+=8;break;}
-        case 'S':{have(p,4,'string length');const l=dv.getUint32(p,le);p+=4;have(p,l,'string property');props.push(clean(TD.decode(u8.subarray(p,p+l))));p+=l;break;}
-        case 'R':{have(p,4,'raw-data length');const l=dv.getUint32(p,le);p+=4;have(p,l,'raw-data property');props.push(u8.slice(p,p+l));p+=l;break;}
-        case 'f':case 'd':case 'i':case 'l':case 'b':{
-          have(p,12,'array header');const len=dv.getUint32(p,le),enc=dv.getUint32(p+4,le),cl=dv.getUint32(p+8,le);p+=12;
-          const expected=len*stride[t];if(!Number.isSafeInteger(expected))throw new Error('FBX '+t+' array is too large');
-          let raw;
-          if(enc===0){have(p,expected,'uncompressed array');raw=u8.slice(p,p+expected);p+=expected;}
-          else if(enc===1){have(p,cl,'compressed array');const sub=u8.slice(p,p+cl);p+=cl;const idx=props.length;props.push(null);
-            jobs.push(inflate(sub,false).then(b=>{if(b.length!==expected)throw new Error('FBX compressed '+t+' array expanded to '+b.length+' bytes; expected '+expected);props[idx]=makeArray(t,b,len);}));
-            break;
-          }else throw new Error('FBX array uses unsupported compression mode '+enc);
-          props.push(makeArray(t,raw,len));break;
-        }
-        default:throw new Error('FBX unknown property type "'+t+'" at byte '+(p-1));
-      }
-      if(p>propEnd)throw new Error('FBX property data overruns node '+name+' property list');
-    }
-    if(p!==propEnd)throw new Error('FBX node '+name+' property count/length mismatch ('+(propEnd-p)+' unparsed bytes)');
-    const node={name,props,children:[]};let c=propEnd;
-    while(c<end){const before=c,ch=readNode(c,depth+1);c=pos;if(c<=before||c>end)throw new Error('FBX node '+name+' has an invalid child boundary');if(ch)node.children.push(ch);else break;}
-    if(c!==end)throw new Error('FBX node '+name+' ended at '+c+' but declared '+end);
-    pos=end;return node;
-  }
-  const root=[];
-  while(pos+hs<=u8.length){const n=readNode(pos);if(!n)break;root.push(n);}
-  if(!root.length)throw new Error('FBX binary file contains no top-level nodes');
-  await Promise.all(jobs);
-  return {version,children:root,binary:true,byteOrder:le?'little':'big'};
+  return out;
 }
-function parseAscii(text){
-  const m=/FBX\s+(\d+)\.(\d+)\.(\d+)/.exec(text.slice(0,400));let version=m?(+m[1])*1000+(+m[2])*100+(+m[3]):0;
-  const root={children:[]},stack=[];let cur=root;const lines=text.split(/\r?\n/);
-  const tok=rest=>{const out=[];const re=/"((?:[^"\\]|\\.)*)"|([^,\s][^,]*)/g;let mm;
-    while((mm=re.exec(rest))){if(mm[1]!==undefined)out.push(mm[1]);else{const t=mm[2].trim();out.push(/^-?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?$/.test(t)?(Math.abs(+t)<=9007199254740991?+t:t):t);}}return out;};
-  for(let li=0;li<lines.length;li++){
-    const ln=lines[li].trim();if(!ln||ln[0]===';')continue;
-    if(ln==='}'){cur=stack.pop()||root;continue;}
-    const ci=ln.indexOf(':');if(ci<0)continue;
-    const name=ln.slice(0,ci).trim();let rest=ln.slice(ci+1).trim();let opens=false;
-    if(rest.endsWith('{')){opens=true;rest=rest.slice(0,-1).trim();}
-    const node={name,props:[],children:[]};
-    if(opens&&/^\*\d+$/.test(rest)){
-      const buf=[];for(li++;li<lines.length;li++){const t=lines[li].trim();if(t==='}')break;buf.push(t);}
-      const body=buf.join('').replace(/^a:\s*/,'');const parts=body.split(',').filter(x=>x.trim()!=='');
-      const arr=new Float64Array(parts.length);for(let i=0;i<parts.length;i++)arr[i]=parseFloat(parts[i]);
-      node.props=[arr];cur.children.push(node);continue;}
-    node.props=tok(rest);cur.children.push(node);
-    if(opens){stack.push(cur);cur=node;}}
-  const fv=root.children.find(c=>c.name==='FBXHeaderExtension');const fvn=fv&&fv.children.find(c=>c.name==='FBXVersion');
-  if(fvn&&typeof fvn.props[0]==='number')version=fvn.props[0];
-  return {version,children:root.children,ascii:true};}
-const kid=(n,name)=>n&&n.children.find(c=>c.name===name);
-const kidsOf=(n,name)=>n?n.children.filter(c=>c.name===name):[];
-
-/* FBX 6.x ASCII -> same node shape as 7.x */
-const ARR6=new Set(['Vertices','PolygonVertexIndex','Edges','Normals','NormalsIndex','UV','UVIndex','Materials','Indexes','Weights','Transform','TransformLink']);
-function arr6(n){if(ARR6.has(n.name)&&n.props.every(x=>typeof x==='number')&&n.children.length===0)n.props=[Float64Array.from(n.props)];n.children.forEach(arr6);return n;}
-function convert61(doc){
-  doc.children.forEach(arr6);
-  const root=doc.children;const objsN=root.find(c=>c.name==='Objects'),cnN=root.find(c=>c.name==='Connections');
-  if(!objsN)throw new Error('FBX '+doc.version+' has no Objects section');
-  const p70=n=>{const p6=kid(n,'Properties60');return {name:'Properties70',props:[],children:p6?p6.children.filter(c=>c.name==='Property').map(c=>({name:'P',props:[c.props[0],c.props[1],'',c.props[2],...c.props.slice(3)],children:[]})):[]}};
-  const out=[],conns=[],isMesh=new Map(),geoOf=new Map();
-  objsN.children.forEach(n=>{
-    const id=String(n.props[0]);
-    if(n.name==='Model'){
-      const sub=String(n.props[1]||'');
-      const geoKids=n.children.filter(c=>/^(Vertices|PolygonVertexIndex|Edges|GeometryVersion|Layer|LayerElement\w*)$/.test(c.name));
-      out.push({name:'Model',props:[id,id,sub],children:[p70(n)],});
-      if(geoKids.length&&kid(n,'Vertices')){const gid=id+'#geo';out.push({name:'Geometry',props:[gid,id,'Mesh'],children:geoKids});conns.push(['OO',gid,id]);geoOf.set(id,gid);}
-    }else if(n.name==='Material'||n.name==='Texture'||n.name==='Video'){
-      out.push({name:n.name,props:[id,id,String(n.props[1]||'')],children:[p70(n),...n.children.filter(c=>c.name!=='Properties60')]});
-    }else if(n.name==='Deformer'){
-      out.push({name:'Deformer',props:[id,id,String(n.props[1]||'')],children:n.children.slice()});
-    }else if(n.name==='NodeAttribute'){
-      out.push({name:n.name,props:[id,id,String(n.props[1]||'')],children:n.children.slice()});}
-  });
-  if(cnN)cnN.children.forEach(c=>{if(c.name!=='Connect'&&c.name!=='C')return;const [k,a,b,pr]=c.props;
-    const fix=s=>String(s)==='Model::Scene'?'0':String(s);let ch=fix(a),pa=fix(b);
-    if(geoOf.has(pa)&&/^Deformer::/.test(ch))pa=geoOf.get(pa);
-    conns.push([k,ch,pa,pr]);});
-  const gs=root.find(c=>c.name==='GlobalSettings');
-  const res=[{name:'Objects',props:[],children:out},{name:'Connections',props:[],children:conns.map(c=>({name:'C',props:c.filter(x=>x!==undefined),children:[]}))}];
-  if(gs)res.push({name:'GlobalSettings',props:[],children:[p70(gs)]});
-  return {version:doc.version,children:res};}
-function props70(node){const P={};const p7=kid(node,'Properties70');if(!p7)return P;p7.children.forEach(c=>{if(c.name==='P')P[c.props[0]]=c.props.slice(4);});return P;}
-function readScene(doc){
-  const O=new Map();const objs=doc.children.find(c=>c.name==='Objects');
-  if(!objs)throw new Error('FBX has no Objects section');
-  objs.children.forEach(n=>{const id=String(n.props[0]);O.set(id,{id,type:n.name,name:String(n.props[1]===undefined?'':n.props[1]).replace(/^\w+::/,''),sub:String(n.props[2]===undefined?'':n.props[2]),node:n,P:props70(n)});});
-  const kids=new Map(),pars=new Map();const cn=doc.children.find(c=>c.name==='Connections');
-  if(cn)cn.children.forEach(c=>{if(c.name!=='C')return;const [kind,a,b,prop]=c.props;const ch=String(a),pa=String(b);
-    if(!kids.has(pa))kids.set(pa,[]);kids.get(pa).push({id:ch,kind,prop});if(!pars.has(ch))pars.set(ch,[]);pars.get(ch).push({id:pa,kind,prop});});
-  const gs=doc.children.find(c=>c.name==='GlobalSettings');
-  return {O,kids,pars,G:gs?props70(gs):{}};}
-
-const sniff=b=>{if(b[0]===0x89&&b[1]===0x50)return 'image/png';if(b[0]===0xFF&&b[1]===0xD8)return 'image/jpeg';if(b[0]===0x52&&b[1]===0x49&&b[8]===0x57)return 'image/webp';
-  if(b[0]===0x47&&b[1]===0x49)return 'image/gif';if(b[0]===0x42&&b[1]===0x4D)return 'image/bmp';if(b[0]===0x44&&b[1]===0x44&&b[2]===0x53)return 'dds';
-  if((b[0]===0x49&&b[1]===0x49&&b[2]===0x2A)||(b[0]===0x4D&&b[1]===0x4D&&b[3]===0x2A))return 'tiff';return null;};
-const toDataURL=blob=>new Promise((res,rej)=>{const fr=new FileReader();fr.onload=()=>res(fr.result);fr.onerror=()=>rej(new Error('could not read image'));fr.readAsDataURL(blob);});
-function tgaURL(b){
-  const idl=b[0],cm=b[1],ty=b[2],w=b[12]|(b[13]<<8),h=b[14]|(b[15]<<8),bpp=b[16],desc=b[17];
-  if(!(ty===2||ty===3||ty===10||ty===11)||!w||!h)throw new Error('unsupported TGA');
-  const Bp=bpp>>3;let p=18+idl+(cm?((b[5]|(b[6]<<8))*((b[7]+7)>>3)):0);
-  const px=new Uint8ClampedArray(w*h*4),rle=ty>=9,top=(desc&0x20)!==0;
-  const put=(i,o)=>{const y=Math.floor(i/w),x=i%w,row=top?y:h-1-y,q=(row*w+x)*4;let r,g,bl,a=255;
-    if(Bp===4){bl=b[o];g=b[o+1];r=b[o+2];a=b[o+3];}else if(Bp===3){bl=b[o];g=b[o+1];r=b[o+2];}else{r=g=bl=b[o];}
-    px[q]=r;px[q+1]=g;px[q+2]=bl;px[q+3]=a;};
-  let i=0;const tot=w*h;
-  if(!rle){while(i<tot&&p+Bp<=b.length){put(i++,p);p+=Bp;}}
-  else{while(i<tot&&p<b.length){const hd=b[p++],n=(hd&127)+1;if(hd&128){for(let k=0;k<n&&i<tot;k++)put(i++,p);p+=Bp;}else{for(let k=0;k<n&&i<tot;k++){put(i++,p);p+=Bp;}}}}
-  const cv=document.createElement('canvas');cv.width=w;cv.height=h;cv.getContext('2d').putImageData(new ImageData(px,w,h),0,0);return cv.toDataURL('image/png');}
-async function toURL(src){
-  const bytes=src.bytes||new Uint8Array(await src.file.arrayBuffer());const mime=sniff(bytes);
-  if(!mime&&/\.tga$/i.test(src.name||''))return tgaURL(bytes);
-  if(mime==='dds'||mime==='tiff'||/\.(exr|hdr)$/i.test(src.name||''))throw new Error((mime==='dds'?'DDS':mime==='tiff'?'TIFF':/\.exr$/i.test(src.name||'')?'OpenEXR':'HDR')+' cannot be decoded by this browser importer - convert it to PNG/JPG before importing');
-  if(!mime&&!/\.(png|jpe?g|webp|gif|bmp)$/i.test(src.name||'')){try{return tgaURL(bytes);}catch(e){}}
-  return toDataURL(new Blob([bytes],{type:mime||'image/png'}));}
-function setWrap(obj,w,h){try{const p2=(w&(w-1))===0&&(h&(h-1))===0;const w2=(typeof WebGL2RenderingContext!=='undefined'&&gl instanceof WebGL2RenderingContext);
-  if(p2||w2){gl.bindTexture(gl.TEXTURE_2D,obj.texture);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.REPEAT);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.REPEAT);}}catch(e){}}
-async function assignTo(obj,src){
-  const url=await toURL(src);
-  await new Promise((res,rej)=>{const img=new Image();
-    img.onload=()=>{try{applyTextureToObjectFromImage(obj,img,url);setWrap(obj,img.width,img.height);try{setShadingMode('MATERIAL');}catch(e){}
-      obj.colorHex='#ffffff';try{obj.colorRgb=hexToRgb('#ffffff');}catch(e){}state.needsRender=true;res();}catch(e){rej(e);}};
-    img.onerror=()=>rej(new Error('browser could not decode image'));img.src=url;});}
-
-const BAD=/normal|_n\b|bump|spec|emis|ambient|occl|_ao\b|rough|metal|opac|alpha|displac|height|gloss|orm|mask/i;
-const GOOD=/base.?colou?r|diffuse|albedo|colou?r|_d\b|_bc\b|_col\b/i;
-const EXC=/normal|bump|spec|emis|ambient|occl|\bao\b|rough|metal|opac|transp|displac|reflect|shin|height|gloss|mask/i;
-const INC=/diffuse|base.?colou?r|colou?r.?map|albedo|^color$|^tex_color|^diffusecolor$/i;
-const pending=[];window.__fbxPending=pending;
-async function importFBX(bytes,fname,extra,sourcePath){
-  const warnings=[];const rep={meshes:0,tris:0,bones:0,texOK:0,texMissing:[],texBad:[],noUV:0,skinnedMeshes:0,autoBound:0,warnings,texList:[],guessed:[],format:'',sourcePath:sourcePath||baseName(fname)+'.fbx'};
-  toast('Parsing '+fname+'.fbx ('+(bytes.length/1048576).toFixed(1)+' MB)...');await tick();
-  const bin=TD.decode(bytes.subarray(0,18))==='Kaydara FBX Binary';rep.format=bin?'binary':'ASCII';
-  let doc=bin?await parseBinary(bytes):parseAscii(TD.decode(bytes));
-  const ver=doc.version;
-  if(ver&&ver<7000){
-    if(bin||ver<6000)throw new Error('This is a '+(bin?'binary ':'')+'FBX version '+ver+' file. Only ASCII FBX 6.x and any FBX 7.x are supported here (Blender also refuses anything below 7100). Re-save it as FBX 2014 or newer, or convert it with Autodesk FBX Converter.');
-    doc=convert61(doc);rep.format+=' (old '+ver+', converted)';}
-  const {O,kids,pars,G}=readScene(doc);
-  let skippedModelKinds=[];
-  const upAx=G.UpAxis?G.UpAxis[0]:1;
-  const C=(upAx===2)?I4():new Float64Array([1,0,0,0, 0,0,1,0, 0,-1,0,0, 0,0,0,1]);
-  const objs=[...O.values()];const models=objs.filter(o=>o.type==='Model');
-  const isModel=id=>O.has(id)&&O.get(id).type==='Model';
-  const parentOf=id=>{const e=(pars.get(id)||[]).find(x=>x.kind==='OO'&&isModel(x.id));return e?e.id:null;};
-  const childrenOfType=(id,type,sub)=>(kids.get(id)||[]).filter(x=>O.has(x.id)&&O.get(x.id).type===type&&(!sub||O.get(x.id).sub===sub));
-  const lc=new Map(),gc=new Map();
-  function local(id){if(lc.has(id))return lc.get(id);const P=O.get(id).P;const g=(k,d)=>P[k]?P[k].slice(0,3).map(Number):d;
-    const T=g('Lcl Translation',[0,0,0]),R=g('Lcl Rotation',[0,0,0]),S=g('Lcl Scaling',[1,1,1]),pre=g('PreRotation',[0,0,0]),post=g('PostRotation',[0,0,0]);
-    const rp=g('RotationPivot',[0,0,0]),ro=g('RotationOffset',[0,0,0]),sp=g('ScalingPivot',[0,0,0]),so=g('ScalingOffset',[0,0,0]);
-    const order=ORD[P.RotationOrder?P.RotationOrder[0]:0]||'XYZ';const neg=v=>[-v[0],-v[1],-v[2]];
-    let M=trans(T);M=mul(M,trans(ro));M=mul(M,trans(rp));M=mul(M,euler(pre,'XYZ'));M=mul(M,euler(R,order));M=mul(M,transposeRot(euler(post,'XYZ')));
-    M=mul(M,trans(neg(rp)));M=mul(M,trans(so));M=mul(M,trans(sp));M=mul(M,scal(S));M=mul(M,trans(neg(sp)));lc.set(id,M);return M;}
-  function glob(id,d){if(gc.has(id))return gc.get(id);const p=parentOf(id);const M=(p!==null&&(d||0)<512)?mul(glob(p,(d||0)+1),local(id)):local(id);gc.set(id,M);return M;}
-  const geomM=P=>{const g=(k,d)=>P[k]?P[k].slice(0,3).map(Number):d;return mul(trans(g('GeometricTranslation',[0,0,0])),mul(euler(g('GeometricRotation',[0,0,0]),'XYZ'),scal(g('GeometricScaling',[1,1,1]))));};
-
-  // FBX exporters do not all label geometry-bearing Model nodes as "Mesh".
-  // Some label them "Null" or use exporter-specific subtypes while still
-  // connecting a valid Mesh Geometry object. Keep geometry discovery separate
-  // from the Model subtype so rigs do not import without their actual surfaces.
-  const relatedIds=(id)=>[...(kids.get(id)||[]),...(pars.get(id)||[])]
-    .filter(x=>x.kind==='OO').map(x=>x.id);
-  const relatedOfType=(id,type,sub)=>[...new Set(relatedIds(id))]
-    .filter(x=>O.has(x)&&O.get(x).type===type&&(!sub||O.get(x).sub===sub)).map(x=>O.get(x));
-  const isMeshGeometry=geo=>{const v=kid(geo&&geo.node,'Vertices'),pi=kid(geo&&geo.node,'PolygonVertexIndex');
-    return !!(v&&pi&&v.props[0]&&pi.props[0]&&v.props[0].length>=9&&pi.props[0].length>=3);};
-  const clusters=objs.filter(o=>o.type==='Deformer'&&o.sub==='Cluster');
-  const clusterBone=new Map();clusters.forEach(c=>{const e=relatedOfType(c.id,'Model').find(m=>isModel(m.id));if(e)clusterBone.set(c.id,e.id);});
-  // Seed the skeleton with actual FBX joint nodes. The top-level FBX
-  // armature container is an Object in Blender, not a deform bone.
-  const boneSet=new Set(clusterBone.values());
-  const nodeAttrSub=m=>{const e=(kids.get(m.id)||[]).map(x=>O.get(x.id)).find(o=>o&&o.type==='NodeAttribute');return e?e.sub:'';};
-  models.forEach(m=>{if(m.sub==='LimbNode'||m.sub==='Limb'||m.sub==='Root')boneSet.add(m.id);
-    else if(m.sub!=='Mesh'&&m.sub!=='Camera'&&m.sub!=='Light'&&/Limb|Skeleton|Root/i.test(nodeAttrSub(m)))boneSet.add(m.id);});
-  // FBX permits non-bone transform nodes between two joints. Blender keeps
-  // these as placeholder bones so the hierarchy is preserved. Do not promote
-  // non-bone ancestors above the first actual root joint into fake bones.
-  const actualBoneIds=new Set(boneSet),placeholderIds=new Set();
-  actualBoneIds.forEach(id=>{let p=parentOf(id),guard=0;const between=[];
-    while(p!==null&&!actualBoneIds.has(p)&&guard++<128){const m=O.get(p);if(!m||m.sub==='Mesh'||m.sub==='Camera'||m.sub==='Light')break;between.push(p);p=parentOf(p);}
-    if(p!==null&&actualBoneIds.has(p))between.forEach(x=>placeholderIds.add(x));
-  });
-  placeholderIds.forEach(id=>boneSet.add(id));
-  const depthOf=id=>{let d=0,p=parentOf(id);while(p!==null&&d<512){d++;p=parentOf(p);}return d;};
-  const boneIds=[...boneSet].sort((a,b)=>depthOf(a)-depthOf(b));const boneIdx=new Map();boneIds.forEach((id,i)=>boneIdx.set(id,i));
-  const tl=new Map();clusters.forEach(c=>{const b=clusterBone.get(c.id),t=kid(c.node,'TransformLink');if(b!==undefined&&t&&t.props[0]&&t.props[0].length===16&&!tl.has(b))tl.set(b,Float64Array.from(t.props[0]));});
-  const bindCache=new Map();
-  function bindG(id){if(bindCache.has(id))return bindCache.get(id);let M;if(tl.has(id))M=tl.get(id);else{const p=parentOf(id);M=(p!==null&&boneSet.has(p))?mul(bindG(p),local(id)):glob(id);}bindCache.set(id,M);return M;}
-
-  const meshes=[];
-  const meshGeometries=new Set();
-  models.forEach(m=>{
-    // Read Geometry links in either direction. The normal FBX convention is
-    // Geometry -> Model, but a few exporters reverse the OO link.
-    const geos=relatedOfType(m.id,'Geometry').filter(isMeshGeometry);
-    const mats=relatedOfType(m.id,'Material').map(x=>x.id);
-    geos.forEach(geo=>{
-      meshGeometries.add(geo.id);
-      const skins=relatedOfType(geo.id,'Deformer','Skin');
-      // An FBX mesh may carry more than one Skin deformer / armature modifier.
-      const cl=[...new Set(skins.flatMap(sk=>relatedOfType(sk.id,'Deformer','Cluster').map(x=>x.id)))].filter(id=>clusterBone.has(id));
-      let Mbind=null;for(const cid of cl){const t=kid(O.get(cid).node,'Transform');if(t&&t.props[0]&&t.props[0].length===16){Mbind=Float64Array.from(t.props[0]);break;}}
-      meshes.push({model:m,geo,mats,cl,Mbind});
-    });
-  });
-  // Recovery for exporters that omit Geometry -> Model OO links. This is not
-  // limited to a single mesh: associate each orphan geometry by a matching
-  // model/attribute name first, then by a sole non-bone transform node. If an
-  // exporter omitted the transform node too, create an identity model so the
-  // actual surface is still imported instead of silently leaving only bones.
-  const orphanGeos=objs.filter(o=>o.type==='Geometry'&&!meshGeometries.has(o.id)&&isMeshGeometry(o));
-  const usedFallbackModels=new Set();
-  const normLinkName=v=>String(v||'').replace(/^.*::/,'').replace(/[^a-z0-9]/gi,'').toLowerCase();
-  const fallbackModels=models.filter(m=>!meshes.some(x=>x.model.id===m.id)&&!['LimbNode','Limb','Root','Camera','Light'].includes(m.sub));
-  const attrName=m=>{const a=kid(m.node,'NodeAttributeName');return a&&a.props.length?String(a.props[0]).replace(/^.*::/,''):'';};
-  function fallbackModelFor(geo){
-    const gn=normLinkName(geo.name),matches=fallbackModels.filter(m=>{
-      const mn=normLinkName(m.name),an=normLinkName(attrName(m));
-      return (gn&&mn&&gn===mn)||(gn&&an&&gn===an)||(mn&&gn&&(mn.includes(gn)||gn.includes(mn)));
-    });
-    if(matches.length===1&&!usedFallbackModels.has(matches[0].id)){usedFallbackModels.add(matches[0].id);return matches[0];}
-    const available=fallbackModels.filter(m=>!usedFallbackModels.has(m.id));
-    if(available.length===1){usedFallbackModels.add(available[0].id);return available[0];}
-    const id='__fbx_recovered_model_'+geo.id;
-    const synthetic={id,type:'Model',name:geo.name||('RecoveredMesh_'+geo.id),sub:'Mesh',node:{name:'Model',props:[id,id,'Mesh'],children:[]},P:{}};
-    O.set(id,synthetic);return synthetic;
+function cleanPath(s){
+  let v=String(s||'').split(/[?#]/)[0].replace(/\\/g,'/');
+  try{v=decodeURIComponent(v);}catch(e){}
+  v=v.replace(/^file:\/\//i,'').replace(/^\.\//,'').toLowerCase();
+  return v;
+}
+function fileBlob(f){
+  if(f instanceof Blob)return f;
+  if(f&&f.bytes)return new Blob([f.bytes],{type:mimeFor(f.name)});
+  return new Blob([f],{type:'application/octet-stream'});
+}
+function mimeFor(name){
+  const ext=(String(name||'').match(/\.([^.]+)$/)||[])[1]?.toLowerCase();
+  return ({png:'image/png',jpg:'image/jpeg',jpeg:'image/jpeg',webp:'image/webp',gif:'image/gif',bmp:'image/bmp',tif:'image/tiff',tiff:'image/tiff',tga:'image/x-tga',dds:'image/vnd-ms.dds'})[ext]||'application/octet-stream';
+}
+function managerForImages(THREE,files){
+  const manager=new THREE.LoadingManager(), urls=[],missing=[],entries=[];
+  for(const f of files.filter(f=>IMG.test(f.name||''))){
+    try{
+      const path=cleanPath(f.name),blob=fileBlob(f),url=URL.createObjectURL(blob);
+      urls.push(url);entries.push({path,base:path.split('/').pop(),url});
+    }catch(e){console.warn('Could not prepare FBX texture',f.name,e);}
   }
-  orphanGeos.forEach(geo=>{
-    const m=fallbackModelFor(geo),skins=relatedOfType(geo.id,'Deformer','Skin');
-    const cl=[...new Set(skins.flatMap(sk=>relatedOfType(sk.id,'Deformer','Cluster').map(x=>x.id)))].filter(id=>clusterBone.has(id));
-    let Mbind=null;for(const cid of cl){const t=kid(O.get(cid).node,'Transform');if(t&&t.props[0]&&t.props[0].length===16){Mbind=Float64Array.from(t.props[0]);break;}}
-    meshes.push({model:m,geo,mats:[...new Set([...relatedOfType(m.id,'Material').map(x=>x.id),...relatedOfType(geo.id,'Material').map(x=>x.id)])],cl,Mbind});
-    meshGeometries.add(geo.id);
-    warnings.push('Recovered unlinked geometry '+geo.name+' using '+(m.id.startsWith('__fbx_recovered_model_')?'identity transform':('model '+m.name))+'.');
+  manager.setURLModifier(original=>{
+    const raw=String(original||'');if(/^(data:|blob:)/i.test(raw))return raw;
+    const key=cleanPath(raw),base=key.split('/').pop();
+    let hit=entries.find(x=>x.path===key)||entries.find(x=>key.endsWith('/'+x.path))||entries.find(x=>x.base===base);
+    if(hit)return hit.url;
+    missing.push(raw);return EMPTY_PNG;
   });
-  if(!meshes.length)throw new Error('No connected mesh geometry found in this FBX. The archive may contain an armature-only FBX, or the file may have missing Geometry/Model links.');
-  const meshModelIds=new Set(meshes.map(x=>x.model.id));
-  skippedModelKinds=[...O.values()].filter(o=>o.type==='Model'&&!meshModelIds.has(o.id)&&!['Mesh','LimbNode','Limb','Root','Camera','Light'].includes(o.sub)&&!placeholderIds.has(o.id))
-    .map(o=>({name:o.name||'',type:o.sub||'Model'}));
-  rep.skinnedMeshes=0; // Filled after each mesh has been bound.
-  let meshMode=0,boneMode=0;
-  // Choose the FBX mesh/bone bind-space convention before creating bones.
-  // The previous code tested rep.skinnedMeshes here, while it was still zero,
-  // so this entire correction branch was unreachable for every imported FBX.
-  const fitPairs=meshes.filter(ms=>ms.cl&&ms.cl.length).map(ms=>({
-    ms,bones:[...new Set(ms.cl.map(cid=>clusterBone.get(cid)).filter(id=>id!==undefined))]
-  })).filter(x=>x.bones.length);
-  if(boneIds.length&&fitPairs.length){
-    const boundsOf=(ms,mode)=>{const mn=[Infinity,Infinity,Infinity],mx=[-Infinity,-Infinity,-Infinity];
-      const vN=kid(ms.geo.node,'Vertices');if(!vN||!vN.props[0]||vN.props[0].length<3)return null;const V=vN.props[0];
-      const W0=(mode===0&&ms.Mbind)?ms.Mbind:glob(ms.model.id);
-      const MC=mul(C,mul(W0,geomM(ms.model.P)));const n=V.length/3,step=Math.max(1,Math.floor(n/3000));
-      for(let i=0;i<n;i+=step){const q=ptM(MC,[V[i*3],V[i*3+1],V[i*3+2]]);if(!q.every(Number.isFinite))continue;
-        for(let j=0;j<3;j++){mn[j]=Math.min(mn[j],q[j]);mx[j]=Math.max(mx[j],q[j]);}}
-      return mn.every(Number.isFinite)&&mx.every(Number.isFinite)?{mn,mx}:null;};
-    let best=null;
-    for(const [mo,bo] of [[0,0],[1,1],[0,1],[1,0]]){
-      let hits=0,total=0;
-      for(const pair of fitPairs){
-        // Use each skinned mesh's own bounds and only the bones connected to it.
-        const bb=boundsOf(pair.ms,mo);if(!bb)continue;
-        const size=Math.max(bb.mx[0]-bb.mn[0],bb.mx[1]-bb.mn[1],bb.mx[2]-bb.mn[2],1e-5),pad=Math.max(size*0.15,1e-4);
-        pair.bones.forEach(id=>{const M=bo===0?bindG(id):glob(id);const h=ptM(C,[M[12],M[13],M[14]]);if(!h.every(Number.isFinite))return;total++;
-          if(h.every((v,j)=>v>=bb.mn[j]-pad&&v<=bb.mx[j]+pad))hits++;});
-      }
-      const sc=total?hits/total:0;if(!best||sc>best.sc+0.005)best={mo,bo,sc,total};
-      if(best.sc>=0.98)break;
-    }
-    if(best&&best.total){meshMode=best.mo;boneMode=best.bo;rep.fit=Math.round(best.sc*100);}
-  }
-
-  await tick();toast('Building meshes...');
-  const buckets=[];
-  for(const ms of meshes){try{
-    const gn=ms.geo.node,vN=kid(gn,'Vertices'),pN=kid(gn,'PolygonVertexIndex');if(!vN||!pN)continue;
-    const V=vN.props[0],PI=pN.props[0],ncp=V.length/3;
-    let cpJ=null,cpW=null;
-    if(ms.cl.length){cpJ=new Int32Array(ncp*4).fill(-1);cpW=new Float32Array(ncp*4);
-      ms.cl.forEach(cid=>{const c=O.get(cid),bi=boneIdx.get(clusterBone.get(cid));if(bi===undefined)return;const ix=kid(c.node,'Indexes'),wt=kid(c.node,'Weights');if(!ix||!wt)return;
-        const I=ix.props[0],W=wt.props[0];
-        for(let k=0;k<I.length;k++){const cp=I[k],w=W[k];if(!(w>0)||cp<0||cp>=ncp)continue;let slot=-1,mw=w;
-          for(let q=0;q<4;q++){if(cpJ[cp*4+q]<0){slot=q;break;}if(cpW[cp*4+q]<mw){mw=cpW[cp*4+q];slot=q;}}
-          if(slot>=0){cpJ[cp*4+slot]=bi;cpW[cp*4+slot]=w;}}});
-      for(let cp=0;cp<ncp;cp++){let t=0;for(let q=0;q<4;q++)t+=cpW[cp*4+q];if(t>0)for(let q=0;q<4;q++)cpW[cp*4+q]/=t;}}
-    const W0=(meshMode===0&&ms.Mbind&&cpJ)?ms.Mbind:glob(ms.model.id);
-    const MC=mul(C,mul(W0,geomM(ms.model.P)));const flip=det3(MC)<0;
-    const layerN=(L,dn,ixn)=>{const d=kid(L,dn);if(!d)return null;const mp=kid(L,'MappingInformationType'),rf=kid(L,'ReferenceInformationType'),ix=kid(L,ixn);
-      return {map:mp?mp.props[0]:'ByPolygonVertex',ref:rf?rf.props[0]:'Direct',data:d.props[0],index:ix?ix.props[0]:null,name:(kid(L,'Name')&&kid(L,'Name').props[0])||''};};
-    const LN=kid(gn,'LayerElementNormal')?layerN(kid(gn,'LayerElementNormal'),'Normals','NormalsIndex'):null;
-    const LUs=kidsOf(gn,'LayerElementUV').map(L=>layerN(L,'UV','UVIndex')).filter(Boolean);const LU=LUs[0]||null;
-    const LM=kid(gn,'LayerElementMaterial');const matMap=LM?(kid(LM,'MappingInformationType')||{props:['AllSame']}).props[0]:'AllSame';
-    const matArr=LM&&kid(LM,'Materials')?kid(LM,'Materials').props[0]:null;
-    const pick=(L,s,cp,f)=>{let k;switch(L.map){case 'ByPolygonVertex':k=s;break;case 'ByVertice':case 'ByVertex':k=cp;break;case 'ByPolygon':k=f;break;default:k=0;}
-      if(L.index&&(L.ref==='IndexToDirect'||L.ref==='Index'))k=L.index[k];return k;};
-    const bk=new Map();const getB=key=>{let b=bk.get(key);if(!b){b={P:[],N:[],U:[],J:[],W:[],hasN:!!LN,hasU:!!LU,key,ms,skinned:!!cpJ,LUs};bk.set(key,b);}return b;};
-    const nl=[MC[0],MC[1],MC[2],MC[4],MC[5],MC[6],MC[8],MC[9],MC[10]];
-    let start=0,f=0,cf=0;
-    const corner=(b,s)=>{const cp=PI[s]<0?~PI[s]:PI[s];const x=V[cp*3],y=V[cp*3+1],z=V[cp*3+2];
-      b.P.push(MC[0]*x+MC[4]*y+MC[8]*z+MC[12],MC[1]*x+MC[5]*y+MC[9]*z+MC[13],MC[2]*x+MC[6]*y+MC[10]*z+MC[14]);
-      if(LN){const k=pick(LN,s,cp,cf);const a=LN.data[k*3],c=LN.data[k*3+1],d=LN.data[k*3+2];
-        const nx=nl[0]*a+nl[3]*c+nl[6]*d,ny=nl[1]*a+nl[4]*c+nl[7]*d,nz=nl[2]*a+nl[5]*c+nl[8]*d,l=Math.hypot(nx,ny,nz)||1;b.N.push(nx/l,ny/l,nz/l);}
-      if(LU){const k=pick(LU,s,cp,cf);b.U.push(LU.data[k*2]||0,LU.data[k*2+1]||0);}
-      if(cpJ){for(let q=0;q<4;q++){b.J.push(cpJ[cp*4+q]);b.W.push(cpW[cp*4+q]);}}};
-    const emitPolygon=(end)=>{const cnt=end-start+1;if(cnt<3){start=end+1;f++;return;}
-      let mi=0;if(matArr)mi=matMap==='ByPolygon'?matArr[f]:matArr[0];if(mi===undefined||mi===null)mi=0;
-      const b=getB(mi);cf=f;
-      for(let k=1;k+1<cnt;k++){corner(b,start);corner(b,flip?start+k+1:start+k);corner(b,flip?start+k:start+k+1);}
-      start=end+1;f++;};
-    for(let s=0;s<PI.length;s++){if(PI[s]>=0)continue;emitPolygon(s);}
-    // Be tolerant of exporter files that omit the final negative polygon-end
-    // marker. The last complete face is still valid vertex data and should not
-    // disappear while the armature imports successfully.
-    if(start<PI.length)emitPolygon(PI.length-1);
-    bk.forEach(b=>buckets.push(b));
-  }catch(err){warnings.push('mesh '+ms.model.name+': '+err.message);console.error(err);}}
-  if(!buckets.length)throw new Error('FBX contained no triangles');
-  const mn=[1e30,1e30,1e30],mx=[-1e30,-1e30,-1e30];
-  buckets.forEach(b=>{for(let i=0;i<b.P.length;i+=3)for(let j=0;j<3;j++){const v=b.P[i+j];if(v<mn[j])mn[j]=v;if(v>mx[j])mx[j]=v;}});
-  const maxDim=Math.max(mx[0]-mn[0],mx[1]-mn[1],mx[2]-mn[2])||1,sf=2.6/maxDim,cx=(mn[0]+mx[0])/2,cy=(mn[1]+mx[1])/2,cz=mn[2];
-  const Nm=new Float64Array([sf,0,0,0,0,sf,0,0,0,0,sf,0,-sf*cx,-sf*cy,-sf*cz,1]);
-
-  let boneBase=0;
-  if(boneIds.length&&window.BS){
-    boneBase=BS.bones.length;
-    const strip=M=>{const o=new Float64Array(M);for(let c=0;c<3;c++){const l=Math.hypot(o[c*4],o[c*4+1],o[c*4+2])||1;o[c*4]/=l;o[c*4+1]/=l;o[c*4+2]/=l;}return o;};
-    boneIds.forEach(id=>{let p=parentOf(id);while(p!==null&&!boneIdx.has(p))p=parentOf(p);
-      const Gm=strip(mul(Nm,mul(C,boneMode===0?bindG(id):glob(id))));
-      BS.bones.push({name:O.get(id).name||('Bone'+id),parent:p!==null?boneBase+boneIdx.get(p):-1,restG:Gm,restLocal:null,bindInv:inv4(Gm),tailLocal:null,rot:[0,0,0],removed:false,G:I4()});});
-    for(let i=boneBase;i<BS.bones.length;i++){const b=BS.bones[i];b.restLocal=b.parent>=0?mul(inv4(BS.bones[b.parent].restG),b.restG):b.restG;}
-    BS.finishTails(boneBase);rep.bones=boneIds.length;}
-
-  const files=new Map(),stems=new Map();(extra||[]).forEach(f=>{files.set(baseName(f.name).toLowerCase(),f);const s=stem(f.name);if(!stems.has(s))stems.set(s,f);});
-  function findFile(nme){const bn=baseName(nme).toLowerCase();let f=files.get(bn);if(f)return f;try{f=files.get(decodeURIComponent(bn));if(f)return f;}catch(e){}
-    f=stems.get(stem(nme));if(f)return f;const n=normN(nme);if(!n)return null;const arr=extra||[];f=arr.find(x=>normN(x.name)===n);if(f)return f;
-    if(n.length>=5)f=arr.find(x=>{const m=normN(x.name);return m.length>=5&&(m.includes(n)||n.includes(m));});return f||null;}
-  const texCache=new Map();
-  function texOfMaterial(matId){
-    const queue=(kids.get(matId)||[]).map(e=>({id:e.id,prop:e.prop||''})),seen=new Set(),texs=[];
-    while(queue.length){const e=queue.shift();if(seen.has(e.id)||!O.has(e.id))continue;seen.add(e.id);const ob=O.get(e.id);
-      if(ob.type==='Texture'){texs.push({id:e.id,prop:e.prop||''});continue;}
-      // FBX materials may route diffuse/base-colour through a LayeredTexture
-      // node. Follow those connections to the underlying Texture objects.
-      if(ob.type==='LayeredTexture'||ob.sub==='LayeredTexture'){
-        (kids.get(e.id)||[]).forEach(k=>queue.push({id:k.id,prop:k.prop||e.prop||''}));
-      }
-    }
-    const e=texs.find(x=>x.prop&&INC.test(x.prop)&&!EXC.test(x.prop))||texs.find(x=>x.prop&&/color|colour/i.test(x.prop)&&!EXC.test(x.prop))||texs.find(x=>!x.prop||!EXC.test(x.prop));
-    return e?O.get(e.id):null;}
-  function imageSource(tex){if(texCache.has(tex.id))return texCache.get(tex.id);
-    const vids=(kids.get(tex.id)||[]).filter(e=>O.has(e.id)&&O.get(e.id).type==='Video').map(e=>O.get(e.id));let res=null;
-    for(const v of vids){const c=kid(v.node,'Content');let bytes=null;
-      if(c&&c.props[0]){const raw=c.props[0];if(raw instanceof Uint8Array&&raw.length>16)bytes=raw;
-        else if(typeof raw==='string'&&raw.length>16){try{const bs=atob(raw);bytes=new Uint8Array(bs.length);for(let i=0;i<bs.length;i++)bytes[i]=bs.charCodeAt(i);}catch(e){}}}
-      if(bytes&&sniff(bytes)){res={bytes,name:String((kid(v.node,'RelativeFilename')||kid(v.node,'FileName')||{props:[v.name]}).props[0]||v.name),embedded:true};break;}}
-    if(!res){const cand=[kid(tex.node,'RelativeFilename'),kid(tex.node,'FileName'),...vids.map(v=>kid(v.node,'RelativeFilename')),...vids.map(v=>kid(v.node,'FileName'))].filter(Boolean).map(n=>n.props[0]).filter(Boolean).map(String);
-      for(const nme of cand){const f=findFile(nme);if(f){res={file:f,name:nme};break;}}
-      if(!res)res={missing:cand.length?baseName(cand[0]):tex.name};}
-    texCache.set(tex.id,res);return res;}
-  const totalMats=objs.filter(o=>o.type==='Material').length;
-  function guessTex(matName,meshName){const imgs=(extra||[]).filter(f=>IMG.test(f.name)&&!BAD.test(baseName(f.name)));if(!imgs.length)return null;
-    const mn=(matName||'').toLowerCase().replace(/[^a-z0-9]/g,''),xn=(meshName||'').toLowerCase().replace(/[^a-z0-9]/g,'');
-    const f=imgs.find(x=>mn.length>=3&&normN(x.name).includes(mn))||imgs.find(x=>xn.length>=3&&normN(x.name).includes(xn))||(totalMats<=1||meshes.length===1?(imgs.find(x=>GOOD.test(baseName(x.name)))||(imgs.length===1?imgs[0]:null)):null);
-    return f?{file:f,name:f.name,guessed:true}:null;}
-
-  pushUndoSnapshot();await tick();toast('Creating objects and loading textures...');
-  const created=[];const perModel=new Map();buckets.forEach(b=>perModel.set(b.ms.model.id,(perModel.get(b.ms.model.id)||0)+1));
-  for(const b of buckets){
-    const P=new Float32Array(b.P.length);for(let i=0;i<P.length;i+=3){P[i]=b.P[i]*sf-sf*cx;P[i+1]=b.P[i+1]*sf-sf*cy;P[i+2]=b.P[i+2]*sf-sf*cz;}
-    const N=b.hasN?new Float32Array(b.N):recomputeNormals(P);
-    const matId=b.ms.mats[b.key];const mat=matId!==undefined?O.get(matId):null;let hex='#b8b8b8',alpha=1,tex=null;
-    if(mat){const mp=mat.P;const col=mp.DiffuseColor||mp.Diffuse||mp['Maya|baseColor']||mp['Maya|base_color']||mp['3dsMax|Parameters|base_color'];
-      if(col&&col.length>=3)hex='#'+col.slice(0,3).map(v=>Math.round(Math.max(0,Math.min(1,+v))*255).toString(16).padStart(2,'0')).join('');
-      if(mp.Opacity)alpha=+mp.Opacity[0];else if(mp.TransparencyFactor)alpha=1-mp.TransparencyFactor[0];tex=texOfMaterial(mat.id);}
-    let src=tex?imageSource(tex):null;
-    if(!src||src.missing){const g=guessTex(mat&&mat.name,b.ms.model.name);if(g){src=g;rep.guessed.push(b.ms.model.name);}}
-    const nm=(b.ms.model.name||fname)+(perModel.get(b.ms.model.id)>1?'.'+((mat&&mat.name)||('mat'+b.key)):'');
-    if(!b.hasU)rep.noUV++;
-    const obj=createSceneObject(nm,P,N,b.hasU?new Float32Array(b.U):new Float32Array(0),(src&&!src.missing)?'#ffffff':hex,'MESH');
-    if(alpha<0.99)obj.alphaCut=0.4;obj.__fbxMat=mat?mat.name:'';
-    if(boneIds.length&&window.BS){const range=[boneBase,boneBase+boneIds.length];let weighted=false;
-      if(b.skinned&&b.J&&b.W){const J=new Int32Array(b.J.length);for(let k=0;k<J.length;k++)J[k]=b.J[k]<0?-1:boneBase+b.J[k];const W=new Float32Array(b.W);for(let k=0;k<W.length;k++)if(W[k]>1e-8&&J[k]>=boneBase&&J[k]<boneBase+boneIds.length){weighted=true;break;}
-        if(weighted)BS.bind(obj,P,N,J,W);}
-      if(weighted)rep.skinnedMeshes++;
-      else{const msg=BS.autoBind(obj,range);if(!msg){rep.skinnedMeshes++;rep.autoBound++;warnings.push('Auto-weighted '+obj.name+' because FBX had bones but no usable skin weights.');}else warnings.push('Could not weight '+obj.name+': '+msg);}}
-    rep.meshes++;rep.tris+=obj.triCount||P.length/9;created.push(obj);
-    if(src&&src.missing){rep.texMissing.push(src.missing);pending.push({obj,names:[src.missing]});}
-    else if(src){try{await assignTo(obj,src);obj.__fbxTex=src.embedded?('embedded: '+baseName(src.name)):baseName(src.name);obj.__fbxFile=src.file||null;rep.texOK++;rep.texList.push(obj.name+' <- '+obj.__fbxTex);}
-      catch(e){rep.texBad.push(baseName(src.name||'?')+' ('+e.message+')');}}
-  }
-  if(created.length&&created.every(o=>o.texture))rep.texMissing=[];
-  try{window.__makeGroup(fname,created,(boneIds.length&&window.BS)?[boneBase,boneBase+boneIds.length]:null);}catch(e){warnings.push('group: '+e.message);}
-  if(boneIds.length&&window.BS){
-    if(window.__activateImportedRig)window.__activateImportedRig(boneBase,boneIds.length);
-    else{BS.worldSceneSpace=true;BS.parentObj=null;BS._full=true;try{BS.update();}catch(e){warnings.push('bone update: '+e.message);}}
-  }
-  try{fitViewportFull();}catch(e){}if(boneIds.length&&window.RIG&&RIG.redraw)RIG.redraw();
-  window.__fbxReport=rep;console.log('FBX import',rep);
-  const withTex=created.filter(o=>o.texture).length;
-  const bits=[fname+': '+rep.meshes+' mesh part(s), '+rep.tris.toLocaleString()+' tris'];
-  if(rep.bones)bits.push(rep.bones+' bones'+(rep.skinnedMeshes?' ('+rep.skinnedMeshes+' skinned'+(rep.autoBound?', '+rep.autoBound+' auto-weighted':'')+')':' (no skin weights found)'));
-  bits.push(withTex+'/'+created.length+' parts textured');
-  if(rep.texMissing.length)bits.push('MISSING textures: '+[...new Set(rep.texMissing)].slice(0,4).join(', '));
-  toast(bits.join(' | '));
+  return {manager,urls,missing};
+}
+function waitForManager(manager,timeoutMs=30000){
+  return new Promise((resolve,reject)=>{
+    let done=false;const finish=()=>{if(done)return;done=true;clearTimeout(timer);resolve();};
+    const timer=setTimeout(()=>{if(done)return;done=true;reject(new Error('Timed out while loading one or more FBX texture images.'));},timeoutMs);
+    manager.onLoad=finish;
+    if(manager.itemsLoaded>=manager.itemsTotal)finish();
+  });
+}
+function inspectThreeScene(root){
+  let meshCount=0,skinnedCount=0,bones=0,vertices=0,triangles=0;const textureSet=new Set();
+  root.traverse(o=>{
+    if(o.isBone)bones++;
+    if(!o.isMesh||!o.geometry)return;
+    const pos=o.geometry.getAttribute&&o.geometry.getAttribute('position');
+    if(!pos||pos.count<3)return;
+    meshCount++;vertices+=pos.count;
+    const idx=o.geometry.index;triangles+=Math.floor((idx?idx.count:pos.count)/3);
+    if(o.isSkinnedMesh)skinnedCount++;
+    const materials=Array.isArray(o.material)?o.material:[o.material];
+    for(const m of materials){if(!m)continue;for(const k of ['map','normalMap','roughnessMap','metalnessMap','emissiveMap','aoMap','alphaMap','bumpMap','specularMap','lightMap'])if(m[k])textureSet.add(m[k]);}
+  });
+  // Some exporters store the bones only on Skeleton objects and not as visible scene nodes.
+  root.traverse(o=>{if(o.isSkinnedMesh&&o.skeleton&&o.skeleton.bones)bones=Math.max(bones,o.skeleton.bones.length);});
+  return {meshes:meshCount,skinnedMeshes:skinnedCount,bones,vertices,triangles,textures:textureSet.size};
+}
+async function convertFBXToGLB(file,imageFiles){
+  const {THREE,FBXLoader,GLTFExporter}=await getEngine();
+  const bytes=file.bytes||new Uint8Array(await file.arrayBuffer());
+  const managerInfo=managerForImages(THREE,imageFiles);
   try{
-    const texAll=objs.filter(o=>o.type==='Texture').map(x=>{const s=imageSource(x);return '  '+x.name+'  ->  '+(s.embedded?'embedded in FBX':s.file?'found: '+baseName(s.name):'NOT FOUND: '+s.missing);});
-    const L=['FBX IMPORT REPORT: '+fname,'Source entry: '+rep.sourcePath,'Format: '+rep.format+' v'+(ver||'?')+'   up-axis: '+(upAx===2?'Z':'Y'),
-      'Mesh parts: '+rep.meshes+'   triangles: '+rep.tris,
-      'Recovery notes: '+warnings.length,'Bones: '+rep.bones+'   skinned meshes: '+rep.skinnedMeshes+'   auto-weighted fallback: '+rep.autoBound+(rep.fit!==undefined?'   skeleton fit: '+rep.fit+'%':''),
-      'Non-mesh model nodes not converted: '+skippedModelKinds.length,
-      'Textured parts: '+withTex+' of '+created.length+'   image files supplied: '+(extra||[]).length,'','Texture lookup:'].concat(texAll.length?texAll:['  (this FBX has no texture nodes)']);
-    if(skippedModelKinds.length){L.push('','Non-mesh FBX model nodes not converted:');skippedModelKinds.slice(0,80).forEach(x=>L.push('  '+x.name+' ['+x.type+']'));}
-    if(rep.guessed.length)L.push('','Matched by file name: '+rep.guessed.join(', '));
-    if(rep.texBad.length){L.push('','Texture errors:');rep.texBad.forEach(x=>L.push('  '+x));}
-    if(warnings.length){L.push('','Warnings:');warnings.forEach(x=>L.push('  '+x));}
-    const old=document.getElementById('fbx-report');if(old)old.remove();
-    const d=document.createElement('div');d.id='fbx-report';d.style.cssText='position:fixed;right:12px;bottom:34px;width:470px;max-width:92vw;max-height:55vh;overflow:auto;background:#222f;color:#ddd;border:1px solid #111;border-radius:5px;z-index:99998;font:11px Consolas,monospace;box-shadow:0 8px 30px #000a';
-    d.innerHTML='<div style="display:flex;justify-content:space-between;padding:5px 8px;background:#2d2d2d;position:sticky;top:0"><b>FBX Import Report</b><span style="cursor:pointer" onclick="this.parentNode.parentNode.remove()">&#10005;</span></div><pre style="margin:0;padding:8px;white-space:pre-wrap;user-select:text"></pre>';
-    d.querySelector('pre').textContent=L.join('\n');
-    if(rep.texMissing.length){const bar=document.createElement('div');bar.style.cssText='padding:6px 8px;background:#262626;border-bottom:1px solid #111';
-      const bt=document.createElement('button');bt.textContent='Pick texture files / folder...';bt.style.cssText='background:#3d5a80;color:#fff;border:1px solid #111;border-radius:3px;padding:3px 8px;cursor:pointer';
-      bt.onclick=()=>{const i=document.createElement('input');i.type='file';i.multiple=true;i.style.display='none';document.body.appendChild(i);i.onchange=()=>{const fl=[...i.files];i.remove();attachImages(fl,created);};i.click();};
-      bar.appendChild(bt);d.insertBefore(bar,d.querySelector('pre'));}
-    document.body.appendChild(d);
-  }catch(e){console.warn('report',e);}
-  return rep;}
-
-async function attachImages(files,objs){
-  const imgs=[];for(const f of files){if(IMG.test(f.name))imgs.push(await fromAny(f));}
-  let ok=0;const targets=pending.slice();
-  for(const p of targets){const f=imgs.find(f=>{const k=baseName(f.name).toLowerCase(),st=stem(f.name);return p.names.some(n=>baseName(n).toLowerCase()===k||stem(n)===st||normN(n)===normN(f.name));});
-    if(!f)continue;try{await assignTo(p.obj,{file:f,name:f.name});pending.splice(pending.indexOf(p),1);ok++;}catch(e){toast('Texture '+f.name+': '+e.message);}}
-  if(!ok&&objs&&imgs.length===1){const o=objs.find(o=>!o.texture);if(o){try{await assignTo(o,{file:imgs[0],name:imgs[0].name});ok++;}catch(e){}}}
-  toast(ok?('Attached '+ok+' texture(s)'):'No pending texture matches those file names');}
+    const manager=managerInfo.manager;
+    const loader=new FBXLoader(manager);
+    const exact=bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength);
+    const root=loader.parse(exact,'');
+    root.updateMatrixWorld(true);
+    const stats=inspectThreeScene(root);
+    if(!stats.meshes||!stats.triangles)throw new Error('This FBX contains bones or scene data, but the FBX engine found no usable mesh geometry.');
+    await waitForManager(manager);
+    root.updateMatrixWorld(true);
+    const exporter=new GLTFExporter();
+    const animations=Array.isArray(root.animations)?root.animations:[];
+    const glb=await exporter.parseAsync(root,{binary:true,animations,onlyVisible:false});
+    if(!(glb instanceof ArrayBuffer)||glb.byteLength<20)throw new Error('The FBX conversion engine did not produce a valid GLB file.');
+    const virtualFile={name:baseName(file.name||'model.fbx').replace(/\.fbx$/i,'.glb'),arrayBuffer:async()=>glb.slice(0)};
+    if(!window.__importGLBFile)throw new Error('The Studio GLB importer is not available. Reload the page and try again.');
+    await window.__importGLBFile(virtualFile,[]);
+    return {...stats,animations:animations.length,missingTextures:[...new Set(managerInfo.missing)]};
+  }finally{
+    managerInfo.urls.forEach(u=>{try{URL.revokeObjectURL(u);}catch(e){}});
+  }
+}
 function showErr(title,err){
-  console.error(err);const msg=(err&&err.message)?err.message:String(err);
-  try{const old=document.getElementById('import-error');if(old)old.remove();
+  console.error(err);const msg=err&&err.message?err.message:String(err);
+  try{
+    const old=document.getElementById('import-error');if(old)old.remove();
     const d=document.createElement('div');d.id='import-error';d.style.cssText='position:fixed;left:50%;top:22%;transform:translateX(-50%);width:460px;max-width:92vw;background:#2a1d1d;color:#fdd;border:1px solid #a33;border-radius:6px;z-index:100000;font:12px sans-serif;box-shadow:0 10px 40px #000c';
     d.innerHTML='<div style="padding:8px 12px;background:#4a2222;font-weight:bold;display:flex;justify-content:space-between"><span></span><span style="cursor:pointer" onclick="this.parentNode.parentNode.remove()">&#10005;</span></div><div style="padding:12px;white-space:pre-wrap;user-select:text"></div>';
-    d.children[0].children[0].textContent=title;d.children[1].textContent=msg;document.body.appendChild(d);}catch(e){}
-  toast(title+': '+msg);}
-async function inspectFBXCandidate(file){
-  const bytes=file.bytes||new Uint8Array(await file.arrayBuffer());
-  const bin=TD.decode(bytes.subarray(0,18))==='Kaydara FBX Binary';
-  let doc=bin?await parseBinary(bytes):parseAscii(TD.decode(bytes));
-  if(doc.version&&doc.version<7000&& !bin && doc.version>=6000)doc=convert61(doc);
-  const {O,kids,pars}=readScene(doc);
-  const related=(id)=>[...(kids.get(id)||[]),...(pars.get(id)||[])].filter(x=>x.kind==='OO').map(x=>x.id);
-  const geoNodes=[...O.values()].filter(o=>o.type==='Geometry').filter(o=>{
-    const v=kid(o.node,'Vertices'),pi=kid(o.node,'PolygonVertexIndex');
-    return !!(v&&pi&&v.props[0]&&pi.props[0]&&v.props[0].length>=9&&pi.props[0].length>=3);
-  });
-  let linked=0,triangles=0,vertices=0;
-  for(const g of geoNodes){
-    const pi=kid(g.node,'PolygonVertexIndex').props[0],v=kid(g.node,'Vertices').props[0];
-    let corners=0;for(let i=0;i<pi.length;i++){corners++;if(pi[i]<0){if(corners>=3)triangles+=corners-2;corners=0;}}
-    // Match the importer: tolerate exporters that omit the last negative
-    // polygon terminator, but only count a trailing face with at least 3 corners.
-    if(corners>=3)triangles+=corners-2;
-    vertices+=Math.floor(v.length/3);
-    if(related(g.id).some(id=>O.has(id)&&O.get(id).type==='Model'))linked++;
-  }
-  const clusterNodes=[...O.values()].filter(o=>o.type==='Deformer'&&o.sub==='Cluster');
-  const boneNodes=[...O.values()].filter(o=>o.type==='Model'&&/^(LimbNode|Limb|Root)$/i.test(o.sub));
-  return {file,version:doc.version,format:bin?'binary':'ASCII',geometries:geoNodes.length,linked,triangles,vertices,
-    clusters:clusterNodes.length,bones:boneNodes.length,
-    // A real connected mesh always outranks a skeleton-only/animation-only FBX.
-    score:[linked,geoNodes.length,triangles,vertices,clusterNodes.length,boneNodes.length,/\bsource\//i.test(file.name)?1:0]};
+    d.children[0].children[0].textContent=title;d.children[1].textContent=msg;document.body.appendChild(d);
+  }catch(e){}
+  toast(title+': '+msg);
 }
-function compareFBXCandidates(a,b){for(let i=0;i<a.score.length;i++){if(a.score[i]!==b.score[i])return b.score[i]-a.score[i];}return (b.file.size||0)-(a.file.size||0);}
 async function handleFiles(list,format){
-  const files=[];const warn=[];
-  try{for(const f of [...list]){
-      if(/\.zip$/i.test(f.name)){toast('Opening '+f.name+'...');await tick();const z=await readZip(new Uint8Array(await f.arrayBuffer()),0,warn);files.push(...z);toast('Opened '+f.name+': '+z.length+' file(s) inside');}
-      else files.push(await fromAny(f));}}
-  catch(err){showErr('ZIP error',err);return;}
-  const fbxCandidates=files.filter(f=>/\.fbx$/i.test(f.name));
-  const inspected=[];
-  for(const f of fbxCandidates){
-    try{inspected.push(await inspectFBXCandidate(f));}
-    catch(err){warn.push(f.name+': FBX preflight failed: '+err.message);}
-    await tick();
-  }
-  inspected.sort(compareFBXCandidates);
-  const viable=inspected.filter(x=>x.geometries>0&&x.triangles>0);
-  const chosen=viable[0]||null;
-  // Never treat a skeleton-only FBX as a model just because it is the only
-  // FBX in the archive. A rig can import successfully while its mesh is absent.
-  const fbx=chosen?chosen.file:null;
-  const glb=files.filter(f=>/\.glb$/i.test(f.name)).sort((a,b)=>(b.size||0)-(a.size||0))[0];
-  const imgs=files.filter(f=>IMG.test(f.name));
-  if(fbxCandidates.length>1&&chosen){
-    console.info('FBX ZIP selection',inspected.map(x=>({file:x.file.name,geometry:x.geometries,linked:x.linked,triangles:x.triangles,bones:x.bones,chosen:x.file===chosen.file})));
-    toast('Selected '+baseName(chosen.file.name)+' ('+chosen.triangles.toLocaleString()+' triangles found)');
-  }
-  if(fbxCandidates.length&&!chosen&&format==='fbx'){
-    showErr('No model mesh found in ZIP','Found '+fbxCandidates.length+' FBX file(s), but none contained usable mesh geometry. This archive may contain only a rig/armature or animation FBX. Files: '+fbxCandidates.slice(0,8).map(f=>f.name).join(', '));return;
-  }
-  if(format==='fbx'&&!fbx&&!imgs.length){showErr('Requested model not found','Expected FBX; found: '+files.slice(0,20).map(f=>f.name).join(', '));return;}
-  if(glb&&!fbx&&format!=='fbx'){
-    if(!window.__importGLBFile){showErr('GLB import unavailable','The glTF importer did not load.');return;}
-    toast('Importing '+glb.name+' with '+imgs.length+' texture image(s)...');
-    try{await new Promise(r=>setTimeout(r,30));await window.__importGLBFile(glb,imgs);}
-    catch(err){showErr('GLB import failed',err);}return;}
-  if(!fbx){
-    if(fbxCandidates.length&&!chosen){
-      const details=inspected.map(x=>x.file.name+': '+x.geometries+' mesh geometry object(s), '+x.triangles.toLocaleString()+' triangles').join('\n');
-      const parseIssues=warn.length?'\n\nPreflight notes: '+warn.slice(0,6).join(' | '):'';
-      showErr('No usable mesh geometry found', 'The archive contained FBX file(s), but none passed the mesh check. A skeleton by itself is not a model.\n\n'+(details||'No FBX candidate could be inspected.')+parseIssues);
-      return;
+  const files=[],warnings=[];
+  try{
+    for(const f of [...list]){
+      if(/\.zip$/i.test(f.name||'')){
+        toast('Opening '+f.name+'...');await tick();
+        const raw=new Uint8Array(await f.arrayBuffer());const inside=await readZip(raw,0,warnings);files.push(...inside);
+        toast('Opened '+f.name+': '+inside.length+' file(s) found');
+      }else files.push(await fromAny(f));
     }
-    if(files.some(f=>/\.(obj|gltf)$/i.test(f.name))){toast('No supported model found. Use File > Import > Wavefront for OBJ or glTF for .gltf.');return;}
-    if(imgs.length)return attachImages(imgs);
-    showErr('Nothing to import','Pick an .fbx, a .glb, or a .zip that contains one (you can add texture images in the same selection).');return;}
-  try{console.info('Importing FBX archive entry:',fbx.name);await importFBX(fbx.bytes,baseName(fbx.name).replace(/\.fbx$/i,''),imgs,fbx.name);if(warn.length)console.warn('zip warnings',warn);}
-  catch(err){showErr('FBX import failed',err);}}
-function pickModel(format){const i=document.createElement('input');i.type='file';i.multiple=true;i.style.display='none';document.body.appendChild(i);i.oncancel=()=>i.remove();
-  i.onchange=()=>{const files=[...i.files];i.remove();if(files.length)handleFiles(files,format);};i.click();}
-window.triggerFBXImport=()=>pickModel('fbx');window.triggerModelImport=()=>pickModel();
-window.__makeGroup=function(name,parts,armRange){
-  const root=createSceneObject(name,new Float32Array(0),new Float32Array(0),new Float32Array(0),'#90caf9','EMPTY');
-  root.pos=[0,0,0];root.rot=[0,0,0];root.scl=[1,1,1];root.__isGroup=true;root.__armRange=armRange||null;try{if(armRange&&window.RIG){RIG.active=false;RIG.expanded=false;}}catch(e){}
-  parts.forEach(o=>{o.parentId=root.id;});try{selectObject(root.id);}catch(e){}return root;};
-window.__activateImportedRig=function(base,count){
-  if(!window.BS||!Array.isArray(BS.bones)||!count)return false;
-  const end=Math.min(BS.bones.length,Math.max(0,base)+count);let first=-1;
-  for(let i=Math.max(0,base);i<end;i++){const b=BS.bones[i];if(b&&!b.removed){first=i;break;}}
-  if(first<0)return false;
-  // Both supported rigged importers bake object transforms into scene-space mesh positions.
-  // Keep the armature in that same space and never inherit a stale bound mesh transform.
-  BS.worldSceneSpace=true;BS.parentObj=null;BS.active=true;BS.sel=first;BS._key='';BS._full=true;BS._prevSM=null;
-  if(window.RIG){RIG.active=true;RIG.mode='OBJECT';RIG.modal=null;RIG.sel=new Set([first]);RIG.showBones=true;
-    // Never force imported rigs into Stick mode: that renders as a nearly invisible hairline.
-    RIG.display='OCTA';RIG.optimizeDraw=true;RIG.targetFPS=count>1200?12:count>700?18:count>250?24:30;
-    RIG.names=false;RIG.axes=false;RIG.expanded=true;RIG._forceDraw=true;}
-  try{BS.update();if(window.RIG&&RIG.setMode)RIG.setMode('POSE');
-    if(window.RIG){RIG.display='OCTA';RIG.showBones=true;RIG._forceDraw=true;RIG.refresh();}}
-  catch(e){console.warn('imported rig update',e);}
-  try{if(BS.openPanel)BS.openPanel();else if(window.RIG&&RIG.refresh)RIG.refresh();}catch(e){console.warn('imported rig panel',e);}
-  try{const bc=document.getElementById('bone-canvas');if(bc)bc.style.display='block';if(typeof state!=='undefined')state.needsRender=true;}catch(e){}
-  try{if(window.RIG&&RIG.redraw)RIG.redraw();}catch(e){}
-  return true;
-};
+  }catch(err){showErr('ZIP import failed',err);return;}
+  const images=files.filter(f=>IMG.test(f.name||''));
+  const fbx=files.filter(f=>/\.fbx$/i.test(f.name||''));
+  const glb=files.filter(f=>/\.glb$/i.test(f.name||''));
+  if(!fbx.length&&glb.length){
+    const chosen=glb.sort((a,b)=>(b.size||0)-(a.size||0))[0];
+    try{toast('Importing '+baseName(chosen.name)+'...');await window.__importGLBFile(chosen,images);}
+    catch(err){showErr('GLB import failed',err);}return;
+  }
+  if(!fbx.length){showErr('No model found','Choose an FBX file or a ZIP that contains an FBX and its texture images.');return;}
+  // Archives can contain a rig-only FBX and a separate mesh FBX. Try the largest
+  // candidates first, preferring files in common source/model folders.
+  fbx.sort((a,b)=>{
+    const as=/\b(source|model|models)\b/i.test(a.name)?1:0,bs=/\b(source|model|models)\b/i.test(b.name)?1:0;
+    return bs-as||(b.size||0)-(a.size||0);
+  });
+  let lastError=null;
+  for(let i=0;i<fbx.length;i++){
+    const candidate=fbx[i];
+    try{
+      toast('Importing FBX '+(i+1)+'/'+fbx.length+': '+baseName(candidate.name)+'...');
+      const report=await convertFBXToGLB(candidate,images);
+      const note=report.missingTextures.length?' | missing '+report.missingTextures.length+' texture path(s)':'';
+      toast('Imported '+baseName(candidate.name)+': '+report.meshes+' mesh part(s), '+report.triangles.toLocaleString()+' triangles, '+report.bones+' bones, '+report.textures+' texture map(s)'+note);
+      if(warnings.length)console.warn('ZIP notes',warnings);
+      window.__fbxReport={file:candidate.name,...report,zipWarnings:warnings};
+      return;
+    }catch(err){
+      lastError=err;console.warn('FBX candidate failed:',candidate.name,err);
+      // A rig-only or malformed candidate should not prevent trying the next FBX in the ZIP.
+    }
+  }
+  showErr('FBX import failed',lastError||new Error('No FBX candidate could be imported.'));
+}
+function pickModel(format){
+  const i=document.createElement('input');i.type='file';i.multiple=true;i.accept='.fbx,.zip,.glb,.png,.jpg,.jpeg,.webp,.gif,.bmp,.tif,.tiff,.tga';i.style.display='none';
+  document.body.appendChild(i);i.oncancel=()=>i.remove();
+  i.onchange=()=>{const files=[...i.files];i.remove();if(files.length)handleFiles(files,format);};i.click();
+}
+window.triggerFBXImport=()=>pickModel('fbx');
+window.triggerModelImport=()=>pickModel();
 window.importFBXFiles=handleFiles;
-window.__fbxImporter={readZip,importFBX,parseBinary,parseAscii,inspectFBXCandidate,handleFiles};
-window.addEventListener('dragover',e=>{if(e.dataTransfer&&[...e.dataTransfer.types].includes('Files'))e.preventDefault();});
-window.addEventListener('drop',e=>{const fl=e.dataTransfer&&e.dataTransfer.files;if(!fl||!fl.length)return;const a=[...fl];
-  if(a.some(f=>/\.(fbx|zip|glb)$/i.test(f.name))||(a.every(f=>IMG.test(f.name))&&pending.length)){e.preventDefault();handleFiles(a);}});
+window.__fbxImporter={handleFiles,readZip,convertFBXToGLB,getEngine,inspectThreeScene};
 })();
 </script>
 
