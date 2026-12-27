@@ -3109,10 +3109,10 @@ window.__rwLock=false;
                       <div class="prop-label">Power</div>
                       <div class="blender-num-row" style="flex:1;">
                         <input id="light-energy-input" class="blender-num-input" type="number" step="10" min="0" max="10000000" value="1000" onchange="updateSelectedLightParam('lightEnergy', this.value)">
-                        <span class="re-unit">W</span>
+                        <span class="re-unit" id="light-energy-unit">W</span>
                       </div>
                     </div>
-                    <div class="prop-row">
+                    <div class="prop-row" id="light-radius-row">
                       <div class="prop-label">Radius</div>
                       <div class="blender-num-row" style="flex:1;">
                         <input id="light-radius-input" class="blender-num-input" type="number" step="0.01" min="0" max="50" value="0.25" onchange="updateSelectedLightParam('lightRadius', this.value)">
@@ -3836,8 +3836,15 @@ const FS_MESH = `
 
   uniform int uLightCount;
   uniform vec3 uLightPos[4];
+  uniform vec3 uLightDir[4];
   uniform vec3 uLightColor[4];
   uniform float uLightEnergy[4];
+  uniform float uLightRadius[4];
+  uniform vec2 uLightSpot[4];
+  uniform vec3 uLightAreaU[4];
+  uniform vec3 uLightAreaV[4];
+  uniform vec2 uLightAreaSize[4];
+  uniform int uLightAreaShape[4];
   uniform int uLightType[4];
 
   // Shadow map uniforms
@@ -3971,15 +3978,11 @@ const FS_MESH = `
 
     vec3 V = normalize(uEyePos - vWorldPos);
 
-    // Primary shadow light direction (from surface toward light)
+    // Primary shadow light direction (from surface toward the source).
     vec3 primaryL = normalize(vec3(0.55, -0.65, 0.85));
     if (uLightCount > 0) {
-      if (uLightType[0] == 1) {
-        primaryL = normalize(uLightPos[0]);
-      } else {
-        vec3 toL = uLightPos[0] - vWorldPos;
-        primaryL = (length(toL) > 1e-4) ? normalize(toL) : vec3(0.0, 0.0, 1.0);
-      }
+      if (uLightType[0] == 1) primaryL = normalize(-uLightDir[0]);
+      else primaryL = normalize(uLightPos[0] - vWorldPos);
     }
 
     float shadowOcclusion = 0.0;
@@ -4063,30 +4066,54 @@ const FS_MESH = `
     }
 
     vec3 extraLight = vec3(0.0);
-    for (int i = 0; i < 4; i++) {
-      if (i >= uLightCount) break;
-      vec3 toLight = uLightPos[i] - vWorldPos;
-      float dist = max(length(toLight), 0.15);
-      vec3 L = (uLightType[i] == 1) ? normalize(uLightPos[i]) : (toLight / dist);
-      float atten = 1.0;
-      if (uLightType[i] == 0 || uLightType[i] == 2) {
-        atten = 1.0 / (1.0 + 0.12 * dist + 0.04 * dist * dist);
-      } else if (uLightType[i] == 3) {
-        atten = 1.0 / (1.0 + 0.06 * dist * dist);
+    // Workbench intentionally uses studio lighting, not scene light objects (same behavior as Blender).
+    if (uRenderEngine != 1) {
+      for (int i = 0; i < 4; i++) {
+        if (i >= uLightCount) break;
+        if (uLightType[i] == 1) {
+          vec3 L = normalize(-uLightDir[i]);
+          float diff = max(dot(N, L), 0.0);
+          vec3 H = normalize(L + V);
+          float spec = pow(max(dot(N, H), 0.0), mix(96.0, 10.0, clamp(uRoughness, 0.0, 1.0))) * 0.35;
+          float shadowVis = (i == 0 && uWbShadow) ? (1.0 - shadowOcclusion * 0.82) : 1.0;
+          extraLight += uLightColor[i] * uLightEnergy[i] * shadowVis * (diff * albedo + vec3(spec));
+        } else if (uLightType[i] == 3) {
+          for (int si = 0; si < 4; si++) {
+            float qx = (si == 0 || si == 2) ? -0.25 : 0.25;
+            float qy = (si < 2) ? -0.25 : 0.25;
+            if (uLightAreaShape[i] == 1) { qx *= 0.70710678; qy *= 0.70710678; }
+            vec3 samplePos = uLightPos[i] + uLightAreaU[i] * (qx * uLightAreaSize[i].x) + uLightAreaV[i] * (qy * uLightAreaSize[i].y);
+            vec3 delta = samplePos - vWorldPos;
+            float dist = max(length(delta), 0.15);
+            vec3 L = delta / dist;
+            float facing = max(dot(-L, normalize(uLightDir[i])), 0.0);
+            float atten = uLightEnergy[i] * 0.004 * facing / (dist * dist * 4.0 * 3.14159265);
+            float diff = max(dot(N, L), 0.0);
+            vec3 H = normalize(L + V);
+            float spec = pow(max(dot(N, H), 0.0), mix(96.0, 10.0, clamp(uRoughness, 0.0, 1.0))) * 0.35;
+            float shadowVis = (i == 0 && uWbShadow) ? (1.0 - shadowOcclusion * 0.82) : 1.0;
+            extraLight += uLightColor[i] * atten * shadowVis * (diff * albedo + vec3(spec));
+          }
+        } else {
+          vec3 toLight = uLightPos[i] - vWorldPos;
+          float dist = max(length(toLight), 0.15);
+          vec3 L = toLight / dist;
+          float atten = uLightEnergy[i] * 0.004 / max(dist * dist, 0.0225);
+          if (uLightType[i] == 2) {
+            float cs = dot(-L, normalize(uLightDir[i]));
+            atten *= smoothstep(uLightSpot[i].x, max(uLightSpot[i].y, uLightSpot[i].x + 1e-4), cs);
+          }
+          float diff = max(dot(N, L), 0.0);
+          vec3 H = normalize(L + V);
+          float shine = mix(96.0, 10.0, clamp(uRoughness, 0.0, 1.0));
+          shine = mix(shine, max(3.0, shine * 0.22), clamp(uLightRadius[i] / max(dist, 0.001), 0.0, 0.85));
+          float spec = pow(max(dot(N, H), 0.0), shine) * 0.35;
+          float shadowVis = (i == 0 && uWbShadow) ? (1.0 - shadowOcclusion * 0.82) : 1.0;
+          extraLight += uLightColor[i] * atten * shadowVis * (diff * albedo + vec3(spec));
+        }
       }
-      float diff = max(dot(N, L), 0.0);
-      if (i == 0 && uWbShadow) {
-        diff *= (1.0 - shadowOcclusion * 0.82);
-      }
-      vec3 H = normalize(L + V);
-      float spec = pow(max(dot(N, H), 0.0), mix(96.0, 10.0, clamp(uRoughness, 0.0, 1.0))) * 0.35;
-      if (i == 0 && uWbShadow) {
-        spec *= (1.0 - shadowOcclusion * 0.88);
-      }
-      float energyScale = uLightEnergy[i] * 0.004;
-      extraLight += uLightColor[i] * energyScale * atten * (diff * albedo + vec3(spec));
+      lit += extraLight * 0.55;
     }
-    lit += extraLight * 0.55;
 
     // Preserve clean ambient/bounce floor in shadowed regions so shadows never crush to pure pitch black
     if (uWbShadow && shadowOcclusion > 0.0) {
@@ -4184,8 +4211,15 @@ const meshLoc = !gl ? {} : {
   uAlpha: gl.getUniformLocation(meshProg, 'uAlpha'),
   uLightCount: gl.getUniformLocation(meshProg, 'uLightCount'),
   uLightPos: gl.getUniformLocation(meshProg, 'uLightPos[0]'),
+  uLightDir: gl.getUniformLocation(meshProg, 'uLightDir[0]'),
   uLightColor: gl.getUniformLocation(meshProg, 'uLightColor[0]'),
   uLightEnergy: gl.getUniformLocation(meshProg, 'uLightEnergy[0]'),
+  uLightRadius: gl.getUniformLocation(meshProg, 'uLightRadius[0]'),
+  uLightSpot: gl.getUniformLocation(meshProg, 'uLightSpot[0]'),
+  uLightAreaU: gl.getUniformLocation(meshProg, 'uLightAreaU[0]'),
+  uLightAreaV: gl.getUniformLocation(meshProg, 'uLightAreaV[0]'),
+  uLightAreaSize: gl.getUniformLocation(meshProg, 'uLightAreaSize[0]'),
+  uLightAreaShape: gl.getUniformLocation(meshProg, 'uLightAreaShape[0]'),
   uLightType: gl.getUniformLocation(meshProg, 'uLightType[0]'),
   uShadowMap: gl.getUniformLocation(meshProg, 'uShadowMap'),
   uShadowMapActive: gl.getUniformLocation(meshProg, 'uShadowMapActive'),
@@ -4683,6 +4717,7 @@ function addHelperEntity(entityType, baseName, lightType = 'POINT', options = {}
     obj.lightColor = '#fff0c2';
     // Blender defaults: Point/Spot 1000 W with 0.1 m radius, Sun 1 W/m2 with 0.526 deg angle
     obj.lightEnergy = (String(lightType).toUpperCase() === 'SUN') ? 1 : 1000;
+    obj._sunEnergyNative = true;
     obj.lightRadius = 0.1;
     obj.sunAngle = 0.526;
     obj.areaShape = 'SQUARE'; obj.areaSize = 1; obj.areaSizeY = 1;
@@ -4716,11 +4751,21 @@ function updateSelectedLightParam(key, rawVal) {
   if (!obj || obj.entityType !== 'LIGHT') return;
   pushUndoSnapshot();
   if (key === 'lightType') {
-    obj.lightType = String(rawVal || 'POINT').toUpperCase();
-  } else if (key === 'lightColor') {
-    obj.lightColor = String(rawVal || '#fff2cc');
+    const previousType = String(obj.lightType || 'POINT').toUpperCase();
+    const nextType = String(rawVal || 'POINT').toUpperCase();
+    if (nextType === 'SUN' && previousType !== 'SUN') {
+      if (!Number.isFinite(Number(obj.lightEnergy)) || Number(obj.lightEnergy) > 20) obj.lightEnergy = 1;
+      obj._sunEnergyNative = true;
+    } else if (previousType === 'SUN' && nextType !== 'SUN') {
+      if (Number(obj.lightEnergy) <= 20) obj.lightEnergy = 1000;
+      obj._sunEnergyNative = true;
+    }
+    obj.lightType = nextType;
   } else if (key === 'lightEnergy') {
     obj.lightEnergy = Math.max(0, Math.min(1e7, parseFloat(rawVal) || 0));
+    if ((obj.lightType || '').toUpperCase() === 'SUN') obj._sunEnergyNative = true;
+  } else if (key === 'lightColor') {
+    obj.lightColor = String(rawVal || '#fff2cc');
   } else if (key === 'areaShape') {
     obj.areaShape = String(rawVal || 'SQUARE').toUpperCase();
   } else if (key === 'areaSize') {
@@ -5551,6 +5596,9 @@ function duplicateSelected() {
   copy.lightColor = obj.lightColor;
   copy.lightEnergy = obj.lightEnergy;
   copy.lightRadius = obj.lightRadius;
+  copy.sunAngle = obj.sunAngle ?? 0.526; copy._sunEnergyNative = obj._sunEnergyNative !== false;
+  copy.spotSize = obj.spotSize ?? 45; copy.spotBlend = obj.spotBlend ?? 0.15;
+  copy.areaShape = obj.areaShape || 'SQUARE'; copy.areaSize = obj.areaSize ?? 1; copy.areaSizeY = obj.areaSizeY ?? (obj.areaSize ?? 1);
   copy.softFalloff = obj.softFalloff;
   copy.useShadow = obj.useShadow;
   copy.useJitter = obj.useJitter;
@@ -5815,15 +5863,18 @@ function syncPropsFromSelected() {
       const lInfVol = document.getElementById('light-inf-volume');
 
       if (lType) lType.value = obj.lightType || 'POINT';
-      const sRows = document.getElementById('light-spot-rows'); if (sRows) sRows.style.display = (obj.lightType === 'SPOT') ? 'block' : 'none';
-      const arRows = document.getElementById('light-area-rows'); if (arRows) arRows.style.display = ((obj.lightType || 'POINT').toUpperCase() === 'AREA') ? 'block' : 'none';
+      const currentLightType = String(obj.lightType || 'POINT').toUpperCase();
+      const sRows = document.getElementById('light-spot-rows'); if (sRows) sRows.style.display = currentLightType === 'SPOT' ? 'block' : 'none';
+      const arRows = document.getElementById('light-area-rows'); if (arRows) arRows.style.display = currentLightType === 'AREA' ? 'block' : 'none';
+      const radiusRow = document.getElementById('light-radius-row'); if (radiusRow) radiusRow.style.display = (currentLightType === 'POINT' || currentLightType === 'SPOT') ? 'flex' : 'none';
+      const energyUnit = document.getElementById('light-energy-unit'); if (energyUnit) energyUnit.textContent = currentLightType === 'SUN' ? 'W/m²' : 'W';
       { const sh = document.getElementById('light-area-shape'); if (sh) sh.value = obj.areaShape || 'SQUARE'; const sz = document.getElementById('light-area-size'); if (sz) sz.value = obj.areaSize ?? 1; const sy = document.getElementById('light-area-sizey'); if (sy) sy.value = obj.areaSizeY ?? (obj.areaSize ?? 1); const syr = document.getElementById('light-area-sizey-row'); if (syr) syr.style.display = (['RECTANGLE','ELLIPSE'].includes(String(obj.areaShape || 'SQUARE').toUpperCase())) ? 'flex' : 'none'; }
       const sunRows = document.getElementById('light-sun-rows'); if (sunRows) sunRows.style.display = ((obj.lightType || 'POINT').toUpperCase() === 'SUN') ? 'block' : 'none';
       const sunAng = document.getElementById('light-sun-angle'); if (sunAng) sunAng.value = obj.sunAngle ?? 0.526;
       const sSize = document.getElementById('light-spot-size'); if (sSize) sSize.value = obj.spotSize ?? 45;
       const sBlend = document.getElementById('light-spot-blend'); if (sBlend) sBlend.value = obj.spotBlend ?? 0.15;
       if (lColor) lColor.value = obj.lightColor || '#fff2cc';
-      if (lEnergy) lEnergy.value = obj.lightEnergy ?? 1000;
+      if (lEnergy) lEnergy.value = currentLightType === 'SUN' ? lightStrength(obj) : (obj.lightEnergy ?? 1000);
       if (lRadius) lRadius.value = obj.lightRadius ?? 0.25;
       if (lSoft) lSoft.checked = obj.softFalloff !== false;
       if (lShadow) lShadow.checked = obj.useShadow !== false;
@@ -6256,45 +6307,56 @@ function computeSceneBoundingSphere() {
   return { center, radius };
 }
 
-function computeLightShadowMatrix(lightObj) {
+function computeLightShadowMatrix(lightObj, rayDirOverride) {
   const bounds = computeSceneBoundingSphere();
   const target = bounds.center;
   const radius = bounds.radius;
-  const lType = (lightObj.lightType || 'POINT').toUpperCase();
-
-  let lightPos = [lightObj.pos[0], lightObj.pos[1], lightObj.pos[2]];
-  const distFromOrigin = Math.hypot(lightPos[0], lightPos[1], lightPos[2]);
-  if (distFromOrigin < 0.05) {
-    lightPos = [3.5, -3.5, 4.5];
+  const lType = String(lightObj.lightType || 'POINT').toUpperCase();
+  const lightPos = [lightObj.pos[0], lightObj.pos[1], lightObj.pos[2]];
+  const basis = eulerBasis(lightObj);
+  const rayDir = normalize3(rayDirOverride || (lightObj.virtual ? [-lightPos[0], -lightPos[1], -lightPos[2]] : lightAimDir(lightObj)));
+  let up = basis.y || [0, 1, 0];
+  if (Math.abs(rayDir[0] * up[0] + rayDir[1] * up[1] + rayDir[2] * up[2]) > 0.985) {
+    up = Math.abs(rayDir[2]) < 0.985 ? [0, 0, 1] : [0, 1, 0];
   }
+  const near = 0.05;
+  const maxDist = lightObj.useCustomDistance
+    ? Math.max(1, parseFloat(lightObj.customDistance) || 40)
+    : Math.max(20, Math.hypot(target[0] - lightPos[0], target[1] - lightPos[1], target[2] - lightPos[2]) + radius * 3.5);
+  const far = Math.max(near + 2, maxDist);
 
   if (lType === 'SUN') {
-    const dirLen = Math.hypot(lightPos[0], lightPos[1], lightPos[2]) || 1;
-    const dir = [lightPos[0] / dirLen, lightPos[1] / dirLen, lightPos[2] / dirLen];
-    const camDist = Math.max(radius * 2.4, 8.0);
-    const eye = [target[0] + dir[0] * camDist, target[1] + dir[1] * camDist, target[2] + dir[2] * camDist];
-    const orthoExtent = Math.max(3.5, radius * 1.45);
-    const near = 0.5;
-    const far = camDist + radius * 3.0;
-    const view = Mat4.lookAt(eye, target, [0, 0, 1]);
-    const proj = Mat4.ortho(-orthoExtent, orthoExtent, -orthoExtent, orthoExtent, near, far);
+    // Directional sources are infinitely far away. Move the shadow camera against the light ray.
+    const camDist = Math.max(radius * 3 + 8, 12);
+    const eye = [target[0] - rayDir[0] * camDist, target[1] - rayDir[1] * camDist, target[2] - rayDir[2] * camDist];
+    const orthoExtent = Math.max(3.5, radius * 1.6);
+    const view = Mat4.lookAt(eye, target, up);
+    const proj = Mat4.ortho(-orthoExtent, orthoExtent, -orthoExtent, orthoExtent, 0.1, camDist + radius * 4 + 10);
     return Mat4.multiply(proj, view);
   }
 
-  // POINT, SPOT, or AREA light: perspective frustum from lightPos aimed toward scene target
-  const dx = target[0] - lightPos[0];
-  const dy = target[1] - lightPos[1];
-  const dz = target[2] - lightPos[2];
-  const distToTarget = Math.max(0.5, Math.hypot(dx, dy, dz));
-
-  const fovDeg = lType === 'SPOT' ? 68 : (lType === 'AREA' ? 78 : 88);
-  const fovRad = (fovDeg * Math.PI) / 180;
-  const near = 0.25;
-  const maxDist = lightObj.useCustomDistance ? Math.max(1.0, parseFloat(lightObj.customDistance) || 40) : Math.max(20.0, distToTarget + radius * 3.5);
-  const far = Math.max(near + 2.0, maxDist);
-
-  const view = Mat4.lookAt(lightPos, target, [0, 0, 1]);
-  const proj = Mat4.perspective(fovRad, 1.0, near, far);
+  let shadowTarget;
+  let fovDeg;
+  if (lType === 'POINT') {
+    // This renderer currently has one perspective shadow map per light, not a six-face cubemap.
+    shadowTarget = target;
+    fovDeg = 165;
+    if (Math.hypot(shadowTarget[0] - lightPos[0], shadowTarget[1] - lightPos[1], shadowTarget[2] - lightPos[2]) < 0.1) shadowTarget = [lightPos[0] + 1, lightPos[1], lightPos[2]];
+    const toTarget = normalize3([shadowTarget[0] - lightPos[0], shadowTarget[1] - lightPos[1], shadowTarget[2] - lightPos[2]], rayDir);
+    up = Math.abs(toTarget[0] * up[0] + toTarget[1] * up[1] + toTarget[2] * up[2]) > 0.985 ? [0, 0, 1] : up;
+  } else {
+    const distToTarget = Math.max(0.5, Math.hypot(target[0] - lightPos[0], target[1] - lightPos[1], target[2] - lightPos[2]));
+    shadowTarget = [lightPos[0] + rayDir[0] * distToTarget, lightPos[1] + rayDir[1] * distToTarget, lightPos[2] + rayDir[2] * distToTarget];
+    if (lType === 'SPOT') {
+      fovDeg = Math.max(1, Math.min(179, Number(lightObj.spotSize) || 45));
+    } else {
+      const emitterHalf = Math.max(Number(lightObj.areaSize) || 1, Number(lightObj.areaSizeY) || Number(lightObj.areaSize) || 1) * 0.5;
+      const framing = Math.atan((radius + emitterHalf) / distToTarget) * 2 * 180 / Math.PI;
+      fovDeg = Math.max(25, Math.min(165, framing * 1.25));
+    }
+  }
+  const view = Mat4.lookAt(lightPos, shadowTarget, up);
+  const proj = Mat4.perspective(fovDeg * Math.PI / 180, 1.0, near, far);
   return Mat4.multiply(proj, view);
 }
 
@@ -6936,6 +6998,8 @@ function pushUndoSnapshot(options = {}) {
       lightColor: o.lightColor,
       lightEnergy: o.lightEnergy,
       lightRadius: o.lightRadius, spotSize: o.spotSize, spotBlend: o.spotBlend,
+      sunAngle: o.sunAngle ?? 0.526, _sunEnergyNative: o._sunEnergyNative !== false,
+      areaShape: o.areaShape || 'SQUARE', areaSize: o.areaSize ?? 1, areaSizeY: o.areaSizeY ?? (o.areaSize ?? 1),
       softFalloff: o.softFalloff,
       useShadow: o.useShadow,
       useJitter: o.useJitter,
@@ -6994,7 +7058,9 @@ function restoreSnapshot(snap) {
     o.lightType = s.lightType || 'POINT';
     o.lightColor = s.lightColor || '#fff2cc';
     o.lightEnergy = s.lightEnergy ?? 1000;
-    o.lightRadius = s.lightRadius ?? 0.25; o.spotSize = s.spotSize; o.spotBlend = s.spotBlend;
+    o.lightRadius = s.lightRadius ?? 0.1; o.spotSize = s.spotSize ?? 45; o.spotBlend = s.spotBlend ?? 0.15;
+    o.sunAngle = s.sunAngle ?? 0.526; o._sunEnergyNative = s._sunEnergyNative !== false;
+    o.areaShape = s.areaShape || 'SQUARE'; o.areaSize = s.areaSize ?? 1; o.areaSizeY = s.areaSizeY ?? (s.areaSize ?? 1);
     o.softFalloff = s.softFalloff !== false;
     o.useShadow = s.useShadow !== false;
     o.useJitter = !!s.useJitter;
@@ -7056,7 +7122,9 @@ function undoAction() {
     objects: state.objects.map(o => ({
       id: o.id, ...vfxObjectSnapshotProps(o), name: o.name, entityType: o.entityType,
       lightType: o.lightType, lightColor: o.lightColor, lightEnergy: o.lightEnergy,
-      lightRadius: o.lightRadius, spotSize: o.spotSize, spotBlend: o.spotBlend, softFalloff: o.softFalloff, useShadow: o.useShadow,
+      lightRadius: o.lightRadius, spotSize: o.spotSize, spotBlend: o.spotBlend,
+      sunAngle: o.sunAngle ?? 0.526, _sunEnergyNative: o._sunEnergyNative !== false,
+      areaShape: o.areaShape || 'SQUARE', areaSize: o.areaSize ?? 1, areaSizeY: o.areaSizeY ?? (o.areaSize ?? 1), softFalloff: o.softFalloff, useShadow: o.useShadow,
       useJitter: o.useJitter, overblur: o.overblur, shadowFilter: o.shadowFilter,
       resolutionLimit: o.resolutionLimit, absoluteResolution: o.absoluteResolution,
       useCustomDistance: o.useCustomDistance, customDistance: o.customDistance,
@@ -7174,6 +7242,8 @@ function saveSceneJSON() {
       lightColor: o.lightColor,
       lightEnergy: o.lightEnergy,
       lightRadius: o.lightRadius, spotSize: o.spotSize, spotBlend: o.spotBlend,
+      sunAngle: o.sunAngle ?? 0.526, _sunEnergyNative: o._sunEnergyNative !== false,
+      areaShape: o.areaShape || 'SQUARE', areaSize: o.areaSize ?? 1, areaSizeY: o.areaSizeY ?? (o.areaSize ?? 1),
       softFalloff: o.softFalloff,
       useShadow: o.useShadow,
       useJitter: o.useJitter,
@@ -7264,7 +7334,9 @@ function handleSceneFileSelected(event) {
     obj.lightType = item.lightType || 'POINT';
     obj.lightColor = item.lightColor || '#fff2cc';
     obj.lightEnergy = item.lightEnergy ?? 1000;
-    obj.lightRadius = item.lightRadius ?? 0.25; obj.spotSize = item.spotSize; obj.spotBlend = item.spotBlend;
+    obj.lightRadius = item.lightRadius ?? 0.1; obj.spotSize = item.spotSize ?? 45; obj.spotBlend = item.spotBlend ?? 0.15;
+    obj.sunAngle = item.sunAngle ?? 0.526; obj._sunEnergyNative = item._sunEnergyNative === true;
+    obj.areaShape = item.areaShape || 'SQUARE'; obj.areaSize = item.areaSize ?? 1; obj.areaSizeY = item.areaSizeY ?? (item.areaSize ?? 1);
     obj.softFalloff = item.softFalloff !== false;
     obj.useShadow = item.useShadow !== false;
     obj.useJitter = !!item.useJitter;
@@ -8782,6 +8854,47 @@ function resizeCanvasToContainer() {
 
 window.addEventListener('resize', resizeCanvasToContainer);
 
+// Adaptive viewport preview: lower only the interactive viewport pixel load while
+// the user is navigating. Scene lights, textures, shadows and render settings remain on.
+const viewportAdaptive = { timer: 0, restoreScale: 1, active: false };
+function markViewportBusy() {
+  if (!state || !state.renderEngine) return;
+  clearTimeout(viewportAdaptive.timer);
+  if (!viewportAdaptive.active) {
+    viewportAdaptive.active = true;
+    state.__viewportInteracting = true;
+    viewportAdaptive.restoreScale = Math.max(0.4, Number(state.__lowResScale) || 1);
+    const modeScale = (state.shadingMode === 'RENDERED' || state.shadingMode === 'MATERIAL') ? 0.72 : 0.84;
+    state.__lowResScale = viewportAdaptive.restoreScale * modeScale;
+    if (typeof GPUacc !== 'undefined') GPUacc.count = 0;
+    resizeCanvasToContainer();
+    state.needsRender = true;
+  }
+  viewportAdaptive.timer = setTimeout(restoreViewportQuality, 240);
+}
+function restoreViewportQuality() {
+  clearTimeout(viewportAdaptive.timer);
+  if (!viewportAdaptive.active || !state) return;
+  viewportAdaptive.active = false;
+  state.__viewportInteracting = false;
+  state.__lowResScale = viewportAdaptive.restoreScale || 1;
+  if (typeof GPUacc !== 'undefined') GPUacc.count = 0;
+  resizeCanvasToContainer();
+  state.needsRender = true;
+}
+(function installAdaptiveViewportEvents() {
+  const targets = [canvas, gizmoOverlayCanvas, document.getElementById('canvas-container')].filter(Boolean);
+  targets.forEach(target => {
+    target.addEventListener('pointerdown', markViewportBusy, { passive: true });
+    target.addEventListener('wheel', markViewportBusy, { passive: true });
+    target.addEventListener('touchstart', markViewportBusy, { passive: true });
+  });
+  window.addEventListener('pointermove', e => { if (e.buttons) markViewportBusy(); }, { passive: true });
+  window.addEventListener('pointerup', () => { if (viewportAdaptive.active) { clearTimeout(viewportAdaptive.timer); viewportAdaptive.timer = setTimeout(restoreViewportQuality, 180); } }, { passive: true });
+  window.addEventListener('pointercancel', restoreViewportQuality, { passive: true });
+  window.addEventListener('blur', restoreViewportQuality);
+})();
+
 function renderGLLegacy() {
   if (!gl) return;
   const w = canvas.width, h = canvas.height;
@@ -8792,8 +8905,11 @@ function renderGLLegacy() {
   const re = state.renderEngine;
 
   // Gather active lights in scene
-  const sceneLights = state.objects.filter(o => o.visible !== false && o.entityType === 'LIGHT');
+  const allSceneLights = state.objects.filter(o => o.visible !== false && o.entityType === 'LIGHT');
   const activeShadowLight = getActiveShadowLight();
+  const sceneLights = activeShadowLight && !activeShadowLight.virtual
+    ? [activeShadowLight, ...allSceneLights.filter(l => l !== activeShadowLight)]
+    : allSceneLights;
   const canRenderShadowMap = !!(
     shadowFboReady &&
     activeShadowLight &&
@@ -8896,28 +9012,39 @@ function renderGLLegacy() {
 
   const lCount = Math.min(4, sceneLights.length);
   const lPosArr = new Float32Array(12);
-  const lColArr = new Float32Array(12);
-  const lEnergyArr = new Float32Array(4);
-  const lTypeArr = new Int32Array(4);
+  const lDirArr = new Float32Array(12), lColArr = new Float32Array(12), lRadiusArr = new Float32Array(4);
+  const lEnergyArr = new Float32Array(4), lSpotArr = new Float32Array(8);
+  const lAreaUArr = new Float32Array(12), lAreaVArr = new Float32Array(12), lAreaSizeArr = new Float32Array(8);
+  const lAreaShapeArr = new Int32Array(4), lTypeArr = new Int32Array(4);
   const typeMap = { POINT: 0, SUN: 1, SPOT: 2, AREA: 3 };
 
   for (let i = 0; i < lCount; i++) {
     const lo = sceneLights[i];
-    lPosArr[i*3]     = lo.pos[0];
-    lPosArr[i*3 + 1] = lo.pos[1];
-    lPosArr[i*3 + 2] = lo.pos[2];
-    const rgb = hexToRgb(lo.lightColor || '#fff2cc');
-    lColArr[i*3]     = rgb[0];
-    lColArr[i*3 + 1] = rgb[1];
-    lColArr[i*3 + 2] = rgb[2];
-    lEnergyArr[i]    = parseFloat(lo.lightEnergy) || 1000;
-    lTypeArr[i]      = typeMap[(lo.lightType || 'POINT').toUpperCase()] ?? 0;
+    const type = (lo.lightType || 'POINT').toUpperCase();
+    const dir = lightAimDir(lo), area = type === 'AREA' ? lightAreaFrame(lo, dir) : { u: [1,0,0], v: [0,1,0], sx: 1, sy: 1, shape: 0 };
+    const cone = spotConeCosines({ spotSize: lo.spotSize ?? 45, spotBlend: lo.spotBlend ?? 0.15 });
+    lPosArr.set(lo.pos, i * 3); lDirArr.set(dir, i * 3);
+    const rgb = rgbLin(hexToRgb(lo.lightColor || '#fff2cc'));
+    lColArr.set(rgb, i * 3);
+    lEnergyArr[i] = lightStrength(lo);
+    lRadiusArr[i] = Math.max(0, Number(lo.lightRadius) || 0);
+    lSpotArr[i * 2] = cone[0]; lSpotArr[i * 2 + 1] = cone[1];
+    lAreaUArr.set(area.u, i * 3); lAreaVArr.set(area.v, i * 3);
+    lAreaSizeArr[i * 2] = area.sx; lAreaSizeArr[i * 2 + 1] = area.sy; lAreaShapeArr[i] = area.shape;
+    lTypeArr[i] = typeMap[type] ?? 0;
   }
 
   gl.uniform1i(meshLoc.uLightCount, lCount);
   gl.uniform3fv(meshLoc.uLightPos, lPosArr);
+  gl.uniform3fv(meshLoc.uLightDir, lDirArr);
   gl.uniform3fv(meshLoc.uLightColor, lColArr);
   gl.uniform1fv(meshLoc.uLightEnergy, lEnergyArr);
+  gl.uniform1fv(meshLoc.uLightRadius, lRadiusArr);
+  gl.uniform2fv(meshLoc.uLightSpot, lSpotArr);
+  gl.uniform3fv(meshLoc.uLightAreaU, lAreaUArr);
+  gl.uniform3fv(meshLoc.uLightAreaV, lAreaVArr);
+  gl.uniform2fv(meshLoc.uLightAreaSize, lAreaSizeArr);
+  gl.uniform1iv(meshLoc.uLightAreaShape, lAreaShapeArr);
   gl.uniform1iv(meshLoc.uLightType, lTypeArr);
 
   // Bind shadow texture & pass shadow filter parameters
@@ -8930,7 +9057,8 @@ function renderGLLegacy() {
     gl.uniform1i(meshLoc.uShadowMapActive, 0);
   }
 
-  const lightRadius = activeShadowLight ? Math.max(0.0, parseFloat(activeShadowLight.lightRadius) || 0.25) : 0.25;
+  const activeType = activeShadowLight ? String(activeShadowLight.lightType || 'POINT').toUpperCase() : 'POINT';
+  const lightRadius = activeShadowLight && (activeType === 'POINT' || activeType === 'SPOT') ? Math.max(0.0, parseFloat(activeShadowLight.lightRadius) || 0) : 0;
   const shadowFilter = activeShadowLight ? Math.max(0.0, parseFloat(activeShadowLight.shadowFilter) || 1.5) : 1.5;
   const overblur = activeShadowLight ? Math.max(0.0, parseFloat(activeShadowLight.overblur) || 0.10) : 0.10;
   const useJitter = !!(activeShadowLight && activeShadowLight.useJitter);
@@ -9111,9 +9239,6 @@ function mainLoop(now) {
       state.needsRender = keepDirty || !!state.needsRender;
     }
   } else {
-    // Keep the user's selected render resolution and shading quality. Avoid
-    // silently lowering the viewport resolution during ordinary interaction.
-    if (state.__lowResScale && state.__lowResScale !== 1) { state.__lowResScale = 1; resizeCanvasToContainer(); }
     if (state.needsRender) {
       state.needsRender = false;
       GPUacc.count = 0;
@@ -9391,7 +9516,11 @@ const FS_SCENE = `
   uniform float uLightFilter[4];
   uniform float uLightBias[4];
   uniform int uLightType[4];       // 0 point 1 sun 2 spot 3 area
-  uniform vec2 uLightSpot[4];      // cos(outer), blend width in cos space
+  uniform vec2 uLightSpot[4];      // cos(outer), cos(inner)
+  uniform vec3 uLightAreaU[4];
+  uniform vec3 uLightAreaV[4];
+  uniform vec2 uLightAreaSize[4];
+  uniform int uLightAreaShape[4];  // 0 rectangle/square, 1 disk/ellipse
 
   uniform sampler2D uSM0; uniform sampler2D uSM1; uniform sampler2D uSM2; uniform sampler2D uSM3;
   uniform mat4 uLVP0; uniform mat4 uLVP1; uniform mat4 uLVP2; uniform mat4 uLVP3;
@@ -9542,39 +9671,63 @@ const FS_SCENE = `
     float catcherShadow = 0.0;
     for (int i = 0; i < 4; i++) {
       if (i >= uLightCount) break;
-      vec3 Ld; vec3 Ls; float E; float dist = 1.0;
       if (uLightType[i] == 1) {
-        Ld = normalize(uLightPos[i]);
-        Ls = Ld;
-        E = PI * uLightPower[i];
+        // Sun: infinite source. Its rotation, not its location, defines the ray direction.
+        vec3 Ld = normalize(-uLightDir[i]);
+        float shadow = shadowFor(i, uLightShadowOn[i], uLightFilter[i], uLightBias[i], N, Ld);
+        catcherShadow = max(catcherShadow, shadow);
+        float vis = 1.0 - shadow;
+        float NoL = max(dot(N, Ld), 0.0);
+        vec3 H = normalize(V + Ld);
+        vec3 spec = D_GGX(max(dot(N, H), 0.0), max(a, 0.02)) * Vis_Smith(NoV, max(NoL, 1e-3), max(a, 0.02)) * F_Schlick(F0, max(dot(V, H), 0.0));
+        direct += uLightColor[i] * (PI * uLightPower[i]) * vis * ((diffc / PI) * NoL + spec * max(NoL, 1e-3));
+      } else if (uLightType[i] == 3) {
+        // Area: four emitter samples. Size and shape move the sample positions; power stays total watts.
+        vec3 shadowL = normalize(uLightPos[i] - vWorldPos);
+        float shadow = shadowFor(i, uLightShadowOn[i], uLightFilter[i], uLightBias[i], N, shadowL);
+        catcherShadow = max(catcherShadow, shadow);
+        float vis = 1.0 - shadow;
+        vec3 emitterDir = normalize(uLightDir[i]);
+        for (int sampleIndex = 0; sampleIndex < 4; sampleIndex++) {
+          float qx = (sampleIndex == 0 || sampleIndex == 2) ? -0.25 : 0.25;
+          float qy = (sampleIndex < 2) ? -0.25 : 0.25;
+          if (uLightAreaShape[i] == 1) { qx *= 0.70710678; qy *= 0.70710678; }
+          vec3 samplePos = uLightPos[i] + uLightAreaU[i] * (qx * uLightAreaSize[i].x) + uLightAreaV[i] * (qy * uLightAreaSize[i].y);
+          vec3 toSample = samplePos - vWorldPos;
+          float sampleDist = max(length(toSample), 0.05);
+          vec3 Ld = toSample / sampleDist;
+          float facing = max(dot(-Ld, emitterDir), 0.0);
+          float E = (uLightPower[i] / (PI * 4.0)) * facing / (sampleDist * sampleDist);
+          float NoL = max(dot(N, Ld), 0.0);
+          if (E <= 0.0 || NoL <= 0.0) continue;
+          vec3 H = normalize(V + Ld);
+          vec3 spec = D_GGX(max(dot(N, H), 0.0), max(a, 0.02)) * Vis_Smith(NoV, max(NoL, 1e-3), max(a, 0.02)) * F_Schlick(F0, max(dot(V, H), 0.0));
+          direct += uLightColor[i] * E * vis * ((diffc / PI) * NoL + spec * max(NoL, 1e-3));
+        }
       } else {
         vec3 toL = uLightPos[i] - vWorldPos;
-        dist = max(length(toL), 0.05);
-        Ld = toL / dist;
-        // Representative-point sphere light for the specular lobe (soft highlights from Radius)
+        float dist = max(length(toL), 0.05);
+        vec3 Ld = toL / dist;
         vec3 c2r = dot(toL, R) * R - toL;
         vec3 cp = toL + c2r * clamp(uLightRadius[i] / max(length(c2r), 1e-4), 0.0, 1.0);
-        Ls = normalize(cp);
-        float I0 = (uLightType[i] == 3) ? uLightPower[i] / (PI * PI) : uLightPower[i] / (4.0 * PI * PI);
-        E = I0 / (dist * dist);
-        if (uLightType[i] == 3) {
-          E *= max(dot(-Ld, normalize(uLightDir[i])), 0.0) * 1.0;
-        } else if (uLightType[i] == 2) {
+        vec3 Ls = normalize(cp);
+        float E = uLightPower[i] / (4.0 * PI * PI * dist * dist);
+        if (uLightType[i] == 2) {
           float cs = dot(-Ld, normalize(uLightDir[i]));
-          E *= smoothstep(uLightSpot[i].x, uLightSpot[i].x + max(uLightSpot[i].y, 1e-3), cs);
+          E *= smoothstep(uLightSpot[i].x, max(uLightSpot[i].y, uLightSpot[i].x + 1e-4), cs);
         }
+        float shadow = shadowFor(i, uLightShadowOn[i], uLightFilter[i], uLightBias[i], N, Ld);
+        catcherShadow = max(catcherShadow, shadow);
+        float vis = 1.0 - shadow;
+        float NoL = max(dot(N, Ld), 0.0);
+        float NoLs = max(dot(N, Ls), 1e-3);
+        vec3 H = normalize(V + Ls);
+        float aN = clamp(a + uLightRadius[i] / (2.0 * dist), 0.0, 1.0);
+        float norm = (a / max(aN, 1e-3)); norm *= norm;
+        vec3 spec = D_GGX(max(dot(N, H), 0.0), max(aN, 0.02)) * Vis_Smith(NoV, NoLs, max(a, 0.02)) * F_Schlick(F0, max(dot(V, H), 0.0)) * norm;
+        vec3 diff = diffc / PI;
+        direct += uLightColor[i] * E * vis * (diff * NoL + spec * NoLs);
       }
-      float shadow = shadowFor(i, uLightShadowOn[i], uLightFilter[i], uLightBias[i], N, Ld);
-      catcherShadow = max(catcherShadow, shadow);
-      float vis = 1.0 - shadow;
-      float NoL = max(dot(N, Ld), 0.0);
-      float NoLs = max(dot(N, Ls), 1e-3);
-      vec3 H = normalize(V + Ls);
-      float aN = clamp(a + ((uLightType[i] == 1) ? 0.0 : uLightRadius[i] / (2.0 * dist)), 0.0, 1.0);
-      float norm = (a / max(aN, 1e-3)); norm *= norm;
-      vec3 spec = D_GGX(max(dot(N, H), 0.0), max(aN, 0.02)) * Vis_Smith(NoV, NoLs, max(a, 0.02)) * F_Schlick(F0, max(dot(V, H), 0.0)) * norm;
-      vec3 diff = diffc / PI;
-      direct += uLightColor[i] * E * vis * (diff * NoL + spec * NoLs);
     }
 
     vec3 ambD = diffc * envIrradiance(N);
@@ -10297,34 +10450,41 @@ function worldRadiance() {
 }
 function lightStrength(o) {
   const e = parseFloat(o.lightEnergy);
-  const en = isFinite(e) ? e : 1000;
-  if ((o.lightType || 'POINT').toUpperCase() === 'SUN') return en > 20 ? en / 1000 * 2.5 : en;   // legacy W values -> W/m2
+  const en = Number.isFinite(e) ? Math.max(0, e) : 1000;
+  // Older project files stored Sun power in the old W field. Preserve their appearance
+  // until the user edits the value; new Sun lights use native W/m² values.
+  if ((o.lightType || 'POINT').toUpperCase() === 'SUN' && o._sunEnergyNative === false && en > 20) return en / 1000 * 2.5;
   return en;
 }
 function eulerBasis(o) {
   const m = Mat4.compose([0, 0, 0], o.rot || [0, 0, 0], [1, 1, 1]);
   return { x: [m[0], m[1], m[2]], y: [m[4], m[5], m[6]], z: [m[8], m[9], m[10]] };
 }
-function lightAimDir(o, center) {
-  const r = o.rot || [0, 0, 0];
-  if (Math.abs(r[0]) + Math.abs(r[1]) + Math.abs(r[2]) < 1e-4) {
-    const d = [center[0] - o.pos[0], center[1] - o.pos[1], center[2] - o.pos[2]];
-    const l = Math.hypot(d[0], d[1], d[2]) || 1;
-    return [d[0] / l, d[1] / l, d[2] / l];
-  }
+function normalize3(v, fallback = [0, 0, -1]) {
+  const l = Math.hypot(v[0], v[1], v[2]);
+  return l > 1e-8 ? [v[0] / l, v[1] / l, v[2] / l] : fallback.slice();
+}
+function lightAimDir(o) {
   const b = eulerBasis(o);
-  return [-b.z[0], -b.z[1], -b.z[2]];
+  // Blender light objects emit along their local negative Z axis. Location does not aim a light.
+  return normalize3([-b.z[0], -b.z[1], -b.z[2]]);
+}
+function spotConeCosines(light) {
+  const half = Math.max(0.5, Math.min(89.95, (Number(light.spotSize) || 45) * 0.5)) * Math.PI / 180;
+  const blend = Math.max(0, Math.min(1, Number(light.spotBlend) || 0));
+  return [Math.cos(half), Math.cos(half * (1 - blend))];
 }
 // Blender area light: one-sided Lambertian emitter, radiance = power / (pi * area). Shape SQUARE/RECTANGLE/DISK/ELLIPSE, size 1 m by default.
 function lightAreaFrame(o, dir) {
   const shape = String(o.areaShape || 'SQUARE').toUpperCase();
   const sx = Math.max(1e-4, parseFloat(o.areaSize ?? 1) || 1);
   const sy = (shape === 'RECTANGLE' || shape === 'ELLIPSE') ? Math.max(1e-4, parseFloat(o.areaSizeY ?? sx) || sx) : sx;
-  const r = o.rot || [0, 0, 0]; let u, v;
-  if (Math.abs(r[0]) + Math.abs(r[1]) + Math.abs(r[2]) < 1e-4) {
-    let t = Math.abs(dir[2]) < 0.99 ? [dir[1], -dir[0], 0] : [0, dir[2], -dir[1]]; const tl = Math.hypot(t[0], t[1], t[2]) || 1; u = [t[0] / tl, t[1] / tl, t[2] / tl];
-    v = [dir[1] * u[2] - dir[2] * u[1], dir[2] * u[0] - dir[0] * u[2], dir[0] * u[1] - dir[1] * u[0]];
-  } else { const b = eulerBasis(o); u = b.x; v = b.y; }
+  // The emitter lies in the light object's local XY plane and faces local -Z.
+  // Keep its U/V axes tied to the object's rotation even at zero rotation; this
+  // preserves Blender's default X=width, Y=height behavior for rectangles.
+  const b = eulerBasis(o);
+  const u = normalize3(b.x, [1, 0, 0]);
+  const v = normalize3(b.y, [0, 1, 0]);
   const sh = { SQUARE: 0, RECTANGLE: 0, DISK: 1, ELLIPSE: 1 }[shape] ?? 0;
   return { u, v, sx, sy, shape: sh };
 }
@@ -10335,14 +10495,14 @@ function gatherSceneLights() {
     return {
       obj: o, type, typeInt: { POINT: 0, SUN: 1, SPOT: 2, AREA: 3 }[type] ?? 0,
       pos: [o.pos[0], o.pos[1], o.pos[2]],
-      dir: lightAimDir(o, bounds.center),
+      dir: lightAimDir(o),
       color: rgbLin(hexToRgb(o.lightColor || '#fff2cc')),
       power: lightStrength(o),
-      radius: type === 'SUN' ? Math.max(0, (parseFloat(o.sunAngle ?? 0.526) || 0)) * Math.PI / 180 / 2 : Math.max(0, parseFloat(o.lightRadius) || 0),   // sun: half of the angular diameter (Blender default 0.526 deg)
-      spotSize: (o.spotSize ?? 45) * Math.PI / 180,
+      radius: type === 'SUN' ? Math.max(0, Number.isFinite(parseFloat(o.sunAngle)) ? parseFloat(o.sunAngle) : 0.526) * Math.PI / 180 / 2 : Math.max(0, parseFloat(o.lightRadius) || 0),   // sun: half of the angular diameter (Blender default 0.526 deg)
+      spotSize: (o.spotSize ?? 45),   // object-data UI stores the full cone angle in degrees
       spotBlend: o.spotBlend ?? 0.15,
       shadow: o.useShadow !== false,
-      area: type === 'AREA' ? lightAreaFrame(o, lightAimDir(o, bounds.center)) : null
+      area: type === 'AREA' ? lightAreaFrame(o, lightAimDir(o)) : null
     };
   });
   return lights;
@@ -10398,30 +10558,43 @@ function getRenderCameraData(aspect) {
 }
 
 function shadowMatrixWithJitter(L, j) {
-  // j = [u, v] in [-1,1]^2 disc sample ; returns light view-projection for a jittered light position
-  const lo = L.obj ? L.obj : { pos: L.pos, lightType: L.type, useCustomDistance: false, customDistance: 40 };
+  const lo = L.obj ? L.obj : { pos: L.pos, rot: [0, 0, 0], lightType: L.type, useCustomDistance: false, customDistance: 40 };
+  const baseDir = normalize3(L.dir || lightAimDir(lo));
   if (!j || (j[0] === 0 && j[1] === 0)) {
     const proxy = Object.assign({}, lo, { pos: L.pos.slice(), lightType: L.type });
-    return computeLightShadowMatrix(proxy);
+    return computeLightShadowMatrix(proxy, baseDir);
   }
-  const bounds = computeSceneBoundingSphere();
+  const basisFrom = (axis) => {
+    const a = Math.abs(axis[2]) < 0.99 ? [0, 0, 1] : [0, 1, 0];
+    const u = normalize3([axis[1] * a[2] - axis[2] * a[1], axis[2] * a[0] - axis[0] * a[2], axis[0] * a[1] - axis[1] * a[0]], [1, 0, 0]);
+    const v = normalize3([axis[1] * u[2] - axis[2] * u[1], axis[2] * u[0] - axis[0] * u[2], axis[0] * u[1] - axis[1] * u[0]], [0, 1, 0]);
+    return { u, v };
+  };
   let pos = L.pos.slice();
-  const dir = [bounds.center[0] - pos[0], bounds.center[1] - pos[1], bounds.center[2] - pos[2]];
-  let dl = Math.hypot(...dir) || 1; dir.forEach((v, i) => dir[i] = v / dl);
-  let ax = Math.abs(dir[2]) < 0.99 ? [0, 0, 1] : [1, 0, 0];
-  let t1 = [dir[1] * ax[2] - dir[2] * ax[1], dir[2] * ax[0] - dir[0] * ax[2], dir[0] * ax[1] - dir[1] * ax[0]];
-  let tl = Math.hypot(...t1) || 1; t1 = t1.map(v => v / tl);
-  const t2 = [dir[1] * t1[2] - dir[2] * t1[1], dir[2] * t1[0] - dir[0] * t1[2], dir[0] * t1[1] - dir[1] * t1[0]];
   if (L.type === 'SUN') {
-    const amt = 0.0092 * Math.max(1, dl) * 0 + 0.0092;       // ~0.53 deg sun disc
-    const dn = Math.hypot(...pos) || 1;
-    pos = pos.map((v, i) => v + (t1[i] * j[0] + t2[i] * j[1]) * amt * dn);
-  } else {
-    const r = Math.max(L.radius, 0.0);
-    pos = pos.map((v, i) => v + (t1[i] * j[0] + t2[i] * j[1]) * r);
+    const { u, v } = basisFrom(baseDir);
+    const angularRadius = Math.max(0, Number(L.radius) || 0);
+    const spread = Math.tan(Math.min(angularRadius, Math.PI * 0.49));
+    const perturbed = [baseDir[0] + (u[0] * j[0] + v[0] * j[1]) * spread, baseDir[1] + (u[1] * j[0] + v[1] * j[1]) * spread, baseDir[2] + (u[2] * j[0] + v[2] * j[1]) * spread];
+    return computeLightShadowMatrix(lo, normalize3(perturbed, baseDir));
+  }
+  if (L.type === 'AREA' && L.area) {
+    const A = L.area;
+    const sx = Math.max(0.0001, Number(A.sx) || 1), sy = Math.max(0.0001, Number(A.sy) || sx);
+    pos = [pos[0] + A.u[0] * j[0] * sx * 0.5 + A.v[0] * j[1] * sy * 0.5,
+           pos[1] + A.u[1] * j[0] * sx * 0.5 + A.v[1] * j[1] * sy * 0.5,
+           pos[2] + A.u[2] * j[0] * sx * 0.5 + A.v[2] * j[1] * sy * 0.5];
+  } else if (L.type === 'POINT' || L.type === 'SPOT') {
+    const bounds = computeSceneBoundingSphere();
+    const toCenter = normalize3([bounds.center[0] - pos[0], bounds.center[1] - pos[1], bounds.center[2] - pos[2]], [0, 0, 1]);
+    const { u, v } = basisFrom(toCenter);
+    const r = Math.max(0, Number(L.radius) || 0);
+    pos = [pos[0] + (u[0] * j[0] + v[0] * j[1]) * r,
+           pos[1] + (u[1] * j[0] + v[1] * j[1]) * r,
+           pos[2] + (u[2] * j[0] + v[2] * j[1]) * r];
   }
   const proxy = Object.assign({}, lo, { pos, lightType: L.type });
-  return computeLightShadowMatrix(proxy);
+  return computeLightShadowMatrix(proxy, baseDir);
 }
 
 function halton(i, b) { let f = 1, r = 0; while (i > 0) { f /= b; r += f * (i % b); i = Math.floor(i / b); } return r; }
@@ -10479,8 +10652,8 @@ function renderShadowMaps(lights, sIdx, shadowOn, drawItems) {
     let j = null;
     if (sIdx > 0) {
       const u = halton(sIdx + 1 + slot * 7, 5), v = halton(sIdx + 1 + slot * 3, 7);
-      const r = Math.sqrt(u), th = 6.2831853 * v;
-      j = [r * Math.cos(th), r * Math.sin(th)];
+      if (L.type === 'AREA' && L.area && L.area.shape === 0) j = [2 * u - 1, 2 * v - 1];
+      else { const r = Math.sqrt(u), th = 6.2831853 * v; j = [r * Math.cos(th), r * Math.sin(th)]; }
     }
     const M = shadowMatrixWithJitter(L, j);
     const rt = SMAP[slot];
@@ -10540,27 +10713,34 @@ function renderSamplePass(T, cfg, sIdx) {
   const seed = (sIdx * 0.61803398875) % 1.0;
   const xray = state.xrayEnabled;
   const cull = !!state.backfaceCulling;
-  const meshes = gpuMeshes();
-  // Reuse transforms across all raster passes in this sample. This changes no geometry,
-  // textures, samples or shading; it only avoids repeating identical matrix work.
-  const drawItems = meshes.map(o => {
+  const meshes = cfg.finalRender && cfg.__finalMeshes ? cfg.__finalMeshes : gpuMeshes();
+  if (cfg.finalRender && !cfg.__finalMeshes) cfg.__finalMeshes = meshes;
+  // A final render holds the scene still. Reuse world transforms between samples,
+  // but keep per-sample camera/light jitter so the final sampling quality is unchanged.
+  const drawItems = cfg.finalRender && cfg.__finalDrawItems ? cfg.__finalDrawItems : meshes.map(o => {
     const model = Mat4.compose(o.pos, o.rot, o.scl);
     return { o, model, normal: Mat4.normalFromMat4(model) };
   });
+  if (cfg.finalRender && !cfg.__finalDrawItems) cfg.__finalDrawItems = drawItems;
 
   // ----- lights & shadows -----
-  let lights = [];
+  let lights = cfg.finalRender && cfg.__finalLights ? cfg.__finalLights : [];
   const solidFast = cfg.pipe === 'WB_SOLID' && state.solidFast !== false;
   const shadowsOn = !solidFast && !!re.wbShadow;
-  if (isWB) {
-    const d = [0.55, -0.65, 0.85]; const l = Math.hypot(...d);
-    lights = [{ obj: null, type: 'SUN', typeInt: 1, pos: d.map(v => v * 10 / l), dir: d.map(v => -v / l), color: [1, 1, 1], power: 1, radius: 0, shadow: true }];
-  } else if (isMP) {
-    lights = [];
-  } else {
-    lights = gatherSceneLights();
-    if (lights.length === 0) lights = [fallbackSunLight()];
-    lights = lights.slice(0, 4);
+  // The final-render scene is static. Build its light descriptors exactly once;
+  // per-sample shadow jitter and all configured samples remain unchanged.
+  if (!(cfg.finalRender && cfg.__finalLights)) {
+    if (isWB) {
+      const d = [0.55, -0.65, 0.85]; const l = Math.hypot(...d);
+      lights = [{ obj: null, type: 'SUN', typeInt: 1, pos: d.map(v => v * 10 / l), dir: d.map(v => -v / l), color: [1, 1, 1], power: 1, radius: 0, shadow: true }];
+    } else if (isMP) {
+      lights = [];
+    } else {
+      lights = gatherSceneLights();
+      if (lights.length === 0) lights = [fallbackSunLight()];
+      lights = lights.slice(0, 4);
+    }
+    if (cfg.finalRender) cfg.__finalLights = lights;
   }
   const shadowUsed = renderShadowMaps(lights, sIdx, shadowsOn && lights.length > 0 && state.shadingMode !== 'WIRE', drawItems);
 
@@ -10625,15 +10805,18 @@ function renderSamplePass(T, cfg, sIdx) {
   const lc = Math.min(4, lights.length);
   const lPos = new Float32Array(12), lDir = new Float32Array(12), lCol = new Float32Array(12), lPow = new Float32Array(4), lRad = new Float32Array(4);
   const lSh = new Float32Array(4), lFil = new Float32Array(4), lBias = new Float32Array(4), lSpot = new Float32Array(8);
+  const lAreaU = new Float32Array(12), lAreaV = new Float32Array(12), lAreaSize = new Float32Array(8), lAreaShape = new Int32Array(4);
   const lType = new Int32Array(4);
   for (let i = 0; i < lc; i++) {
     const L = lights[i];
     lPos.set(L.pos, i * 3); lDir.set(L.dir, i * 3); lCol.set(L.color, i * 3);
     lPow[i] = L.power; lRad[i] = L.radius; lType[i] = L.typeInt;
     const so = L.obj ? L.obj : {};
-    const half = (L.spotSize || 0.78) * 0.5;
-    lSpot[i * 2] = Math.cos(half);
-    lSpot[i * 2 + 1] = Math.max(0.001, (L.spotBlend ?? 0.15) * (1 - Math.cos(half)));
+    const spotCos = spotConeCosines({ spotSize: (L.spotSize || 45), spotBlend: L.spotBlend ?? 0.15 });
+    lSpot[i * 2] = spotCos[0]; lSpot[i * 2 + 1] = spotCos[1];
+    const A = L.area || { u: [1,0,0], v: [0,1,0], sx: 1, sy: 1, shape: 0 };
+    lAreaU.set(A.u, i * 3); lAreaV.set(A.v, i * 3);
+    lAreaSize[i * 2] = A.sx; lAreaSize[i * 2 + 1] = A.sy; lAreaShape[i] = A.shape;
     lSh[i] = (shadowUsed[i] ? 1 : 0);
     lFil[i] = 0.8 + 0.5 * (so.shadowFilter ?? 1.5) * (1 + (so.overblur ?? 0.1));
     lBias[i] = L.type === 'SUN' ? 0.0012 : 0.0018;
@@ -10644,11 +10827,12 @@ function renderSamplePass(T, cfg, sIdx) {
     uViewProj: vp, uEyePos: new Float32Array(cam.eye), uMode: isWB ? 1 : 0, uJitter: seed,
     uLightCount: lc, uLightPos: lPos, uLightDir: lDir, uLightColor: lCol, uLightPower: lPow, uLightRadius: lRad,
     uLightShadowOn: lSh, uLightFilter: lFil, uLightBias: lBias, uLightType: lType, uLightSpot: lSpot,
+    uLightAreaU: lAreaU, uLightAreaV: lAreaV, uLightAreaSize: lAreaSize, uLightAreaShape: lAreaShape,
     uShadowTexel: 1.0 / SHADOW_MAP_SIZE,
     uWorldColor: new Float32Array(wc), uEnvMode: isMP ? 1 : 0, uSsrOn: ssrOn ? 1 : 0,
     uWbLight: re.wbLighting === 'FLAT' ? 2 : (re.wbLighting === 'MATCAP' ? 1 : 0),
     uWbMatcap: MATCAP_IDS[re.wbMatcap || 'BASIC'] || 0, uWbSpec: (re.wbSpecular !== false && !solidFast) ? 1 : 0,
-    uViewRot: viewRot, uWbShadowDir: new Float32Array(lights[0] ? lights[0].pos : [0, 0, 1]),
+    uViewRot: viewRot, uWbShadowDir: new Float32Array(lights[0] ? (lights[0].type === 'SUN' ? lights[0].dir.map(v => -v) : lights[0].pos) : [0, 0, 1]),
     uWbShadowIntensity: re.wbShadowIntensity ?? 0.5,
     uVfxFootage: 5, uVfxViewportSize: new Float32Array([W, H])
   });
@@ -10915,8 +11099,8 @@ function renderGL() {
   }
 
   const isWB = pipe === 'WB_SOLID' || pipe === 'WB_RENDER';
-  const maxS = isWB ? Math.min(re.viewportSamples || 16, 32) : Math.min(re.viewportSamples || 16, 64);
-  GPUacc.target = (cycFallback || (pipe === 'WB_SOLID' && state.solidFast !== false)) ? 1 : Math.max(1, maxS);
+  const maxS = state.__viewportInteracting ? 1 : (isWB ? Math.min(re.viewportSamples || 16, 32) : Math.min(re.viewportSamples || 16, 64));
+  GPUacc.target = (state.__viewportInteracting || cycFallback || (pipe === 'WB_SOLID' && state.solidFast !== false)) ? 1 : Math.max(1, maxS);
   const sIdx = GPUacc.count;
   const r = renderSamplePass(T, cfg, sIdx);
   drawFinalTo(T, cfg, null, w, h, sIdx < 2);
@@ -11274,7 +11458,7 @@ if (bounce === 0 && aovOn) {
         const li = Math.min(nL - 1, (LD(bounce, 0) * nL) | 0); const Lg_ = lights[li];
         let wx, wy, wz, E = 0, dist = 1e30;
         if (Lg_.type === 1) { // sun
-          let lx = Lg_.pos[0], ly = Lg_.pos[1], lz = Lg_.pos[2]; const ll = hyp3(lx, ly, lz) || 1; lx /= ll; ly /= ll; lz /= ll;
+          let lx = -Lg_.dir[0], ly = -Lg_.dir[1], lz = -Lg_.dir[2]; const ll = hyp3(lx, ly, lz) || 1; lx /= ll; ly /= ll; lz /= ll;
           // jitter inside sun disc
           const r1 = Math.sqrt(LD(bounce, 1)) * Lg_.radius, ph = LD(bounce, 2) * 2 * PI;
           let t1x, t1y, t1z; if (Math.abs(lz) < 0.99) { t1x = ly; t1y = -lx; t1z = 0; } else { t1x = 0; t1y = lz; t1z = -ly; }
@@ -11308,7 +11492,7 @@ if (bounce === 0 && aovOn) {
             E = Lg_.power / (4 * PI * PI) / d2;
             if (Lg_.type === 2) {
               const cs = -(wx * Lg_.dir[0] + wy * Lg_.dir[1] + wz * Lg_.dir[2]);
-              const x = Math.min(Math.max((cs - Lg_.spot[0]) / Lg_.spot[1], 0), 1); E *= x * x * (3 - 2 * x);
+              const x = Math.min(Math.max((cs - Lg_.spot[0]) / Math.max(Lg_.spot[1] - Lg_.spot[0], 1e-4), 0), 1); E *= x * x * (3 - 2 * x);
             }
           }
         }
@@ -11663,9 +11847,9 @@ function cycBuildPacket(finalRender = false) {
   let lights = gatherSceneLights();
   if (lights.length === 0) lights = [fallbackSunLight()];
   const lp = lights.map(L => {
-    const half = (L.spotSize || 0.78) * 0.5;
+    const cone = spotConeCosines({ spotSize: L.spotSize || 45, spotBlend: L.spotBlend ?? 0.15 });
     const A = L.area || { u: [1, 0, 0], v: [0, 1, 0], sx: 1, sy: 1, shape: 0 };
-    return { type: L.typeInt, pos: L.pos, dir: L.dir, color: L.color, power: L.power, radius: L.radius, spot: [Math.cos(half), Math.max(0.001, (L.spotBlend ?? 0.15) * (1 - Math.cos(half)))], au: A.u, av: A.v, sx: A.sx, sy: A.sy, shape: A.shape };
+    return { type: L.typeInt, pos: L.pos, dir: L.dir, color: L.color, power: L.power, radius: L.radius, spot: cone, au: A.u, av: A.v, sx: A.sx, sy: A.sy, shape: A.shape };
   });
   if (!mats.length) mats.push({ base: [0.8, 0.8, 0.8], metallic: 0, rough: 0.5, spec: 0.5, emission: 0, tex: -1 });
   return { type: 'scene', sceneId: ++Cyc.sceneId, P, N, UV, M, mats, texs, lights: lp, world: worldRadiance(), tris: nt, hasCut: mats.some(m => m.alphaCut > 0) };
@@ -11701,7 +11885,7 @@ async function cycBuildPacketProgressive(finalRender=true,onProgress=null){
     }
   }
   let lights=gatherSceneLights();if(!lights.length)lights=[fallbackSunLight()];
-  const lp=lights.map(L=>{const half=(L.spotSize||0.78)*0.5,A=L.area||{u:[1,0,0],v:[0,1,0],sx:1,sy:1,shape:0};return{type:L.typeInt,pos:L.pos,dir:L.dir,color:L.color,power:L.power,radius:L.radius,spot:[Math.cos(half),Math.max(0.001,(L.spotBlend??0.15)*(1-Math.cos(half)))],au:A.u,av:A.v,sx:A.sx,sy:A.sy,shape:A.shape};});
+  const lp=lights.map(L=>{const cone=spotConeCosines({spotSize:L.spotSize||45,spotBlend:L.spotBlend??0.15}),A=L.area||{u:[1,0,0],v:[0,1,0],sx:1,sy:1,shape:0};return{type:L.typeInt,pos:L.pos,dir:L.dir,color:L.color,power:L.power,radius:L.radius,spot:cone,au:A.u,av:A.v,sx:A.sx,sy:A.sy,shape:A.shape};});
   if(!mats.length)mats.push({base:[0.8,0.8,0.8],metallic:0,rough:0.5,spec:0.5,emission:0,tex:-1});
   if(!RW.active||RW.cancelled)return null;
   Cyc.prepareProgress={stage:'packing',done:nt,total:nt};if(onProgress)onProgress(nt,nt);else cycRWUpdate();
@@ -12172,20 +12356,21 @@ function cyclesViewportUpdate(cam, W, H) {
   const re = state.renderEngine;
   const s = cycViewportScale(W, H);
   const cw = Math.max(16, Math.ceil(W / s)), ch = Math.max(16, Math.ceil(H / s));
+  const viewportSamples = state.__viewportInteracting ? 1 : Math.max(1, Number(re.viewportSamples) || 1);
   const sSig = cycSceneSignature();
-  const cSig = [cam.eye.map(v => v.toFixed(4)), cam.forward.map(v => v.toFixed(4)), cam.ortho, cam.orthoH.toFixed(3), cam.tanX.toFixed(4), cw, ch, re.viewportSamples, re.cyclesBounces].join('|');
+  const cSig = [cam.eye.map(v => v.toFixed(4)), cam.forward.map(v => v.toFixed(4)), cam.ortho, cam.orthoH.toFixed(3), cam.tanX.toFixed(4), cw, ch, viewportSamples, re.cyclesBounces].join('|');
   const sceneChanged = sSig !== Cyc.sceneSig;
   if (sceneChanged) {
     Cyc.sceneSig = sSig; Cyc.camSig = cSig;
-    Cyc.mode = 'viewport'; Cyc.w = cw; Cyc.h = ch; Cyc.target = Math.max(1, re.viewportSamples);
+    Cyc.mode = 'viewport'; Cyc.w = cw; Cyc.h = ch; Cyc.target = viewportSamples;
     Cyc.cam = cam; Cyc.camPacket = cycCamPacket(cam); Cyc.settingsPacket = cycSettings('viewport');
     Cyc.sum = new Float32Array(cw * ch * 3); Cyc.samples = 0; cycResetNoiseStats(cw, ch); Cyc.aovA = null; Cyc.active = true; Cyc.doneFlag = false; Cyc.dirty = false;
     cycSendScene(cycBuildPacket());
   } else if (cSig !== Cyc.camSig) {
     Cyc.camSig = cSig;
-    cycBegin(cam, cw, ch, Math.max(1, re.viewportSamples), 'viewport');
+    cycBegin(cam, cw, ch, viewportSamples, 'viewport');
   } else if (Cyc.mode === 'viewport' && !Cyc.active && !Cyc.doneFlag && Cyc.samples < Cyc.target) {
-    cycBegin(cam, cw, ch, Math.max(1, re.viewportSamples), 'viewport');
+    cycBegin(cam, cw, ch, viewportSamples, 'viewport');
   }
   return Cyc.samples > 0 && !!Cyc.tex || (Cyc.samples > 0);
 }
@@ -12628,7 +12813,7 @@ fn tracePath(pixel: u32, sampleIndex: u32) -> PathResult {
       var energy = 0.0;
       var dist = 1e30;
       if (ltype == 1u) {
-        let sunDir = safeNorm(lp.xyz);
+        let sunDir = safeNorm(-ld.xyz);
         let radius = sqrt(rand(&seed)) * ld.w;
         let phi = rand(&seed) * 2.0 * PI;
         var tangent = select(vec3<f32>(0.0, sunDir.z, -sunDir.y), vec3<f32>(sunDir.y, -sunDir.x, 0.0), abs(sunDir.z) < 0.99);
@@ -12671,7 +12856,7 @@ fn tracePath(pixel: u32, sampleIndex: u32) -> PathResult {
           energy = lp.w / (4.0 * PI * PI) / d2;
           if (ltype == 2u) {
             let cs = -dot(wi, ld.xyz);
-            let xx = clamp((cs - ls.x) / max(ls.y, 0.001), 0.0, 1.0);
+            let xx = clamp((cs - ls.x) / max(ls.y - ls.x, 0.0001), 0.0, 1.0);
             energy *= xx * xx * (3.0 - 2.0 * xx);
           }
         }
@@ -13292,7 +13477,7 @@ async function renderSnapshot() {
   cv.width = w; cv.height = h;
   const c2 = cv.getContext('2d'); c2.fillStyle = '#1c1c1c'; c2.fillRect(0, 0, w, h);
   modal.classList.add('show');
-  RW.active = true; RW.cancelled = false; RW.t0 = performance.now(); RW.sample = 0; RW.kind = re.engine;
+  RW.active = true; RW.cancelled = false; RW.t0 = performance.now(); RW.sample = 0; RW.lastRasterPreview = 0; RW.kind = re.engine;
   RW.total = Math.max(1, re.renderSamples);
   const cam = getRenderCameraData(w / h * ((state.scene && state.scene.aspectX) || 1) / ((state.scene && state.scene.aspectY) || 1));
   if (!camObj) showToast('No scene camera — rendering from the viewport (add a Camera to frame the shot)');
@@ -13321,7 +13506,7 @@ async function renderSnapshot() {
     cycStartRenderBackend(packet);
   } else {
     RW.T = createTargetSet(w, h);
-    RW.cfg = { pipe: re.engine === 'WORKBENCH' ? 'WB_RENDER' : 'EEVEE', cam };
+    RW.cfg = { pipe: re.engine === 'WORKBENCH' ? 'WB_RENDER' : 'EEVEE', cam, finalRender: true };
     RW.label = re.engine === 'WORKBENCH' ? 'Workbench' : 'Eevee';
     const step = () => {
       if (!RW.active || RW.cancelled) return;
@@ -13330,7 +13515,7 @@ async function renderSnapshot() {
       do {
         renderSamplePass(RW.T, RW.cfg, RW.sample); RW.sample++; i++;
       } while (RW.sample < RW.total && performance.now() < tEnd);
-      rasterRWPresent();
+      rasterRWPresent(RW.sample >= RW.total);
       if (RW.sample >= RW.total) {
         RW.active = false; destroyTargetSet(RW.T); RW.T = null; state.needsRender = true;
         document.getElementById('cycles-render-progress').textContent = `Finished: ${RW.sample} samples • ${fmtTime(performance.now() - RW.t0)}`;
@@ -13343,11 +13528,16 @@ async function renderSnapshot() {
   }
 }
 
-function rasterRWPresent() {
+function rasterRWPresent(force = false) {
   const T = RW.T; if (!T) return;
+  const now = performance.now();
+  // Canvas readback is a GPU synchronization point. Refresh the preview a few
+  // times per second, while continuing to calculate every configured sample.
+  if (!force && now - (RW.lastRasterPreview || 0) < 220) return;
+  RW.lastRasterPreview = now;
   const cv = document.getElementById('cycles-render-canvas');
   tonemapTexToCanvas(T.accum.tex, T.w, T.h, cv);
-  document.getElementById('cycles-render-progress').textContent = `${RW.label}: Sample ${RW.sample} / ${RW.total} • ${fmtTime(performance.now() - RW.t0)}`;
+  document.getElementById('cycles-render-progress').textContent = `${RW.label}: Sample ${RW.sample} / ${RW.total} • ${fmtTime(now - RW.t0)}`;
 }
 
 let cycRWLastDraw = 0;
@@ -13526,23 +13716,32 @@ requestAnimationFrame(mainLoop);
     return group;
   };
 
-  window.triggerGLBImport=function(){const i=mk('input');i.type='file';i.multiple=true;i.accept='.glb,.png,.jpg,.jpeg,.webp';i.onchange=()=>{const files=Array.from(i.files||[]),f=files.find(x=>/\.glb$/i.test(x.name));if(!f){showToast('Select a .glb file, plus any external PNG/JPG files it uses');return;}
-    const extra=files.filter(x=>x!==f);const r=new FileReader();r.onload=e=>{showToast('Importing '+f.name+' ...');setTimeout(async()=>{try{await importGLB(e.target.result,f.name.replace(/\.glb$/i,''),extra);}catch(err){console.error(err);showToast('GLB import failed: '+err.message);}},40);};r.readAsArrayBuffer(f);};i.click();};
+  let glbImportBusy = false;
+  window.triggerGLBImport=function(){
+    const i=mk('input');i.type='file';i.multiple=true;i.accept='.glb,.png,.jpg,.jpeg,.webp';
+    i.onchange=async()=>{const files=Array.from(i.files||[]),f=files.find(x=>/\.glb$/i.test(x.name));
+      if(!f){showToast('Select a .glb file, plus any external PNG/JPG files it uses');return;}
+      const extra=files.filter(x=>x!==f);showToast('Importing '+f.name+' · preparing model...');
+      try{await window.__importGLBFile(f,extra);}catch(err){console.error(err);showToast('GLB import failed: '+err.message);}
+    };i.click();
+  };
+  const yieldGLBImport=()=>{try{if(window.scheduler&&typeof window.scheduler.yield==='function')return window.scheduler.yield();}catch(e){}return new Promise(resolve=>setTimeout(resolve,0));};
   async function importGLB(buf,name,extraFiles=[]){
     const dv=new DataView(buf);if(dv.getUint32(0,true)!==0x46546C67)throw new Error('not a GLB');
     let q=12,json=null,bin=null;
-    while(q<buf.byteLength){const len=dv.getUint32(q,true),type=dv.getUint32(q+4,true);const data=buf.slice(q+8,q+8+len);
-      if(type===0x4E4F534A)json=JSON.parse(new TextDecoder().decode(data));else if(type===0x004E4942)bin=data;q+=8+len;}
+    while(q+8<=buf.byteLength){const len=dv.getUint32(q,true),type=dv.getUint32(q+4,true);const start=q+8,end=start+len;if(end>buf.byteLength)throw new Error('GLB chunk extends beyond the file boundary');
+      if(type===0x4E4F534A)json=JSON.parse(new TextDecoder().decode(new Uint8Array(buf,start,len)));else if(type===0x004E4942)bin=new Uint8Array(buf,start,len);q=end;}
+    if(!json||!json.asset||json.asset.version!=='2.0')throw new Error('GLB has no valid glTF 2.0 JSON chunk');
     const readAcc=(ai)=>{const a=json.accessors[ai];const nc={SCALAR:1,VEC2:2,VEC3:3,VEC4:4,MAT2:4,MAT3:9,MAT4:16}[a.type];
       const C={5126:Float32Array,5125:Uint32Array,5123:Uint16Array,5121:Uint8Array,5120:Int8Array,5122:Int16Array}[a.componentType];
       if(a.bufferView==null)return new Float32Array(a.count*nc);
       const v=json.bufferViews[a.bufferView];const base=(v.byteOffset||0)+(a.byteOffset||0),es=C.BYTES_PER_ELEMENT,stride=v.byteStride||nc*es,cnt=a.count*nc;
       const norm=a.normalized&&a.componentType!==5126;const den={5121:255,5123:65535,5120:127,5122:32767}[a.componentType]||1;
       if(stride===nc*es){ /* tightly packed: use typed-array views instead of per-element reads */
-        const src=(base%es===0)?new C(bin,base,cnt):new C(bin.slice(base,base+cnt*es));
+        const src=((bin.byteOffset+base)%es===0)?new C(bin.buffer,bin.byteOffset+base,cnt):new C(bin.slice(base,base+cnt*es).buffer);
         if(a.componentType===5126)return src;
         const out=new Float32Array(cnt);if(norm){for(let i=0;i<cnt;i++)out[i]=src[i]/den;}else out.set(src);return out;}
-      const out=new Float32Array(cnt);const d=new DataView(bin);
+      const out=new Float32Array(cnt);const d=new DataView(bin.buffer,bin.byteOffset,bin.byteLength);
       for(let i=0;i<a.count;i++)for(let j=0;j<nc;j++){const o=base+i*stride+j*es;let x;
         switch(a.componentType){case 5126:x=d.getFloat32(o,true);break;case 5125:x=d.getUint32(o,true);break;case 5123:x=d.getUint16(o,true);break;case 5121:x=d.getUint8(o);break;case 5120:x=d.getInt8(o);break;default:x=d.getInt16(o,true);}
         out[i*nc+j]=norm?x/den:x;}
@@ -13550,7 +13749,7 @@ requestAnimationFrame(mainLoop);
     const fromY=(x,y,z)=>[x,-z,y];
     const buckets=new Map();const diag={noUV:0,mats:(json.materials||[]).length,imgs:(json.images||[]).length,ext:(json.extensionsUsed||[]).join(',')};
     const pendingSk=[];
-    const emit=(pr,pa,na,ua,idx,ja,wa,M,sk,matI)=>{
+    const emit=async(pr,pa,na,ua,idx,ja,wa,M,sk,matI)=>{
       const key=matI+'|'+sk;let B=buckets.get(key);if(!B){B={Pc:[],Nc:[],Uc:[],Jc:[],Wc:[],hasN:true,mat:matI,skin:sk};buckets.set(key,B);}
       if(!na)B.hasN=false;
       const n=idx.length,P=new Float32Array(n*3),N=na?new Float32Array(n*3):null,U=new Float32Array(n*2),J=sk>=0?new Float32Array(n*4):null,W=sk>=0?new Float32Array(n*4):null;
@@ -13560,10 +13759,12 @@ requestAnimationFrame(mainLoop);
         if(na){let nx=na[i*3],ny=na[i*3+1],nz=na[i*3+2];if(M){const X=M[0]*nx+M[4]*ny+M[8]*nz,Y=M[1]*nx+M[5]*ny+M[9]*nz,Z=M[2]*nx+M[6]*ny+M[10]*nz;nx=X;ny=Y;nz=Z;}
           const l=Math.hypot(nx,ny,nz)||1;N[c*3]=nx/l;N[c*3+1]=-nz/l;N[c*3+2]=ny/l;}
         if(ua){U[c*2]=ua[i*2];U[c*2+1]=1-ua[i*2+1];}
-        if(J){for(let q2=0;q2<4;q2++){J[c*4+q2]=ja?ja[i*4+q2]:0;W[c*4+q2]=wa?wa[i*4+q2]:(q2===0?1:0);}}}
+        if(J){for(let q2=0;q2<4;q2++){J[c*4+q2]=ja?ja[i*4+q2]:0;W[c*4+q2]=wa?wa[i*4+q2]:(q2===0?1:0);}}
+        if(c>0&&c%32768===0)await yieldGLBImport();
+      }
       B.Pc.push(P);B.Uc.push(U);if(N)B.Nc.push(N);if(J){B.Jc.push(J);B.Wc.push(W);}
     };
-    const addMesh=(mi,M0,skinIdx)=>{json.meshes[mi].primitives.forEach(pr=>{if(pr.mode!==undefined&&pr.mode!==4)return;
+    const addMesh=async(mi,M0,skinIdx)=>{for(const pr of (json.meshes[mi].primitives||[])){if(pr.mode!==undefined&&pr.mode!==4)continue;
       const pa=readAcc(pr.attributes.POSITION);const idx=pr.indices!=null?readAcc(pr.indices):(()=>{const t=new Float32Array(pa.length/3);for(let q=0;q<t.length;q++)t[q]=q;return t;})();
       const na=pr.attributes.NORMAL!=null?readAcc(pr.attributes.NORMAL):null;const mm=pr.material!=null&&json.materials?json.materials[pr.material]:null;const tcN=(mm&&mm.pbrMetallicRoughness&&mm.pbrMetallicRoughness.baseColorTexture&&mm.pbrMetallicRoughness.baseColorTexture.texCoord)||0;const uk=pr.attributes['TEXCOORD_'+tcN]!=null?'TEXCOORD_'+tcN:'TEXCOORD_0';const ua=pr.attributes[uk]!=null?readAcc(pr.attributes[uk]):null;if(!ua)diag.noUV++;
       const matI=pr.material!=null?pr.material:-1;
@@ -13585,22 +13786,27 @@ requestAnimationFrame(mainLoop);
           ja=j4;wa=w4;
         }
         pendingSk.push({pr,pa,na,ua,idx,ja,wa,sk:skinIdx,matI});
-      }else emit(pr,pa,na,ua,idx,null,null,M0,-1,matI);
-    });};
-    const nodeG={},nodeParent={};
-    const walk=(ni,parent,pni)=>{const n=json.nodes[ni];let M;
+      }else await emit(pr,pa,na,ua,idx,null,null,M0,-1,matI);
+    }};
+    const nodeG={},nodeParent={};let walkedNodes=0;
+    const walk=async(ni,parent,pni)=>{const n=json.nodes[ni];if(!n)return;let M;
       if(n.matrix)M=new Float32Array(n.matrix);else{const T=n.translation||[0,0,0],S=n.scale||[1,1,1],R=n.rotation||[0,0,0,1];const[x,y,z,w]=R;
         const r=[1-2*(y*y+z*z),2*(x*y+z*w),2*(x*z-y*w),0,2*(x*y-z*w),1-2*(x*x+z*z),2*(y*z+x*w),0,2*(x*z+y*w),2*(y*z-x*w),1-2*(x*x+y*y),0];
         M=new Float32Array([r[0]*S[0],r[1]*S[0],r[2]*S[0],0,r[4]*S[1],r[5]*S[1],r[6]*S[1],0,r[8]*S[2],r[9]*S[2],r[10]*S[2],0,T[0],T[1],T[2],1]);}
-      const W=parent?Mat4.multiply(parent,M):M;nodeG[ni]=W;nodeParent[ni]=pni;if(n.mesh!=null)addMesh(n.mesh,W,n.skin);(n.children||[]).forEach(c=>walk(c,W,ni));};
-    const sc=json.scenes[json.scene||0];(sc.nodes||[]).forEach(n=>walk(n,null,-1));
+      const W=parent?Mat4.multiply(parent,M):M;nodeG[ni]=W;nodeParent[ni]=pni;
+      if(n.mesh!=null)await addMesh(n.mesh,W,n.skin);
+      for(const c of (n.children||[]))await walk(c,W,ni);
+      if(++walkedNodes%96===0)await yieldGLBImport();
+    };
+    const sc=json.scenes[json.scene||0];if(!sc)throw new Error('GLB scene index is invalid');
+    for(const root of (sc.nodes||[]))await walk(root,null,-1);
     // Preserve source mesh positions. Skinning is applied live by BoneSys from each skin's inverse-bind palette.
-    pendingSk.forEach(ps=>emit(ps.pr,ps.pa,ps.na,ps.ua,ps.idx,ps.ja,ps.wa,null,ps.sk,ps.matI));
-    const cat=(arr)=>{let t=0;arr.forEach(x=>t+=x.length);const o=new Float32Array(t);let p=0;arr.forEach(x=>{o.set(x,p);p+=x.length;});return o;};
-    buckets.forEach(B=>{B.P=cat(B.Pc);B.U=cat(B.Uc);B.N=B.hasN?cat(B.Nc):new Float32Array(0);B.J=cat(B.Jc);B.W=cat(B.Wc);B.Pc=B.Uc=B.Nc=B.Jc=B.Wc=null;});
+    for(const ps of pendingSk)await emit(ps.pr,ps.pa,ps.na,ps.ua,ps.idx,ps.ja,ps.wa,null,ps.sk,ps.matI);
+    const cat=async(arr)=>{let t=0;for(const x of arr)t+=x.length;const o=new Float32Array(t);let p=0,last=performance.now();for(const x of arr){o.set(x,p);p+=x.length;if(performance.now()-last>12){await yieldGLBImport();last=performance.now();}}return o;};
+    for(const B of buckets.values()){B.P=await cat(B.Pc);B.U=await cat(B.Uc);B.N=B.hasN?await cat(B.Nc):new Float32Array(0);B.J=await cat(B.Jc);B.W=await cat(B.Wc);B.Pc=B.Uc=B.Nc=B.Jc=B.Wc=null;}
     if(!buckets.size)throw new Error('no triangles');
     let mn=[1e30,1e30,1e30],mx=[-1e30,-1e30,-1e30];
-    buckets.forEach(B=>{for(let i=0;i<B.P.length;i+=3)for(let j=0;j<3;j++){mn[j]=Math.min(mn[j],B.P[i+j]);mx[j]=Math.max(mx[j],B.P[i+j]);}});
+    let boundsTick=0;for(const B of buckets.values()){for(let i=0;i<B.P.length;i+=3){for(let j=0;j<3;j++){mn[j]=Math.min(mn[j],B.P[i+j]);mx[j]=Math.max(mx[j],B.P[i+j]);}if(++boundsTick%40000===0)await yieldGLBImport();}}
     const maxDim=Math.max(mx[0]-mn[0],mx[1]-mn[1],mx[2]-mn[2])||1,sf=2.6/maxDim,cx=(mn[0]+mx[0])/2,cy=(mn[1]+mx[1])/2;
     let skinMap=null,skinInvs=null,boneCount=0,armBase=-1;
     if(json.skins&&json.skins.length&&window.BoneSys){
@@ -13629,8 +13835,8 @@ requestAnimationFrame(mainLoop);
     const assetStem=u=>assetBase(u).replace(/\.[^.]*$/,'');
     const findExtraImage=uri=>{const k=assetBase(uri),st=assetStem(uri);let f=(extraFiles||[]).find(x=>x.name.toLowerCase()===k);if(f)return f;f=(extraFiles||[]).find(x=>assetStem(x.name)===st&&st);if(f)return f;return (extraFiles||[]).length===1?extraFiles[0]:null;};
     const blobDataUrl=blob=>new Promise((resolve,reject)=>{const fr=new FileReader();fr.onload=()=>resolve(fr.result);fr.onerror=()=>reject(fr.error||new Error('Could not read image file'));fr.readAsDataURL(blob);});
-    buckets.forEach(B=>{
-      const P=new Float32Array(B.P.length);for(let i=0;i<P.length;i+=3){P[i]=(B.P[i]-cx)*sf;P[i+1]=(B.P[i+1]-cy)*sf;P[i+2]=(B.P[i+2]-mn[2])*sf;}
+    let builtParts=0;for(const B of buckets.values()){
+      const P=new Float32Array(B.P.length);for(let i=0;i<P.length;i+=3){P[i]=(B.P[i]-cx)*sf;P[i+1]=(B.P[i+1]-cy)*sf;P[i+2]=(B.P[i+2]-mn[2])*sf;if(i>0&&i%150000===0)await yieldGLBImport();}
       const N=B.hasN?new Float32Array(B.N):recomputeNormals(P);
       const m=B.mat>=0&&json.materials?json.materials[B.mat]:null;const pbr=m&&m.pbrMetallicRoughness||{};
       let ti=pbr.baseColorTexture?pbr.baseColorTexture.index:null;
@@ -13651,25 +13857,29 @@ requestAnimationFrame(mainLoop);
         const msg=BoneSys.autoBind(obj,[armBase,armBase+boneCount]);if(!msg)autoBound++;else console.warn('GLB unskinned mesh auto-bind skipped',msg);
       }
       if(m&&(m.alphaMode==='MASK'||m.alphaMode==='BLEND'))obj.alphaCut=m.alphaMode==='MASK'?(m.alphaCutoff!=null?m.alphaCutoff:0.5):0.4;if(pbr.metallicFactor!=null)obj.metallic=pbr.metallicFactor;if(pbr.roughnessFactor!=null)obj.roughness=pbr.roughnessFactor;
-      if(imgIdx!=null){const im=(json.images||[])[imgIdx];if(!im){texBad++;return;}
-        texTasks.push((async()=>{try{let blob=null,bytes=null,url=null;
-          if(im.bufferView!=null){if(!bin)throw new Error('GLB image references a bufferView but the BIN chunk is missing');const v=json.bufferViews[im.bufferView];if(!v)throw new Error('Image bufferView is missing');bytes=new Uint8Array(bin,v.byteOffset||0,v.byteLength);const mime=sniffMime(bytes,im.mimeType);blob=new Blob([bytes],{type:mime});url=await blobDataUrl(blob);}
+      if(imgIdx!=null){const im=(json.images||[])[imgIdx];if(!im){texBad++;continue;}
+        texTasks.push(async()=>{try{let blob=null,bytes=null,url=null;
+          if(im.bufferView!=null){if(!bin)throw new Error('GLB image references a bufferView but the BIN chunk is missing');const v=json.bufferViews[im.bufferView];if(!v)throw new Error('Image bufferView is missing');bytes=bin.subarray(v.byteOffset||0,(v.byteOffset||0)+v.byteLength);const mime=sniffMime(bytes,im.mimeType);blob=new Blob([bytes],{type:mime});url=await blobDataUrl(blob);}
           else if(im.uri&&im.uri.startsWith('data:')){url=im.uri;blob=await (await fetch(url)).blob();bytes=new Uint8Array(await blob.arrayBuffer());}
           else if(im.uri){const f=findExtraImage(im.uri);if(!f)throw new Error('External image not selected: '+im.uri+' (select the GLB and PNG/JPG together)');bytes=new Uint8Array(await f.arrayBuffer());blob=new Blob([bytes],{type:f.type||sniffMime(bytes)});url=await blobDataUrl(blob);}
           else throw new Error('Image '+imgIdx+' has no URI or bufferView');
           if(bytes&&sniffMime(bytes,im.mimeType)==='image/ktx2')throw new Error('KTX2/Basis texture needs a KTX2 transcoder; export PNG/JPEG instead');
           const ok=await loadTex(obj,url,blob,bytes);if(!ok)throw new Error('Browser could not decode or upload the image');texCount++;
-        }catch(err){texBad++;console.error('GLB texture',im&&im.uri,err);showToast('Texture failed on '+obj.name+': '+err.message);}})());
+        }catch(err){texBad++;console.error('GLB texture',im&&im.uri,err);showToast('Texture failed on '+obj.name+': '+err.message);}});
       }else if(m&&m.pbrMetallicRoughness&&m.pbrMetallicRoughness.baseColorTexture)texMissing++;
-    });
-    await Promise.all(texTasks);
+      if(++builtParts%2===0)await yieldGLBImport();
+    }
+    // Decode/upload at most two images simultaneously. This prevents huge atlases
+    // or dozens of materials from exhausting memory while retaining every texture.
+    let texCursor=0;const texWorkers=Array.from({length:Math.min(2,texTasks.length)},async()=>{while(texCursor<texTasks.length){const fn=texTasks[texCursor++];await fn();await yieldGLBImport();}});
+    await Promise.all(texWorkers);
     // Some exporters leave image.uri paths from the creator's computer. If the
     // user selected the GLB and its PNG/JPG together, allow a safe filename
     // fallback rather than silently dropping an otherwise valid base-colour map.
     const fallbackImages=(extraFiles||[]).filter(f=>/\.(png|jpe?g|webp|gif|bmp|tga)$/i.test(f.name)&&!/(normal|_n\b|bump|rough|metal|occl|_ao\b|spec|height|disp|orm|mask)/i.test(f.name));
     if(fallbackImages.length){
       const usedFallback=new Set();
-      for(const obj of created){if(obj.texture)continue;
+      let fallbackN=0;for(const obj of created){if(obj.texture)continue;
         const objKey=String(obj.name||'').toLowerCase().replace(/[^a-z0-9]+/g,'');
         let candidates=fallbackImages.map(f=>{const fileKey=String(f.name||'').replace(/\.[^.]*$/,'').toLowerCase().replace(/[^a-z0-9]+/g,'');let score=0;
           if(fileKey&&objKey&&(fileKey.includes(objKey)||objKey.includes(fileKey)))score+=20;
@@ -13684,8 +13894,10 @@ requestAnimationFrame(mainLoop);
           if(await loadTex(obj,url,blob,bytes)){texCount++;usedFallback.add(f);obj.__glbTextureFallback=f.name;}
           else texBad++;
         }catch(err){texBad++;console.warn('GLB fallback texture',f.name,err);}
+        if(++fallbackN%2===0)await yieldGLBImport();
       }
     }
+    if(texCount>0)setShadingMode('MATERIAL');
     /* put every piece under ONE parent group (same as the FBX importer) */
     try{if(created.length&&window.__makeGroup)window.__makeGroup(name,created,(skinMap&&armBase>=0)?[armBase,armBase+boneCount]:null);}catch(e){console.warn('GLB group',e);}
     if(boneCount&&armBase>=0&&window.__activateImportedRig)window.__activateImportedRig(armBase,boneCount);
@@ -13694,7 +13906,13 @@ requestAnimationFrame(mainLoop);
     console.log('GLB import',diag,json);
     showToast('Imported '+name+': '+total+' material part(s), '+texCount+' texture(s) loaded'+(texBad?', '+texBad+' texture failed':'')+(texMissing?', '+texMissing+' texture reference(s) missing':'')+', '+diag.noUV+' primitive(s) without UVs'+(boneCount?', '+boneCount+' bones':'')+(autoBound?', '+autoBound+' mesh part(s) auto-weighted':'')+(diag.ext?' | ext: '+diag.ext:''));
   }
-  window.__importGLBFile=async function(file,extraFiles=[]){if(!file||typeof file.arrayBuffer!=='function')throw new Error('Select a GLB file first');return importGLB(await file.arrayBuffer(),String(file.name||'model.glb').replace(/\.glb$/i,''),extraFiles);};
+  window.__importGLBFile=async function(file,extraFiles=[]){
+    if(!file||typeof file.arrayBuffer!=='function')throw new Error('Select a GLB file first');
+    if(glbImportBusy)throw new Error('A model import is already running. Let it finish before starting another.');
+    glbImportBusy=true;window.__glbImportTextureBatch=true;
+    try{showToast('Reading '+String(file.name||'model.glb')+'...');const data=await file.arrayBuffer();return await importGLB(data,String(file.name||'model.glb').replace(/\.glb$/i,''),extraFiles);}
+    finally{window.__glbImportTextureBatch=false;glbImportBusy=false;}
+  };
   function sniffMime(b,fallback){
     if(b[0]===0x89&&b[1]===0x50&&b[2]===0x4E&&b[3]===0x47)return 'image/png';
     if(b[0]===0xFF&&b[1]===0xD8)return 'image/jpeg';
@@ -13705,7 +13923,10 @@ requestAnimationFrame(mainLoop);
   }
   function finishTex(obj,src,w,h){
     if((w&(w-1))===0&&(h&(h-1))===0){gl.bindTexture(gl.TEXTURE_2D,obj.texture);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.REPEAT);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.REPEAT);}
-    setShadingMode('MATERIAL');state.needsRender=true;showToast('Texture applied to '+obj.name+' ('+w+'x'+h+')');
+    // GLB import batches many maps. Avoid switching shading and rebuilding UI
+    // once per image; the importer switches to Material Preview once at the end.
+    if(!window.__glbImportTextureBatch){setShadingMode('MATERIAL');showToast('Texture applied to '+obj.name+' ('+w+'x'+h+')');}
+    state.needsRender=true;
   }
   function loadTex(obj,dataUrl,blob,bytes){
     return new Promise(resolve=>{
