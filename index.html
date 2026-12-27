@@ -65,11 +65,17 @@ document.addEventListener('DOMContentLoaded',addCtl);window.addEventListener('lo
 })();
 </script>
 <meta charset="UTF-8">
-<!-- Force one consistent import-map resolver for Three.js dynamic imports. -->
-<script>window.esmsInitOptions={shimMode:true};</script>
-<script async id="es-module-shims" src="https://ga.jspm.io/npm:es-module-shims@2.8.4/dist/es-module-shims.js" crossorigin="anonymous"></script>
-<script type="importmap-shim">
+<!-- Use the browser's native import map and a static module graph. This avoids
+     the Blob-backed dynamic module URLs that failed on the hosted page. -->
+<script type="importmap">
 {"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/"}}
+</script>
+<script type="module" id="three-fbx-engine-bootstrap">
+import * as THREE from 'three';
+import { FBXLoader } from 'three/addons/loaders/FBXLoader.js';
+import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
+window.__THREE_FBX_ENGINE__ = { THREE, FBXLoader, GLTFExporter };
+window.dispatchEvent(new Event('three-fbx-engine-ready'));
 </script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Blender 3D Web Studio - WebGPU Cycles Edition · Motion Tracking Stability Fix</title>
@@ -21922,34 +21928,26 @@ const baseName=f=>String(f||'').replace(/\\/g,'/').split('/').pop();
 const stem=f=>baseName(f).replace(/\.[^.]*$/,'').toLowerCase();
 const toast=m=>{try{showToast(m);}catch(e){console.log(m);}};
 let enginePromise=null;
-async function getModuleImporter(){
-  // ES Module Shims provides importShim() on browsers without working import-map
-  // resolution for dynamic imports. Wait for its async script before choosing a loader.
-  if(window.importShim)return window.importShim.bind(window);
-  const shim=document.getElementById('es-module-shims');
-  if(shim){
-    await new Promise(resolve=>{
-      let done=false;const finish=()=>{if(done)return;done=true;clearTimeout(timer);resolve();};
-      const timer=setTimeout(finish,10000);
-      shim.addEventListener('load',finish,{once:true});
-      shim.addEventListener('error',finish,{once:true});
-    });
-  }
-  if(window.importShim)return window.importShim.bind(window);
-  throw new Error('The Three.js compatibility loader did not start. Check that the page can reach the module CDN, then reload.');
+async function waitForStaticEngine(){
+  if(window.__THREE_FBX_ENGINE__)return window.__THREE_FBX_ENGINE__;
+  await new Promise((resolve,reject)=>{
+    let done=false;
+    const finish=(err)=>{if(done)return;done=true;clearTimeout(timer);window.removeEventListener('three-fbx-engine-ready',ready);err?reject(err):resolve();};
+    const ready=()=>finish();
+    const timer=setTimeout(()=>finish(new Error('The Three.js FBX modules did not finish loading. Check the CDN connection and reload the page.')),20000);
+    window.addEventListener('three-fbx-engine-ready',ready,{once:true});
+    if(window.__THREE_FBX_ENGINE__)finish();
+  });
+  if(!window.__THREE_FBX_ENGINE__)throw new Error('The Three.js FBX engine did not initialize. Check the browser console for a module or CDN error.');
+  return window.__THREE_FBX_ENGINE__;
 }
 function getEngine(){
   if(!enginePromise){
     enginePromise=(async()=>{
-      const load=await getModuleImporter();
-      const [THREE,loader,exporter]=await Promise.all([
-        load('three'),
-        load('three/addons/loaders/FBXLoader.js'),
-        load('three/addons/exporters/GLTFExporter.js')
-      ]);
-      if(!loader.FBXLoader||!exporter.GLTFExporter)throw new Error('The Three.js FBX loader or GLB exporter module is missing.');
-      return {THREE,FBXLoader:loader.FBXLoader,GLTFExporter:exporter.GLTFExporter};
-    })().catch(err=>{enginePromise=null;throw new Error('Could not resolve the Three.js FBX modules. The compatibility loader or internet connection may be unavailable. '+(err&&err.message||err));});
+      const engine=await waitForStaticEngine();
+      if(!engine.THREE||!engine.FBXLoader||!engine.GLTFExporter)throw new Error('The Three.js FBX loader or GLB exporter module is missing.');
+      return engine;
+    })().catch(err=>{enginePromise=null;throw new Error('Could not load the Three.js FBX engine. '+(err&&err.message||err));});
   }
   return enginePromise;
 }
