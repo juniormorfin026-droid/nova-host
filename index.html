@@ -65,7 +65,10 @@ document.addEventListener('DOMContentLoaded',addCtl);window.addEventListener('lo
 })();
 </script>
 <meta charset="UTF-8">
-<script type="importmap">
+<!-- Force one consistent import-map resolver for Three.js dynamic imports. -->
+<script>window.esmsInitOptions={shimMode:true};</script>
+<script async id="es-module-shims" src="https://ga.jspm.io/npm:es-module-shims@2.8.4/dist/es-module-shims.js" crossorigin="anonymous"></script>
+<script type="importmap-shim">
 {"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/"}}
 </script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -21919,14 +21922,34 @@ const baseName=f=>String(f||'').replace(/\\/g,'/').split('/').pop();
 const stem=f=>baseName(f).replace(/\.[^.]*$/,'').toLowerCase();
 const toast=m=>{try{showToast(m);}catch(e){console.log(m);}};
 let enginePromise=null;
+async function getModuleImporter(){
+  // ES Module Shims provides importShim() on browsers without working import-map
+  // resolution for dynamic imports. Wait for its async script before choosing a loader.
+  if(window.importShim)return window.importShim.bind(window);
+  const shim=document.getElementById('es-module-shims');
+  if(shim){
+    await new Promise(resolve=>{
+      let done=false;const finish=()=>{if(done)return;done=true;clearTimeout(timer);resolve();};
+      const timer=setTimeout(finish,10000);
+      shim.addEventListener('load',finish,{once:true});
+      shim.addEventListener('error',finish,{once:true});
+    });
+  }
+  if(window.importShim)return window.importShim.bind(window);
+  throw new Error('The Three.js compatibility loader did not start. Check that the page can reach the module CDN, then reload.');
+}
 function getEngine(){
   if(!enginePromise){
-    enginePromise=Promise.all([
-      import('three'),
-      import('three/addons/loaders/FBXLoader.js'),
-      import('three/addons/exporters/GLTFExporter.js')
-    ]).then(([THREE,loader,exporter])=>({THREE,FBXLoader:loader.FBXLoader,GLTFExporter:exporter.GLTFExporter}))
-      .catch(err=>{enginePromise=null;throw new Error('Could not load the FBX import engine. Check your internet connection and reload the page. '+(err&&err.message||err));});
+    enginePromise=(async()=>{
+      const load=await getModuleImporter();
+      const [THREE,loader,exporter]=await Promise.all([
+        load('three'),
+        load('three/addons/loaders/FBXLoader.js'),
+        load('three/addons/exporters/GLTFExporter.js')
+      ]);
+      if(!loader.FBXLoader||!exporter.GLTFExporter)throw new Error('The Three.js FBX loader or GLB exporter module is missing.');
+      return {THREE,FBXLoader:loader.FBXLoader,GLTFExporter:exporter.GLTFExporter};
+    })().catch(err=>{enginePromise=null;throw new Error('Could not resolve the Three.js FBX modules. The compatibility loader or internet connection may be unavailable. '+(err&&err.message||err));});
   }
   return enginePromise;
 }
