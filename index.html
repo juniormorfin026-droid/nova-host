@@ -13808,7 +13808,7 @@ requestAnimationFrame(mainLoop);
         // or inverse-bind ranges, and never attempt to decode a short image payload.
         if(Number.isSafeInteger(availableLimit)&&bi===0&&Number.isSafeInteger(off)&&Number.isSafeInteger(len)&&
            off>=0&&len>=0&&end>availableLimit){
-          image.__glbImportMissing=true;missingImages.push(ii);
+          image.__glbImportMissing=true;image.__glbImportExpectedBytes=len;image.__glbImportAvailableBytes=Math.max(0,Math.min(len,availableLimit-off));missingImages.push(ii);
         }else addView(vi);
       }
       // Preserve bufferView references introduced by glTF extensions, without treating
@@ -14029,7 +14029,8 @@ requestAnimationFrame(mainLoop);
       const tx=(ti!=null&&json.textures)?json.textures[ti]:null;let imgIdx=tx?(tx.source!=null?tx.source:(tx.extensions&&((tx.extensions.EXT_texture_webp||tx.extensions.KHR_texture_basisu||{}).source))):null;
       if(imgIdx==null&&m&&m.extensions&&m.extensions.KHR_materials_pbrSpecularGlossiness&&m.extensions.KHR_materials_pbrSpecularGlossiness.diffuseTexture){ti=m.extensions.KHR_materials_pbrSpecularGlossiness.diffuseTexture.index;const dx=json.textures&&json.textures[ti];imgIdx=dx?(dx.source!=null?dx.source:(dx.extensions&&dx.extensions.KHR_texture_basisu&&dx.extensions.KHR_texture_basisu.source)):null;}
       const damagedEmbeddedImage=imgIdx!=null&&json.images&&json.images[imgIdx]&&json.images[imgIdx].__glbImportMissing;
-      if(damagedEmbeddedImage)imgIdx=null;
+      const partialImageBytes=damagedEmbeddedImage?Number(json.images[imgIdx].__glbImportAvailableBytes)||0:0;
+      if(damagedEmbeddedImage&&partialImageBytes<=0)imgIdx=null;
       const cf=pbr.baseColorFactor||[1,1,1,1];
       const hex=imgIdx!=null?'#ffffff':'#'+cf.slice(0,3).map(v=>Math.round(Math.min(1,Math.pow(v,1/2.2))*255).toString(16).padStart(2,'0')).join('');
       const nm=(m&&m.name)||(total>1?name+'_'+(++n):name);
@@ -14047,7 +14048,7 @@ requestAnimationFrame(mainLoop);
       if(m&&(m.alphaMode==='MASK'||m.alphaMode==='BLEND'))obj.alphaCut=m.alphaMode==='MASK'?(m.alphaCutoff!=null?m.alphaCutoff:0.5):0.4;if(pbr.metallicFactor!=null)obj.metallic=pbr.metallicFactor;if(pbr.roughnessFactor!=null)obj.roughness=pbr.roughnessFactor;
       if(imgIdx!=null){const im=(json.images||[])[imgIdx];if(!im){texBad++;continue;}
         texTasks.push(async()=>{try{let blob=null,bytes=null,url=null;
-          if(im.bufferView!=null){if(!bin)throw new Error('GLB image references a bufferView but the BIN chunk is missing');const v=json.bufferViews[im.bufferView];if(!v)throw new Error('Image bufferView is missing');bytes=bin.subarray(v.byteOffset||0,(v.byteOffset||0)+v.byteLength);const mime=sniffMime(bytes,im.mimeType);blob=new Blob([bytes],{type:mime});url=await blobDataUrl(blob);}
+          if(im.bufferView!=null){if(!bin)throw new Error('GLB image references a bufferView but the BIN chunk is missing');const v=json.bufferViews[im.bufferView];if(!v)throw new Error('Image bufferView is missing');const imageStart=Number(v.byteOffset||0),imageEnd=imageStart+Number(v.byteLength||0);bytes=bin.subarray(imageStart,Math.min(imageEnd,bin.byteLength));if(!bytes.length)throw new Error('Embedded image has no available bytes');const mime=sniffMime(bytes,im.mimeType);blob=new Blob([bytes],{type:mime});url=await blobDataUrl(blob);if(im.__glbImportMissing)console.warn('Trying best-effort decode of truncated embedded image',imgIdx,bytes.length,'/',im.__glbImportExpectedBytes||v.byteLength);}
           else if(im.uri&&im.uri.startsWith('data:')){url=im.uri;blob=await (await fetch(url)).blob();bytes=new Uint8Array(await blob.arrayBuffer());}
           else if(im.uri){const f=findExtraImage(im.uri);if(!f)throw new Error('External image not selected: '+im.uri+' (select the GLB and PNG/JPG together)');bytes=new Uint8Array(await f.arrayBuffer());blob=new Blob([bytes],{type:f.type||sniffMime(bytes)});url=await blobDataUrl(blob);}
           else throw new Error('Image '+imgIdx+' has no URI or bufferView');
@@ -14092,7 +14093,7 @@ requestAnimationFrame(mainLoop);
     else if(skinMap){BoneSys.update();BoneSys.openPanel();}
     fitViewportFull();if(boneCount&&window.RIG&&RIG.redraw)RIG.redraw();
     console.log('GLB import',diag,json);
-    showToast('Imported '+name+': '+total+' material part(s), '+texCount+' texture(s) loaded'+(parsedGLB.missingImages&&parsedGLB.missingImages.length?', '+parsedGLB.missingImages.length+' truncated embedded texture(s) skipped':'')+(texBad?', '+texBad+' other texture(s) failed':'')+(texMissing&&!parsedGLB.missingImages?.length?', '+texMissing+' texture reference(s) missing':'')+', '+diag.noUV+' primitive(s) without UVs'+(boneCount?', '+boneCount+' bones':'')+(autoBound?', '+autoBound+' mesh part(s) auto-weighted':'')+(diag.ext?' | ext: '+diag.ext:''));
+    showToast('Imported '+name+': '+total+' material part(s), '+texCount+' texture(s) loaded'+(parsedGLB.missingImages&&parsedGLB.missingImages.length?', '+parsedGLB.missingImages.length+' incomplete embedded texture(s) detected':'')+(texBad?', '+texBad+' other texture(s) failed':'')+(texMissing&&!parsedGLB.missingImages?.length?', '+texMissing+' texture reference(s) missing':'')+', '+diag.noUV+' primitive(s) without UVs'+(boneCount?', '+boneCount+' bones':'')+(autoBound?', '+autoBound+' mesh part(s) auto-weighted':'')+(diag.ext?' | ext: '+diag.ext:''));
   }
   window.__importGLBFile=async function(file,extraFiles=[]){
     if(!file||typeof file.arrayBuffer!=='function')throw new Error('Select a GLB file first');
@@ -14226,7 +14227,7 @@ window.openPropTab=function(name){const b=document.querySelector('.prop-tab-btn[
 <script>
 /* ===== Bone / armature system ===== */
 (function(){
-const BS = {bones:[], bound:[], sel:-1, show:true}; window.BS=BS;
+const BS = {bones:[], bound:[], sel:-1, show:true, display:'STICK'}; window.BS=BS;
 
 const M_id=()=>new Float64Array([1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]);
 function mmul(a,b){const o=new Float64Array(16);for(let c=0;c<4;c++)for(let r=0;r<4;r++){let s=0;for(let k=0;k<4;k++)s+=a[k*4+r]*b[c*4+k];o[c*4+r]=s;}return o;}
@@ -14333,14 +14334,27 @@ function drawBones(){requestAnimationFrame(drawBones);
   if(!BS.bones.length){if(bctx&&BS._key){bctx.clearRect(0,0,bcv.width,bcv.height);BS._key='';}return;}
   if(!ensureBoneCanvas())return;const S=boneScreen();if(bcv.width!==Math.round(S.w)||bcv.height!==Math.round(S.h)){bcv.width=Math.round(S.w);bcv.height=Math.round(S.h);}
   const aspect=Math.max(0.1,canvas.width/Math.max(1,canvas.height));const {viewProj}=getViewProjMatrix(aspect);
-  const dkey=Array.prototype.join.call(viewProj,',')+'|'+BS.worldM().join(',')+'|'+BS.sel+'|'+BS.ver+'|'+BS.show+'|'+bcv.width+'x'+bcv.height;
+  const display=BS.display||'STICK';
+  const dkey=Array.prototype.join.call(viewProj,',')+'|'+BS.worldM().join(',')+'|'+BS.sel+'|'+BS.ver+'|'+BS.show+'|'+display+'|'+bcv.width+'x'+bcv.height;
   if(dkey===BS._key)return;BS._key=dkey;
   bctx.clearRect(0,0,bcv.width,bcv.height);if(!BS.show)return;
+  bctx.save();bctx.lineCap='round';bctx.lineJoin='round';
   boneSegments(viewProj,S.w,S.h).forEach(s=>{const sel=s.i===BS.sel;const dx=s.c.sx-s.a.sx,dy=s.c.sy-s.a.sy,len=Math.hypot(dx,dy);if(len<1)return;
-    const nx=-dy/len,ny=dx/len,wd=Math.max(2.5,Math.min(12,len*0.13)),mx=s.a.sx+dx*0.18,my=s.a.sy+dy*0.18;
-    bctx.beginPath();bctx.moveTo(s.a.sx,s.a.sy);bctx.lineTo(mx+nx*wd,my+ny*wd);bctx.lineTo(s.c.sx,s.c.sy);bctx.lineTo(mx-nx*wd,my-ny*wd);bctx.closePath();
-    bctx.fillStyle=sel?'rgba(255,160,40,0.55)':'rgba(120,160,215,0.45)';bctx.fill();bctx.lineWidth=sel?2:1.2;bctx.strokeStyle=sel?'#ffb347':'#a9c4ea';bctx.stroke();
-    bctx.beginPath();bctx.arc(s.a.sx,s.a.sy,3,0,6.283);bctx.fillStyle=sel?'#ffb347':'#dfe9f7';bctx.fill();});}
+    const stroke=sel?'rgba(255,171,67,0.98)':'rgba(119,166,222,0.82)';
+    if(display==='OCTAHEDRAL'){
+      // Compact octahedral marker: far thinner than the previous oversized wedges.
+      const nx=-dy/len,ny=dx/len,wd=Math.max(1.8,Math.min(4.2,len*0.035)),mx=s.a.sx+dx*0.22,my=s.a.sy+dy*0.22;
+      bctx.beginPath();bctx.moveTo(s.a.sx,s.a.sy);bctx.lineTo(mx+nx*wd,my+ny*wd);bctx.lineTo(s.c.sx,s.c.sy);bctx.lineTo(mx-nx*wd,my-ny*wd);bctx.closePath();
+      bctx.fillStyle=sel?'rgba(255,160,40,0.20)':'rgba(120,160,215,0.14)';bctx.fill();bctx.lineWidth=sel?1.5:1;bctx.strokeStyle=stroke;bctx.stroke();
+    }else{
+      // Blender-style Stick display: constant small width, no filled body that hides the mesh.
+      bctx.beginPath();bctx.moveTo(s.a.sx,s.a.sy);bctx.lineTo(s.c.sx,s.c.sy);
+      bctx.lineWidth=sel?2.0:1.15;bctx.strokeStyle=stroke;bctx.stroke();
+    }
+    bctx.beginPath();bctx.arc(s.a.sx,s.a.sy,sel?2.45:1.65,0,6.283);bctx.fillStyle=stroke;bctx.fill();
+    if(sel){bctx.beginPath();bctx.arc(s.c.sx,s.c.sy,1.9,0,6.283);bctx.fillStyle=stroke;bctx.fill();}
+  });
+  bctx.restore();}
 
 /* modal handlers */
 let lastM={x:0,y:0};
@@ -14430,6 +14444,7 @@ function buildPanel(){if(panel)return;
   const row=(l,inner)=>`<div class="prop-row"><div class="prop-label">${l}</div><div style="flex:1;display:flex;gap:4px;align-items:center">${inner}</div></div>`;
   const ni=(id,v,w)=>`<input id="${id}" type="number" step="0.1" value="${v}" class="blender-num-input" style="width:${w||46}px">`;
   panel.innerHTML=`<div class="prop-section"><div class="prop-section-header">\u25BC Armature <span id="bn-count" style="color:#888;font-weight:normal"></span></div><div class="prop-section-body">
+    <div class="prop-row"><div class="prop-label">Display As</div><div style="flex:1"><select id="bn-display" style="width:100%;background:#1b1b1b;color:#ddd;border:1px solid #111;padding:4px"><option value="STICK">Stick (thin)</option><option value="OCTAHEDRAL">Octahedral (compact)</option></select></div></div>
     <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="bn-show" checked> Show bones (in front)</label>
     <select id="bn-list" size="8" style="width:100%;margin:6px 0;background:#1b1b1b;color:#ddd;border:1px solid #111"></select>
     <div style="color:#888;font-size:10px">Click a bone in the viewport to select it. R rotate, G move, X/Y/Z axis (again = bone-local), wheel = forward/back, click confirms, Esc cancels.</div></div></div>
@@ -14442,7 +14457,8 @@ function buildPanel(){if(panel)return;
     <div style="display:flex;gap:4px;margin:4px 0"><button class="blender-btn" id="bn-add">Add Bone</button><button class="blender-btn" id="bn-del">Delete Bone</button></div>
     <button class="blender-btn primary" id="bn-bind" title="Weights each vertex of the selected mesh to the nearest bones">Bind Selected Mesh (Auto Weights)</button></div></div>`;
   const $=id=>document.getElementById(id);
-  $('bn-show').onchange=e=>{BS.show=e.target.checked;state.needsRender=true;};
+  $('bn-show').onchange=e=>{BS.show=e.target.checked;BS._key='';state.needsRender=true;};
+  $('bn-display').value=BS.display||'STICK';$('bn-display').onchange=e=>{BS.display=e.target.value==='OCTAHEDRAL'?'OCTAHEDRAL':'STICK';BS._key='';state.needsRender=true;};
   $('bn-list').onchange=e=>{BS.sel=parseInt(e.target.value,10);refreshPanel();};
   [0,1,2].forEach(k=>{const set=v=>{if(BS.sel<0)return;BS.bones[BS.sel].rot=BS.bones[BS.sel].rotM?eulerFromM(BS.bones[BS.sel].rotM):BS.bones[BS.sel].rot;BS.bones[BS.sel].rotM=null;BS.bones[BS.sel].rot[k]=parseFloat(v)||0;$('bn-r'+k).value=v;$('bn-n'+k).value=v;BS.update();};$('bn-r'+k).oninput=e=>set(e.target.value);$('bn-n'+k).onchange=e=>set(e.target.value);});
   $('bn-reset').onclick=()=>{if(BS.sel>=0){BS.bones[BS.sel].rot=[0,0,0];BS.bones[BS.sel].rotM=null;BS.bones[BS.sel].loc=[0,0,0];BS.update();refreshPanel();}};
