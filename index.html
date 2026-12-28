@@ -13738,7 +13738,41 @@ requestAnimationFrame(mainLoop);
     if(version!==2)throw new Error('unsupported GLB container version '+version+' (expected version 2)');
     if(declaredLength<20)throw new Error('invalid GLB header length '+declaredLength);
     const actualLength=bytes.byteLength,stopAt=Math.min(declaredLength,actualLength);
-    let q=12,json=null,bin=null,chunkIndex=0,recovered=false;
+    let q=12,json=null,bin=null,chunkIndex=0,recovered=null;
+    // Determine the highest byte actually referenced by any bufferView in the
+    // embedded BIN buffer. This lets us safely ignore a missing *unused tail*,
+    // but never import a file when mesh/skin/animation/image data is absent.
+    const requiredBufferViewEnd=(doc)=>{
+      let maxEnd=0,count=0;
+      for(const v of (doc.bufferViews||[])){
+        const bi=(v.buffer==null?0:Number(v.buffer));
+        if(bi!==0)continue;
+        const off=Number(v.byteOffset||0),len=Number(v.byteLength);
+        if(!Number.isSafeInteger(off)||!Number.isSafeInteger(len)||off<0||len<0)return {valid:false,end:maxEnd,count};
+        const e=off+len;if(!Number.isSafeInteger(e))return {valid:false,end:maxEnd,count};
+        if(e>maxEnd)maxEnd=e;count++;
+      }
+      return {valid:true,end:maxEnd,count};
+    };
+    const fitEmbeddedBuffer=(available,chunkLimit)=>{
+      const first=json&&json.buffers&&json.buffers[0];
+      const used=requiredBufferViewEnd(json||{});
+      if(!used.valid)throw new Error('GLB has an invalid embedded bufferView range');
+      if(used.end>available){
+        const missing=used.end-available;
+        throw new Error('GLB file is missing '+missing+' bytes required by referenced model data (bufferViews need '+used.end+' bytes, only '+available+' are available). The file must be re-exported; the missing mesh/texture data cannot be safely reconstructed.');
+      }
+      const expected=first&&!first.uri?Number(first.byteLength):null;
+      let usable=available;
+      if(Number.isSafeInteger(expected)&&expected>=0)usable=Math.min(available,expected);
+      if(Number.isSafeInteger(chunkLimit)&&chunkLimit>=0)usable=Math.min(usable,chunkLimit);
+      if(used.end>usable){
+        const missing=used.end-usable;
+        throw new Error('GLB BIN data is missing '+missing+' bytes used by the model. Re-export the GLB with its complete binary buffer.');
+      }
+      if(first&&!first.uri&&Number.isSafeInteger(usable))first.byteLength=usable;
+      return bytes.subarray(q+8,q+8+usable);
+    };
     while(q<stopAt){
       const left=stopAt-q;
       if(left<8){if(left<=3)break;throw new Error('GLB is truncated inside chunk header at byte '+q);}
@@ -13755,15 +13789,19 @@ requestAnimationFrame(mainLoop);
         const expected=firstBuffer&&!firstBuffer.uri?Number(firstBuffer.byteLength):null;
         const available=Math.max(0,actualLength-start);
         if(end>actualLength){
-          // Safe recovery is limited to omitted GLB padding: the entire actual
-          // accessor buffer must exist and no more than 3 padding bytes may be absent.
-          if(Number.isSafeInteger(expected)&&expected>=0&&expected<=available&&available-expected<=3){
-            bin=bytes.subarray(start,start+expected);recovered=true;q=actualLength;break;
-          }
-          throw new Error('GLB binary chunk is truncated: declares '+len+' bytes but only '+available+' remain; required buffer data is '+(Number.isSafeInteger(expected)?expected:'unknown')+' bytes');
+          // The previous recovery only accepted up to three omitted pad bytes.
+          // Some exporters leave an unused buffer tail declared in JSON. Recover
+          // only when every bufferView still referenced by the scene is present.
+          bin=fitEmbeddedBuffer(available,null);recovered='unused-tail';q=actualLength;break;
         }
-        if(Number.isSafeInteger(expected)&&expected>=0&&len<expected)throw new Error('GLB binary chunk is too short: '+len+' bytes available for a '+expected+'-byte buffer');
-        bin=bytes.subarray(start,end);
+        if(Number.isSafeInteger(expected)&&expected>=0&&len<expected){
+          const used=requiredBufferViewEnd(json);
+          if(!used.valid)throw new Error('GLB has an invalid embedded bufferView range');
+          if(used.end>len){
+            throw new Error('GLB BIN chunk ends '+(used.end-len)+' bytes before the end of referenced model data. Re-export the GLB with the complete binary buffer.');
+          }
+          bin=fitEmbeddedBuffer(len,len);recovered='declared-buffer-tail';
+        }else bin=bytes.subarray(start,end);
       }else{
         if(end>actualLength)throw new Error('GLB chunk '+chunkIndex+' is truncated: declares '+len+' bytes but only '+Math.max(0,actualLength-start)+' remain');
         // Unknown chunk types are permitted by glTF and must be skipped.
@@ -13774,13 +13812,17 @@ requestAnimationFrame(mainLoop);
     if(!json||!json.asset||json.asset.version!=='2.0')throw new Error('GLB has no valid glTF 2.0 JSON chunk');
     const firstBuffer=json.buffers&&json.buffers[0];
     if(firstBuffer&&!firstBuffer.uri&&!bin)throw new Error('GLB is missing its required BIN buffer chunk');
-    if(firstBuffer&&!firstBuffer.uri&&bin&&Number.isFinite(firstBuffer.byteLength)&&bin.byteLength<firstBuffer.byteLength)throw new Error('GLB BIN data is incomplete: expected '+firstBuffer.byteLength+' bytes, found '+bin.byteLength);
+    if(firstBuffer&&!firstBuffer.uri&&bin&&Number.isFinite(firstBuffer.byteLength)&&bin.byteLength<firstBuffer.byteLength){
+      const used=requiredBufferViewEnd(json);
+      if(!used.valid||used.end>bin.byteLength)throw new Error('GLB BIN data is incomplete: referenced data requires '+(used.valid?used.end:'an invalid range')+' bytes, found '+bin.byteLength);
+      firstBuffer.byteLength=bin.byteLength;recovered=recovered||'unused-tail';
+    }
     if(declaredLength>actualLength&&!recovered)throw new Error('GLB file is incomplete: header declares '+declaredLength+' bytes but the file contains '+actualLength);
     return {json,bin,recovered};
   }
   async function importGLB(buf,name,extraFiles=[]){
     const parsedGLB=parseGLBContainer(buf),json=parsedGLB.json,bin=parsedGLB.bin;
-    if(parsedGLB.recovered)showToast('GLB had up to 3 missing padding bytes; model data was recovered');
+    if(parsedGLB.recovered)showToast(parsedGLB.recovered==='unused-tail'?'GLB recovered: missing trailing bytes were not referenced by the model':'GLB buffer length adjusted to the available referenced data');
     const readAcc=(ai)=>{const a=json.accessors[ai];const nc={SCALAR:1,VEC2:2,VEC3:3,VEC4:4,MAT2:4,MAT3:9,MAT4:16}[a.type];
       const C={5126:Float32Array,5125:Uint32Array,5123:Uint16Array,5121:Uint8Array,5120:Int8Array,5122:Int16Array}[a.componentType];
       if(a.bufferView==null)return new Float32Array(a.count*nc);
