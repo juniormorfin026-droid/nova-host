@@ -13739,14 +13739,14 @@ requestAnimationFrame(mainLoop);
     if(declaredLength<20)throw new Error('invalid GLB header length '+declaredLength);
     const actualLength=bytes.byteLength,stopAt=Math.min(declaredLength,actualLength);
     let q=12,json=null,bin=null,chunkIndex=0,recovered=null;
+    const skippedImageIndices=[];
     // Determine the highest byte actually referenced by any bufferView in the
     // embedded BIN buffer. This lets us safely ignore a missing *unused tail*,
     // but never import a file when mesh/skin/animation/image data is absent.
-    const requiredBufferViewEnd=(doc)=>{
+    const requiredBufferViewEnd=(doc,availableLimit)=>{
       const views=Array.isArray(doc.bufferViews)?doc.bufferViews:[];
       const accessors=Array.isArray(doc.accessors)?doc.accessors:[];
-      const nodes=Array.isArray(doc.nodes)?doc.nodes:[];
-      const usedViews=new Set(),usedAccessors=new Set(),usedMeshes=new Set(),usedMaterials=new Set(),usedTextures=new Set(),usedImages=new Set();
+      const usedViews=new Set(),usedAccessors=new Set(),usedTextures=new Set(),usedImages=new Set(),missingImages=[];
       let invalid=null;
       const addView=(vi)=>{
         if(!Number.isInteger(vi)||vi<0||vi>=views.length){invalid='bufferView '+vi+' is out of range';return;}
@@ -13758,6 +13758,7 @@ requestAnimationFrame(mainLoop);
         usedAccessors.add(ai);
         const a=accessors[ai];
         if(a.bufferView!=null)addView(a.bufferView);
+        // Sparse accessors store their index and replacement values in separate views.
         if(a.sparse){
           if(a.sparse.indices)addView(a.sparse.indices.bufferView);
           if(a.sparse.values)addView(a.sparse.values.bufferView);
@@ -13768,50 +13769,69 @@ requestAnimationFrame(mainLoop);
         if(pr.indices!=null)addAccessor(pr.indices);
         for(const ai of Object.values(pr.attributes||{}))addAccessor(ai);
         for(const target of (pr.targets||[]))for(const ai of Object.values(target||{}))addAccessor(ai);
-        if(Number.isInteger(pr.material))usedMaterials.add(pr.material);
       };
-      // Match the importer itself: it walks only nodes reachable from the active
-      // scene. Orphan meshes and unused scenes must not make an otherwise valid
-      // model fail merely because their optional payload is absent.
-      const sceneIndex=Number.isInteger(doc.scene)?doc.scene:0;
-      const activeScene=(doc.scenes||[])[sceneIndex];
-      if(!activeScene)return {valid:false,end:0,count:0,error:'active glTF scene is missing'};
-      const stack=Array.isArray(activeScene.nodes)?activeScene.nodes.slice():[];
-      const visitedNodes=new Set();
-      while(stack.length){
-        const ni=stack.pop();
-        if(!Number.isInteger(ni)||ni<0||ni>=nodes.length){invalid='scene node '+ni+' is out of range';break;}
-        if(visitedNodes.has(ni))continue;
-        visitedNodes.add(ni);
-        const node=nodes[ni];
-        if(!node||typeof node!=='object'){invalid='scene node '+ni+' is invalid';break;}
-        if(Number.isInteger(node.mesh))usedMeshes.add(node.mesh);
-        if(Array.isArray(node.children))for(const child of node.children)stack.push(child);
-      }
-      for(const mi of usedMeshes){
-        const mesh=(doc.meshes||[])[mi];
-        if(!mesh){invalid='scene mesh '+mi+' is out of range';break;}
-        for(const pr of (mesh.primitives||[]))addPrimitive(pr);
-      }
-      // The current importer constructs every skin in json.skins and reads each
-      // inverse-bind accessor, so retain those ranges even when a skin is unused.
+      // Geometry accessors used by every mesh in the asset. This includes node instances
+      // that may not be in the initially selected scene, so switching scenes stays safe.
+      for(const mesh of (doc.meshes||[]))for(const pr of (mesh.primitives||[]))addPrimitive(pr);
+      // Inverse bind matrices are read while constructing the skeleton.
       for(const skin of (doc.skins||[]))if(skin&&skin.inverseBindMatrices!=null)addAccessor(skin.inverseBindMatrices);
-      // Animation samplers are not consumed by this importer yet. Do not treat
-      // animation-only accessors as required mesh payload or block static models.
-      const materials=Array.isArray(doc.materials)?doc.materials:[];
-      for(const mi of usedMaterials){
-        const material=materials[mi];if(!material)continue;
-        const pbr=material.pbrMetallicRoughness||{};
-        if(pbr.baseColorTexture&&Number.isInteger(pbr.baseColorTexture.index))usedTextures.add(pbr.baseColorTexture.index);
-        const spec=material.extensions&&material.extensions.KHR_materials_pbrSpecularGlossiness;
-        if(spec&&spec.diffuseTexture&&Number.isInteger(spec.diffuseTexture.index))usedTextures.add(spec.diffuseTexture.index);
+      // Keep animation payloads intact for exporters that append animation accessors.
+      for(const animation of (doc.animations||[]))for(const sampler of (animation.samplers||[])){
+        if(sampler.input!=null)addAccessor(sampler.input);
+        if(sampler.output!=null)addAccessor(sampler.output);
       }
+      // Find texture-info objects in standard materials and material extensions.
+      const findTextureInfos=(node)=>{
+        if(!node||typeof node!=='object')return;
+        if(Array.isArray(node)){for(const v of node)findTextureInfos(v);return;}
+        for(const [key,value] of Object.entries(node)){
+          if(/Texture$/.test(key)&&value&&typeof value==='object'&&Number.isInteger(value.index))usedTextures.add(value.index);
+          findTextureInfos(value);
+        }
+      };
+      findTextureInfos(doc.materials||[]);
       for(const ti of usedTextures){
-        const tex=(doc.textures||[])[ti];if(!tex)continue;
+        const tex=(doc.textures||[])[ti];
+        if(!tex)continue;
         if(Number.isInteger(tex.source))usedImages.add(tex.source);
         for(const ext of Object.values(tex.extensions||{}))if(ext&&Number.isInteger(ext.source))usedImages.add(ext.source);
       }
-      for(const ii of usedImages){const image=(doc.images||[])[ii];if(image&&image.bufferView!=null)addView(image.bufferView);}
+      for(const ii of usedImages){
+        const image=(doc.images||[])[ii];
+        if(!image||image.bufferView==null)continue;
+        const vi=image.bufferView,v=views[vi];
+        if(!v){addView(vi);continue;}
+        const bi=(v.buffer==null?0:Number(v.buffer));
+        const off=Number(v.byteOffset||0),len=Number(v.byteLength),end=off+len;
+        // A truncated embedded image must not block otherwise complete geometry
+        // and skin data. Mark only that image unavailable; never relax mesh/accessor
+        // or inverse-bind ranges, and never attempt to decode a short image payload.
+        if(Number.isSafeInteger(availableLimit)&&bi===0&&Number.isSafeInteger(off)&&Number.isSafeInteger(len)&&
+           off>=0&&len>=0&&end>availableLimit){
+          image.__glbImportMissing=true;missingImages.push(ii);
+        }else addView(vi);
+      }
+      // Preserve bufferView references introduced by glTF extensions, without treating
+      // orphan core bufferViews as required data. Extension-specific references are
+      // discovered recursively by their standard bufferView/bufferViews field names.
+      const scanExtensionRefs=(node)=>{
+        if(!node||typeof node!=='object')return;
+        if(Array.isArray(node)){for(const v of node)scanExtensionRefs(v);return;}
+        for(const [key,value] of Object.entries(node)){
+          if(key==='bufferView'&&Number.isInteger(value))addView(value);
+          else if(key==='bufferViews'&&Array.isArray(value))for(const vi of value)if(Number.isInteger(vi))addView(vi);
+          else scanExtensionRefs(value);
+        }
+      };
+      const scanExtensions=(node)=>{
+        if(!node||typeof node!=='object')return;
+        if(Array.isArray(node)){for(const v of node)scanExtensions(v);return;}
+        for(const [key,value] of Object.entries(node)){
+          if(key==='extensions')scanExtensionRefs(value);
+          else scanExtensions(value);
+        }
+      };
+      scanExtensions(doc);
       if(invalid)return {valid:false,end:0,count:usedViews.size,error:invalid};
       let maxEnd=0;
       for(const vi of usedViews){
@@ -13822,12 +13842,16 @@ requestAnimationFrame(mainLoop);
         const e=off+len;if(!Number.isSafeInteger(e))return {valid:false,end:maxEnd,count:usedViews.size,error:'bufferView '+vi+' range overflows'};
         if(e>maxEnd)maxEnd=e;
       }
-      return {valid:true,end:maxEnd,count:usedViews.size,views:[...usedViews],meshCount:usedMeshes.size};
+      return {valid:true,end:maxEnd,count:usedViews.size,views:[...usedViews],missingImages};
     };
     const fitEmbeddedBuffer=(available,chunkLimit)=>{
       const first=json&&json.buffers&&json.buffers[0];
-      const used=requiredBufferViewEnd(json||{});
+      const used=requiredBufferViewEnd(json||{},available);
       if(!used.valid)throw new Error('GLB has an invalid referenced data range: '+(used.error||'unknown bufferView/accessor reference'));
+      if(used.missingImages&&used.missingImages.length){
+        used.missingImages.forEach(ii=>{if(!skippedImageIndices.includes(ii))skippedImageIndices.push(ii);});
+        recovered='truncated-textures';
+      }
       if(used.end>available){
         const missing=used.end-available;
         throw new Error('GLB file is missing '+missing+' bytes required by referenced model data (bufferViews need '+used.end+' bytes, only '+available+' are available). The file must be re-exported; the missing mesh/texture data cannot be safely reconstructed.');
@@ -13862,15 +13886,15 @@ requestAnimationFrame(mainLoop);
           // The previous recovery only accepted up to three omitted pad bytes.
           // Some exporters leave an unused buffer tail declared in JSON. Recover
           // only when every bufferView still referenced by the scene is present.
-          bin=fitEmbeddedBuffer(available,null);recovered='unused-tail';q=actualLength;break;
+          bin=fitEmbeddedBuffer(available,null);if(!recovered)recovered='unused-tail';q=actualLength;break;
         }
         if(Number.isSafeInteger(expected)&&expected>=0&&len<expected){
-          const used=requiredBufferViewEnd(json);
+          const used=requiredBufferViewEnd(json,len);
           if(!used.valid)throw new Error('GLB has an invalid referenced data range: '+(used.error||'unknown bufferView/accessor reference'));
           if(used.end>len){
             throw new Error('GLB BIN chunk ends '+(used.end-len)+' bytes before the end of referenced model data. Re-export the GLB with the complete binary buffer.');
           }
-          bin=fitEmbeddedBuffer(len,len);recovered='declared-buffer-tail';
+          bin=fitEmbeddedBuffer(len,len);if(!recovered)recovered='declared-buffer-tail';
         }else bin=bytes.subarray(start,end);
       }else{
         if(end>actualLength)throw new Error('GLB chunk '+chunkIndex+' is truncated: declares '+len+' bytes but only '+Math.max(0,actualLength-start)+' remain');
@@ -13883,16 +13907,17 @@ requestAnimationFrame(mainLoop);
     const firstBuffer=json.buffers&&json.buffers[0];
     if(firstBuffer&&!firstBuffer.uri&&!bin)throw new Error('GLB is missing its required BIN buffer chunk');
     if(firstBuffer&&!firstBuffer.uri&&bin&&Number.isFinite(firstBuffer.byteLength)&&bin.byteLength<firstBuffer.byteLength){
-      const used=requiredBufferViewEnd(json);
+      const used=requiredBufferViewEnd(json,bin.byteLength);
       if(!used.valid||used.end>bin.byteLength)throw new Error('GLB BIN data is incomplete: referenced data requires '+(used.valid?used.end:'an invalid range')+' bytes, found '+bin.byteLength);
       firstBuffer.byteLength=bin.byteLength;recovered=recovered||'unused-tail';
     }
     if(declaredLength>actualLength&&!recovered)throw new Error('GLB file is incomplete: header declares '+declaredLength+' bytes but the file contains '+actualLength);
-    return {json,bin,recovered};
+    return {json,bin,recovered,missingImages:skippedImageIndices};
   }
   async function importGLB(buf,name,extraFiles=[]){
     const parsedGLB=parseGLBContainer(buf),json=parsedGLB.json,bin=parsedGLB.bin;
-    if(parsedGLB.recovered)showToast(parsedGLB.recovered==='unused-tail'?'GLB recovered: missing trailing bytes were not referenced by the model':'GLB buffer length adjusted to the available referenced data');
+    if(parsedGLB.recovered==='truncated-textures')showToast('GLB recovered: '+parsedGLB.missingImages.length+' damaged embedded texture(s) skipped; importing intact geometry and rig');
+    else if(parsedGLB.recovered)showToast(parsedGLB.recovered==='unused-tail'?'GLB recovered: missing trailing bytes were not referenced by the model':'GLB buffer length adjusted to the available referenced data');
     const readAcc=(ai)=>{const a=json.accessors[ai];const nc={SCALAR:1,VEC2:2,VEC3:3,VEC4:4,MAT2:4,MAT3:9,MAT4:16}[a.type];
       const C={5126:Float32Array,5125:Uint32Array,5123:Uint16Array,5121:Uint8Array,5120:Int8Array,5122:Int16Array}[a.componentType];
       if(a.bufferView==null)return new Float32Array(a.count*nc);
@@ -14003,6 +14028,8 @@ requestAnimationFrame(mainLoop);
       let ti=pbr.baseColorTexture?pbr.baseColorTexture.index:null;
       const tx=(ti!=null&&json.textures)?json.textures[ti]:null;let imgIdx=tx?(tx.source!=null?tx.source:(tx.extensions&&((tx.extensions.EXT_texture_webp||tx.extensions.KHR_texture_basisu||{}).source))):null;
       if(imgIdx==null&&m&&m.extensions&&m.extensions.KHR_materials_pbrSpecularGlossiness&&m.extensions.KHR_materials_pbrSpecularGlossiness.diffuseTexture){ti=m.extensions.KHR_materials_pbrSpecularGlossiness.diffuseTexture.index;const dx=json.textures&&json.textures[ti];imgIdx=dx?(dx.source!=null?dx.source:(dx.extensions&&dx.extensions.KHR_texture_basisu&&dx.extensions.KHR_texture_basisu.source)):null;}
+      const damagedEmbeddedImage=imgIdx!=null&&json.images&&json.images[imgIdx]&&json.images[imgIdx].__glbImportMissing;
+      if(damagedEmbeddedImage)imgIdx=null;
       const cf=pbr.baseColorFactor||[1,1,1,1];
       const hex=imgIdx!=null?'#ffffff':'#'+cf.slice(0,3).map(v=>Math.round(Math.min(1,Math.pow(v,1/2.2))*255).toString(16).padStart(2,'0')).join('');
       const nm=(m&&m.name)||(total>1?name+'_'+(++n):name);
@@ -14065,7 +14092,7 @@ requestAnimationFrame(mainLoop);
     else if(skinMap){BoneSys.update();BoneSys.openPanel();}
     fitViewportFull();if(boneCount&&window.RIG&&RIG.redraw)RIG.redraw();
     console.log('GLB import',diag,json);
-    showToast('Imported '+name+': '+total+' material part(s), '+texCount+' texture(s) loaded'+(texBad?', '+texBad+' texture failed':'')+(texMissing?', '+texMissing+' texture reference(s) missing':'')+', '+diag.noUV+' primitive(s) without UVs'+(boneCount?', '+boneCount+' bones':'')+(autoBound?', '+autoBound+' mesh part(s) auto-weighted':'')+(diag.ext?' | ext: '+diag.ext:''));
+    showToast('Imported '+name+': '+total+' material part(s), '+texCount+' texture(s) loaded'+(parsedGLB.missingImages&&parsedGLB.missingImages.length?', '+parsedGLB.missingImages.length+' truncated embedded texture(s) skipped':'')+(texBad?', '+texBad+' other texture(s) failed':'')+(texMissing&&!parsedGLB.missingImages?.length?', '+texMissing+' texture reference(s) missing':'')+', '+diag.noUV+' primitive(s) without UVs'+(boneCount?', '+boneCount+' bones':'')+(autoBound?', '+autoBound+' mesh part(s) auto-weighted':'')+(diag.ext?' | ext: '+diag.ext:''));
   }
   window.__importGLBFile=async function(file,extraFiles=[]){
     if(!file||typeof file.arrayBuffer!=='function')throw new Error('Select a GLB file first');
