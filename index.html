@@ -22721,6 +22721,7 @@ function drawArrows(ctx,g,w,h){
     else{const nx=-uy,ny=ux,wd=head*0.38;ctx.beginPath();ctx.moveTo(pt.sx,pt.sy);ctx.lineTo(ex+nx*wd,ey+ny*wd);ctx.lineTo(ex-nx*wd,ey-ny*wd);ctx.closePath();ctx.fill();}
     ctx.restore();});
   ctx.beginPath();ctx.arc(g.p0.sx,g.p0.sy,5,0,Math.PI*2);ctx.fillStyle=hv==='ALL'?'#ffd166':'#f0f0f0';ctx.fill();}
+window.__drawStudioMoveArrows=drawArrows;
 const _agd=window.applyGizmoDrag;
 window.applyGizmoDrag=function(sx,sy){
   const d=state.activeGizmoDrag;
@@ -22734,13 +22735,13 @@ window.applyGizmoDrag=function(sx,sy){
     const Rn=XF.mm3(XF.axisAngle3(ax,ccw),XF.R3(d.origTransform.rot));d._pe=XF.euler3(Rn,d._pe);obj.rot=d._pe;
     if(window.syncPropsFromSelected)syncPropsFromSelected();if(window.syncNPanelFromSelected)syncNPanelFromSelected();state.needsRender=true;return;}
   return _agd.apply(this,arguments);};
-const BG={drag:null,hover:null,cv:null,key:''};
+const BG={drag:null,hover:null,cv:null,key:'',lastBone:-2,lastTool:''};
 function lin(m){const o=new Float64Array(m);o[12]=o[13]=o[14]=0;o[3]=o[7]=o[11]=0;o[15]=1;return o;}
 function mmul(a,b){const o=new Float64Array(16);for(let c=0;c<4;c++)for(let r=0;r<4;r++){let s=0;for(let k=0;k<4;k++)s+=a[k*4+r]*b[c*4+k];o[c*4+r]=s;}return o;}
 function eulerM(rx,ry,rz){const cx=Math.cos(rx*D2R),sx=Math.sin(rx*D2R),cy=Math.cos(ry*D2R),sy=Math.sin(ry*D2R),cz=Math.cos(rz*D2R),sz=Math.sin(rz*D2R);
   const X=new Float64Array([1,0,0,0,0,cx,sx,0,0,-sx,cx,0,0,0,0,1]),Y=new Float64Array([cy,0,-sy,0,0,1,0,0,sy,0,cy,0,0,0,0,1]),Z=new Float64Array([cz,sz,0,0,-sz,cz,0,0,0,0,1,0,0,0,0,1]);return mmul(Z,mmul(Y,X));}
 function selBone(){
-  if(!window.RIG||!window.BS||RIG.mode!=='POSE'||RIG.modal||state.interactionMode==='SCULPT')return -1;
+  if(!window.RIG||!window.BS||RIG.mode!=='POSE'||state.activeTool!=='ROTATE'||RIG.modal||state.interactionMode==='SCULPT')return -1;
   const i=BS.sel;const b=BS.bones[i];if(i<0||!b||b.removed||b.hide)return -1;if(RIG.sel&&!RIG.sel.has(i))return -1;return i;}
 function ensureCv(){if(BG.cv)return BG.cv;const cc=$('canvas-container');if(!cc)return null;const c=document.createElement('canvas');c.id='bgz-canvas';
   c.style.cssText='position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:9';cc.insertBefore(c,$('vp-overlay-info')||null);BG.cv=c;return c;}
@@ -22749,8 +22750,12 @@ function boneFrame(){
   requestAnimationFrame(boneFrame);
   const gc=$('gizmo-overlay-canvas');if(!gc)return;const c=ensureCv();if(!c)return;
   const r=gc.getBoundingClientRect(),w=Math.round(r.width),h=Math.round(r.height);if(w<4||h<4)return;
-  const i=selBone();
-  if(i<0){if(BG.key){c.getContext('2d').clearRect(0,0,c.width,c.height);BG.key='';}return;}
+  const i=selBone(),tool=state.activeTool||'SELECT';
+  if(BG.lastTool!==tool||BG.lastBone!==i){
+    BG.lastTool=tool;BG.lastBone=i;BG.hover=null;BG.key='';
+    const gc0=$('gizmo-overlay-canvas');if(gc0&&!BG.drag)gc0.style.cursor='default';
+  }
+  if(i<0){if(BG.drag&&tool!=='ROTATE')endBone(true);if(BG.key){c.getContext('2d').clearRect(0,0,c.width,c.height);BG.key='';}return;}
   if(c.width!==w||c.height!==h){c.width=w;c.height=h;BG.key='';}
   // Desktop: keep the bone controls out of the way until the cursor reaches the bone/ring.
   // Touch devices have no hover, so retain a compact handle that can be tapped.
@@ -22780,20 +22785,23 @@ function endBone(ok){const g=BG.drag;if(!g)return;
   if(!ok){const b=BS.bones[g.i];b.rot=g.rot0.slice();b.rotM=g.rotM0;b.loc=g.loc0.slice();if(RIG.hist&&RIG.hist.length)RIG.hist.pop();BS.update();}
   BG.drag=null;BG.key='';if(RIG.redraw)RIG.redraw();if(RIG.refresh)RIG.refresh();if(ok&&RIG.autoKey&&RIG.insertKey)RIG.insertKey(true);
   const gc=$('gizmo-overlay-canvas');if(gc)gc.style.cursor='default';}
+window.__finishBoneRotation=endBone;
 const _rm=window.__rigMouse;
 window.__rigMouse=function(e){
-  if(e.button===0&&!e.altKey&&!e.shiftKey&&e.target===$('gizmo-overlay-canvas')){const i=selBone();if(i>=0){const hit=boneHit(e,i);if(hit){beginBone(e,i,hit);return true;}}}
+  if(state.activeTool==='ROTATE'&&e.button===0&&!e.altKey&&!e.shiftKey&&e.target===$('gizmo-overlay-canvas')){const i=selBone();if(i>=0){const hit=boneHit(e,i);if(hit){beginBone(e,i,hit);return true;}}}
   const r=_rm?_rm(e):false;
   if(r&&e.button===0&&window.RIG&&RIG.mode==='OBJECT'&&BS.sel>=0&&RIG.sel&&RIG.sel.has(BS.sel)&&BS.bones[BS.sel]&&!BS.bones[BS.sel].removed){try{RIG.setMode('POSE');}catch(_){}}
   return r;};
 window.addEventListener('mousemove',e=>{
   if(BG.drag){applyBone(e);e.stopImmediatePropagation();e.preventDefault();return;}
-  const i=selBone();if(i<0){BG.hover=null;return;}
-  if(e.target!==$('gizmo-overlay-canvas')){if(BG.hover){BG.hover=null;BG.key='';}return;}
+  const i=selBone();if(i<0){if(BG.hover!==null){BG.hover=null;BG.key='';const gc=$('gizmo-overlay-canvas');if(gc&&!window.__boneMoveTool?.drag)gc.style.cursor='default';}return;}
+  if(e.target!==$('gizmo-overlay-canvas')){if(BG.hover){BG.hover=null;BG.key='';const gc=$('gizmo-overlay-canvas');if(gc&&!window.__boneMoveTool?.drag)gc.style.cursor='default';}return;}
   const h=boneHit(e,i),q=localPt(e),seg=(RIG.segs&&RIG.segs().find(s=>s.i===i));
   const nearBone=!!(seg&&distToSegment2D(q.x,q.y,seg.a.sx,seg.a.sy,seg.c.sx,seg.c.sy)<18);
   const nextHover=h||(nearBone?'V':null);
   if(nextHover!==BG.hover){BG.hover=nextHover;BG.key='';const gc=$('gizmo-overlay-canvas');if(gc&&!state.activeGizmoDrag)gc.style.cursor=nextHover?'grab':'default';}},true);
+const rotationCanvas=$('gizmo-overlay-canvas');
+if(rotationCanvas){rotationCanvas.addEventListener('pointerleave',()=>{if(BG.hover!==null){BG.hover=null;BG.key='';rotationCanvas.style.cursor='default';}});}
 window.addEventListener('mouseup',e=>{if(BG.drag){endBone(true);e.stopImmediatePropagation();}},true);
 window.addEventListener('keydown',e=>{if(BG.drag&&e.key==='Escape'){endBone(false);e.stopImmediatePropagation();e.preventDefault();}},true);
 window.__bgz=BG;
@@ -25750,150 +25758,267 @@ function installBundlePicker(){
 </script>
 
 
-<script id="rig-toolbar-transform-routing-fix">
-/* Bone Move tool: a real viewport XYZ gizmo for selected armature bones.
-   The ordinary object gizmo is intentionally suppressed in Pose/Edit mode,
-   so this overlay owns bone translation when the Move shelf tool is active. */
+<script id="rig-toolbar-transform-routing-fix">/* ===== Unified bone Move tool: reuse the normal viewport arrows and input path ===== */
 (function(){
   'use strict';
-  const $ = id => document.getElementById(id);
-  const AX = {X:[1,0,0], Y:[0,1,0], Z:[0,0,1]};
-  const COL = {X:['#ff4d4d','#ff9b9b'],Y:['#52d66a','#a6f7b2'],Z:['#4d8dff','#9ec2ff']};
-  const T = {canvas:null, data:null, hover:null, drag:null, key:''};
-
-  function activeIndices(){
-    if(!window.RIG||!window.BS||!['POSE','EDIT'].includes(RIG.mode)||!RIG.sel)return [];
-    return [...RIG.sel].filter(i=>BS.bones[i]&&!BS.bones[i].removed&&!BS.bones[i].hide&&!(RIG.collHidden&&RIG.collHidden(i)));
+  const $=id=>document.getElementById(id);
+  const AX={X:[1,0,0],Y:[0,1,0],Z:[0,0,1]};
+  const BM={drag:null,hover:null,lastSignature:'',lastPointer:null};
+  const overlay=()=>$('gizmo-overlay-canvas');
+  const rigMode=()=>!!(window.RIG&&window.BS&&(RIG.mode==='POSE'||RIG.mode==='EDIT'));
+  const liveBone=i=>Number.isInteger(i)&&BS.bones[i]&&!BS.bones[i].removed&&!BS.bones[i].hide&&!(RIG.collHidden&&RIG.collHidden(i));
+  function selected(){
+    if(!rigMode()||!RIG.sel)return [];
+    return [...RIG.sel].filter(liveBone);
+  }
+  function roots(ids){
+    const set=new Set(ids);
+    return ids.filter(i=>{let p=BS.bones[i].parent,guard=0;while(p>=0&&guard++<BS.bones.length){if(set.has(p))return false;const b=BS.bones[p];if(!b)break;p=b.parent;}return true;});
   }
   function active(){
-    return state.activeTool==='MOVE' && !state.modalAction && !(RIG&&RIG.modal) &&
-      state.interactionMode==='OBJECT' && activeIndices().length>0;
+    return rigMode()&&state.activeTool==='MOVE'&&state.interactionMode==='OBJECT'&&
+      !state.modalAction&&!RIG.modal&&state.showGizmos&&state.overlayOpts?.gizmo!==false&&state.gizmoOpts?.axes!==false&&selected().length>0;
   }
-  function ensureCanvas(){
-    if(T.canvas&&T.canvas.isConnected)return T.canvas;
-    const host=$('canvas-container');if(!host)return null;
-    const c=document.createElement('canvas');c.id='bone-move-gizmo-canvas';
-    c.style.cssText='position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:11';
-    host.insertBefore(c,$('vp-overlay-info')||null);T.canvas=c;return c;
-  }
-  function screenData(){
-    const c=$('gizmo-overlay-canvas');if(!c||!window.RIG||!window.BS)return null;
-    const r=c.getBoundingClientRect(),w=Math.round(r.width),h=Math.round(r.height);if(w<4||h<4)return null;
-    const ids=activeIndices();if(!ids.length)return null;
-    const aspect=Math.max(.1,canvas.width/Math.max(1,canvas.height));
-    const vd=getViewProjMatrix(aspect),vp=vd.viewProj;
-    const heads=ids.map(i=>RIG.worldHT(i).h);const origin=[0,0,0];
-    heads.forEach(p=>{origin[0]+=p[0]/heads.length;origin[1]+=p[1]/heads.length;origin[2]+=p[2]/heads.length;});
+  function getData(vp,w,h){
+    if(!active())return null;
+    const ids=selected();if(!ids.length)return null;
+    // Put the compact gizmo at the median of the selected bone segments, not the
+    // root head. This prevents the handle looking like an unrelated object gizmo
+    // parked at the model's feet when a long root bone is selected.
+    const origin=[0,0,0];let count=0;
+    for(const i of ids){const ht=RIG.worldHT(i),p=ht&&ht.h,t=ht&&ht.t;if(!p||!t||!p.every(Number.isFinite)||!t.every(Number.isFinite))continue;
+      origin[0]+=(p[0]+t[0])*.5;origin[1]+=(p[1]+t[1])*.5;origin[2]+=(p[2]+t[2])*.5;count++;}
+    if(!count)return null;origin[0]/=count;origin[1]/=count;origin[2]/=count;
     const p0=projectWorldToScreen(origin,vp,w,h);if(!p0)return null;
-    const axisLen=Math.max(1.15,state.camDistance*.19),axes={};
-    for(const k of ['X','Y','Z']){
-      const a=AX[k],p=projectWorldToScreen([origin[0]+a[0]*axisLen,origin[1]+a[1]*axisLen,origin[2]+a[2]*axisLen],vp,w,h);
-      if(!p)return null;axes[k]=p;
-    }
-    return {r,w,h,ids,origin,p0,axes,axisLen};
+    // Match the regular object's first gizmo length and use the same projected world axes.
+    const axisLen=Math.max(1.15,state.camDistance*.19),pts={};
+    for(const k of ['X','Y','Z']){const a=AX[k];pts[k]=projectWorldToScreen([origin[0]+a[0]*axisLen,origin[1]+a[1]*axisLen,origin[2]+a[2]*axisLen],vp,w,h);if(!pts[k])return null;}
+    return {ids,roots:roots(ids),origin,p0,px:pts.X,py:pts.Y,pz:pts.Z,axisLen,tool:'MOVE'};
   }
-  function draw(){
-    const c=ensureCanvas();if(!c)return;
-    const gc=$('gizmo-overlay-canvas');const bg=$('bgz-canvas');
-    if(!active()){
-      c.style.display='none';if(bg)bg.style.display='';T.data=null;T.hover=null;T.key='';
-      if(c.width&&c.height)c.getContext('2d').clearRect(0,0,c.width,c.height);
-      return;
-    }
-    c.style.display='block';if(bg)bg.style.display='none';
-    const d=screenData();if(!d){c.style.display='none';if(bg)bg.style.display='';return;}
-    if(c.width!==d.w||c.height!==d.h){c.width=d.w;c.height=d.h;T.key='';}
-    const key=[d.ids.join(','),BS.ver,state.camYaw,state.camPitch,state.camDistance,state.activeTool,T.hover,d.origin.join(','),d.w,d.h].join('|');
-    if(key===T.key){T.data=d;return;}T.key=key;T.data=d;
-    const x=c.getContext('2d');x.clearRect(0,0,d.w,d.h);
-    for(const k of ['X','Y','Z']){
-      const p=d.axes[k],dx=p.sx-d.p0.sx,dy=p.sy-d.p0.sy,L=Math.hypot(dx,dy)||1,ux=dx/L,uy=dy/L;
-      const hot=T.hover===k||(T.drag&&T.drag.axis===k),col=COL[k][hot?1:0],head=Math.min(17,L*.3),ex=p.sx-ux*head,ey=p.sy-uy*head;
-      x.save();x.lineCap='round';x.strokeStyle=col;x.fillStyle=col;x.lineWidth=hot?4.5:3.2;
-      x.beginPath();x.moveTo(d.p0.sx,d.p0.sy);x.lineTo(ex,ey);x.stroke();
-      const nx=-uy,ny=ux,wd=head*.38;x.beginPath();x.moveTo(p.sx,p.sy);x.lineTo(ex+nx*wd,ey+ny*wd);x.lineTo(ex-nx*wd,ey-ny*wd);x.closePath();x.fill();
-      x.font='bold 12px Segoe UI, sans-serif';x.lineWidth=3;x.strokeStyle='rgba(0,0,0,.8)';x.strokeText(k,p.sx+6,p.sy-5);x.fillStyle=col;x.fillText(k,p.sx+6,p.sy-5);x.restore();
-    }
-    x.beginPath();x.arc(d.p0.sx,d.p0.sy,5,0,Math.PI*2);x.fillStyle='#f0f0f0';x.fill();
-    if(T.drag){const px=Math.hypot(T.drag.dx||0,T.drag.dy||0);x.fillStyle='#fff';x.font='12px Consolas,monospace';x.fillText(T.drag.axis+'  '+T.drag.amount.toFixed(3)+' m',d.p0.sx+12,d.p0.sy+18);}
+  function eventPoint(e,c){
+    const r=c.getBoundingClientRect();
+    return {x:(e.clientX-r.left)*(c.width/Math.max(1,r.width)),y:(e.clientY-r.top)*(c.height/Math.max(1,r.height)),rect:r};
   }
-  function findAxis(e){
-    const d=screenData();if(!d)return null;const sx=e.clientX-d.r.left,sy=e.clientY-d.r.top;let best=null,bd=12;
-    for(const k of ['X','Y','Z']){const p=d.axes[k],dist=distToSegment2D(sx,sy,d.p0.sx,d.p0.sy,p.sx,p.sy);if(dist<bd){bd=dist;best=k;}}
-    return best?{axis:best,data:d}:null;
+  function pickAxis(d,x,y){
+    if(!d)return null;let best=null,dist=10.5;
+    for(const k of ['X','Y','Z']){const p=k==='X'?d.px:k==='Y'?d.py:d.pz;const q=distToSegment2D(x,y,d.p0.sx,d.p0.sy,p.sx,p.sy);if(q<dist){dist=q;best=k;}}
+    return best;
   }
-  function worldToArmature(v){
+  function viewData(){const c=overlay();if(!c)return null;const aspect=Math.max(.1,canvas.width/Math.max(1,canvas.height));const vd=getViewProjMatrix(aspect);return vd&&vd.viewProj?vd.viewProj:null;}
+  function dataAt(e){const c=overlay();if(!c)return null;const vp=viewData();if(!vp)return null;return {c,p:eventPoint(e,c),d:getData(vp,c.width,c.height)};}
+  function editSnapshot(){
+    return BS.bones.map(b=>({
+      restG:b.restG?new Float64Array(b.restG):null,
+      restLocal:b.restLocal?new Float64Array(b.restLocal):null,
+      tailLocal:b.tailLocal?b.tailLocal.slice():null,
+      bindInv:b.bindInv?new Float64Array(b.bindInv):null
+    }));
+  }
+  function restoreEdit(snap){
+    snap.forEach((s,i)=>{const b=BS.bones[i];if(!b||!s)return;
+      if(s.restG)b.restG=new Float64Array(s.restG);if(s.restLocal)b.restLocal=new Float64Array(s.restLocal);
+      if(s.tailLocal)b.tailLocal=s.tailLocal.slice();if(s.bindInv)b.bindInv=new Float64Array(s.bindInv);
+    });
+  }
+  function armatureDelta(v){
     const m=new Float64Array(BS.worldM());m[12]=m[13]=m[14]=0;m[3]=m[7]=m[11]=0;m[15]=1;
     const q=BS.minv(m);return [q[0]*v[0]+q[4]*v[1]+q[8]*v[2],q[1]*v[0]+q[5]*v[1]+q[9]*v[2],q[2]*v[0]+q[6]*v[1]+q[10]*v[2]];
   }
-  function applyDrag(e){
-    const g=T.drag;if(!g)return;const dx=e.clientX-g.startX,dy=e.clientY-g.startY;
-    const px=dx*g.ux+dy*g.uy;let amount=px/g.pxPerUnit;
+  function restOf(i){
+    const b=BS.bones[i],m=b.restG,h=[m[12],m[13],m[14]],t=[m[0]*b.tailLocal[0]+m[4]*b.tailLocal[1]+m[8]*b.tailLocal[2]+m[12],m[1]*b.tailLocal[0]+m[5]*b.tailLocal[1]+m[9]*b.tailLocal[2]+m[13],m[2]*b.tailLocal[0]+m[6]*b.tailLocal[1]+m[10]*b.tailLocal[2]+m[14]];
+    const dv=[t[0]-h[0],t[1]-h[1],t[2]-h[2]],len=Math.hypot(...dv)||1,y=dv.map(v=>v/len),ref=Math.abs(y[2])<.99?[0,0,1]:[1,0,0];
+    const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2],norm=a=>{const l=Math.hypot(...a)||1;return a.map(v=>v/l);};
+    const x0=norm(cross(y,ref)),z0=cross(x0,y),xa=[m[0],m[1],m[2]],roll=Math.atan2(dot(xa,z0),dot(xa,x0))*180/Math.PI;
+    return {head:h,tail:t,roll};
+  }
+  function begin(e,axis,d,p){
+    if(BM.drag||!d||!d.roots.length)return false;
+    const q=axis==='X'?d.px:axis==='Y'?d.py:d.pz,dx=q.sx-d.p0.sx,dy=q.sy-d.p0.sy,L=Math.hypot(dx,dy);if(L<2)return false;
+    const rootsSnap=d.roots.map(i=>{
+      const b=BS.bones[i];
+      if(RIG.mode==='POSE')return {i,loc:(b.loc||[0,0,0]).slice(),rot:(b.rot||[0,0,0]).slice(),rotM:b.rotM?new Float64Array(b.rotM):null};
+      return {i,...restOf(i)};
+    });
+    if(RIG.push)RIG.push();
+    BM.drag={axis,axisVec:AX[axis],ux:dx/L,uy:dy/L,pxPerUnit:L/d.axisLen,startX:e.clientX,startY:e.clientY,mode:RIG.mode,rootsSnap,editAll:RIG.mode==='EDIT'?editSnapshot():null,amount:0};
+    BM.hover=axis;BM.lastPointer={x:e.clientX,y:e.clientY};
+    const c=overlay();if(c){c.style.cursor='grabbing';try{if(e.pointerId!=null)c.setPointerCapture(e.pointerId);}catch(_){}}
+    e.preventDefault();e.stopImmediatePropagation();return true;
+  }
+  function apply(e){
+    const g=BM.drag;if(!g)return;
+    const dx=e.clientX-g.startX,dy=e.clientY-g.startY;
+    let amount=(dx*g.ux+dy*g.uy)/Math.max(1e-4,g.pxPerUnit);
     if(e.shiftKey)amount*=.1;
     if(e.ctrlKey||state.snapEnabled){const step=state.snapEnabled?.5:.1;amount=Math.round(amount/step)*step;}
-    g.dx=dx;g.dy=dy;g.amount=amount;
-    const d=[g.axisVec[0]*amount,g.axisVec[1]*amount,g.axisVec[2]*amount];
+    g.amount=amount;const worldDelta=[g.axisVec[0]*amount,g.axisVec[1]*amount,g.axisVec[2]*amount];
     if(g.mode==='POSE'){
-      g.snap.forEach(s=>{BS.bones[s.i].loc=s.loc.slice();});BS.update();
-      g.snap.forEach(s=>BS.applyMove(s.i,s.loc,d));
+      g.rootsSnap.forEach(s=>{const b=BS.bones[s.i];b.loc=s.loc.slice();b.rot=s.rot.slice();b.rotM=s.rotM?new Float64Array(s.rotM):null;});
+      BS.update();
+      g.rootsSnap.forEach(s=>BS.applyMove(s.i,s.loc,worldDelta));
     }else{
-      const da=worldToArmature(d);
-      g.snap.forEach(s=>RIG.setRest(s.i,s.head,s.tail,s.roll,true));
-      g.snap.forEach(s=>RIG.setRest(s.i,[s.head[0]+da[0],s.head[1]+da[1],s.head[2]+da[2]],[s.tail[0]+da[0],s.tail[1]+da[1],s.tail[2]+da[2]],s.roll,true));
+      restoreEdit(g.editAll);BS.update();const da=armatureDelta(worldDelta);
+      g.rootsSnap.forEach(s=>RIG.setRest(s.i,[s.head[0]+da[0],s.head[1]+da[1],s.head[2]+da[2]],[s.tail[0]+da[0],s.tail[1]+da[1],s.tail[2]+da[2]],s.roll,false));
     }
     BS.update();RIG.redraw();if(RIG.refreshValues)RIG.refreshValues();
-    const info=$('rig-info');if(info)info.textContent='Move '+g.axis+'  '+amount.toFixed(3)+' m';state.needsRender=true;T.key='';
+    const info=$('rig-info');if(info)info.textContent='Move '+g.axis+'  '+amount.toFixed(3)+' m';
+    state.needsRender=true;
   }
   function finish(commit){
-    const g=T.drag;if(!g)return;
+    const g=BM.drag;if(!g)return;
     if(!commit){
-      if(g.mode==='POSE'){g.snap.forEach(s=>{const b=BS.bones[s.i];b.loc=s.loc.slice();b.rot=s.rot.slice();b.rotM=s.rotM;});}
-      else g.snap.forEach(s=>RIG.setRest(s.i,s.head,s.tail,s.roll,true));
+      if(g.mode==='POSE')g.rootsSnap.forEach(s=>{const b=BS.bones[s.i];if(b){b.loc=s.loc.slice();b.rot=s.rot.slice();b.rotM=s.rotM?new Float64Array(s.rotM):null;}});
+      else restoreEdit(g.editAll);
       if(RIG.hist&&RIG.hist.length)RIG.hist.pop();BS.update();
     }else if(g.mode==='POSE'&&RIG.autoKey&&RIG.insertKey)RIG.insertKey(true);
-    T.drag=null;T.key='';if(RIG.redraw)RIG.redraw();if(RIG.refresh)RIG.refresh();
-    const info=$('rig-info');if(info)info.textContent='';const gc=$('gizmo-overlay-canvas');if(gc)gc.style.cursor='default';state.needsRender=true;
+    BM.drag=null;BM.hover=null;
+    const info=$('rig-info');if(info)info.textContent='';
+    const c=overlay();if(c)c.style.cursor='default';
+    if(RIG.redraw)RIG.redraw();if(RIG.refresh)RIG.refresh();state.needsRender=true;
   }
-  window.addEventListener('mousedown',e=>{
-    if(e.button!==0||e.altKey||e.target!==$('gizmo-overlay-canvas')||!active())return;
-    const hit=findAxis(e);if(!hit)return;
-    const d=hit.data,p=d.p0,q=d.axes[hit.axis],vx=q.sx-p.sx,vy=q.sy-p.sy,L=Math.hypot(vx,vy);if(L<2)return;
-    const snap=d.ids.map(i=>{const b=BS.bones[i];if(RIG.mode==='POSE')return {i,loc:(b.loc||[0,0,0]).slice(),rot:b.rot.slice(),rotM:b.rotM?new Float64Array(b.rotM):null};
-      const m=b.restG,h=[m[12],m[13],m[14]],tail=[m[0]*b.tailLocal[0]+m[4]*b.tailLocal[1]+m[8]*b.tailLocal[2]+m[12],m[1]*b.tailLocal[0]+m[5]*b.tailLocal[1]+m[9]*b.tailLocal[2]+m[13],m[2]*b.tailLocal[0]+m[6]*b.tailLocal[1]+m[10]*b.tailLocal[2]+m[14]];
-      const dv=[tail[0]-h[0],tail[1]-h[1],tail[2]-h[2]],dl=Math.hypot(...dv)||1,y=dv.map(v=>v/dl),ref=Math.abs(y[2])<.99?[0,0,1]:[1,0,0],cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2],norm=a=>{const l=Math.hypot(...a)||1;return a.map(v=>v/l);},x0=norm(cross(y,ref)),z0=cross(x0,y),xa=[m[0],m[1],m[2]],roll=Math.atan2(dot(xa,z0),dot(xa,x0))*180/Math.PI;
-      return {i,head:h,tail,roll};});
-    if(RIG.push)RIG.push();T.drag={axis:hit.axis,axisVec:AX[hit.axis],ux:vx/L,uy:vy/L,pxPerUnit:L/d.axisLen,startX:e.clientX,startY:e.clientY,amount:0,dx:0,dy:0,mode:RIG.mode,snap};
-    e.preventDefault();e.stopImmediatePropagation();const gc=$('gizmo-overlay-canvas');if(gc)gc.style.cursor='grabbing';
+  function resetHover(){
+    BM.hover=null;state.hoveredGizmoAxis=null;
+    const c=overlay();if(c&&!BM.drag)c.style.cursor='default';
+    if(window.__bgz){window.__bgz.hover=null;window.__bgz.key='';window.__bgz.lastBone=-2;}
+    // Rotation rings share the viewport overlay. Clear their old pixels as well
+    // as their hover state so a stale ring/hand cannot survive a tool or bone switch.
+    if(c&&!BM.drag){const x=c.getContext('2d');if(x)x.clearRect(0,0,c.width,c.height);}
+    if(state)state.needsRender=true;
+  }
+  function settleDrags(){
+    if(BM.drag)finish(true);
+    if(window.__bgz&&window.__bgz.drag&&typeof window.__finishBoneRotation==='function')window.__finishBoneRotation(true);
+    const c=overlay();if(c)c.style.cursor='default';
+  }
+  function boneAtPointer(e){
+    const c=overlay();if(!c||!RIG||!BS)return -1;
+    const r=c.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top;
+    const list=RIG.segs&&RIG.segs();if(!list||!list.length)return -1;
+    let best=-1,bd=11,bz=Infinity;
+    for(const seg of list){if(!seg||!seg.a||!seg.c||!liveBone(seg.i))continue;
+      const d=distToSegment2D(x,y,seg.a.sx,seg.a.sy,seg.c.sx,seg.c.sy);
+      if(d<bd-.5||(Math.abs(d-bd)<=.5&&(seg.depth||0)<bz&&d<11)){bd=d;best=seg.i;bz=seg.depth||0;}}
+    return best;
+  }
+  function signature(){
+    const ids=RIG&&RIG.sel?[...RIG.sel].sort((a,b)=>a-b):[];
+    return [RIG&&RIG.mode,state&&state.activeTool,state&&state.interactionMode,BS&&BS.sel,ids.join(','),state&&state.selectedId].join('|');
+  }
+  // This is the one and only bone Move renderer. It uses the same short arrows as object Move.
+  const oldDraw=window.drawTransformGizmoOverlay;
+  window.drawTransformGizmoOverlay=function(vp,w,h){
+    if(rigMode()){
+      const c=overlay(),ctx=c&&c.getContext('2d');if(!ctx)return;
+      ctx.clearRect(0,0,w,h);
+      if(active()&&typeof window.__drawStudioMoveArrows==='function'){
+        const d=getData(vp,w,h);if(d){
+          const oldHover=state.hoveredGizmoAxis,oldDrag=state.activeGizmoDrag;
+          state.hoveredGizmoAxis=BM.hover;state.activeGizmoDrag=BM.drag?{axis:BM.drag.axis}:null;
+          window.__drawStudioMoveArrows(ctx,d,w,h);
+          state.hoveredGizmoAxis=oldHover;state.activeGizmoDrag=oldDrag;
+        }
+      }
+      return;
+    }
+    if(typeof oldDraw==='function')return oldDraw.apply(this,arguments);
+  };
+  // Claim rig-mode pointer presses before the mesh/object pointer handler can select the mesh underneath.
+  window.addEventListener('pointerdown',e=>{
+    if(e.button!==0||e.altKey||!overlay()||e.target!==overlay())return;
+    const inRig=rigMode()||(RIG.mode==='OBJECT'&&RIG.active&&state.interactionMode==='OBJECT');
+    if(!inRig)return;
+    // A click on a different visible bone means selection, even when the old
+    // bone's axis happens to cross it. This stops the gizmo from stealing bone clicks.
+    const hitBone=boneAtPointer(e);
+    if(hitBone>=0&&(hitBone!==BS.sel||e.shiftKey||(RIG.sel&&RIG.sel.size>1&&!e.shiftKey))){
+      settleDrags();resetHover();
+      if(typeof RIG.selectBone==='function')RIG.selectBone(hitBone,!!e.shiftKey);
+      if(RIG.mode==='OBJECT')RIG.setMode('POSE');
+      e.preventDefault();e.stopImmediatePropagation();return;
+    }
+    if(rigMode()&&active()){
+      const q=dataAt(e),axis=q&&pickAxis(q.d,q.p.x,q.p.y);
+      if(axis&&begin(e,axis,q.d,q.p))return;
+    }
+    // Keep rig-mode presses out of the mesh/object picker. The rig mousedown
+    // fallback still handles empty-space deselection and same-bone clicks.
+    if(rigMode())e.stopImmediatePropagation();
   },true);
-  window.addEventListener('mousemove',e=>{
-    if(T.drag){applyDrag(e);e.preventDefault();e.stopImmediatePropagation();return;}
-    if(!active())return;
-    if(e.target!==$('gizmo-overlay-canvas')){T.hover=null;T.key='';return;}
-    const h=findAxis(e),next=h?h.axis:null;if(next!==T.hover){T.hover=next;T.key='';const gc=$('gizmo-overlay-canvas');if(gc)gc.style.cursor=next?'grab':'default';}
+  const prevRigMouse=window.__rigMouse;
+  window.__rigMouse=function(e){
+    if(BM.drag&&e.button===0&&e.target===overlay())return true;
+    if(e.button===0&&!e.altKey&&e.target===overlay()&&rigMode()){
+      const hit=boneAtPointer(e);
+      if(hit>=0&&(hit!==BS.sel||e.shiftKey||(RIG.sel&&RIG.sel.size>1&&!e.shiftKey))){
+        settleDrags();resetHover();RIG.selectBone(hit,!!e.shiftKey);return true;
+      }
+      if(active()){
+        const q=dataAt(e),axis=q&&pickAxis(q.d,q.p.x,q.p.y);
+        if(axis&&begin(e,axis,q.d,q.p))return true;
+      }
+    }
+    return typeof prevRigMouse==='function'?prevRigMouse.apply(this,arguments):false;
+  };
+  window.addEventListener('pointermove',e=>{
+    if(BM.drag){BM.lastPointer={x:e.clientX,y:e.clientY};apply(e);e.preventDefault();e.stopImmediatePropagation();return;}
+    const c=overlay();if(!c)return;
+    if(!active()){
+      if(BM.hover!==null){BM.hover=null;c.style.cursor='default';state.needsRender=true;}
+      return;
+    }
+    if(e.target!==c){if(BM.hover!==null){BM.hover=null;c.style.cursor='default';state.needsRender=true;}return;}
+    const q=dataAt(e),next=q&&pickAxis(q.d,q.p.x,q.p.y);if(next!==BM.hover){BM.hover=next;c.style.cursor=next?'grab':'default';state.needsRender=true;}
   },true);
-  window.addEventListener('mouseup',e=>{if(T.drag){finish(true);e.stopImmediatePropagation();}},true);
-  window.addEventListener('keydown',e=>{if(T.drag&&e.key==='Escape'){finish(false);e.preventDefault();e.stopImmediatePropagation();}},true);
+  window.addEventListener('pointerup',e=>{if(BM.drag){finish(true);e.stopImmediatePropagation();}},true);
+  window.addEventListener('pointercancel',()=>{if(BM.drag)finish(false);},true);
+  window.addEventListener('keydown',e=>{if(BM.drag&&e.key==='Escape'){finish(false);e.preventDefault();e.stopImmediatePropagation();}},true);
+  window.addEventListener('blur',()=>{if(BM.drag)finish(true);resetHover();});
+  document.addEventListener('visibilitychange',()=>{if(document.hidden){if(BM.drag)finish(true);resetHover();}});
+  const c0=overlay();if(c0)c0.addEventListener('pointerleave',()=>{if(!BM.drag){BM.hover=null;c0.style.cursor='default';state.needsRender=true;}});
 
-  const previous=window.setActiveTool;
-  if(typeof previous==='function'&&!previous.__boneMoveRoute){
-    function routedSetActiveTool(tool){
+  // Also cover bone-list selection and direct programmatic selection changes,
+  // not just viewport clicks.
+  const oldSelect=RIG&&RIG.selectBone;
+  if(typeof oldSelect==='function'&&!oldSelect.__boneToolUnified){
+    function selectBoneUnified(i,add){
+      const changing=!!(RIG.sel&&(!RIG.sel.has(i)||(!add&&RIG.sel.size!==1)||(add&&RIG.sel.has(i))));
+      if(changing){settleDrags();resetHover();}
+      return oldSelect.apply(this,arguments);
+    }
+    selectBoneUnified.__boneToolUnified=true;RIG.selectBone=selectBoneUnified;
+  }
+  const oldTool=window.setActiveTool;
+  if(typeof oldTool==='function'&&!oldTool.__boneToolUnified){
+    function setToolUnified(tool){
       const t=String(tool||'').toUpperCase();
-      const valid=window.RIG&&window.BS&&BS.sel>=0&&BS.bones[BS.sel]&&!BS.bones[BS.sel].removed&&RIG.sel&&RIG.sel.has(BS.sel)&&
+      const valid=window.RIG&&window.BS&&BS.sel>=0&&liveBone(BS.sel)&&RIG.sel&&RIG.sel.has(BS.sel)&&
         (RIG.mode==='POSE'||RIG.mode==='EDIT'||(RIG.mode==='OBJECT'&&RIG.active));
-      const result=previous.apply(this,arguments);
-      if(t==='MOVE'&&valid&&state.interactionMode==='OBJECT'){
-        if(RIG.mode==='OBJECT')RIG.setMode('POSE');
-        T.hover=null;T.key='';const gc=$('gizmo-overlay-canvas');if(gc)gc.style.cursor='default';
-      }else if(t!=='MOVE'&&T.drag){finish(true);}
+      if(t!==String(state.activeTool||'').toUpperCase())settleDrags();
+      resetHover();const result=oldTool.apply(this,arguments);
+      if(t==='MOVE'&&valid&&state.interactionMode==='OBJECT'&&RIG.mode==='OBJECT')RIG.setMode('POSE');
       return result;
     }
-    routedSetActiveTool.__boneMoveRoute=true;window.setActiveTool=routedSetActiveTool;
+    setToolUnified.__boneToolUnified=true;window.setActiveTool=setToolUnified;
   }
-  function frame(){requestAnimationFrame(frame);draw();}
+  const oldMode=RIG&&RIG.setMode;
+  if(typeof oldMode==='function'&&!oldMode.__boneToolUnified){
+    function setRigModeUnified(m){if(m!==RIG.mode)settleDrags();resetHover();const r=oldMode.apply(this,arguments);return r;}
+    setRigModeUnified.__boneToolUnified=true;RIG.setMode=setRigModeUnified;
+  }
+  // A changed bone selection/tool/mode invalidates the previous hover. This prevents a stale grab-hand cursor or gizmo.
+  function frame(){
+    requestAnimationFrame(frame);
+    const sig=signature();if(sig!==BM.lastSignature){
+      // A selection or mode change during a drag must finish the old bone's
+      // operation before a new bone/tool becomes active.
+      if(BM.drag)finish(true);
+      if(window.__bgz&&window.__bgz.drag&&typeof window.__finishBoneRotation==='function')window.__finishBoneRotation(true);
+      BM.lastSignature=sig;resetHover();
+    }
+  }
   requestAnimationFrame(frame);
-  window.__boneMoveTool=T;
-})();
-</script>
+  window.__boneMoveTool=BM;
+})();</script>
 
 
 </body>
