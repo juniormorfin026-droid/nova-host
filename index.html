@@ -22735,68 +22735,33 @@ function boneFrame(){
   // Touch devices have no hover, so retain a compact handle that can be tapped.
   if(HAS_FINE_HOVER&&!BG.hover&&!BG.drag){if(BG.key){c.getContext('2d').clearRect(0,0,c.width,c.height);BG.key='';}return;}
   const S=boneSetup(i,w,h);if(!S)return;
-  const mode=state.activeTool||'SELECT';
-  const dr=BG.drag&&BG.drag.type==='ROTATE'?{axis:BG.drag.axis,a0:BG.drag.a0,tot:BG.drag.total,deg:BG.drag.deg||0}:null;
-  const key=[Array.prototype.join.call(S.vp,','),i,BS.ver,BG.hover,dr?dr.tot:'',w,h,mode].join('|');
+  const dr=BG.drag?{axis:BG.drag.axis,a0:BG.drag.a0,tot:BG.drag.total,deg:BG.drag.deg||0}:null;
+  const key=[Array.prototype.join.call(S.vp,','),i,BS.ver,BG.hover,dr?dr.tot:'',w,h].join('|');
   if(key===BG.key)return;BG.key=key;
-  const x=c.getContext('2d');x.clearRect(0,0,w,h);
-  if(mode==='MOVE')drawBoneMove(x,i,w,h);else if(mode==='ROTATE')drawRings(x,S,BG.hover,dr);}
+  const x=c.getContext('2d');x.clearRect(0,0,w,h);drawRings(x,S,BG.hover,dr);}
 requestAnimationFrame(boneFrame);
 function localPt(e){const r=$('gizmo-overlay-canvas').getBoundingClientRect();return {x:e.clientX-r.left,y:e.clientY-r.top,r};}
-function moveScreenData(i,w,h){
-  const vd=viewData(),head=RIG.worldHT(i).h,S=setup(head,vd.viewProj,w,h,vd);if(!S)return null;
-  const worldLen=S.R*0.82,axes={};
-  ['X','Y','Z'].forEach(k=>{const a=AXV[k],p=projectWorldToScreen([head[0]+a[0]*worldLen,head[1]+a[1]*worldLen,head[2]+a[2]*worldLen],vd.viewProj,w,h);if(p)axes[k]=p;});
-  return {S,head,axes,worldLen};
-}
-function drawBoneMove(ctx,i,w,h){
-  const q=moveScreenData(i,w,h);if(!q)return;const {S,axes}=q;
-  ctx.save();ctx.lineCap='round';ctx.lineJoin='round';
-  ['X','Y','Z'].forEach(k=>{const p=axes[k];if(!p)return;const c=COL[k][0],act=BG.hover===k||(BG.drag&&BG.drag.axis===k),dx=p.sx-S.c.sx,dy=p.sy-S.c.sy,L=Math.hypot(dx,dy)||1,ux=dx/L,uy=dy/L,head=Math.min(15,L*.28),ex=p.sx-ux*head,ey=p.sy-uy*head;
-    ctx.strokeStyle=act?COL[k][1]:c;ctx.fillStyle=act?COL[k][1]:c;ctx.lineWidth=act?4:3;ctx.beginPath();ctx.moveTo(S.c.sx,S.c.sy);ctx.lineTo(ex,ey);ctx.stroke();ctx.beginPath();ctx.moveTo(p.sx,p.sy);ctx.lineTo(ex-uy*head*.42,ey+ux*head*.42);ctx.lineTo(ex+uy*head*.42,ey-ux*head*.42);ctx.closePath();ctx.fill();});
-  ctx.beginPath();ctx.arc(S.c.sx,S.c.sy,BG.hover==='V'?7:5,0,Math.PI*2);ctx.fillStyle=BG.hover==='V'?'#ffd166':'#f0f0f0';ctx.fill();ctx.restore();
-}
-function moveHit(e,i){const q=localPt(e),d=moveScreenData(i,q.r.width,q.r.height);if(!d)return null;
-  const center=Math.hypot(q.x-d.S.c.sx,q.y-d.S.c.sy);if(center<10)return 'V';let best=null,bd=12;
-  ['X','Y','Z'].forEach(k=>{const p=d.axes[k];if(!p)return;const z=distToSegment2D(q.x,q.y,d.S.c.sx,d.S.c.sy,p.sx,p.sy);if(z<bd){bd=z;best=k;}});return best;
-}
-function boneHit(e,i){const q=localPt(e),S=boneSetup(i,q.r.width,q.r.height);if(!S)return null;return state.activeTool==='MOVE'?moveHit(e,i):(state.activeTool==='ROTATE'?ringHit(S,q.x,q.y):null);}
+function boneHit(e,i){const q=localPt(e);const S=boneSetup(i,q.r.width,q.r.height);return S?ringHit(S,q.x,q.y):null;}
 function beginBone(e,i,axis){
   const b=BS.bones[i];if(RIG.push)RIG.push();const q=localPt(e);const S=boneSetup(i,q.r.width,q.r.height);
   const piv={x:q.r.left+S.c.sx,y:q.r.top+S.c.sy};
-  BG.drag={type:'ROTATE',i,axis,piv,R0:b.rotM?new Float64Array(b.rotM):eulerM(b.rot[0],b.rot[1],b.rot[2]),rot0:b.rot.slice(),rotM0:b.rotM?new Float64Array(b.rotM):null,loc0:(b.loc||[0,0,0]).slice(),
+  BG.drag={i,axis,piv,R0:b.rotM?new Float64Array(b.rotM):eulerM(b.rot[0],b.rot[1],b.rot[2]),rot0:b.rot.slice(),rotM0:b.rotM?new Float64Array(b.rotM):null,loc0:(b.loc||[0,0,0]).slice(),
     prevA:Math.atan2(e.clientY-piv.y,e.clientX-piv.x),total:0,a0:Math.atan2(e.clientY-piv.y,e.clientX-piv.x),deg:0};
   BG.key='';const gc=$('gizmo-overlay-canvas');if(gc)gc.style.cursor='grabbing';}
-function beginBoneMove(e,i,axis){
-  const ids=(RIG.sel&&RIG.sel.size?[...RIG.sel]:[i]).filter(j=>BS.bones[j]&&!BS.bones[j].removed);
-  if(!ids.includes(i))ids.push(i);if(RIG.push)RIG.push();
-  BG.drag={type:'MOVE',i,axis,startX:e.clientX,startY:e.clientY,head0:RIG.worldHT(i).h.slice(),locs:ids.map(j=>({i:j,loc0:(BS.bones[j].loc||[0,0,0]).slice()}))};
-  BG.key='';const gc=$('gizmo-overlay-canvas');if(gc)gc.style.cursor='grabbing';
-}
-function applyBoneMove(e){
-  const g=BG.drag;if(!g)return;const dx=e.clientX-g.startX,dy=e.clientY-g.startY,cam=getCameraBasis(),k=state.camDistance*0.0018;let d=[0,0,0];
-  if(g.axis==='V')d=[(cam.right[0]*dx-cam.up[0]*dy)*k,(cam.right[1]*dx-cam.up[1]*dy)*k,(cam.right[2]*dx-cam.up[2]*dy)*k];
-  else{
-    const rect=$('gizmo-overlay-canvas').getBoundingClientRect(),aspect=Math.max(.1,canvas.width/Math.max(1,canvas.height)),vp=getViewProjMatrix(aspect).viewProj,head=g.head0||RIG.worldHT(g.i).h,axis=AXV[g.axis];
-    const p0=projectWorldToScreen(head,vp,rect.width,rect.height),p1=projectWorldToScreen([head[0]+axis[0],head[1]+axis[1],head[2]+axis[2]],vp,rect.width,rect.height);
-    if(p0&&p1){const vx=p1.sx-p0.sx,vy=p1.sy-p0.sy,len=Math.hypot(vx,vy);if(len>1e-4){let amount=(dx*vx+dy*vy)/(len*len);if(e.ctrlKey)amount=Math.round(amount/.1)*.1;d=[axis[0]*amount,axis[1]*amount,axis[2]*amount];}}
-  }
-  g.locs.forEach(s=>BS.applyMove(s.i,s.loc0,d));BS.update();if(RIG.redraw)RIG.redraw();if(RIG.refreshValues)RIG.refreshValues();state.needsRender=true;
-}
 function applyBone(e){
-  const g=BG.drag;if(!g)return;if(g.type==='MOVE'){applyBoneMove(e);return;}
-  const a=Math.atan2(e.clientY-g.piv.y,e.clientX-g.piv.x);let d=a-g.prevA;while(d>Math.PI)d-=2*Math.PI;while(d<-Math.PI)d+=2*Math.PI;g.total+=d;g.prevA=a;
+  const g=BG.drag;if(!g)return;const a=Math.atan2(e.clientY-g.piv.y,e.clientX-g.piv.x);let d=a-g.prevA;while(d>Math.PI)d-=2*Math.PI;while(d<-Math.PI)d+=2*Math.PI;g.total+=d;g.prevA=a;
   let ang=g.total;if(e.ctrlKey)ang=Math.round(ang/(5*D2R))*5*D2R;
   const cam=getCameraBasis();const axW=g.axis==='V'?cam.forward:AXV[g.axis];const th=vdot(axW,cam.forward)>=0?ang:-ang;
   const Mi=BS.minv(lin(BS.worldM()));const f=axW;const axA=vnorm([Mi[0]*f[0]+Mi[4]*f[1]+Mi[8]*f[2],Mi[1]*f[0]+Mi[5]*f[1]+Mi[9]*f[2],Mi[2]*f[0]+Mi[6]*f[1]+Mi[10]*f[2]]);
-  BS.applyRotate(g.i,g.R0,axA,th);g.deg=th*R2D;BS.update();if(RIG.redraw)RIG.redraw();if(RIG.refreshValues)RIG.refreshValues();state.needsRender=true;}
+  BS.applyRotate(g.i,g.R0,axA,th);g.deg=th*R2D;
+  BS.update();if(RIG.redraw)RIG.redraw();if(RIG.refreshValues)RIG.refreshValues();state.needsRender=true;}
 function endBone(ok){const g=BG.drag;if(!g)return;
-  if(!ok){if(g.type==='MOVE'){g.locs.forEach(s=>{BS.bones[s.i].loc=s.loc0.slice();});}else{const b=BS.bones[g.i];b.rot=g.rot0.slice();b.rotM=g.rotM0;b.loc=g.loc0.slice();}if(RIG.hist&&RIG.hist.length)RIG.hist.pop();BS.update();}
+  if(!ok){const b=BS.bones[g.i];b.rot=g.rot0.slice();b.rotM=g.rotM0;b.loc=g.loc0.slice();if(RIG.hist&&RIG.hist.length)RIG.hist.pop();BS.update();}
   BG.drag=null;BG.key='';if(RIG.redraw)RIG.redraw();if(RIG.refresh)RIG.refresh();if(ok&&RIG.autoKey&&RIG.insertKey)RIG.insertKey(true);
   const gc=$('gizmo-overlay-canvas');if(gc)gc.style.cursor='default';}
 const _rm=window.__rigMouse;
 window.__rigMouse=function(e){
-  if(e.button===0&&!e.altKey&&!e.shiftKey&&e.target===$('gizmo-overlay-canvas')){const i=selBone();if(i>=0){const hit=boneHit(e,i);if(hit){if(state.activeTool==='MOVE')beginBoneMove(e,i,hit);else if(state.activeTool==='ROTATE')beginBone(e,i,hit);else return false;return true;}}}
+  if(e.button===0&&!e.altKey&&!e.shiftKey&&e.target===$('gizmo-overlay-canvas')){const i=selBone();if(i>=0){const hit=boneHit(e,i);if(hit){beginBone(e,i,hit);return true;}}}
   const r=_rm?_rm(e):false;
   if(r&&e.button===0&&window.RIG&&RIG.mode==='OBJECT'&&BS.sel>=0&&RIG.sel&&RIG.sel.has(BS.sel)&&BS.bones[BS.sel]&&!BS.bones[BS.sel].removed){try{RIG.setMode('POSE');}catch(_){}}
   return r;};
@@ -22805,18 +22770,11 @@ window.addEventListener('mousemove',e=>{
   const i=selBone();if(i<0){BG.hover=null;return;}
   if(e.target!==$('gizmo-overlay-canvas')){if(BG.hover){BG.hover=null;BG.key='';}return;}
   const h=boneHit(e,i),q=localPt(e),seg=(RIG.segs&&RIG.segs().find(s=>s.i===i));
-  const nearBone=state.activeTool==='ROTATE'&&!!(seg&&distToSegment2D(q.x,q.y,seg.a.sx,seg.a.sy,seg.c.sx,seg.c.sy)<18);
+  const nearBone=!!(seg&&distToSegment2D(q.x,q.y,seg.a.sx,seg.a.sy,seg.c.sx,seg.c.sy)<18);
   const nextHover=h||(nearBone?'V':null);
   if(nextHover!==BG.hover){BG.hover=nextHover;BG.key='';const gc=$('gizmo-overlay-canvas');if(gc&&!state.activeGizmoDrag)gc.style.cursor=nextHover?'grab':'default';}},true);
 window.addEventListener('mouseup',e=>{if(BG.drag){endBone(true);e.stopImmediatePropagation();}},true);
 window.addEventListener('keydown',e=>{if(BG.drag&&e.key==='Escape'){endBone(false);e.stopImmediatePropagation();e.preventDefault();}},true);
-const _setTool=window.setActiveTool;
-window.setActiveTool=function(t){
-  if(window.RIG&&window.BS&&RIG.mode==='OBJECT'&&RIG.active&&BS.sel>=0&&RIG.sel&&RIG.sel.has(BS.sel)&&['MOVE','ROTATE','SCALE'].includes(t))RIG.setMode('POSE');
-  if(BG.drag&&t!==state.activeTool)endBone(false);
-  const r=_setTool.apply(this,arguments);BG.hover=null;BG.key='';
-  const gc=$('gizmo-overlay-canvas');if(gc)gc.style.cursor='default';state.needsRender=true;return r;
-};
 window.__bgz=BG;
 })();
 </script>
@@ -25767,6 +25725,90 @@ function installBundlePicker(){
     window.NovaAI={name:'NovaAI',version:'2.5.0',brain:'on-device WebLLM planner, public-source lookup, file attachments, scene executor and browser memory',noApi:true,buildHead,reply,classify,capabilities:['primitive creation','procedural blockouts from described parts','head/person/animal/robot/house/tree/car/airplane/spaceship/dragon/dinosaur/castle/rocket/boat/bicycle/laptop/sofa/bed/clock/train/tower, octopus, shark, whale, owl, rabbit, fish and horse presets','general compound-prompt decomposition','cross-category secondary detail generation','scene request completeness checks','seasonal exterior decorations','architectural gable roof generation','group and component editing','object transforms','materials and colors','supported mesh modifiers','select/rename/duplicate/delete/hide/show','lights and cameras','timeline and viewport controls']};
   }
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',start,{once:true});else start();
+})();
+</script>
+
+<script id="bone-gizmo-tool-aware-v2">
+/* Bone gizmo repair: one Pose-Mode controller for Move / Rotate / Scale. */
+(function(){
+'use strict';
+if(!window.BS||!window.RIG||!window.state)return;
+const $=id=>document.getElementById(id);
+const BG=window.__bgz||null;
+if(BG){BG.drag=null;BG.hover=null;BG.key='';if(BG.cv)BG.cv.style.display='none';}
+const D2R=Math.PI/180, R2D=180/Math.PI;
+const AX={X:[1,0,0],Y:[0,1,0],Z:[0,0,1]};
+const COLORS={X:'#ff4d5a',Y:'#8bdc00',Z:'#338cff'};
+const add=(a,b)=>[a[0]+b[0],a[1]+b[1],a[2]+b[2]];
+const sub=(a,b)=>[a[0]-b[0],a[1]-b[1],a[2]-b[2]];
+const mul=(a,s)=>[a[0]*s,a[1]*s,a[2]*s];
+const dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
+const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+const norm=a=>{const l=Math.hypot(a[0],a[1],a[2])||1;return [a[0]/l,a[1]/l,a[2]/l];};
+const lin=m=>{const o=new Float64Array(m);o[12]=o[13]=o[14]=0;o[3]=o[7]=o[11]=0;o[15]=1;return o;};
+const mmul=(a,b)=>{const o=new Float64Array(16);for(let c=0;c<4;c++)for(let r=0;r<4;r++){let s=0;for(let k=0;k<4;k++)s+=a[k*4+r]*b[c*4+k];o[c*4+r]=s;}return o;};
+const mpt=(m,p)=>[m[0]*p[0]+m[4]*p[1]+m[8]*p[2]+m[12],m[1]*p[0]+m[5]*p[1]+m[9]*p[2]+m[13],m[2]*p[0]+m[6]*p[1]+m[10]*p[2]+m[14]];
+const gc=()=> $('gizmo-overlay-canvas');
+const mode=()=>state.activeTool||'SELECT';
+const activeIndices=()=>{const ids=[...(RIG.sel||[])].filter(i=>BS.bones[i]&&!BS.bones[i].removed&&!BS.bones[i].hide);if(!ids.length&&BS.sel>=0&&BS.bones[BS.sel]&&!BS.bones[BS.sel].removed)ids.push(BS.sel);return ids;};
+const armatureWorld=()=>BS.worldM?BS.worldM():new Float64Array([1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1]);
+function viewport(){const el=gc();if(!el)return null;const r=el.getBoundingClientRect();if(r.width<2||r.height<2)return null;const aspect=Math.max(.1,canvas.width/Math.max(1,canvas.height));const vd=getViewProjMatrix(aspect);return {el,r,w:r.width,h:r.height,vd,vp:vd.viewProj};}
+function boneHead(i){const b=BS.bones[i];const M=armatureWorld();return mpt(M,[b.G[12],b.G[13],b.G[14]]);}
+function pivotWorld(ids){const pts=ids.map(boneHead);if(!pts.length)return [0,0,0];return pts.reduce((s,p)=>add(s,p),[0,0,0]).map(v=>v/pts.length);}
+function project(p,V){return projectWorldToScreen(p,V.vp,V.w,V.h);}
+function screenAxis(pivot,axis,V){const p0=project(pivot,V),p1=project(add(pivot,axis),V);if(!p0||!p1)return null;const dx=p1.sx-p0.sx,dy=p1.sy-p0.sy,L=Math.hypot(dx,dy);return L>1e-4?{p0,p1,dx:dx/L,dy:dy/L,ppu:L}:null;}
+function basisForRing(axis){const seed=Math.abs(axis[1])<.88?[0,1,0]:[1,0,0];const u=norm(cross(axis,seed));return {u,v:norm(cross(axis,u))};}
+function ringGeometry(pivot,axis,V,radiusPx){const cam=V.vd.right||getCameraBasis().right;const ucam=screenAxis(pivot,norm(cam),V);if(!ucam)return null;const R=radiusPx/ucam.ppu,{u,v}=basisForRing(axis);const toEye=V.vd.eye?norm(sub(V.vd.eye,pivot)):mul(getCameraBasis().forward,-1);const pts=[];const N=96;for(let i=0;i<=N;i++){const a=i/N*Math.PI*2,rad=add(mul(u,Math.cos(a)),mul(v,Math.sin(a)));pts.push({p:project(add(pivot,mul(rad,R)),V),front:dot(rad,toEye)>=-.025,a});}return {pts,R,u,v,axis};}
+function nearSegment(x,y,a,b,tol){if(!a||!b)return Infinity;return distToSegment2D(x,y,a.sx,a.sy,b.sx,b.sy)-tol;}
+function getGizmo(V,ids){const tool=mode();if(!['MOVE','ROTATE','SCALE'].includes(tool))return null;const origin=pivotWorld(ids),p0=project(origin,V);if(!p0||p0.ndcZ<=0)return null;const axes={};for(const k of ['X','Y','Z']){const s=screenAxis(origin,AX[k],V);if(!s)continue;const end=project(add(origin,mul(AX[k],72/s.ppu)),V);if(end)axes[k]={...s,end};}const rings={};if(tool==='ROTATE')for(const k of ['X','Y','Z'])rings[k]=ringGeometry(origin,AX[k],V,66);return {tool,origin,p0,axes,rings,ids};}
+function drawArrow(ctx,p0,end,color,active,scaleMode){const dx=end.sx-p0.sx,dy=end.sy-p0.sy,L=Math.hypot(dx,dy)||1,ux=dx/L,uy=dy/L;ctx.save();ctx.strokeStyle=color;ctx.fillStyle=color;ctx.lineCap='round';ctx.lineWidth=active?4.2:3;ctx.beginPath();ctx.moveTo(p0.sx,p0.sy);ctx.lineTo(end.sx-ux*11,end.sy-uy*11);ctx.stroke();if(scaleMode){ctx.fillRect(end.sx-6,end.sy-6,12,12);}else{const nx=-uy,ny=ux;ctx.beginPath();ctx.moveTo(end.sx,end.sy);ctx.lineTo(end.sx-ux*14+nx*6,end.sy-uy*14+ny*6);ctx.lineTo(end.sx-ux*14-nx*6,end.sy-uy*14-ny*6);ctx.closePath();ctx.fill();}ctx.restore();}
+function drawRings(ctx,g,hover,drag){for(const k of ['X','Y','Z']){const ring=g.rings[k];if(!ring)continue;const pts=ring.pts;for(const front of [false,true]){ctx.beginPath();let pen=false;for(let i=0;i<pts.length;i++){const q=pts[i];if(!q.p||q.front!==front){pen=false;continue;}if(!pen){ctx.moveTo(q.p.sx,q.p.sy);pen=true;}else ctx.lineTo(q.p.sx,q.p.sy);}const act=hover===k||(drag&&drag.axis===k);ctx.strokeStyle=COLORS[k];ctx.globalAlpha=front?1:.13;ctx.lineWidth=front?(act?4.4:3):1.2;ctx.stroke();ctx.globalAlpha=1;}}if(drag&&drag.axis&&drag.axis!=='VIEW'){ctx.font='bold 12px Segoe UI';ctx.fillStyle='#fff';ctx.strokeStyle='#111';ctx.lineWidth=3;const txt=(drag.angle*R2D).toFixed(1)+'°';ctx.strokeText(txt,g.p0.sx+12,g.p0.sy-18);ctx.fillText(txt,g.p0.sx+12,g.p0.sy-18);}}
+function ensureCanvas(){let c=$('bone-transform-v2-canvas');if(c)return c;const host=$('canvas-container');if(!host)return null;c=document.createElement('canvas');c.id='bone-transform-v2-canvas';c.style.cssText='position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:12';host.appendChild(c);return c;}
+const UI={g:null,hover:null,drag:null,raf:0,lastKey:''};
+function draw(){requestAnimationFrame(draw);const V=viewport(),c=ensureCanvas();if(!V||!c)return;const dpr=Math.max(1,window.devicePixelRatio||1);const cw=Math.round(V.w*dpr),ch=Math.round(V.h*dpr);if(c.width!==cw||c.height!==ch){c.width=cw;c.height=ch;c.style.width=V.w+'px';c.style.height=V.h+'px';}const x=c.getContext('2d');x.setTransform(dpr,0,0,dpr,0,0);x.clearRect(0,0,V.w,V.h);if(RIG.mode!=='POSE'||state.interactionMode==='SCULPT'||state.interactionMode==='EDIT'){UI.g=null;return;}const ids=activeIndices();if(!ids.length){UI.g=null;return;}const g=getGizmo(V,ids);UI.g=g;if(!g)return;const hover=UI.hover,drag=UI.drag;
+  if(g.tool==='ROTATE')drawRings(x,g,hover,drag);
+  else{for(const k of ['X','Y','Z']){const a=g.axes[k];if(a)drawArrow(x,g.p0,a.end,COLORS[k],hover===k||(drag&&drag.axis===k),g.tool==='SCALE');}x.beginPath();x.arc(g.p0.sx,g.p0.sy,g.tool==='MOVE'?7:6,0,Math.PI*2);x.fillStyle=hover==='ALL'?'#ffd166':'#eeeeee';x.fill();}
+}
+function hitTest(sx,sy,V,ids){const g=getGizmo(V,ids);if(!g)return null;if(g.tool==='ROTATE'){let best=null,bd=10;for(const k of ['X','Y','Z']){const r=g.rings[k];if(!r)continue;for(let i=0;i<r.pts.length-1;i++){const a=r.pts[i],b=r.pts[i+1];if(!a.p||!b.p||!(a.front&&b.front))continue;const d=nearSegment(sx,sy,a.p,b.p,0);if(d<bd){bd=d;best=k;}}}if(best)return best;return null;}
+  let best=null,bd=11;for(const k of ['X','Y','Z']){const a=g.axes[k];if(!a)continue;const d=nearSegment(sx,sy,g.p0,a.end,0);if(d<bd){bd=d;best=k;}}if(best)return best;if(Math.hypot(sx-g.p0.sx,sy-g.p0.sy)<12)return 'ALL';return null;}
+function screenLocal(e,V){return {x:e.clientX-V.r.left,y:e.clientY-V.r.top};}
+function clonePose(i){const b=BS.bones[i];return {i,loc:(b.loc||[0,0,0]).slice(),rot:b.rot.slice(),rotM:b.rotM?new Float64Array(b.rotM):null,scl:(b.scl||[1,1,1]).slice()};}
+function restorePose(s){const b=BS.bones[s.i];if(!b)return;b.loc=s.loc.slice();b.rot=s.rot.slice();b.rotM=s.rotM?new Float64Array(s.rotM):null;b.scl=s.scl.slice();}
+function startDrag(axis,e,V,g){const ids=g.ids.slice();if(!ids.length)return;if(RIG.push)RIG.push();const p=screenLocal(e,V);const cam=getCameraBasis();UI.drag={tool:g.tool,axis,ids,origin:g.origin.slice(),pivot:{x:g.p0.sx,y:g.p0.sy},startX:p.x,startY:p.y,states:ids.map(clonePose),angle0:Math.atan2(p.y-g.p0.sy,p.x-g.p0.sx),angle:0,lastAngle:Math.atan2(p.y-g.p0.sy,p.x-g.p0.sx),camRight:cam.right.slice(),camUp:cam.up.slice(),camForward:cam.forward.slice(),snap:!!e.ctrlKey,initialScale:1};state.needsRender=true;}
+function axisScalarFromDrag(d,axisKey,dx,dy,V){const a=axisKey==='VIEW'?null:AX[axisKey];if(!a)return null;const s=screenAxis(d.origin,a,V);if(!s||s.ppu<1e-3)return 0;return (dx*s.dx+dy*s.dy)/s.ppu;}
+function viewPlaneDelta(d,dx,dy,V){const r=norm(d.camRight),u=norm(d.camUp),pr=screenAxis(d.origin,r,V),pu=screenAxis(d.origin,u,V);if(!pr||!pu)return [0,0,0];const a=pr.dx*pr.ppu,b=pu.dx*pu.ppu,c=pr.dy*pr.ppu,e=pu.dy*pu.ppu,det=a*e-b*c;if(Math.abs(det)<1e-5)return mul(r,dx/Math.max(1,pr.ppu));const dr=(dx*e-b*dy)/det,du=(a*dy-c*dx)/det;return add(mul(r,dr),mul(u,du));}
+function toArmatureDir(worldDir){const M=BS.minv(lin(armatureWorld()));return norm([M[0]*worldDir[0]+M[4]*worldDir[1]+M[8]*worldDir[2],M[1]*worldDir[0]+M[5]*worldDir[1]+M[9]*worldDir[2],M[2]*worldDir[0]+M[6]*worldDir[1]+M[10]*worldDir[2]]);}
+function applyDrag(e){const d=UI.drag;if(!d)return;const V=viewport();if(!V)return;const dx=e.clientX-(V.r.left+d.startX),dy=e.clientY-(V.r.top+d.startY);const snap=!!e.ctrlKey;
+  // Re-evaluate every drag from the captured pose, preventing cumulative parent-space drift.
+  d.states.forEach(restorePose);if(BS.computePose)BS.computePose();
+  if(d.tool==='MOVE'){
+    let delta;if(d.axis==='ALL')delta=viewPlaneDelta(d,dx,dy,V);else{const t=axisScalarFromDrag(d,d.axis,dx,dy,V);delta=mul(AX[d.axis],t==null?0:t);}if(snap){const step=Math.max(.001,state.camDistance>=3?.1:.01);delta=delta.map(v=>Math.round(v/step)*step);}d.ids.forEach((i,k)=>BS.applyMove(i,d.states[k].loc,delta));
+  }else if(d.tool==='ROTATE'){
+    const p={x:e.clientX-V.r.left,y:e.clientY-V.r.top};const a=Math.atan2(p.y-d.pivot.y,p.x-d.pivot.x);let da=a-d.lastAngle;while(da>Math.PI)da-=Math.PI*2;while(da<-Math.PI)da+=Math.PI*2;d.angle+=da;d.lastAngle=a;let ang=d.angle;if(snap)ang=Math.round(ang/(5*D2R))*5*D2R;const ax=d.axis==='VIEW'?norm(mul(d.camForward,-1)):AX[d.axis];const sign=dot(ax,norm(d.camForward))>=0?1:-1;ang*=sign;const armAxis=toArmatureDir(ax);d.ids.forEach((i,k)=>BS.applyRotate(i,d.states[k].rotM||eulerFromEuler(d.states[k].rot),armAxis,ang));
+  }else if(d.tool==='SCALE'){
+    let factor;if(d.axis==='ALL')factor=Math.max(.01,1+(dx-dy)*.008);else{const axis=AX[d.axis],pr=screenAxis(d.origin,axis,V);const along=pr?(dx*pr.dx+dy*pr.dy):0;factor=Math.max(.01,1+along/72);}if(snap)factor=Math.max(.01,Math.round(factor*10)/10);d.ids.forEach((i,k)=>{const s=d.states[k].scl.slice();if(d.axis==='ALL')for(let a=0;a<3;a++)s[a]*=factor;else s['XYZ'.indexOf(d.axis)]*=factor;BS.bones[i].scl=s;});
+  }
+  BS.update();state.needsRender=true;UI.lastKey='';}
+function eulerFromEuler(r){const cx=Math.cos(r[0]*D2R),sx=Math.sin(r[0]*D2R),cy=Math.cos(r[1]*D2R),sy=Math.sin(r[1]*D2R),cz=Math.cos(r[2]*D2R),sz=Math.sin(r[2]*D2R);const X=new Float64Array([1,0,0,0,0,cx,sx,0,0,-sx,cx,0,0,0,0,1]),Y=new Float64Array([cy,0,-sy,0,0,1,0,0,sy,0,cy,0,0,0,0,1]),Z=new Float64Array([cz,sz,0,0,-sz,cz,0,0,0,0,1,0,0,0,0,1]);return mmul(Z,mmul(Y,X));}
+function finishDrag(cancel){const d=UI.drag;if(!d)return;if(cancel){d.states.forEach(restorePose);if(RIG.hist&&RIG.hist.length)RIG.hist.pop();BS.update();}else if(RIG.autoKey&&RIG.insertKey)RIG.insertKey();UI.drag=null;UI.hover=null;UI.lastKey='';if(RIG.refresh)RIG.refresh();state.needsRender=true;}
+function selectBoneAt(e,V){const segs=RIG.segs?RIG.segs():[];const p=screenLocal(e,V);let best=-1,bd=13;segs.forEach(s=>{if(!s||!s.a||!s.c)return;const d=distToSegment2D(p.x,p.y,s.a.sx,s.a.sy,s.c.sx,s.c.sy);if(d<bd){bd=d;best=s.i;}});if(best>=0){if(e.shiftKey){if(RIG.sel.has(best))RIG.sel.delete(best);else RIG.sel.add(best);if(!RIG.sel.has(best)&&BS.sel===best)BS.sel=RIG.sel.size?[...RIG.sel].pop():-1;else if(RIG.sel.has(best))BS.sel=best;}else{RIG.sel=new Set([best]);BS.sel=best;}RIG.refresh();}else if(!e.shiftKey){RIG.sel=new Set();RIG.refresh();}}
+const oldRigMouse=window.__rigMouse;
+window.__rigMouse=function(e){const el=gc();if(e.button===0&&el&&e.target===el&&!e.altKey&&RIG.mode==='POSE'&&!RIG.modal&&!state.modalAction&&state.interactionMode!=='SCULPT'){
+  const V=viewport();if(!V)return true;const p=screenLocal(e,V),ids=activeIndices(),tool=mode();const g=ids.length?getGizmo(V,ids):null;const hit=g?hitTest(p.x,p.y,V,ids):null;if(hit){startDrag(hit,e,V,g);return true;}selectBoneAt(e,V);return true;}
+ return oldRigMouse?oldRigMouse.apply(this,arguments):false;};
+// Prevent the generic object pointer handler from selecting/moving the mesh under a pose bone.
+window.addEventListener('pointerdown',e=>{if(RIG.mode==='POSE'&&e.target===gc()&&state.interactionMode!=='SCULPT'&&!e.altKey){e.stopImmediatePropagation();e.preventDefault();}},true);
+window.addEventListener('mousemove',e=>{if(UI.drag){applyDrag(e);e.stopImmediatePropagation();e.preventDefault();return;}if(RIG.mode!=='POSE'||!gc()||e.target!==gc())return;const V=viewport();if(!V)return;const ids=activeIndices(),p=screenLocal(e,V),hit=ids.length?hitTest(p.x,p.y,V,ids):null;if(hit!==UI.hover){UI.hover=hit;UI.lastKey='';gc().style.cursor=hit?'grab':'default';}},true);
+window.addEventListener('mouseup',e=>{if(UI.drag){finishDrag(false);e.stopImmediatePropagation();}},true);
+const oldRigKey=window.__rigKey;window.__rigKey=function(e){if(UI.drag&&e.key==='Escape'){finishDrag(true);return true;}if(UI.drag&&e.key==='Enter'){finishDrag(false);return true;}return oldRigKey?oldRigKey.apply(this,arguments):false;};
+window.addEventListener('keydown',e=>{if(UI.drag&&e.key==='Escape'){finishDrag(true);e.stopImmediatePropagation();e.preventDefault();}},true);
+window.addEventListener('blur',()=>{if(UI.drag)finishDrag(true);});
+window.addEventListener('resize',()=>{UI.lastKey='';});
+document.head&&document.head.insertAdjacentHTML('beforeend','<style id="bone-gizmo-v2-hide-old">#bgz-canvas{display:none!important}</style>');
+window.__boneTransformGizmoV2={state:UI,hitTest,applyDrag,finishDrag};
+const oldSetTool=window.setActiveTool;window.setActiveTool=function(t){if(UI.drag)finishDrag(true);UI.hover=null;UI.lastKey='';const r=oldSetTool?oldSetTool.apply(this,arguments):undefined;state.needsRender=true;return r;};
+const oldRigSetMode=RIG.setMode; if(oldRigSetMode)RIG.setMode=function(m){if(UI.drag)finishDrag(true);UI.hover=null;UI.lastKey='';return oldRigSetMode.apply(this,arguments);};
+requestAnimationFrame(draw);
 })();
 </script>
 
