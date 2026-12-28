@@ -13726,9 +13726,9 @@ requestAnimationFrame(mainLoop);
     };i.click();
   };
   const yieldGLBImport=()=>{try{if(window.scheduler&&typeof window.scheduler.yield==='function')return window.scheduler.yield();}catch(e){}return new Promise(resolve=>setTimeout(resolve,0));};
-  // Read GLB containers defensively. A few exporters write a BIN chunk length that
-  // includes up to three padding bytes which were not actually emitted. Recover
-  // only when the complete JSON-declared buffer payload is present in the file.
+  // Read GLB containers defensively. Determine required payload from actual accessor,
+  // skin, animation, image, and extension references; ignore orphan bufferViews.
+  // Recover only when every referenced byte is present in the supplied file.
   function parseGLBContainer(input){
     const bytes=input instanceof Uint8Array?input:new Uint8Array(input);
     if(bytes.byteLength<20)throw new Error('GLB file is incomplete (expected at least 20 bytes)');
@@ -13743,21 +13743,96 @@ requestAnimationFrame(mainLoop);
     // embedded BIN buffer. This lets us safely ignore a missing *unused tail*,
     // but never import a file when mesh/skin/animation/image data is absent.
     const requiredBufferViewEnd=(doc)=>{
-      let maxEnd=0,count=0;
-      for(const v of (doc.bufferViews||[])){
-        const bi=(v.buffer==null?0:Number(v.buffer));
+      const views=Array.isArray(doc.bufferViews)?doc.bufferViews:[];
+      const accessors=Array.isArray(doc.accessors)?doc.accessors:[];
+      const usedViews=new Set(),usedAccessors=new Set(),usedTextures=new Set(),usedImages=new Set();
+      let invalid=null;
+      const addView=(vi)=>{
+        if(!Number.isInteger(vi)||vi<0||vi>=views.length){invalid='bufferView '+vi+' is out of range';return;}
+        usedViews.add(vi);
+      };
+      const addAccessor=(ai)=>{
+        if(!Number.isInteger(ai)||ai<0||ai>=accessors.length){invalid='accessor '+ai+' is out of range';return;}
+        if(usedAccessors.has(ai))return;
+        usedAccessors.add(ai);
+        const a=accessors[ai];
+        if(a.bufferView!=null)addView(a.bufferView);
+        // Sparse accessors store their index and replacement values in separate views.
+        if(a.sparse){
+          if(a.sparse.indices)addView(a.sparse.indices.bufferView);
+          if(a.sparse.values)addView(a.sparse.values.bufferView);
+        }
+      };
+      const addPrimitive=(pr)=>{
+        if(!pr||typeof pr!=='object')return;
+        if(pr.indices!=null)addAccessor(pr.indices);
+        for(const ai of Object.values(pr.attributes||{}))addAccessor(ai);
+        for(const target of (pr.targets||[]))for(const ai of Object.values(target||{}))addAccessor(ai);
+      };
+      // Geometry accessors used by every mesh in the asset. This includes node instances
+      // that may not be in the initially selected scene, so switching scenes stays safe.
+      for(const mesh of (doc.meshes||[]))for(const pr of (mesh.primitives||[]))addPrimitive(pr);
+      // Inverse bind matrices are read while constructing the skeleton.
+      for(const skin of (doc.skins||[]))if(skin&&skin.inverseBindMatrices!=null)addAccessor(skin.inverseBindMatrices);
+      // Keep animation payloads intact for exporters that append animation accessors.
+      for(const animation of (doc.animations||[]))for(const sampler of (animation.samplers||[])){
+        if(sampler.input!=null)addAccessor(sampler.input);
+        if(sampler.output!=null)addAccessor(sampler.output);
+      }
+      // Find texture-info objects in standard materials and material extensions.
+      const findTextureInfos=(node)=>{
+        if(!node||typeof node!=='object')return;
+        if(Array.isArray(node)){for(const v of node)findTextureInfos(v);return;}
+        for(const [key,value] of Object.entries(node)){
+          if(/Texture$/.test(key)&&value&&typeof value==='object'&&Number.isInteger(value.index))usedTextures.add(value.index);
+          findTextureInfos(value);
+        }
+      };
+      findTextureInfos(doc.materials||[]);
+      for(const ti of usedTextures){
+        const tex=(doc.textures||[])[ti];
+        if(!tex)continue;
+        if(Number.isInteger(tex.source))usedImages.add(tex.source);
+        for(const ext of Object.values(tex.extensions||{}))if(ext&&Number.isInteger(ext.source))usedImages.add(ext.source);
+      }
+      for(const ii of usedImages){const image=(doc.images||[])[ii];if(image&&image.bufferView!=null)addView(image.bufferView);}
+      // Preserve bufferView references introduced by glTF extensions, without treating
+      // orphan core bufferViews as required data. Extension-specific references are
+      // discovered recursively by their standard bufferView/bufferViews field names.
+      const scanExtensionRefs=(node)=>{
+        if(!node||typeof node!=='object')return;
+        if(Array.isArray(node)){for(const v of node)scanExtensionRefs(v);return;}
+        for(const [key,value] of Object.entries(node)){
+          if(key==='bufferView'&&Number.isInteger(value))addView(value);
+          else if(key==='bufferViews'&&Array.isArray(value))for(const vi of value)if(Number.isInteger(vi))addView(vi);
+          else scanExtensionRefs(value);
+        }
+      };
+      const scanExtensions=(node)=>{
+        if(!node||typeof node!=='object')return;
+        if(Array.isArray(node)){for(const v of node)scanExtensions(v);return;}
+        for(const [key,value] of Object.entries(node)){
+          if(key==='extensions')scanExtensionRefs(value);
+          else scanExtensions(value);
+        }
+      };
+      scanExtensions(doc);
+      if(invalid)return {valid:false,end:0,count:usedViews.size,error:invalid};
+      let maxEnd=0;
+      for(const vi of usedViews){
+        const v=views[vi],bi=(v.buffer==null?0:Number(v.buffer));
         if(bi!==0)continue;
         const off=Number(v.byteOffset||0),len=Number(v.byteLength);
-        if(!Number.isSafeInteger(off)||!Number.isSafeInteger(len)||off<0||len<0)return {valid:false,end:maxEnd,count};
-        const e=off+len;if(!Number.isSafeInteger(e))return {valid:false,end:maxEnd,count};
-        if(e>maxEnd)maxEnd=e;count++;
+        if(!Number.isSafeInteger(off)||!Number.isSafeInteger(len)||off<0||len<0)return {valid:false,end:maxEnd,count:usedViews.size,error:'bufferView '+vi+' has an invalid byte range'};
+        const e=off+len;if(!Number.isSafeInteger(e))return {valid:false,end:maxEnd,count:usedViews.size,error:'bufferView '+vi+' range overflows'};
+        if(e>maxEnd)maxEnd=e;
       }
-      return {valid:true,end:maxEnd,count};
+      return {valid:true,end:maxEnd,count:usedViews.size,views:[...usedViews]};
     };
     const fitEmbeddedBuffer=(available,chunkLimit)=>{
       const first=json&&json.buffers&&json.buffers[0];
       const used=requiredBufferViewEnd(json||{});
-      if(!used.valid)throw new Error('GLB has an invalid embedded bufferView range');
+      if(!used.valid)throw new Error('GLB has an invalid referenced data range: '+(used.error||'unknown bufferView/accessor reference'));
       if(used.end>available){
         const missing=used.end-available;
         throw new Error('GLB file is missing '+missing+' bytes required by referenced model data (bufferViews need '+used.end+' bytes, only '+available+' are available). The file must be re-exported; the missing mesh/texture data cannot be safely reconstructed.');
@@ -13796,7 +13871,7 @@ requestAnimationFrame(mainLoop);
         }
         if(Number.isSafeInteger(expected)&&expected>=0&&len<expected){
           const used=requiredBufferViewEnd(json);
-          if(!used.valid)throw new Error('GLB has an invalid embedded bufferView range');
+          if(!used.valid)throw new Error('GLB has an invalid referenced data range: '+(used.error||'unknown bufferView/accessor reference'));
           if(used.end>len){
             throw new Error('GLB BIN chunk ends '+(used.end-len)+' bytes before the end of referenced model data. Re-export the GLB with the complete binary buffer.');
           }
