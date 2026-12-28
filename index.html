@@ -13745,7 +13745,8 @@ requestAnimationFrame(mainLoop);
     const requiredBufferViewEnd=(doc)=>{
       const views=Array.isArray(doc.bufferViews)?doc.bufferViews:[];
       const accessors=Array.isArray(doc.accessors)?doc.accessors:[];
-      const usedViews=new Set(),usedAccessors=new Set(),usedTextures=new Set(),usedImages=new Set();
+      const nodes=Array.isArray(doc.nodes)?doc.nodes:[];
+      const usedViews=new Set(),usedAccessors=new Set(),usedMeshes=new Set(),usedMaterials=new Set(),usedTextures=new Set(),usedImages=new Set();
       let invalid=null;
       const addView=(vi)=>{
         if(!Number.isInteger(vi)||vi<0||vi>=views.length){invalid='bufferView '+vi+' is out of range';return;}
@@ -13757,7 +13758,6 @@ requestAnimationFrame(mainLoop);
         usedAccessors.add(ai);
         const a=accessors[ai];
         if(a.bufferView!=null)addView(a.bufferView);
-        // Sparse accessors store their index and replacement values in separate views.
         if(a.sparse){
           if(a.sparse.indices)addView(a.sparse.indices.bufferView);
           if(a.sparse.values)addView(a.sparse.values.bufferView);
@@ -13768,55 +13768,50 @@ requestAnimationFrame(mainLoop);
         if(pr.indices!=null)addAccessor(pr.indices);
         for(const ai of Object.values(pr.attributes||{}))addAccessor(ai);
         for(const target of (pr.targets||[]))for(const ai of Object.values(target||{}))addAccessor(ai);
+        if(Number.isInteger(pr.material))usedMaterials.add(pr.material);
       };
-      // Geometry accessors used by every mesh in the asset. This includes node instances
-      // that may not be in the initially selected scene, so switching scenes stays safe.
-      for(const mesh of (doc.meshes||[]))for(const pr of (mesh.primitives||[]))addPrimitive(pr);
-      // Inverse bind matrices are read while constructing the skeleton.
-      for(const skin of (doc.skins||[]))if(skin&&skin.inverseBindMatrices!=null)addAccessor(skin.inverseBindMatrices);
-      // Keep animation payloads intact for exporters that append animation accessors.
-      for(const animation of (doc.animations||[]))for(const sampler of (animation.samplers||[])){
-        if(sampler.input!=null)addAccessor(sampler.input);
-        if(sampler.output!=null)addAccessor(sampler.output);
+      // Match the importer itself: it walks only nodes reachable from the active
+      // scene. Orphan meshes and unused scenes must not make an otherwise valid
+      // model fail merely because their optional payload is absent.
+      const sceneIndex=Number.isInteger(doc.scene)?doc.scene:0;
+      const activeScene=(doc.scenes||[])[sceneIndex];
+      if(!activeScene)return {valid:false,end:0,count:0,error:'active glTF scene is missing'};
+      const stack=Array.isArray(activeScene.nodes)?activeScene.nodes.slice():[];
+      const visitedNodes=new Set();
+      while(stack.length){
+        const ni=stack.pop();
+        if(!Number.isInteger(ni)||ni<0||ni>=nodes.length){invalid='scene node '+ni+' is out of range';break;}
+        if(visitedNodes.has(ni))continue;
+        visitedNodes.add(ni);
+        const node=nodes[ni];
+        if(!node||typeof node!=='object'){invalid='scene node '+ni+' is invalid';break;}
+        if(Number.isInteger(node.mesh))usedMeshes.add(node.mesh);
+        if(Array.isArray(node.children))for(const child of node.children)stack.push(child);
       }
-      // Find texture-info objects in standard materials and material extensions.
-      const findTextureInfos=(node)=>{
-        if(!node||typeof node!=='object')return;
-        if(Array.isArray(node)){for(const v of node)findTextureInfos(v);return;}
-        for(const [key,value] of Object.entries(node)){
-          if(/Texture$/.test(key)&&value&&typeof value==='object'&&Number.isInteger(value.index))usedTextures.add(value.index);
-          findTextureInfos(value);
-        }
-      };
-      findTextureInfos(doc.materials||[]);
+      for(const mi of usedMeshes){
+        const mesh=(doc.meshes||[])[mi];
+        if(!mesh){invalid='scene mesh '+mi+' is out of range';break;}
+        for(const pr of (mesh.primitives||[]))addPrimitive(pr);
+      }
+      // The current importer constructs every skin in json.skins and reads each
+      // inverse-bind accessor, so retain those ranges even when a skin is unused.
+      for(const skin of (doc.skins||[]))if(skin&&skin.inverseBindMatrices!=null)addAccessor(skin.inverseBindMatrices);
+      // Animation samplers are not consumed by this importer yet. Do not treat
+      // animation-only accessors as required mesh payload or block static models.
+      const materials=Array.isArray(doc.materials)?doc.materials:[];
+      for(const mi of usedMaterials){
+        const material=materials[mi];if(!material)continue;
+        const pbr=material.pbrMetallicRoughness||{};
+        if(pbr.baseColorTexture&&Number.isInteger(pbr.baseColorTexture.index))usedTextures.add(pbr.baseColorTexture.index);
+        const spec=material.extensions&&material.extensions.KHR_materials_pbrSpecularGlossiness;
+        if(spec&&spec.diffuseTexture&&Number.isInteger(spec.diffuseTexture.index))usedTextures.add(spec.diffuseTexture.index);
+      }
       for(const ti of usedTextures){
-        const tex=(doc.textures||[])[ti];
-        if(!tex)continue;
+        const tex=(doc.textures||[])[ti];if(!tex)continue;
         if(Number.isInteger(tex.source))usedImages.add(tex.source);
         for(const ext of Object.values(tex.extensions||{}))if(ext&&Number.isInteger(ext.source))usedImages.add(ext.source);
       }
       for(const ii of usedImages){const image=(doc.images||[])[ii];if(image&&image.bufferView!=null)addView(image.bufferView);}
-      // Preserve bufferView references introduced by glTF extensions, without treating
-      // orphan core bufferViews as required data. Extension-specific references are
-      // discovered recursively by their standard bufferView/bufferViews field names.
-      const scanExtensionRefs=(node)=>{
-        if(!node||typeof node!=='object')return;
-        if(Array.isArray(node)){for(const v of node)scanExtensionRefs(v);return;}
-        for(const [key,value] of Object.entries(node)){
-          if(key==='bufferView'&&Number.isInteger(value))addView(value);
-          else if(key==='bufferViews'&&Array.isArray(value))for(const vi of value)if(Number.isInteger(vi))addView(vi);
-          else scanExtensionRefs(value);
-        }
-      };
-      const scanExtensions=(node)=>{
-        if(!node||typeof node!=='object')return;
-        if(Array.isArray(node)){for(const v of node)scanExtensions(v);return;}
-        for(const [key,value] of Object.entries(node)){
-          if(key==='extensions')scanExtensionRefs(value);
-          else scanExtensions(value);
-        }
-      };
-      scanExtensions(doc);
       if(invalid)return {valid:false,end:0,count:usedViews.size,error:invalid};
       let maxEnd=0;
       for(const vi of usedViews){
@@ -13827,7 +13822,7 @@ requestAnimationFrame(mainLoop);
         const e=off+len;if(!Number.isSafeInteger(e))return {valid:false,end:maxEnd,count:usedViews.size,error:'bufferView '+vi+' range overflows'};
         if(e>maxEnd)maxEnd=e;
       }
-      return {valid:true,end:maxEnd,count:usedViews.size,views:[...usedViews]};
+      return {valid:true,end:maxEnd,count:usedViews.size,views:[...usedViews],meshCount:usedMeshes.size};
     };
     const fitEmbeddedBuffer=(available,chunkLimit)=>{
       const first=json&&json.buffers&&json.buffers[0];
