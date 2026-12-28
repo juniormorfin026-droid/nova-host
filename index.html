@@ -13673,7 +13673,7 @@ requestAnimationFrame(mainLoop);
   window.exportSceneGLB=function(){
     const list=meshes(); if(!list.length){showToast('Nothing to export');return;}
     const bufs=[],bv=[],acc=[],mesh=[],nodes=[],mats=[];let off=0;
-    const push=(f32)=>{const b=new Uint8Array(f32.buffer);bv.push({buffer:0,byteOffset:off,byteLength:b.length,target:34962});bufs.push(b);off+=b.length;return bv.length-1;};
+    const push=(f32)=>{const b=new Uint8Array(f32.buffer,f32.byteOffset,f32.byteLength);bv.push({buffer:0,byteOffset:off,byteLength:b.length,target:34962});bufs.push(b);off+=b.length;return bv.length-1;};
     list.forEach((o,i)=>{
       const w=worldTris(o);const P=toY(w.pos),N=toY(w.nor);
       let mn=[1e9,1e9,1e9],mx=[-1e9,-1e9,-1e9];for(let k=0;k<P.length;k+=3)for(let j=0;j<3;j++){mn[j]=Math.min(mn[j],P[k+j]);mx[j]=Math.max(mx[j],P[k+j]);}
@@ -13726,12 +13726,61 @@ requestAnimationFrame(mainLoop);
     };i.click();
   };
   const yieldGLBImport=()=>{try{if(window.scheduler&&typeof window.scheduler.yield==='function')return window.scheduler.yield();}catch(e){}return new Promise(resolve=>setTimeout(resolve,0));};
-  async function importGLB(buf,name,extraFiles=[]){
-    const dv=new DataView(buf);if(dv.getUint32(0,true)!==0x46546C67)throw new Error('not a GLB');
-    let q=12,json=null,bin=null;
-    while(q+8<=buf.byteLength){const len=dv.getUint32(q,true),type=dv.getUint32(q+4,true);const start=q+8,end=start+len;if(end>buf.byteLength)throw new Error('GLB chunk extends beyond the file boundary');
-      if(type===0x4E4F534A)json=JSON.parse(new TextDecoder().decode(new Uint8Array(buf,start,len)));else if(type===0x004E4942)bin=new Uint8Array(buf,start,len);q=end;}
+  // Read GLB containers defensively. A few exporters write a BIN chunk length that
+  // includes up to three padding bytes which were not actually emitted. Recover
+  // only when the complete JSON-declared buffer payload is present in the file.
+  function parseGLBContainer(input){
+    const bytes=input instanceof Uint8Array?input:new Uint8Array(input);
+    if(bytes.byteLength<20)throw new Error('GLB file is incomplete (expected at least 20 bytes)');
+    const dv=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
+    if(dv.getUint32(0,true)!==0x46546C67)throw new Error('not a GLB: invalid glTF signature');
+    const version=dv.getUint32(4,true),declaredLength=dv.getUint32(8,true);
+    if(version!==2)throw new Error('unsupported GLB container version '+version+' (expected version 2)');
+    if(declaredLength<20)throw new Error('invalid GLB header length '+declaredLength);
+    const actualLength=bytes.byteLength,stopAt=Math.min(declaredLength,actualLength);
+    let q=12,json=null,bin=null,chunkIndex=0,recovered=false;
+    while(q<stopAt){
+      const left=stopAt-q;
+      if(left<8){if(left<=3)break;throw new Error('GLB is truncated inside chunk header at byte '+q);}
+      const len=dv.getUint32(q,true),type=dv.getUint32(q+4,true),start=q+8,end=start+len;
+      if(!Number.isSafeInteger(end)||end<start)throw new Error('invalid GLB chunk length at byte '+q);
+      if(type===0x4E4F534A){
+        if(chunkIndex!==0||json)throw new Error('invalid GLB: JSON must be the first and only JSON chunk');
+        if(end>actualLength)throw new Error('GLB JSON chunk is truncated: needs '+len+' bytes but only '+Math.max(0,actualLength-start)+' remain');
+        try{json=JSON.parse(new TextDecoder().decode(bytes.subarray(start,end)));}catch(e){throw new Error('GLB JSON chunk could not be read: '+(e&&e.message||e));}
+      }else if(type===0x004E4942){
+        if(!json)throw new Error('invalid GLB: binary chunk appears before JSON');
+        if(bin)throw new Error('invalid GLB: duplicate binary buffer chunk');
+        const firstBuffer=json.buffers&&json.buffers[0];
+        const expected=firstBuffer&&!firstBuffer.uri?Number(firstBuffer.byteLength):null;
+        const available=Math.max(0,actualLength-start);
+        if(end>actualLength){
+          // Safe recovery is limited to omitted GLB padding: the entire actual
+          // accessor buffer must exist and no more than 3 padding bytes may be absent.
+          if(Number.isSafeInteger(expected)&&expected>=0&&expected<=available&&available-expected<=3){
+            bin=bytes.subarray(start,start+expected);recovered=true;q=actualLength;break;
+          }
+          throw new Error('GLB binary chunk is truncated: declares '+len+' bytes but only '+available+' remain; required buffer data is '+(Number.isSafeInteger(expected)?expected:'unknown')+' bytes');
+        }
+        if(Number.isSafeInteger(expected)&&expected>=0&&len<expected)throw new Error('GLB binary chunk is too short: '+len+' bytes available for a '+expected+'-byte buffer');
+        bin=bytes.subarray(start,end);
+      }else{
+        if(end>actualLength)throw new Error('GLB chunk '+chunkIndex+' is truncated: declares '+len+' bytes but only '+Math.max(0,actualLength-start)+' remain');
+        // Unknown chunk types are permitted by glTF and must be skipped.
+      }
+      q=end;chunkIndex++;
+      if(q>stopAt)break;
+    }
     if(!json||!json.asset||json.asset.version!=='2.0')throw new Error('GLB has no valid glTF 2.0 JSON chunk');
+    const firstBuffer=json.buffers&&json.buffers[0];
+    if(firstBuffer&&!firstBuffer.uri&&!bin)throw new Error('GLB is missing its required BIN buffer chunk');
+    if(firstBuffer&&!firstBuffer.uri&&bin&&Number.isFinite(firstBuffer.byteLength)&&bin.byteLength<firstBuffer.byteLength)throw new Error('GLB BIN data is incomplete: expected '+firstBuffer.byteLength+' bytes, found '+bin.byteLength);
+    if(declaredLength>actualLength&&!recovered)throw new Error('GLB file is incomplete: header declares '+declaredLength+' bytes but the file contains '+actualLength);
+    return {json,bin,recovered};
+  }
+  async function importGLB(buf,name,extraFiles=[]){
+    const parsedGLB=parseGLBContainer(buf),json=parsedGLB.json,bin=parsedGLB.bin;
+    if(parsedGLB.recovered)showToast('GLB had up to 3 missing padding bytes; model data was recovered');
     const readAcc=(ai)=>{const a=json.accessors[ai];const nc={SCALAR:1,VEC2:2,VEC3:3,VEC4:4,MAT2:4,MAT3:9,MAT4:16}[a.type];
       const C={5126:Float32Array,5125:Uint32Array,5123:Uint16Array,5121:Uint8Array,5120:Int8Array,5122:Int16Array}[a.componentType];
       if(a.bufferView==null)return new Float32Array(a.count*nc);
