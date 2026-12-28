@@ -25749,5 +25749,152 @@ function installBundlePicker(){
 })();
 </script>
 
+
+<script id="rig-toolbar-transform-routing-fix">
+/* Bone Move tool: a real viewport XYZ gizmo for selected armature bones.
+   The ordinary object gizmo is intentionally suppressed in Pose/Edit mode,
+   so this overlay owns bone translation when the Move shelf tool is active. */
+(function(){
+  'use strict';
+  const $ = id => document.getElementById(id);
+  const AX = {X:[1,0,0], Y:[0,1,0], Z:[0,0,1]};
+  const COL = {X:['#ff4d4d','#ff9b9b'],Y:['#52d66a','#a6f7b2'],Z:['#4d8dff','#9ec2ff']};
+  const T = {canvas:null, data:null, hover:null, drag:null, key:''};
+
+  function activeIndices(){
+    if(!window.RIG||!window.BS||!['POSE','EDIT'].includes(RIG.mode)||!RIG.sel)return [];
+    return [...RIG.sel].filter(i=>BS.bones[i]&&!BS.bones[i].removed&&!BS.bones[i].hide&&!(RIG.collHidden&&RIG.collHidden(i)));
+  }
+  function active(){
+    return state.activeTool==='MOVE' && !state.modalAction && !(RIG&&RIG.modal) &&
+      state.interactionMode==='OBJECT' && activeIndices().length>0;
+  }
+  function ensureCanvas(){
+    if(T.canvas&&T.canvas.isConnected)return T.canvas;
+    const host=$('canvas-container');if(!host)return null;
+    const c=document.createElement('canvas');c.id='bone-move-gizmo-canvas';
+    c.style.cssText='position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:11';
+    host.insertBefore(c,$('vp-overlay-info')||null);T.canvas=c;return c;
+  }
+  function screenData(){
+    const c=$('gizmo-overlay-canvas');if(!c||!window.RIG||!window.BS)return null;
+    const r=c.getBoundingClientRect(),w=Math.round(r.width),h=Math.round(r.height);if(w<4||h<4)return null;
+    const ids=activeIndices();if(!ids.length)return null;
+    const aspect=Math.max(.1,canvas.width/Math.max(1,canvas.height));
+    const vd=getViewProjMatrix(aspect),vp=vd.viewProj;
+    const heads=ids.map(i=>RIG.worldHT(i).h);const origin=[0,0,0];
+    heads.forEach(p=>{origin[0]+=p[0]/heads.length;origin[1]+=p[1]/heads.length;origin[2]+=p[2]/heads.length;});
+    const p0=projectWorldToScreen(origin,vp,w,h);if(!p0)return null;
+    const axisLen=Math.max(1.15,state.camDistance*.19),axes={};
+    for(const k of ['X','Y','Z']){
+      const a=AX[k],p=projectWorldToScreen([origin[0]+a[0]*axisLen,origin[1]+a[1]*axisLen,origin[2]+a[2]*axisLen],vp,w,h);
+      if(!p)return null;axes[k]=p;
+    }
+    return {r,w,h,ids,origin,p0,axes,axisLen};
+  }
+  function draw(){
+    const c=ensureCanvas();if(!c)return;
+    const gc=$('gizmo-overlay-canvas');const bg=$('bgz-canvas');
+    if(!active()){
+      c.style.display='none';if(bg)bg.style.display='';T.data=null;T.hover=null;T.key='';
+      if(c.width&&c.height)c.getContext('2d').clearRect(0,0,c.width,c.height);
+      return;
+    }
+    c.style.display='block';if(bg)bg.style.display='none';
+    const d=screenData();if(!d){c.style.display='none';if(bg)bg.style.display='';return;}
+    if(c.width!==d.w||c.height!==d.h){c.width=d.w;c.height=d.h;T.key='';}
+    const key=[d.ids.join(','),BS.ver,state.camYaw,state.camPitch,state.camDistance,state.activeTool,T.hover,d.origin.join(','),d.w,d.h].join('|');
+    if(key===T.key){T.data=d;return;}T.key=key;T.data=d;
+    const x=c.getContext('2d');x.clearRect(0,0,d.w,d.h);
+    for(const k of ['X','Y','Z']){
+      const p=d.axes[k],dx=p.sx-d.p0.sx,dy=p.sy-d.p0.sy,L=Math.hypot(dx,dy)||1,ux=dx/L,uy=dy/L;
+      const hot=T.hover===k||(T.drag&&T.drag.axis===k),col=COL[k][hot?1:0],head=Math.min(17,L*.3),ex=p.sx-ux*head,ey=p.sy-uy*head;
+      x.save();x.lineCap='round';x.strokeStyle=col;x.fillStyle=col;x.lineWidth=hot?4.5:3.2;
+      x.beginPath();x.moveTo(d.p0.sx,d.p0.sy);x.lineTo(ex,ey);x.stroke();
+      const nx=-uy,ny=ux,wd=head*.38;x.beginPath();x.moveTo(p.sx,p.sy);x.lineTo(ex+nx*wd,ey+ny*wd);x.lineTo(ex-nx*wd,ey-ny*wd);x.closePath();x.fill();
+      x.font='bold 12px Segoe UI, sans-serif';x.lineWidth=3;x.strokeStyle='rgba(0,0,0,.8)';x.strokeText(k,p.sx+6,p.sy-5);x.fillStyle=col;x.fillText(k,p.sx+6,p.sy-5);x.restore();
+    }
+    x.beginPath();x.arc(d.p0.sx,d.p0.sy,5,0,Math.PI*2);x.fillStyle='#f0f0f0';x.fill();
+    if(T.drag){const px=Math.hypot(T.drag.dx||0,T.drag.dy||0);x.fillStyle='#fff';x.font='12px Consolas,monospace';x.fillText(T.drag.axis+'  '+T.drag.amount.toFixed(3)+' m',d.p0.sx+12,d.p0.sy+18);}
+  }
+  function findAxis(e){
+    const d=screenData();if(!d)return null;const sx=e.clientX-d.r.left,sy=e.clientY-d.r.top;let best=null,bd=12;
+    for(const k of ['X','Y','Z']){const p=d.axes[k],dist=distToSegment2D(sx,sy,d.p0.sx,d.p0.sy,p.sx,p.sy);if(dist<bd){bd=dist;best=k;}}
+    return best?{axis:best,data:d}:null;
+  }
+  function worldToArmature(v){
+    const m=new Float64Array(BS.worldM());m[12]=m[13]=m[14]=0;m[3]=m[7]=m[11]=0;m[15]=1;
+    const q=BS.minv(m);return [q[0]*v[0]+q[4]*v[1]+q[8]*v[2],q[1]*v[0]+q[5]*v[1]+q[9]*v[2],q[2]*v[0]+q[6]*v[1]+q[10]*v[2]];
+  }
+  function applyDrag(e){
+    const g=T.drag;if(!g)return;const dx=e.clientX-g.startX,dy=e.clientY-g.startY;
+    const px=dx*g.ux+dy*g.uy;let amount=px/g.pxPerUnit;
+    if(e.shiftKey)amount*=.1;
+    if(e.ctrlKey||state.snapEnabled){const step=state.snapEnabled?.5:.1;amount=Math.round(amount/step)*step;}
+    g.dx=dx;g.dy=dy;g.amount=amount;
+    const d=[g.axisVec[0]*amount,g.axisVec[1]*amount,g.axisVec[2]*amount];
+    if(g.mode==='POSE'){
+      g.snap.forEach(s=>{BS.bones[s.i].loc=s.loc.slice();});BS.update();
+      g.snap.forEach(s=>BS.applyMove(s.i,s.loc,d));
+    }else{
+      const da=worldToArmature(d);
+      g.snap.forEach(s=>RIG.setRest(s.i,s.head,s.tail,s.roll,true));
+      g.snap.forEach(s=>RIG.setRest(s.i,[s.head[0]+da[0],s.head[1]+da[1],s.head[2]+da[2]],[s.tail[0]+da[0],s.tail[1]+da[1],s.tail[2]+da[2]],s.roll,true));
+    }
+    BS.update();RIG.redraw();if(RIG.refreshValues)RIG.refreshValues();
+    const info=$('rig-info');if(info)info.textContent='Move '+g.axis+'  '+amount.toFixed(3)+' m';state.needsRender=true;T.key='';
+  }
+  function finish(commit){
+    const g=T.drag;if(!g)return;
+    if(!commit){
+      if(g.mode==='POSE'){g.snap.forEach(s=>{const b=BS.bones[s.i];b.loc=s.loc.slice();b.rot=s.rot.slice();b.rotM=s.rotM;});}
+      else g.snap.forEach(s=>RIG.setRest(s.i,s.head,s.tail,s.roll,true));
+      if(RIG.hist&&RIG.hist.length)RIG.hist.pop();BS.update();
+    }else if(g.mode==='POSE'&&RIG.autoKey&&RIG.insertKey)RIG.insertKey(true);
+    T.drag=null;T.key='';if(RIG.redraw)RIG.redraw();if(RIG.refresh)RIG.refresh();
+    const info=$('rig-info');if(info)info.textContent='';const gc=$('gizmo-overlay-canvas');if(gc)gc.style.cursor='default';state.needsRender=true;
+  }
+  window.addEventListener('mousedown',e=>{
+    if(e.button!==0||e.altKey||e.target!==$('gizmo-overlay-canvas')||!active())return;
+    const hit=findAxis(e);if(!hit)return;
+    const d=hit.data,p=d.p0,q=d.axes[hit.axis],vx=q.sx-p.sx,vy=q.sy-p.sy,L=Math.hypot(vx,vy);if(L<2)return;
+    const snap=d.ids.map(i=>{const b=BS.bones[i];if(RIG.mode==='POSE')return {i,loc:(b.loc||[0,0,0]).slice(),rot:b.rot.slice(),rotM:b.rotM?new Float64Array(b.rotM):null};
+      const m=b.restG,h=[m[12],m[13],m[14]],tail=[m[0]*b.tailLocal[0]+m[4]*b.tailLocal[1]+m[8]*b.tailLocal[2]+m[12],m[1]*b.tailLocal[0]+m[5]*b.tailLocal[1]+m[9]*b.tailLocal[2]+m[13],m[2]*b.tailLocal[0]+m[6]*b.tailLocal[1]+m[10]*b.tailLocal[2]+m[14]];
+      const dv=[tail[0]-h[0],tail[1]-h[1],tail[2]-h[2]],dl=Math.hypot(...dv)||1,y=dv.map(v=>v/dl),ref=Math.abs(y[2])<.99?[0,0,1]:[1,0,0],cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],dot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2],norm=a=>{const l=Math.hypot(...a)||1;return a.map(v=>v/l);},x0=norm(cross(y,ref)),z0=cross(x0,y),xa=[m[0],m[1],m[2]],roll=Math.atan2(dot(xa,z0),dot(xa,x0))*180/Math.PI;
+      return {i,head:h,tail,roll};});
+    if(RIG.push)RIG.push();T.drag={axis:hit.axis,axisVec:AX[hit.axis],ux:vx/L,uy:vy/L,pxPerUnit:L/d.axisLen,startX:e.clientX,startY:e.clientY,amount:0,dx:0,dy:0,mode:RIG.mode,snap};
+    e.preventDefault();e.stopImmediatePropagation();const gc=$('gizmo-overlay-canvas');if(gc)gc.style.cursor='grabbing';
+  },true);
+  window.addEventListener('mousemove',e=>{
+    if(T.drag){applyDrag(e);e.preventDefault();e.stopImmediatePropagation();return;}
+    if(!active())return;
+    if(e.target!==$('gizmo-overlay-canvas')){T.hover=null;T.key='';return;}
+    const h=findAxis(e),next=h?h.axis:null;if(next!==T.hover){T.hover=next;T.key='';const gc=$('gizmo-overlay-canvas');if(gc)gc.style.cursor=next?'grab':'default';}
+  },true);
+  window.addEventListener('mouseup',e=>{if(T.drag){finish(true);e.stopImmediatePropagation();}},true);
+  window.addEventListener('keydown',e=>{if(T.drag&&e.key==='Escape'){finish(false);e.preventDefault();e.stopImmediatePropagation();}},true);
+
+  const previous=window.setActiveTool;
+  if(typeof previous==='function'&&!previous.__boneMoveRoute){
+    function routedSetActiveTool(tool){
+      const t=String(tool||'').toUpperCase();
+      const valid=window.RIG&&window.BS&&BS.sel>=0&&BS.bones[BS.sel]&&!BS.bones[BS.sel].removed&&RIG.sel&&RIG.sel.has(BS.sel)&&
+        (RIG.mode==='POSE'||RIG.mode==='EDIT'||(RIG.mode==='OBJECT'&&RIG.active));
+      const result=previous.apply(this,arguments);
+      if(t==='MOVE'&&valid&&state.interactionMode==='OBJECT'){
+        if(RIG.mode==='OBJECT')RIG.setMode('POSE');
+        T.hover=null;T.key='';const gc=$('gizmo-overlay-canvas');if(gc)gc.style.cursor='default';
+      }else if(t!=='MOVE'&&T.drag){finish(true);}
+      return result;
+    }
+    routedSetActiveTool.__boneMoveRoute=true;window.setActiveTool=routedSetActiveTool;
+  }
+  function frame(){requestAnimationFrame(frame);draw();}
+  requestAnimationFrame(frame);
+  window.__boneMoveTool=T;
+})();
+</script>
+
+
 </body>
 </html>
