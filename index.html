@@ -3624,6 +3624,7 @@ Object.defineProperty(state, 'needsRender', {
   get() { return __needsRenderFlag; },
   set(v) {
     __needsRenderFlag = !!v;
+    if (__needsRenderFlag && typeof window.__invalidateGPUSceneCaches === 'function') window.__invalidateGPUSceneCaches();
     if (__needsRenderFlag && !__inPreRenderSync) {
       __scheduleStudioOverlayRefresh();
       if (!window.__novaAIBuildingNovaAI || window.__novaAIPreviewPending || state.isPlaying) __scheduleMainLoop();
@@ -4464,6 +4465,23 @@ function recomputeNormals(positions) {
   return outNorm;
 }
 
+// Reuse GPU buffer storage during repeated mesh edits, shape-key evaluation and modifier updates.
+// This keeps the same full-resolution vertex data; it only avoids repeated driver allocations.
+const __meshBufferCapacity = new WeakMap();
+function uploadMeshArrayBuffer(buffer, data) {
+  if (!gl || !buffer || !data) return;
+  gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+  const bytes = data.byteLength || 0;
+  let capacity = __meshBufferCapacity.get(buffer) || 0;
+  if (capacity < bytes) {
+    const nextCapacity = Math.max(bytes, Math.ceil(Math.max(1024, capacity) * 1.5));
+    gl.bufferData(gl.ARRAY_BUFFER, nextCapacity, gl.DYNAMIC_DRAW);
+    capacity = nextCapacity;
+    __meshBufferCapacity.set(buffer, capacity);
+  }
+  if (bytes) gl.bufferSubData(gl.ARRAY_BUFFER, 0, data);
+}
+
 function evaluateModifiers(obj) {
   if (!obj.basePositions || obj.basePositions.length === 0) {
     obj.positions = new Float32Array(0);
@@ -4582,10 +4600,10 @@ function evaluateModifiers(obj) {
   obj.wireVertCount = wireOffset / 3;
 
   if (gl) {
-    gl.bindBuffer(gl.ARRAY_BUFFER, obj.posBuf); gl.bufferData(gl.ARRAY_BUFFER, pos, gl.STATIC_DRAW);
-    gl.bindBuffer(gl.ARRAY_BUFFER, obj.normBuf); gl.bufferData(gl.ARRAY_BUFFER, norm, gl.STATIC_DRAW);
-    gl.bindBuffer(gl.ARRAY_BUFFER, obj.uvBuf); gl.bufferData(gl.ARRAY_BUFFER, uv, gl.STATIC_DRAW);
-    gl.bindBuffer(gl.ARRAY_BUFFER, obj.wireBuf); gl.bufferData(gl.ARRAY_BUFFER, wireArr, gl.STATIC_DRAW);
+    uploadMeshArrayBuffer(obj.posBuf, pos);
+    uploadMeshArrayBuffer(obj.normBuf, norm);
+    uploadMeshArrayBuffer(obj.uvBuf, uv);
+    uploadMeshArrayBuffer(obj.wireBuf, wireArr);
   }
 }
 
@@ -6083,7 +6101,7 @@ const RE_EXTRA = {
   cyclesClampDirect: { t: 'n', min: 0, max: 100 }, cyclesClampIndirect: { t: 'n', min: 0, max: 100 },
   cyclesPixelSize: { t: 's' }, cyclesRenderDenoise: { t: 'b' }, resPct: { t: 'n', min: 1, max: 1000 },
   cyclesFilterGlossy: { t: 'n', min: 0, max: 10 }, cyclesSeed: { t: 'n', min: 0, max: 2147483647 }, cyclesAnimateSeed: { t: 'b' }, filterType: { t: 's' }, texFilter: { t: 's' }, texMaxSize: { t: 'n', min: 256, max: 16384 }, qualityPreset: { t: 's' }, viewportQuality: { t: 's' },
-  cyclesFeatureSet: { t: 's' }, cyclesOpenShadingLanguage: { t: 'b' }, cyclesWorkerCount: { t: 'n', min: 0, max: 4 },
+  cyclesFeatureSet: { t: 's' }, cyclesOpenShadingLanguage: { t: 'b' }, cyclesWorkerCount: { t: 'n', min: 0, max: Math.max(1, Math.floor(Number(navigator.hardwareConcurrency) || 1)) },
   viewportNoiseThresholdEnabled: { t: 'b' }, viewportNoiseThreshold: { t: 'n', min: 0, max: 1 }, viewportMinSamples: { t: 'n', min: 0, max: 1024 },
   renderNoiseThresholdEnabled: { t: 'b' }, renderNoiseThreshold: { t: 'n', min: 0, max: 1 }, renderMinSamples: { t: 'n', min: 0, max: 100000 },
   renderTimeLimit: { t: 'n', min: 0, max: 3600 }, cyclesRenderDenoiser: { t: 's' }, cyclesDenoisePasses: { t: 's' }, cyclesDenoiseQuality: { t: 's' }, cyclesDenoiseUseGPU: { t: 'b' }
@@ -6103,8 +6121,7 @@ function updateRenderEngineParam(key, rawVal) {
     else re[key] = String(rawVal);
     syncRenderEngineUI();
     if (key === 'cyclesWorkerCount' && Cyc.workers && Cyc.workers.length && !Cyc.active) {
-      const cores=Math.max(1,navigator.hardwareConcurrency||4),requested=Math.max(0,Math.min(4,Number(re.cyclesWorkerCount)||0));
-      cycSetWorkerCount(requested?Math.min(requested,cores):Math.max(1,Math.min(4,cores-1)));
+      cycSetWorkerCount(cycResolveWorkerCount(re.cyclesWorkerCount));
     }
     state.needsRender = true;
     return;
@@ -6114,7 +6131,7 @@ function updateRenderEngineParam(key, rawVal) {
   else if (key === 'viewportDenoise') re.viewportDenoise = !!rawVal;
   else if (key === 'cyclesDevice') { re.cyclesDevice = String(rawVal || 'GPU_COMPUTE'); if (re.cyclesDevice === 'GPU_COMPUTE') setCycGPUStatus('idle'); else setCycGPUStatus('idle', 'CPU selected manually'); }
   else if (key === 'cyclesBounces') { const v = parseInt(rawVal, 10); re.cyclesBounces = Math.max(0, Math.min(128, isFinite(v) ? v : 12)); }
-  else if (key === 'cyclesWorkerCount') { const v = parseInt(rawVal,10); re.cyclesWorkerCount=Math.max(0,Math.min(4,Number.isFinite(v)?v:0)); if(Cyc.workers&&Cyc.workers.length&&!Cyc.active){const cores=Math.max(1,navigator.hardwareConcurrency||4),n=re.cyclesWorkerCount?Math.min(re.cyclesWorkerCount,cores):Math.max(1,Math.min(4,cores-1));cycSetWorkerCount(n);} }
+  else if (key === 'cyclesWorkerCount') { const v = parseInt(rawVal,10), cores=Math.max(1,Math.floor(Number(navigator.hardwareConcurrency)||1)); re.cyclesWorkerCount=Math.max(0,Math.min(cores,Number.isFinite(v)?v:0)); if(Cyc.workers&&Cyc.workers.length&&!Cyc.active) cycSetWorkerCount(cycResolveWorkerCount(re.cyclesWorkerCount)); }
   else if (key === 'cyclesDiffuse') { const v = parseInt(rawVal, 10); re.cyclesDiffuse = Math.max(0, Math.min(128, isFinite(v) ? v : 4)); }
   else if (key === 'cyclesGlossy') { const v = parseInt(rawVal, 10); re.cyclesGlossy = Math.max(0, Math.min(128, isFinite(v) ? v : 4)); }
   else if (key === 'aoEnabled') re.aoEnabled = !!rawVal;
@@ -8967,11 +8984,9 @@ function markViewportBusy() {
   if (!viewportAdaptive.active) {
     viewportAdaptive.active = true;
     state.__viewportInteracting = true;
-    viewportAdaptive.restoreScale = Math.max(0.4, Number(state.__lowResScale) || 1);
-    const modeScale = (state.shadingMode === 'RENDERED' || state.shadingMode === 'MATERIAL') ? 0.72 : 0.84;
-    state.__lowResScale = viewportAdaptive.restoreScale * modeScale;
+    // Keep the viewport at the user's full pixel density. Only progressive
+    // accumulation is paused during pointer motion; quality settings are untouched.
     if (typeof GPUacc !== 'undefined') GPUacc.count = 0;
-    resizeCanvasToContainer();
     state.needsRender = true;
   }
   viewportAdaptive.timer = setTimeout(restoreViewportQuality, 240);
@@ -8981,9 +8996,7 @@ function restoreViewportQuality() {
   if (!viewportAdaptive.active || !state) return;
   viewportAdaptive.active = false;
   state.__viewportInteracting = false;
-  state.__lowResScale = viewportAdaptive.restoreScale || 1;
   if (typeof GPUacc !== 'undefined') GPUacc.count = 0;
-  resizeCanvasToContainer();
   state.needsRender = true;
 }
 (function installAdaptiveViewportEvents() {
@@ -10438,6 +10451,22 @@ function destroyRT(rt) {
   if (rt.depthTex) gl.deleteTexture(rt.depthTex);
   if (rt.depthRb) gl.deleteRenderbuffer(rt.depthRb);
 }
+function ensureSizedRenderTarget(T, key, w, h, opts) {
+  const current = T[key];
+  if (current && current.w === w && current.h === h) return current;
+  destroyRT(current);
+  T[key] = createRT(w, h, opts);
+  return T[key];
+}
+function ensureBloomRenderTargets(T) {
+  if (T.down.length === 5 && T.up.length === 5) return;
+  const hdr = (w, h) => createRT(w, h, { type: GPU.hdrType, linear: GPU.hdrLinear });
+  let w = T.w, h = T.h;
+  for (let i = 0; i < 5; i++) {
+    w = Math.max(1, w >> 1); h = Math.max(1, h >> 1);
+    T.down.push(hdr(w, h)); T.up.push(hdr(w, h));
+  }
+}
 
 function gpuInit() {
   if (!gl) { GPU.reason = 'no webgl'; return false; }
@@ -10507,16 +10536,14 @@ function createTargetSet(w, h) {
   const T = { w, h };
   T.scene = hdr(w, h, 'rb');
   T.aux = createRT(w, h, { type: gl.UNSIGNED_BYTE, linear: false, depth: 'tex' });
-  T.mat = createRT(w, h, { type: gl.UNSIGNED_BYTE, linear: false, depth: 'rb' });
-  T.ao = createRT(w, h, { type: gl.UNSIGNED_BYTE, linear: true });
+  // AO and SSR are optional. Keep 1x1 valid sampler targets until enabled.
+  // The full-resolution targets are created on demand, with identical formats and quality.
+  T.mat = createRT(1, 1, { type: gl.UNSIGNED_BYTE, linear: false });
+  T.ao = createRT(1, 1, { type: gl.UNSIGNED_BYTE, linear: true });
   T.frame = hdr(w, h);
   T.accum = hdr(w, h);
+  // Bloom's ten pyramid targets are allocated only when Bloom is actually enabled.
   T.down = []; T.up = [];
-  let bw = w, bh = h;
-  for (let i = 0; i < 5; i++) {
-    bw = Math.max(1, bw >> 1); bh = Math.max(1, bh >> 1);
-    T.down.push(hdr(bw, bh)); T.up.push(hdr(bw, bh));
-  }
   T.out8 = null;
   T.ok = [T.scene, T.aux, T.mat, T.ao, T.frame, T.accum].every(r => r.complete);
   return T;
@@ -10598,25 +10625,33 @@ function lightAreaFrame(o, dir) {
   const sh = { SQUARE: 0, RECTANGLE: 0, DISK: 1, ELLIPSE: 1 }[shape] ?? 0;
   return { u, v, sx, sy, shape: sh };
 }
+let __gpuLightCacheRevision = -1, __gpuLightCache = null;
 function gatherSceneLights() {
-  const bounds = computeSceneBoundingSphere();
-  const lights = state.objects.filter(o => o.visible !== false && o.entityType === 'LIGHT').map(o => {
+  const revision = window.__gpuSceneRevision || 0;
+  if (__gpuLightCache && __gpuLightCacheRevision === revision) return __gpuLightCache;
+  const lights = [];
+  for (const o of state.objects) {
+    if (o.visible === false || o.entityType !== 'LIGHT') continue;
     const type = (o.lightType || 'POINT').toUpperCase();
-    return {
+    const dir = lightAimDir(o);
+    lights.push({
       obj: o, type, typeInt: { POINT: 0, SUN: 1, SPOT: 2, AREA: 3 }[type] ?? 0,
       pos: [o.pos[0], o.pos[1], o.pos[2]],
-      dir: lightAimDir(o),
+      dir,
       color: rgbLin(hexToRgb(o.lightColor || '#fff2cc')),
       power: lightStrength(o),
-      radius: type === 'SUN' ? Math.max(0, Number.isFinite(parseFloat(o.sunAngle)) ? parseFloat(o.sunAngle) : 0.526) * Math.PI / 180 / 2 : Math.max(0, parseFloat(o.lightRadius) || 0),   // sun: half of the angular diameter (Blender default 0.526 deg)
-      spotSize: (o.spotSize ?? 45),   // object-data UI stores the full cone angle in degrees
+      radius: type === 'SUN' ? Math.max(0, Number.isFinite(parseFloat(o.sunAngle)) ? parseFloat(o.sunAngle) : 0.526) * Math.PI / 180 / 2 : Math.max(0, parseFloat(o.lightRadius) || 0),
+      spotSize: (o.spotSize ?? 45),
       spotBlend: o.spotBlend ?? 0.15,
       shadow: o.useShadow !== false,
-      area: type === 'AREA' ? lightAreaFrame(o, lightAimDir(o)) : null
-    };
-  });
+      area: type === 'AREA' ? lightAreaFrame(o, dir) : null
+    });
+  }
+  __gpuLightCache = lights;
+  __gpuLightCacheRevision = revision;
   return lights;
 }
+
 function fallbackSunLight() {
   const d = [0.55, -0.65, 0.85]; const l = Math.hypot(...d);
   return { obj: null, type: 'SUN', typeInt: 1, pos: d.map(v => v * 10 / l), dir: [-d[0] / l, -d[1] / l, -d[2] / l], color: [1, 1, 1], power: state.sunPower, radius: 0.526 * Math.PI / 360, spotSize: 0, spotBlend: 0, shadow: true, fallback: true };
@@ -10719,10 +10754,38 @@ const VT_IDS = { 'AgX': 0, 'Filmic': 1, 'Standard': 2, 'Khronos PBR Neutral': 3,
 const LOOK_IDS = { 'None': 0, 'AgX - Medium High Contrast': 1, 'AgX - High Contrast': 2, 'AgX - Punchy': 3 };
 const MATCAP_IDS = { BASIC: 0, CLAY: 1, CERAMIC: 2, METAL: 3, JADE: 4 };
 
+let __gpuMeshCacheRevision = -1, __gpuMeshCacheFinalVfx = false, __gpuMeshCache = null;
+let __gpuDrawCacheRevision = -1, __gpuDrawCacheSource = null, __gpuDrawCache = null;
+window.__invalidateGPUSceneCaches = function () {
+  window.__gpuSceneRevision = (window.__gpuSceneRevision || 0) + 1;
+};
 function gpuMeshes() {
+  const revision = window.__gpuSceneRevision || 0;
   const finalVfx = !!(state && state.__vfxFinalRender);
-  return state.objects.filter(o => o.visible && o.entityType === 'MESH' && o.positions && o.positions.length >= 9 && o.posBuf && isEntityTypeVisible(o.entityType)
-    && (!finalVfx || (o.renderVisible !== false && !o.vfxMarker && !o.vfxBundle && !o.vfxPath)));
+  if (__gpuMeshCache && __gpuMeshCacheRevision === revision && __gpuMeshCacheFinalVfx === finalVfx) return __gpuMeshCache;
+  const meshes = [];
+  for (const o of state.objects) {
+    if (o.visible && o.entityType === 'MESH' && o.positions && o.positions.length >= 9 && o.posBuf && isEntityTypeVisible(o.entityType)
+      && (!finalVfx || (o.renderVisible !== false && !o.vfxMarker && !o.vfxBundle && !o.vfxPath))) meshes.push(o);
+  }
+  __gpuMeshCache = meshes;
+  __gpuMeshCacheRevision = revision;
+  __gpuMeshCacheFinalVfx = finalVfx;
+  return meshes;
+}
+function viewportDrawItems(meshes) {
+  const revision = window.__gpuSceneRevision || 0;
+  const source = meshes || gpuMeshes();
+  if (__gpuDrawCache && __gpuDrawCacheRevision === revision && __gpuDrawCacheSource === source) return __gpuDrawCache;
+  const items = new Array(source.length);
+  for (let i = 0; i < source.length; i++) {
+    const o = source[i], model = Mat4.compose(o.pos, o.rot, o.scl);
+    items[i] = { o, model, normal: Mat4.normalFromMat4(model) };
+  }
+  __gpuDrawCache = items;
+  __gpuDrawCacheRevision = revision;
+  __gpuDrawCacheSource = source;
+  return items;
 }
 function objIdByte(o) { return ((o.id % 254) + 1) / 255; }
 function hashColor(id) {
@@ -10808,6 +10871,21 @@ function rqFilterOffset(u) {
   const T = t === 'GAUSSIAN' ? RQ_GA : RQ_BH, x = Math.min(Math.max(u, 0), 0.999999) * 32, i = x | 0, f = x - i;
   return T[i] + (T[i + 1] - T[i]) * f;
 }
+const __renderScratch = {
+  eye: new Float32Array(3), forward: new Float32Array(3), baseColor: new Float32Array(3),
+  worldColor: new Float32Array(3), shadowDir: new Float32Array(3), viewRot: new Float32Array(9),
+  viewport: new Float32Array(2), resolution: new Float32Array(2), texel: new Float32Array(2),
+  lPos: new Float32Array(12), lDir: new Float32Array(12), lCol: new Float32Array(12),
+  lPow: new Float32Array(4), lRad: new Float32Array(4), lSh: new Float32Array(4), lFil: new Float32Array(4),
+  lBias: new Float32Array(4), lSpot: new Float32Array(8), lAreaU: new Float32Array(12),
+  lAreaV: new Float32Array(12), lAreaSize: new Float32Array(8), lAreaShape: new Int32Array(4), lType: new Int32Array(4)
+};
+function rgbLinInto(rgb, out) {
+  out[0] = srgb2lin(Number(rgb && rgb[0]) || 0);
+  out[1] = srgb2lin(Number(rgb && rgb[1]) || 0);
+  out[2] = srgb2lin(Number(rgb && rgb[2]) || 0);
+  return out;
+}
 function renderSamplePass(T, cfg, sIdx) {
   const re = state.renderEngine;
   const W = T.w, H = T.h;
@@ -10825,12 +10903,9 @@ function renderSamplePass(T, cfg, sIdx) {
   const cull = !!state.backfaceCulling;
   const meshes = cfg.finalRender && cfg.__finalMeshes ? cfg.__finalMeshes : gpuMeshes();
   if (cfg.finalRender && !cfg.__finalMeshes) cfg.__finalMeshes = meshes;
-  // A final render holds the scene still. Reuse world transforms between samples,
-  // but keep per-sample camera/light jitter so the final sampling quality is unchanged.
-  const drawItems = cfg.finalRender && cfg.__finalDrawItems ? cfg.__finalDrawItems : meshes.map(o => {
-    const model = Mat4.compose(o.pos, o.rot, o.scl);
-    return { o, model, normal: Mat4.normalFromMat4(model) };
-  });
+  // Reuse model/normal matrices while progressive samples render the same unchanged scene.
+  const drawItems = cfg.finalRender && cfg.__finalDrawItems ? cfg.__finalDrawItems
+    : (cfg.finalRender ? viewportDrawItems(meshes) : viewportDrawItems(meshes));
   if (cfg.finalRender && !cfg.__finalDrawItems) cfg.__finalDrawItems = drawItems;
 
   // ----- lights & shadows -----
@@ -10865,9 +10940,10 @@ function renderSamplePass(T, cfg, sIdx) {
   gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LESS); gl.depthMask(true); gl.disable(gl.BLEND);
   if (cull) { gl.enable(gl.CULL_FACE); gl.cullFace(gl.BACK); } else gl.disable(gl.CULL_FACE);
   gl.useProgram(GP.aux.p);
+  __renderScratch.eye.set(cam.eye);
   gpuSet(GP.aux, 'uViewProj', vp);
   gpuSet(GP.aux, 'uAuxMode', 0);
-  gpuSet(GP.aux, 'uEyePos', new Float32Array(cam.eye));
+  gpuSet(GP.aux, 'uEyePos', __renderScratch.eye);
   for (const item of drawItems) {
     const o = item.o;
     gpuSet(GP.aux, 'uModel', item.model); gpuSet(GP.aux, 'uNormalMat', item.normal);
@@ -10878,6 +10954,7 @@ function renderSamplePass(T, cfg, sIdx) {
   }
 
   const ssrOn = !!(re.ssrEnabled && !isWB && !xray);
+  if (ssrOn) ensureSizedRenderTarget(T, 'mat', W, H, { type: gl.UNSIGNED_BYTE, linear: false, depth: 'rb' });
   if (ssrOn) {
     gl.bindFramebuffer(gl.FRAMEBUFFER, T.mat.fbo);
     gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
@@ -10885,7 +10962,8 @@ function renderSamplePass(T, cfg, sIdx) {
     for (const item of drawItems) {
       const o = item.o;
       gpuSet(GP.aux, 'uModel', item.model); gpuSet(GP.aux, 'uNormalMat', item.normal);
-      gpuSet(GP.aux, 'uBaseColor', new Float32Array(rgbLin(o.colorRgb)));
+      rgbLinInto(o.colorRgb, __renderScratch.baseColor);
+      gpuSet(GP.aux, 'uBaseColor', __renderScratch.baseColor);
       gpuSet(GP.aux, 'uMetallic', o.metallic || 0); gpuSet(GP.aux, 'uRoughness', o.roughness ?? 0.5); gpuSet(GP.aux, 'uSpecular', o.specular ?? 0.5);
       const useTex = !!o.texture && cfg.pipe !== 'WB_SOLID';
       gpuSet(GP.aux, 'uHasTexture', useTex ? 1 : 0); gpuSet(GP.aux, 'uAlphaCut', useTex ? (o.alphaCut || 0) : 0);
@@ -10913,10 +10991,9 @@ function renderSamplePass(T, cfg, sIdx) {
   const S = GP.scene;
   gl.useProgram(S.p);
   const lc = Math.min(4, lights.length);
-  const lPos = new Float32Array(12), lDir = new Float32Array(12), lCol = new Float32Array(12), lPow = new Float32Array(4), lRad = new Float32Array(4);
-  const lSh = new Float32Array(4), lFil = new Float32Array(4), lBias = new Float32Array(4), lSpot = new Float32Array(8);
-  const lAreaU = new Float32Array(12), lAreaV = new Float32Array(12), lAreaSize = new Float32Array(8), lAreaShape = new Int32Array(4);
-  const lType = new Int32Array(4);
+  const { lPos, lDir, lCol, lPow, lRad, lSh, lFil, lBias, lSpot, lAreaU, lAreaV, lAreaSize, lAreaShape, lType } = __renderScratch;
+  lPos.fill(0); lDir.fill(0); lCol.fill(0); lPow.fill(0); lRad.fill(0); lSh.fill(0); lFil.fill(0); lBias.fill(0);
+  lSpot.fill(0); lAreaU.fill(0); lAreaV.fill(0); lAreaSize.fill(0); lAreaShape.fill(0); lType.fill(0);
   for (let i = 0; i < lc; i++) {
     const L = lights[i];
     lPos.set(L.pos, i * 3); lDir.set(L.dir, i * 3); lCol.set(L.color, i * 3);
@@ -10931,20 +11008,29 @@ function renderSamplePass(T, cfg, sIdx) {
     lFil[i] = 0.8 + 0.5 * (so.shadowFilter ?? 1.5) * (1 + (so.overblur ?? 0.1));
     lBias[i] = L.type === 'SUN' ? 0.0012 : 0.0018;
   }
-  const viewRot = new Float32Array([cam.view[0], cam.view[1], cam.view[2], cam.view[4], cam.view[5], cam.view[6], cam.view[8], cam.view[9], cam.view[10]]);
-  const wc = worldRadiance();
+  const viewRot = __renderScratch.viewRot;
+  viewRot[0] = cam.view[0]; viewRot[1] = cam.view[1]; viewRot[2] = cam.view[2];
+  viewRot[3] = cam.view[4]; viewRot[4] = cam.view[5]; viewRot[5] = cam.view[6];
+  viewRot[6] = cam.view[8]; viewRot[7] = cam.view[9]; viewRot[8] = cam.view[10];
+  const wc = __renderScratch.worldColor; wc.set(worldRadiance());
+  __renderScratch.eye.set(cam.eye);
+  const wbShadow = lights[0] ? (lights[0].type === 'SUN' ? lights[0].dir : lights[0].pos) : [0, 0, 1];
+  __renderScratch.shadowDir[0] = lights[0] && lights[0].type === 'SUN' ? -wbShadow[0] : wbShadow[0];
+  __renderScratch.shadowDir[1] = lights[0] && lights[0].type === 'SUN' ? -wbShadow[1] : wbShadow[1];
+  __renderScratch.shadowDir[2] = lights[0] && lights[0].type === 'SUN' ? -wbShadow[2] : wbShadow[2];
+  __renderScratch.viewport[0] = W; __renderScratch.viewport[1] = H;
   gpuSetAll(S, {
-    uViewProj: vp, uEyePos: new Float32Array(cam.eye), uMode: isWB ? 1 : 0, uJitter: seed,
+    uViewProj: vp, uEyePos: __renderScratch.eye, uMode: isWB ? 1 : 0, uJitter: seed,
     uLightCount: lc, uLightPos: lPos, uLightDir: lDir, uLightColor: lCol, uLightPower: lPow, uLightRadius: lRad,
     uLightShadowOn: lSh, uLightFilter: lFil, uLightBias: lBias, uLightType: lType, uLightSpot: lSpot,
     uLightAreaU: lAreaU, uLightAreaV: lAreaV, uLightAreaSize: lAreaSize, uLightAreaShape: lAreaShape,
     uShadowTexel: 1.0 / SHADOW_MAP_SIZE,
-    uWorldColor: new Float32Array(wc), uEnvMode: isMP ? 1 : 0, uSsrOn: ssrOn ? 1 : 0,
+    uWorldColor: wc, uEnvMode: isMP ? 1 : 0, uSsrOn: ssrOn ? 1 : 0,
     uWbLight: re.wbLighting === 'FLAT' ? 2 : (re.wbLighting === 'MATCAP' ? 1 : 0),
     uWbMatcap: MATCAP_IDS[re.wbMatcap || 'BASIC'] || 0, uWbSpec: (re.wbSpecular !== false && !solidFast) ? 1 : 0,
-    uViewRot: viewRot, uWbShadowDir: new Float32Array(lights[0] ? (lights[0].type === 'SUN' ? lights[0].dir.map(v => -v) : lights[0].pos) : [0, 0, 1]),
+    uViewRot: viewRot, uWbShadowDir: __renderScratch.shadowDir,
     uWbShadowIntensity: re.wbShadowIntensity ?? 0.5,
-    uVfxFootage: 5, uVfxViewportSize: new Float32Array([W, H])
+    uVfxFootage: 5, uVfxViewportSize: __renderScratch.viewport
   });
   const vfxBgPlane = state.objects.find(o => o.vfxBackgroundPlane && o.texture);
   if (vfxBgPlane && vfxBgPlane.texture) bindTex(5, vfxBgPlane.texture);
@@ -10957,15 +11043,12 @@ function renderSamplePass(T, cfg, sIdx) {
   for (const item of drawItems) {
     const o = item.o;
     gpuSet(S, 'uModel', item.model); gpuSet(S, 'uNormalMat', item.normal);
-    let base;
+    const base = __renderScratch.baseColor;
     let useTex = false;
-    if (isWB) {
-      if (wbColorType === 'SINGLE') base = rgbLin(hexToRgb(re.wbSingleColor || '#808080'));
-      else if (wbColorType === 'RANDOM') base = hashColor(o.id);
-      else if (wbColorType === 'TEXTURE') { base = rgbLin(o.colorRgb); useTex = !!o.texture; }
-      else base = rgbLin(o.colorRgb);
-    } else { base = rgbLin(o.colorRgb); useTex = !!o.texture; }
-    gpuSet(S, 'uBaseColor', new Float32Array(base));
+    if (isWB && wbColorType === 'SINGLE') rgbLinInto(hexToRgb(re.wbSingleColor || '#808080'), base);
+    else if (isWB && wbColorType === 'RANDOM') base.set(hashColor(o.id));
+    else { rgbLinInto(o.colorRgb, base); if (isWB && wbColorType === 'TEXTURE') useTex = !!o.texture; else if (!isWB) useTex = !!o.texture; }
+    gpuSet(S, 'uBaseColor', base);
     gpuSet(S, 'uMetallic', o.metallic || 0); gpuSet(S, 'uRoughness', o.roughness ?? 0.5);
     gpuSet(S, 'uSpecular', o.specular ?? 0.5); gpuSet(S, 'uEmission', o.emission || 0);
     gpuSet(S, 'uAlpha', xray ? 0.35 : 1.0);
@@ -10983,11 +11066,14 @@ function renderSamplePass(T, cfg, sIdx) {
 
   // ----- POST: AO / SSR / cavity -> frame -----
   const recon = (P) => {
-    gpuSetAll(P, { uInvVP: invVP, uVP: vp, uEye: new Float32Array(cam.eye), uFwd: new Float32Array(cam.ortho ? [cam.forward[0], cam.forward[1], cam.forward[2]] : cam.forward), uRes: new Float32Array([W, H]) });
+    __renderScratch.eye.set(cam.eye); __renderScratch.forward.set(cam.forward);
+    __renderScratch.resolution[0] = W; __renderScratch.resolution[1] = H;
+    gpuSetAll(P, { uInvVP: invVP, uVP: vp, uEye: __renderScratch.eye, uFwd: __renderScratch.forward, uRes: __renderScratch.resolution });
     bindTex(0, T.aux.depthTex); gpuSet(P, 'uDepth', 0);
     bindTex(1, T.aux.tex); gpuSet(P, 'uNormalTex', 1);
   };
   const aoOn = !!(re.aoEnabled && !isWB && !xray);
+  if (aoOn) ensureSizedRenderTarget(T, 'ao', W, H, { type: gl.UNSIGNED_BYTE, linear: true });
   if (aoOn) {
     gl.bindFramebuffer(gl.FRAMEBUFFER, T.ao.fbo); gl.viewport(0, 0, W, H);
     gl.useProgram(GP.ao.p); recon(GP.ao);
@@ -11005,12 +11091,13 @@ function renderSamplePass(T, cfg, sIdx) {
     bindTex(2, T.scene.tex); gpuSet(GP.combine, 'uScene', 2);
     bindTex(3, T.ao.tex); gpuSet(GP.combine, 'uAo', 3);
     bindTex(4, T.mat.tex); gpuSet(GP.combine, 'uMat', 4);
-    gpuSetAll(GP.combine, { uAoOn: aoOn ? 1 : 0, uSsrOn: ssrOn ? 1 : 0, uSsrMaxRough: re.ssrMaxRoughness ?? 0.5, uSsrThick: re.ssrThickness ?? 0.2, uSsrQuality: re.ssrQuality ?? 0.25, uWorldColor: new Float32Array(wc), uEnvMode: isMP ? 1 : 0 });
+    gpuSetAll(GP.combine, { uAoOn: aoOn ? 1 : 0, uSsrOn: ssrOn ? 1 : 0, uSsrMaxRough: re.ssrMaxRoughness ?? 0.5, uSsrThick: re.ssrThickness ?? 0.2, uSsrQuality: re.ssrQuality ?? 0.25, uWorldColor: wc, uEnvMode: isMP ? 1 : 0 });
     drawQuad(GP.combine);
   }
 
   // ----- Bloom -----
   const bloomOn = !!(re.bloomEnabled && !isWB);
+  if (bloomOn) ensureBloomRenderTargets(T);
   if (bloomOn) {
     let src = T.frame;
     for (let i = 0; i < 5; i++) {
@@ -11018,7 +11105,8 @@ function renderSamplePass(T, cfg, sIdx) {
       gl.bindFramebuffer(gl.FRAMEBUFFER, d.fbo); gl.viewport(0, 0, d.w, d.h);
       gl.useProgram(GP.bdown.p);
       bindTex(2, src.tex); gpuSet(GP.bdown, 'uSrc', 2);
-      gpuSetAll(GP.bdown, { uTexel: new Float32Array([1 / src.w, 1 / src.h]), uThreshold: re.bloomThreshold ?? 0.8, uPre: i === 0 ? 1 : 0 });
+      __renderScratch.texel[0] = 1 / src.w; __renderScratch.texel[1] = 1 / src.h;
+      gpuSetAll(GP.bdown, { uTexel: __renderScratch.texel, uThreshold: re.bloomThreshold ?? 0.8, uPre: i === 0 ? 1 : 0 });
       drawQuad(GP.bdown);
       src = d;
     }
@@ -11029,7 +11117,8 @@ function renderSamplePass(T, cfg, sIdx) {
       const low = (i === 4) ? T.down[4] : T.up[i + 1];
       bindTex(2, low.tex); gpuSet(GP.bup, 'uLow', 2);
       bindTex(3, T.down[i].tex); gpuSet(GP.bup, 'uHigh', 3);
-      gpuSetAll(GP.bup, { uTexel: new Float32Array([1 / low.w, 1 / low.h]), uRadius: re.bloomRadius ?? 1.0 });
+      __renderScratch.texel[0] = 1 / low.w; __renderScratch.texel[1] = 1 / low.h;
+      gpuSetAll(GP.bup, { uTexel: __renderScratch.texel, uRadius: re.bloomRadius ?? 1.0 });
       drawQuad(GP.bup);
     }
   }
@@ -11076,15 +11165,16 @@ function drawViewportOverlays(T, cam, vpUnjittered) {
   gl.viewport(0, 0, W, H);
   gl.clearDepth(1.0); gl.clear(gl.DEPTH_BUFFER_BIT);
   gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LESS); gl.depthMask(true);
-  const meshes = gpuMeshes();
+  const drawItems = viewportDrawItems();
 
   // depth pre-pass so grid / wire overlay are occluded by solid geometry
   gl.colorMask(false, false, false, false);
   gl.useProgram(shadowProg);
   gl.uniformMatrix4fv(shadowLoc.uLightViewProj, false, vpUnjittered);
   gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(1.0, 1.0);
-  for (const o of meshes) {
-    gl.uniformMatrix4fv(shadowLoc.uModel, false, Mat4.compose(o.pos, o.rot, o.scl));
+  for (const item of drawItems) {
+    const o = item.o;
+    gl.uniformMatrix4fv(shadowLoc.uModel, false, item.model);
     gl.bindBuffer(gl.ARRAY_BUFFER, o.posBuf);
     gl.enableVertexAttribArray(shadowLoc.aPosition);
     gl.vertexAttribPointer(shadowLoc.aPosition, 3, gl.FLOAT, false, 0, 0);
@@ -11135,11 +11225,11 @@ function drawViewportOverlays(T, cam, vpUnjittered) {
     gl.uniform1f(meshLoc.uAlpha, 1.0);
     gl.uniform1i(meshLoc.uShowOutline, (state.overlayOpts.outline) ? 1 : 0);
     gl.uniform1i(meshLoc.uLightCount, 0);
-    for (const o of meshes) {
+    for (const item of drawItems) {
+      const o = item.o;
       if (!(o.wireVertCount > 0)) continue;
-      const mm = Mat4.compose(o.pos, o.rot, o.scl);
-      gl.uniformMatrix4fv(meshLoc.uModel, false, mm);
-      gl.uniformMatrix3fv(meshLoc.uNormalMat, false, Mat4.normalFromMat4(mm));
+      gl.uniformMatrix4fv(meshLoc.uModel, false, item.model);
+      gl.uniformMatrix3fv(meshLoc.uNormalMat, false, item.normal);
       gl.uniform1i(meshLoc.uSelected, o.id === state.selectedId ? 1 : 0);
       gl.bindBuffer(gl.ARRAY_BUFFER, o.wireBuf);
       gl.enableVertexAttribArray(meshLoc.aPosition);
@@ -11813,18 +11903,22 @@ function cycStartPrepareWatchdog(){
   },2500);
 }
 
+function cycHardwareThreadCount() {
+  return Math.max(1, Math.floor(Number(navigator.hardwareConcurrency) || 1));
+}
+function cycResolveWorkerCount(requested) {
+  const cores = cycHardwareThreadCount();
+  const n = Math.floor(Number(requested) || 0);
+  // Auto leaves one logical thread for Windows, Chrome and the editor UI; manual can use every reported thread.
+  return n > 0 ? Math.max(1, Math.min(cores, n)) : Math.max(1, cores - 1);
+}
 function cycEnsureWorkers() {
   if (Cyc.workers.length || Cyc.failed) return !Cyc.failed;
   try {
     const src = '(' + cyclesWorkerBody.toString() + ')();';
     const url = URL.createObjectURL(new Blob([src], { type: 'text/javascript' }));
     Cyc.workerUrl = url;
-    // The renderer runs in dedicated workers; use all logical CPUs on small machines, or all but one (max 16) on bigger ones.
-    // Workers cooperatively yield while tracing so the studio UI can continue updating.
-    const cores = Math.max(1, navigator.hardwareConcurrency || 4);
-    // Keep one logical core available for the browser/UI and cap the pool to avoid oversubscription.
-    const requested = Math.max(0, Math.min(4, Number(state.renderEngine.cyclesWorkerCount) || 0));
-    const n = requested ? Math.min(requested, cores) : Math.max(1, Math.min(4, cores - 1));
+    const n = cycResolveWorkerCount(state.renderEngine.cyclesWorkerCount);
     for (let i = 0; i < n; i++) {
       const wk = new Worker(url);
       wk.onmessage = (e) => cycOnMessage(i, e.data);
@@ -11841,7 +11935,7 @@ function cycEnsureWorkers() {
 }
 
 function cycSetWorkerCount(count){
-  const target=Math.max(1,Math.min(4,count|0));
+  const target=Math.max(1,Math.min(cycHardwareThreadCount(),Math.floor(Number(count)||1)));
   if(!Cyc.workerUrl)return;
   while(Cyc.workers.length>target){const w=Cyc.workers.pop();try{w.terminate();}catch(e){}Cyc.ready.pop();}
   while(Cyc.workers.length<target){
@@ -11852,12 +11946,10 @@ function cycSetWorkerCount(count){
   }
   Cyc.nW=Cyc.workers.length;
 }
-function cycWorkerCountForScene(tris){
-  const cores=Math.max(1,navigator.hardwareConcurrency||4),auto=Math.max(1,Math.min(4,cores-1));
-  const requested=Math.max(0,Math.min(4,Number(state.renderEngine.cyclesWorkerCount)||0));
-  const pool=requested?Math.min(requested,cores):auto;
-  // Bound worker duplication on very dense scenes while respecting explicit low worker counts.
-  return tris>=600000?1:(tris>=180000?Math.min(2,pool):pool);
+function cycWorkerCountForScene(){
+  // Do not silently collapse the CPU pool for dense meshes. The shared BVH is built once,
+  // then the complete available worker pool contributes samples.
+  return cycResolveWorkerCount(state.renderEngine.cyclesWorkerCount);
 }
 
 function cycTexCap() {
@@ -20852,8 +20944,8 @@ function propsRender(b){
     mkPanel(b,'c_perf','Performance',1,x=>{
       rse(x,'Texture Filter','texFilter',[['CLOSEST','Closest'],['LINEAR','Linear'],['CUBIC','Cubic']]);
       rse(x,'Maximum Texture Size','texMaxSize',[['1024','1024'],['2048','2048'],['4096','4096'],['8192','8192'],['16384','Original up to 16384']]);
-      rn(x,'Render Workers','cyclesWorkerCount',{int:1,min:0,max:4});
-      W_.info(x,'0 selects automatic worker allocation. Dense scenes may reduce the pool to limit memory use. This is a browser worker setting, not Blender thread scheduling.');
+      rn(x,'Render Workers','cyclesWorkerCount',{int:1,min:0,max:Math.max(1,Math.floor(Number(navigator.hardwareConcurrency)||1))});
+      W_.info(x,'0 selects automatic allocation and reserves one reported logical thread for Windows and the editor. Manual mode can use every logical thread reported by the browser. The actual count follows your machine and browser, not a fixed four-worker cap.');
     });
     mkPanel(b,'c_color','Color Management',1,x=>{
       rse(x,'View Transform','viewTransform',VIEWT);
