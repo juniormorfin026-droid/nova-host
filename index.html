@@ -3877,20 +3877,22 @@ const FS_MESH = `
   uniform bool uUnlitWire;
   uniform float uSunPower;
   uniform float uAmbientPower;
+  uniform vec3 uWorldColor;
+  uniform bool uCaptureLinear;
   uniform float uAlpha;
 
   uniform int uLightCount;
-  uniform vec3 uLightPos[4];
-  uniform vec3 uLightDir[4];
-  uniform vec3 uLightColor[4];
-  uniform float uLightEnergy[4];
-  uniform float uLightRadius[4];
-  uniform vec2 uLightSpot[4];
-  uniform vec3 uLightAreaU[4];
-  uniform vec3 uLightAreaV[4];
-  uniform vec2 uLightAreaSize[4];
-  uniform int uLightAreaShape[4];
-  uniform int uLightType[4];
+  uniform vec3 uLightPos[8];
+  uniform vec3 uLightDir[8];
+  uniform vec3 uLightColor[8];
+  uniform float uLightEnergy[8];
+  uniform float uLightRadius[8];
+  uniform vec2 uLightSpot[8];
+  uniform vec3 uLightAreaU[8];
+  uniform vec3 uLightAreaV[8];
+  uniform vec2 uLightAreaSize[8];
+  uniform int uLightAreaShape[8];
+  uniform int uLightType[8];
 
   // Shadow map uniforms
   uniform sampler2D uShadowMap;
@@ -3944,10 +3946,11 @@ const FS_MESH = `
       return 0.0;
     }
 
-    // Slope-scaled bias to prevent shadow acne on angled surfaces without peter-panning
+    // Slope/texel-scaled bias. Keep it small in normalized light-depth space:
+    // a large world-space-looking bias makes contact shadows disappear on normal-sized scenes.
     float ndotl = clamp(dot(normalize(N), normalize(Ldir)), 0.0, 1.0);
-    float slopeFactor = sqrt(max(0.0, 1.0 - ndotl * ndotl)) / max(ndotl, 0.25);
-    float bias = clamp(uShadowBiasBase + slopeFactor * uShadowTexelSize * 1.4, 0.00025, 0.012);
+    float slopeFactor = sqrt(max(0.0, 1.0 - ndotl * ndotl)) / max(ndotl, 0.35);
+    float bias = clamp(uShadowBiasBase + slopeFactor * uShadowTexelSize * 0.45, 0.00008, 0.0035);
 
     // Filter radius scaled by lightRadius, shadowFilter, and overblur
     float radiusPx = clamp(uShadowFilterScale, 0.25, 8.0);
@@ -3982,10 +3985,9 @@ const FS_MESH = `
     }
 
     float shadowFactor = (occluded / 9.0) * clamp(uShadowStrength, 0.0, 1.0);
-
-    // Back-facing surfaces relative to the shadow light stay in shadow/falloff
-    float backFaceBoost = (1.0 - smoothstep(0.0, 0.25, ndotl)) * 0.25 * clamp(uShadowStrength, 0.0, 1.0);
-    return clamp(max(shadowFactor, backFaceBoost), 0.0, 0.92);
+    // Do not invent a shadow from the surface normal. Back-facing lighting is
+    // already rejected by the BRDF; shadows must come only from depth comparisons.
+    return clamp(shadowFactor, 0.0, 0.92);
   }
 
   vec3 applyColorManagement(vec3 col) {
@@ -4089,31 +4091,23 @@ const FS_MESH = `
       lit = diffCol + specCol + vec3(rimLight) * (0.35 + 0.65 * (1.0 - uRoughness)) + albedo * uEmission * 1.25;
       lit *= cavityFactor;
     } else {
-      vec3 keyDir = normalize(vec3(0.55, -0.65, 0.85));
-      vec3 fillDir = normalize(vec3(-0.7, 0.5, 0.3));
-      vec3 rimDir = normalize(vec3(0.0, 0.8, -0.5));
-
-      float diffKey = max(dot(N, keyDir), 0.0) * 0.78 * uSunPower * (1.0 - shadowOcclusion * 0.8);
-      float diffFill = max(dot(N, fillDir), 0.0) * 0.28;
-      float diffRim = max(dot(N, rimDir), 0.0) * 0.16;
-
-      vec3 H = normalize(keyDir + V);
-      float shininess = mix(128.0, 8.0, clamp(uRoughness, 0.0, 1.0));
-      float specAmt = pow(max(dot(N, H), 0.0), shininess) * uSpecular * (1.0 - uRoughness * 0.65) * uSunPower * (1.0 - shadowOcclusion * 0.88);
-
-      vec3 diffuseAlbedo = albedo * (1.0 - uMetallic * 0.75);
-      vec3 specTint = mix(vec3(1.0), albedo, uMetallic);
-
-      lit = diffuseAlbedo * (uAmbientPower + diffKey + diffFill + diffRim)
-          + specTint * specAmt
-          + albedo * uEmission;
+      // EEVEE Rendered fallback: do not add an invented directional key on top
+      // of scene lighting. Actual scene/studio lights are evaluated in the light loop below.
+      vec3 diffuseAlbedo = albedo * (1.0 - uMetallic);
+      float hemi = clamp(N.z * 0.5 + 0.5, 0.0, 1.0);
+      vec3 worldIrradiance = mix(max(uWorldColor * 0.62, vec3(0.006)), max(uWorldColor * 1.38, vec3(0.006)), hemi);
+      lit = diffuseAlbedo * worldIrradiance + albedo * uEmission;
+      if (uLightCount == 0) {
+        // Preserve a small physically-neutral floor only when the preview has no light sources.
+        lit += diffuseAlbedo * max(uAmbientPower * 0.18, 0.006);
+      }
       lit *= cavityFactor;
     }
 
     vec3 extraLight = vec3(0.0);
     // Workbench intentionally uses studio lighting, not scene light objects (same behavior as Blender).
     if (uRenderEngine != 1) {
-      for (int i = 0; i < 4; i++) {
+      for (int i = 0; i < 8; i++) {
         if (i >= uLightCount) break;
         if (uLightType[i] == 1) {
           vec3 L = normalize(-uLightDir[i]);
@@ -4132,7 +4126,7 @@ const FS_MESH = `
             float dist = max(length(delta), 0.15);
             vec3 L = delta / dist;
             float facing = max(dot(-L, normalize(uLightDir[i])), 0.0);
-            float atten = uLightEnergy[i] * 0.004 * facing / (dist * dist * 4.0 * 3.14159265);
+            float atten = uLightEnergy[i] * 0.079577472 * facing / max(dist * dist, 0.0225);
             float diff = max(dot(N, L), 0.0);
             vec3 H = normalize(L + V);
             float spec = pow(max(dot(N, H), 0.0), mix(96.0, 10.0, clamp(uRoughness, 0.0, 1.0))) * 0.35;
@@ -4143,7 +4137,7 @@ const FS_MESH = `
           vec3 toLight = uLightPos[i] - vWorldPos;
           float dist = max(length(toLight), 0.15);
           vec3 L = toLight / dist;
-          float atten = uLightEnergy[i] * 0.004 / max(dist * dist, 0.0225);
+          float atten = uLightEnergy[i] * 0.079577472 / max(dist * dist, 0.0225);
           if (uLightType[i] == 2) {
             float cs = dot(-L, normalize(uLightDir[i]));
             atten *= smoothstep(uLightSpot[i].x, max(uLightSpot[i].y, uLightSpot[i].x + 1e-4), cs);
@@ -4157,7 +4151,7 @@ const FS_MESH = `
           extraLight += uLightColor[i] * atten * shadowVis * (diff * albedo + vec3(spec));
         }
       }
-      lit += extraLight * 0.55;
+      lit += extraLight;
     }
 
     // Preserve clean ambient/bounce floor in shadowed regions so shadows never crush to pure pitch black
@@ -4176,8 +4170,15 @@ const FS_MESH = `
       lit = mix(lit, vec3(1.0, 0.56, 0.12), 0.14);
     }
 
-    lit = applyColorManagement(lit);
-    gl_FragColor = vec4(lit, uAlpha);
+    if (uCaptureLinear) {
+      // Log2 encoding preserves HDR range in the RGBA8 readback used by the
+      // low-capability Eevee fallback. Samples are decoded and averaged in linear space.
+      vec3 encoded = log2(vec3(1.0) + max(lit, vec3(0.0))) / 16.0;
+      gl_FragColor = vec4(clamp(encoded, 0.0, 1.0), 1.0);
+    } else {
+      lit = applyColorManagement(lit);
+      gl_FragColor = vec4(lit, uAlpha);
+    }
   }
 `;
 
@@ -4253,6 +4254,8 @@ const meshLoc = !gl ? {} : {
   uUnlitWire: gl.getUniformLocation(meshProg, 'uUnlitWire'),
   uSunPower: gl.getUniformLocation(meshProg, 'uSunPower'),
   uAmbientPower: gl.getUniformLocation(meshProg, 'uAmbientPower'),
+  uWorldColor: gl.getUniformLocation(meshProg, 'uWorldColor'),
+  uCaptureLinear: gl.getUniformLocation(meshProg, 'uCaptureLinear'),
   uAlpha: gl.getUniformLocation(meshProg, 'uAlpha'),
   uLightCount: gl.getUniformLocation(meshProg, 'uLightCount'),
   uLightPos: gl.getUniformLocation(meshProg, 'uLightPos[0]'),
@@ -6332,13 +6335,19 @@ function syncRenderEngineUI() {
 }
 
 function getActiveShadowLight() {
-  if (!state.renderEngine.wbShadow) return null;
-  const lights = state.objects.filter(
-    o => o.visible !== false && o.entityType === 'LIGHT' && o.useShadow !== false
-  );
-  if (lights.length === 0) return { pos: [3.5, -3.5, 4.5], rot: [0,0,0], scl: [1,1,1], lightType: 'SUN', entityType: 'LIGHT', id: -1, virtual: true };
-  const selected = lights.find(l => l.id === state.selectedId);
-  return selected || lights[0];
+  const rendered = state.shadingMode === 'RENDERED' && state.renderEngine.engine !== 'WORKBENCH';
+  if (!rendered && !state.renderEngine.wbShadow) return null;
+  const sceneLights = state.objects.filter(o => o.visible !== false && o.entityType === 'LIGHT');
+  const casters = sceneLights.filter(o => o.useShadow !== false);
+  // Rendered shading uses an actual scene light's shadow setting. Only use the
+  // fallback sun when the scene has no lights at all, not when every light has
+  // explicitly disabled shadow casting.
+  if (!casters.length) {
+    if (rendered && sceneLights.length) return null;
+    return { pos: [3.5, -3.5, 4.5], rot: [0,0,0], scl: [1,1,1], lightType: 'SUN', entityType: 'LIGHT', id: -1, virtual: true, useCustomDistance: false, customDistance: 40 };
+  }
+  const selected = casters.find(l => l.id === state.selectedId);
+  return selected || casters[0];
 }
 
 function computeSceneBoundingSphere() {
@@ -8974,25 +8983,44 @@ function restoreViewportQuality() {
   window.addEventListener('blur', restoreViewportQuality);
 })();
 
-function renderGLLegacy() {
-  if (!gl) return;
+function renderGLLegacy(options = {}) {
+  if (!gl) return null;
   const w = canvas.width, h = canvas.height;
-  if (w === 0 || h === 0) return;
+  if (w === 0 || h === 0) return null;
 
   const aspect = w / h;
-  const { viewProj, eye } = getViewProjMatrix(aspect);
+  const baseCam = getViewProjMatrix(aspect);
+  const eye = baseCam.eye;
+  const viewProj = options.viewProj || baseCam.viewProj;
+  const capture = !!options.capture;
   const re = state.renderEngine;
 
-  // Gather active lights in scene
-  const allSceneLights = state.objects.filter(o => o.visible !== false && o.entityType === 'LIGHT');
-  const activeShadowLight = getActiveShadowLight();
-  const sceneLights = activeShadowLight && !activeShadowLight.virtual
-    ? [activeShadowLight, ...allSceneLights.filter(l => l !== activeShadowLight)]
-    : allSceneLights;
+  // In Rendered mode use the same Scene Lights / Scene World choice as the
+  // main Eevee viewport. The legacy fallback must not silently ignore the popover.
+  const legacyRendered = state.shadingMode === 'RENDERED' && re.engine !== 'WORKBENCH';
+  const legacyPreviewLighting = legacyRendered && re.engine === 'EEVEE' ? viewportPreviewLighting(false, false) : null;
+  const legacyLightRecords = legacyPreviewLighting && legacyPreviewLighting.lights ? legacyPreviewLighting.lights : null;
+  const allSceneLights = legacyLightRecords
+    ? legacyLightRecords.slice(0, 8).map(L => L.obj || ({
+        pos: L.pos.slice(), rot: [0, 0, 0], lightType: L.type || 'SUN', entityType: 'LIGHT',
+        lightEnergy: L.power, lightColor: '#ffffff', lightRadius: L.radius || 0,
+        spotSize: L.spotSize || 45, spotBlend: L.spotBlend || 0.15,
+        useShadow: L.shadow !== false, useCustomDistance: false, customDistance: 40,
+        __legacyLight: L, __legacyShadowDir: L.dir
+      }))
+    : state.objects.filter(o => o.visible !== false && o.entityType === 'LIGHT');
+  const activeLegacyRecord = legacyLightRecords ? (legacyLightRecords.find(L => L.obj && L.obj.id === state.selectedId && L.shadow) || legacyLightRecords.find(L => L.shadow)) : null;
+  const activeShadowLight = legacyLightRecords
+    ? (activeLegacyRecord ? (activeLegacyRecord.obj || allSceneLights.find(o => o.__legacyLight === activeLegacyRecord) || null) : null)
+    : getActiveShadowLight();
+  const sceneLights = legacyLightRecords
+    ? (activeShadowLight ? [activeShadowLight, ...allSceneLights.filter(l => l !== activeShadowLight)] : allSceneLights)
+    : (activeShadowLight && !activeShadowLight.virtual ? [activeShadowLight, ...allSceneLights.filter(l => l !== activeShadowLight)] : allSceneLights);
+  const legacyShadowEnabled = legacyRendered || !!re.wbShadow;
   const canRenderShadowMap = !!(
     shadowFboReady &&
     activeShadowLight &&
-    re.wbShadow &&
+    legacyShadowEnabled &&
     !(state.shadingMode === 'SOLID' && state.solidFast !== false) &&
     state.shadingMode !== 'WIRE' &&
     state.interactionMode !== 'WIREFRAME'
@@ -9002,7 +9030,7 @@ function renderGLLegacy() {
 
   // PASS 1: Shadow Map Render Pass from Primary Shadow-Casting Light
   if (canRenderShadowMap) {
-    lightViewProj = computeLightShadowMatrix(activeShadowLight);
+    lightViewProj = computeLightShadowMatrix(activeShadowLight, activeShadowLight.__legacyShadowDir || undefined);
 
     gl.bindFramebuffer(gl.FRAMEBUFFER, shadowFbo);
     gl.viewport(0, 0, SHADOW_MAP_SIZE, SHADOW_MAP_SIZE);
@@ -9017,9 +9045,9 @@ function renderGLLegacy() {
     gl.useProgram(shadowProg);
     gl.uniformMatrix4fv(shadowLoc.uLightViewProj, false, lightViewProj);
 
-    // Cull front faces during shadow map pass to reduce acne while keeping solid contact shadows
-    gl.enable(gl.CULL_FACE);
-    gl.cullFace(gl.FRONT);
+    // Render both sides into the depth map. Front-face culling removed thin/open meshes
+    // and made contact shadows disappear on many imported models.
+    gl.disable(gl.CULL_FACE);
 
     state.objects.forEach(obj => {
       if (!obj.visible || obj.entityType !== 'MESH' || !obj.positions || obj.positions.length < 9 || !obj.posBuf) return;
@@ -9033,7 +9061,6 @@ function renderGLLegacy() {
       gl.drawArrays(gl.TRIANGLES, 0, obj.vertCount);
     });
 
-    gl.cullFace(gl.BACK);
     gl.disable(gl.CULL_FACE);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   }
@@ -9051,18 +9078,24 @@ function renderGLLegacy() {
   }
 
   const expScale = Math.pow(2.0, re.exposure || 0);
-  gl.clearColor(
-    Math.min(1, bg[0] * expScale),
-    Math.min(1, bg[1] * expScale),
-    Math.min(1, bg[2] * expScale),
-    1.0
-  );
+  if (capture && legacyRendered && re.engine === 'EEVEE') {
+    const clearLinear = (legacyPreviewLighting && legacyPreviewLighting.world) || worldRadiance();
+    const encode = v => Math.log2(1 + Math.max(0, v)) / 16;
+    gl.clearColor(encode(clearLinear[0]), encode(clearLinear[1]), encode(clearLinear[2]), 1.0);
+  } else {
+    gl.clearColor(
+      Math.min(1, bg[0] * expScale),
+      Math.min(1, bg[1] * expScale),
+      Math.min(1, bg[2] * expScale),
+      1.0
+    );
+  }
   gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-  if (window.drawWorldBackground) drawWorldBackground(mat4Invert(viewProj), eye, w / h, false, 'LEGACY');
+  if (!capture && window.drawWorldBackground) drawWorldBackground(mat4Invert(viewProj), eye, w / h, false, 'LEGACY');
   gl.enable(gl.DEPTH_TEST);
   gl.depthFunc(gl.LESS);
 
-  if (state.xrayEnabled) {
+  if (!capture && state.xrayEnabled) {
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
     gl.depthMask(false);
@@ -9071,7 +9104,7 @@ function renderGLLegacy() {
     gl.depthMask(true);
   }
 
-  if (state.showOverlays && state.showGrid && state.overlayOpts.grid && gridBuffer && gridVertCount > 0) {
+  if (!capture && state.showOverlays && state.showGrid && state.overlayOpts.grid && gridBuffer && gridVertCount > 0) {
     gl.useProgram(lineProg);
     gl.uniformMatrix4fv(lineLoc.uViewProj, false, viewProj);
     gl.bindBuffer(gl.ARRAY_BUFFER, gridBuffer);
@@ -9087,26 +9120,31 @@ function renderGLLegacy() {
   gl.uniformMatrix4fv(meshLoc.uLightViewProj, false, lightViewProj);
   gl.uniform3fv(meshLoc.uEyePos, new Float32Array(eye));
   gl.uniform1f(meshLoc.uSunPower, state.sunPower);
-  gl.uniform1f(meshLoc.uAmbientPower, state.ambientPower);
+  const legacyWorld = legacyPreviewLighting && legacyPreviewLighting.world;
+  const legacyWorldLuma = legacyWorld ? (legacyWorld[0] * 0.2126 + legacyWorld[1] * 0.7152 + legacyWorld[2] * 0.0722) : Number(state.ambientPower || 0.25);
+  gl.uniform1f(meshLoc.uAmbientPower, legacyRendered ? Math.max(0.015, Math.min(2.5, legacyWorldLuma * 0.42)) : state.ambientPower);
+  gl.uniform3fv(meshLoc.uWorldColor, new Float32Array(legacyWorld || worldRadiance()));
+  gl.uniform1i(meshLoc.uCaptureLinear, capture && legacyRendered && re.engine === 'EEVEE' ? 1 : 0);
 
-  const lCount = Math.min(4, sceneLights.length);
-  const lPosArr = new Float32Array(12);
-  const lDirArr = new Float32Array(12), lColArr = new Float32Array(12), lRadiusArr = new Float32Array(4);
-  const lEnergyArr = new Float32Array(4), lSpotArr = new Float32Array(8);
-  const lAreaUArr = new Float32Array(12), lAreaVArr = new Float32Array(12), lAreaSizeArr = new Float32Array(8);
-  const lAreaShapeArr = new Int32Array(4), lTypeArr = new Int32Array(4);
+  const lCount = Math.min(8, sceneLights.length);
+  const lPosArr = new Float32Array(24);
+  const lDirArr = new Float32Array(24), lColArr = new Float32Array(24), lRadiusArr = new Float32Array(8);
+  const lEnergyArr = new Float32Array(8), lSpotArr = new Float32Array(16);
+  const lAreaUArr = new Float32Array(24), lAreaVArr = new Float32Array(24), lAreaSizeArr = new Float32Array(16);
+  const lAreaShapeArr = new Int32Array(8), lTypeArr = new Int32Array(8);
   const typeMap = { POINT: 0, SUN: 1, SPOT: 2, AREA: 3 };
 
   for (let i = 0; i < lCount; i++) {
-    const lo = sceneLights[i];
-    const type = (lo.lightType || 'POINT').toUpperCase();
-    const dir = lightAimDir(lo), area = type === 'AREA' ? lightAreaFrame(lo, dir) : { u: [1,0,0], v: [0,1,0], sx: 1, sy: 1, shape: 0 };
-    const cone = spotConeCosines({ spotSize: lo.spotSize ?? 45, spotBlend: lo.spotBlend ?? 0.15 });
-    lPosArr.set(lo.pos, i * 3); lDirArr.set(dir, i * 3);
-    const rgb = rgbLin(hexToRgb(lo.lightColor || '#fff2cc'));
+    const lo = sceneLights[i], rec = lo.__legacyLight || null;
+    const type = String(rec ? rec.type : (lo.lightType || 'POINT')).toUpperCase();
+    const dir = rec ? rec.dir : lightAimDir(lo);
+    const area = rec ? (rec.area || { u: [1,0,0], v: [0,1,0], sx: 1, sy: 1, shape: 0 }) : (type === 'AREA' ? lightAreaFrame(lo, dir) : { u: [1,0,0], v: [0,1,0], sx: 1, sy: 1, shape: 0 });
+    const cone = spotConeCosines({ spotSize: rec ? rec.spotSize : (lo.spotSize ?? 45), spotBlend: rec ? rec.spotBlend : (lo.spotBlend ?? 0.15) });
+    lPosArr.set(rec ? rec.pos : lo.pos, i * 3); lDirArr.set(dir, i * 3);
+    const rgb = rec ? rec.color : rgbLin(hexToRgb(lo.lightColor || '#fff2cc'));
     lColArr.set(rgb, i * 3);
-    lEnergyArr[i] = lightStrength(lo);
-    lRadiusArr[i] = Math.max(0, Number(lo.lightRadius) || 0);
+    lEnergyArr[i] = rec ? rec.power : lightStrength(lo);
+    lRadiusArr[i] = Math.max(0, Number(rec ? rec.radius : lo.lightRadius) || 0);
     lSpotArr[i * 2] = cone[0]; lSpotArr[i * 2 + 1] = cone[1];
     lAreaUArr.set(area.u, i * 3); lAreaVArr.set(area.v, i * 3);
     lAreaSizeArr[i * 2] = area.sx; lAreaSizeArr[i * 2 + 1] = area.sy; lAreaShapeArr[i] = area.shape;
@@ -9136,19 +9174,19 @@ function renderGLLegacy() {
     gl.uniform1i(meshLoc.uShadowMapActive, 0);
   }
 
-  const activeType = activeShadowLight ? String(activeShadowLight.lightType || 'POINT').toUpperCase() : 'POINT';
+  const activeType = activeShadowLight ? String(activeShadowLight.lightType || activeShadowLight.__legacyLight?.type || 'POINT').toUpperCase() : 'POINT';
   const lightRadius = activeShadowLight && (activeType === 'POINT' || activeType === 'SPOT') ? Math.max(0.0, parseFloat(activeShadowLight.lightRadius) || 0) : 0;
   const shadowFilter = activeShadowLight ? Math.max(0.0, parseFloat(activeShadowLight.shadowFilter) || 1.5) : 1.5;
   const overblur = activeShadowLight ? Math.max(0.0, parseFloat(activeShadowLight.overblur) || 0.10) : 0.10;
-  const useJitter = !!(activeShadowLight && activeShadowLight.useJitter);
+  const useJitter = !!(activeShadowLight && (activeShadowLight.useJitter || activeShadowLight.__legacyLight?.shadow));
 
   const filterScale = Math.max(0.35, shadowFilter * (0.65 + lightRadius * 0.9) * (1.0 + overblur * 1.4));
   const shadowStrength = activeShadowLight
     ? Math.min(1.0, 0.72 + (activeShadowLight.softFalloff !== false ? 0.16 : 0.26))
     : 0.0;
   const biasBase = (activeShadowLight && (activeShadowLight.lightType || '').toUpperCase() === 'SUN')
-    ? 0.0012
-    : 0.0018;
+    ? 0.00035
+    : 0.0005;
 
   gl.uniform1f(meshLoc.uShadowTexelSize, 1.0 / SHADOW_MAP_SIZE);
   gl.uniform1f(meshLoc.uShadowFilterScale, filterScale);
@@ -9165,7 +9203,7 @@ function renderGLLegacy() {
   gl.uniform1i(meshLoc.uRenderEngine, engineInt);
   gl.uniform1i(meshLoc.uWbLighting, wbLightInt);
   gl.uniform1i(meshLoc.uWbCavity, re.wbCavity ? 1 : 0);
-  gl.uniform1i(meshLoc.uWbShadow, (re.wbShadow && activeShadowLight) ? 1 : 0);
+  gl.uniform1i(meshLoc.uWbShadow, (legacyShadowEnabled && canRenderShadowMap && activeShadowLight) ? 1 : 0);
   gl.uniform1i(meshLoc.uAoEnabled, re.aoEnabled ? 1 : 0);
   gl.uniform1f(meshLoc.uAoFactor, re.aoFactor);
   gl.uniform1i(meshLoc.uBloomEnabled, re.bloomEnabled ? 1 : 0);
@@ -9173,7 +9211,7 @@ function renderGLLegacy() {
   gl.uniform1f(meshLoc.uBloomIntensity, re.bloomIntensity);
   gl.uniform1f(meshLoc.uExposure, re.exposure || 0);
   gl.uniform1i(meshLoc.uViewTransform, vtInt);
-  gl.uniform1f(meshLoc.uSampleJitter, jitterVal);
+  gl.uniform1f(meshLoc.uSampleJitter, Number.isFinite(options.sampleIndex) ? ((halton(options.sampleIndex + 1, 2) * 0.754877666 + halton(options.sampleIndex + 1, 3) * 0.569840296) % 1) : jitterVal);
 
   const isWireMode = (state.shadingMode === 'WIRE' || state.interactionMode === 'WIREFRAME');
   const showOverlayWire = (state.interactionMode === 'EDIT' && state.showOverlays && !window.EditMesh);
@@ -9188,8 +9226,8 @@ function renderGLLegacy() {
     gl.uniformMatrix4fv(meshLoc.uModel, false, modelMat);
     gl.uniformMatrix3fv(meshLoc.uNormalMat, false, normMat);
     gl.uniform1i(meshLoc.uSelected, isSel ? 1 : 0);
-    gl.uniform1i(meshLoc.uShowOutline, (state.showOverlays && state.overlayOpts.outline) ? 1 : 0);
-    gl.uniform1f(meshLoc.uAlpha, state.xrayEnabled ? 0.35 : 1.0);
+    gl.uniform1i(meshLoc.uShowOutline, (!capture && state.showOverlays && state.overlayOpts.outline) ? 1 : 0);
+    gl.uniform1f(meshLoc.uAlpha, (!capture && state.xrayEnabled) ? 0.35 : 1.0);
 
     let drawCol = [...obj.colorRgb];
     if (re.engine === 'WORKBENCH' && state.shadingMode === 'SOLID') {
@@ -9197,7 +9235,7 @@ function renderGLLegacy() {
     }
     gl.uniform3fv(meshLoc.uBaseColor, new Float32Array(drawCol));
     gl.uniform1f(meshLoc.uMetallic, obj.metallic || 0);
-    gl.uniform1f(meshLoc.uRoughness, obj.roughness || 0.5);
+    gl.uniform1f(meshLoc.uRoughness, obj.roughness ?? 0.5);
     gl.uniform1f(meshLoc.uSpecular, obj.specular ?? 0.5);
     gl.uniform1f(meshLoc.uEmission, obj.emission || 0);
 
@@ -9227,7 +9265,7 @@ function renderGLLegacy() {
       gl.drawArrays(gl.TRIANGLES, 0, obj.vertCount);
     }
 
-    if ((isWireMode || showOverlayWire) && obj.wireVertCount > 0) {
+    if (!capture && (isWireMode || showOverlayWire) && obj.wireVertCount > 0) {
       gl.uniform1i(meshLoc.uUnlitWire, 1);
       gl.bindBuffer(gl.ARRAY_BUFFER, obj.wireBuf);
       gl.enableVertexAttribArray(meshLoc.aPosition);
@@ -9243,8 +9281,164 @@ function renderGLLegacy() {
     gl.depthMask(true);
   }
 
+  if (capture) {
+    const pixels = new Uint8Array(w * h * 4);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+    return { pixels, width: w, height: h, viewProj };
+  }
   drawTransformGizmoOverlay(viewProj, gizmoOverlayCanvas.width, gizmoOverlayCanvas.height);
   drawAxisGizmo();
+  return null;
+}
+
+
+// ---------------------------------------------------------------------------
+// Rendered viewport fallback. It still runs the selected engine: Cycles uses
+// the path-tracing workers; Eevee uses jittered raster TAA with the same scene
+// lights and shadow map. This is not a Material Preview substitution.
+// ---------------------------------------------------------------------------
+const LegacyPreview = { program: null, texture: null, buffer: null, width: 0, height: 0, aPos: -1, uTex: null };
+const LegacyEeveeAccum = { sig: '', width: 0, height: 0, count: 0, target: 16, sum: null, bytes: null, lastSampleAt: 0 };
+const LegacyCyclesDisplay = { samples: -1, pass: '', denoise: false, bytes: null, lastUpload: 0 };
+
+function legacyCreateShader(type, source) {
+  const shader = gl.createShader(type);
+  gl.shaderSource(shader, source); gl.compileShader(shader);
+  if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
+    const info = gl.getShaderInfoLog(shader) || 'display shader failed';
+    gl.deleteShader(shader); throw new Error(info);
+  }
+  return shader;
+}
+function legacyEnsurePreviewBlitter() {
+  if (LegacyPreview.program && LegacyPreview.texture && LegacyPreview.buffer) return true;
+  try {
+    const vs = legacyCreateShader(gl.VERTEX_SHADER, 'attribute vec2 aPos; varying vec2 vUV; void main(){ vUV=aPos*0.5+0.5; gl_Position=vec4(aPos,0.0,1.0); }');
+    const fs = legacyCreateShader(gl.FRAGMENT_SHADER, 'precision mediump float; varying vec2 vUV; uniform sampler2D uTex; void main(){ gl_FragColor=texture2D(uTex,vUV); }');
+    const program = gl.createProgram(); gl.attachShader(program, vs); gl.attachShader(program, fs); gl.bindAttribLocation(program, 0, 'aPos'); gl.linkProgram(program);
+    gl.deleteShader(vs); gl.deleteShader(fs);
+    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program) || 'display program link failed');
+    LegacyPreview.program = program; LegacyPreview.aPos = gl.getAttribLocation(program, 'aPos'); LegacyPreview.uTex = gl.getUniformLocation(program, 'uTex');
+    LegacyPreview.buffer = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, LegacyPreview.buffer);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 1,-1, -1,1, 1,1]), gl.STATIC_DRAW);
+    LegacyPreview.texture = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, LegacyPreview.texture);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    return true;
+  } catch (err) {
+    console.error('[Rendered viewport] fallback display init failed:', err);
+    LegacyPreview.program = null; return false;
+  }
+}
+function legacyBlitBytes(bytes, w, h) {
+  if (!bytes || !w || !h || !legacyEnsurePreviewBlitter()) return false;
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, canvas.width, canvas.height);
+  gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.disable(gl.CULL_FACE); gl.depthMask(false);
+  gl.useProgram(LegacyPreview.program);
+  gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, LegacyPreview.texture);
+  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+  if (LegacyPreview.width === w && LegacyPreview.height === h) gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, bytes);
+  else { gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, bytes); LegacyPreview.width = w; LegacyPreview.height = h; }
+  gl.bindBuffer(gl.ARRAY_BUFFER, LegacyPreview.buffer); gl.enableVertexAttribArray(LegacyPreview.aPos);
+  gl.vertexAttribPointer(LegacyPreview.aPos, 2, gl.FLOAT, false, 0, 0);
+  gl.uniform1i(LegacyPreview.uTex, 0); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  gl.disableVertexAttribArray(LegacyPreview.aPos); gl.depthMask(true);
+  return gl.getError() === gl.NO_ERROR;
+}
+function legacyClearRendered(w, h) {
+  const world = state.vpSceneWorldRender !== false ? (safeWorldColor() || [0.08,0.08,0.08]) : [0.18,0.2,0.23];
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, w, h); gl.disable(gl.DEPTH_TEST);
+  gl.clearColor(world[0], world[1], world[2], 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+}
+function legacyDrawRenderedOverlays(w, h) {
+  const cam = getViewportCameraData(w / h);
+  drawViewportOverlays({ w, h, aux: null }, cam, Mat4.multiply(cam.proj, cam.view));
+}
+function legacyRenderProgressiveEevee(w, h) {
+  const cam = getViewportCameraData(w / h), vp0 = Mat4.multiply(cam.proj, cam.view), re = state.renderEngine;
+  const targetValue = state.__viewportInteracting ? 1 : Math.max(0, Math.floor(Number(re.eeveeViewportSamples ?? 16) || 0));
+  const target = targetValue === 0 ? Infinity : targetValue;
+  const sig = JSON.stringify([w, h, cycSceneSignature(), eeveeCamSignature(cam), re.engine, eeveeRenderSettingsSignature(re, state.vpPass || 'COMBINED'), re.aoEnabled, re.aoFactor, re.aoDistance, re.exposure, re.viewTransform, re.colorLook, re.eeveeJitteredShadows, re.eeveeShadowJitter, re.bloomEnabled, re.bloomThreshold, re.bloomIntensity, state.vpSceneLightsRender, state.vpSceneWorldRender, state.vpHdri, state.vpHdriStrength, state.vpHdriRot, state.__viewportInteracting]);
+  if (LegacyEeveeAccum.sig !== sig || LegacyEeveeAccum.width !== w || LegacyEeveeAccum.height !== h) {
+    LegacyEeveeAccum.sig = sig; LegacyEeveeAccum.width = w; LegacyEeveeAccum.height = h;
+    LegacyEeveeAccum.count = 0; LegacyEeveeAccum.target = target;
+    LegacyEeveeAccum.sum = new Float32Array(w * h * 4); LegacyEeveeAccum.bytes = new Uint8Array(w * h * 4);
+    LegacyEeveeAccum.lastSampleAt = 0;
+  } else LegacyEeveeAccum.target = target;
+
+  const now = performance.now();
+  if (LegacyEeveeAccum.count < target && (LegacyEeveeAccum.count === 0 || now - LegacyEeveeAccum.lastSampleAt >= 24)) {
+    const idx = LegacyEeveeAccum.count;
+    const jx = (halton(idx + 1, 2) - 0.5) * 2 / w;
+    const jy = (halton(idx + 1, 3) - 0.5) * 2 / h;
+    const sample = renderGLLegacy({ capture: true, viewProj: applyJitter(vp0, jx, jy), sampleIndex: idx });
+    if (sample && sample.pixels) {
+      const src = sample.pixels, sum = LegacyEeveeAccum.sum;
+      for (let i = 0; i < src.length; i += 4) {
+        sum[i] += Math.pow(2, (src[i] / 255) * 16) - 1;
+        sum[i + 1] += Math.pow(2, (src[i + 1] / 255) * 16) - 1;
+        sum[i + 2] += Math.pow(2, (src[i + 2] / 255) * 16) - 1;
+      }
+      LegacyEeveeAccum.count++;
+      const inv = 1 / LegacyEeveeAccum.count;
+      const linear = new Float32Array(w * h * 3);
+      for (let si = 0, di = 0; si < sum.length; si += 4, di += 3) {
+        linear[di] = sum[si] * inv;
+        linear[di + 1] = sum[si + 1] * inv;
+        linear[di + 2] = sum[si + 2] * inv;
+      }
+      // cycPackDisplayBytes applies the active view transform and returns top-down rows.
+      const topDown = cycPackDisplayBytes(linear, w, h, 'COMBINED');
+      const out = LegacyEeveeAccum.bytes;
+      const rowBytes = w * 4;
+      for (let y = 0; y < h; y++) out.set(topDown.subarray((h - 1 - y) * rowBytes, (h - y) * rowBytes), y * rowBytes);
+      LegacyEeveeAccum.lastSampleAt = now;
+    }
+  }
+  if (LegacyEeveeAccum.bytes && LegacyEeveeAccum.count) legacyBlitBytes(LegacyEeveeAccum.bytes, w, h);
+  else legacyClearRendered(w, h);
+  legacyDrawRenderedOverlays(w, h);
+  state.__viewportRenderStatus = Number.isFinite(target) ? `Sample ${Math.min(LegacyEeveeAccum.count, target)}/${target}` : `Sample ${LegacyEeveeAccum.count}`;
+  updateStatusBar();
+}
+function legacyRenderProgressiveCycles(w, h) {
+  const cam = getViewportCameraData(w / h), re = state.renderEngine;
+  cyclesViewportUpdate(cam, w, h);
+  const pass = state.cyclesViewportPass || 'COMBINED';
+  const denoiseStart = Math.max(1, Math.floor(Number(re.viewportDenoiseStartSample ?? 1) || 1));
+  const doDenoise = pass === 'COMBINED' && !!re.viewportDenoise && Cyc.samples >= denoiseStart;
+  const changed = Cyc.dirty || LegacyCyclesDisplay.samples !== Cyc.samples || LegacyCyclesDisplay.pass !== pass || LegacyCyclesDisplay.denoise !== doDenoise;
+  const now = performance.now();
+  if (Cyc.samples > 0 && changed && (now - LegacyCyclesDisplay.lastUpload >= (doDenoise ? 600 : 100) || LegacyCyclesDisplay.samples < 0 || Cyc.doneFlag)) {
+    let avg = pass === 'COMBINED' ? cycResolve(doDenoise) : (cyclesViewportPassRGB(pass) || cycResolve(false));
+    const bytes = cycPackDisplayBytes(avg, Cyc.w, Cyc.h, pass);
+    LegacyCyclesDisplay.bytes = bytes; LegacyCyclesDisplay.samples = Cyc.samples;
+    LegacyCyclesDisplay.pass = pass; LegacyCyclesDisplay.denoise = doDenoise; LegacyCyclesDisplay.lastUpload = now;
+    Cyc.dirty = false;
+  }
+  if (LegacyCyclesDisplay.bytes && Cyc.w && Cyc.h) legacyBlitBytes(LegacyCyclesDisplay.bytes, Cyc.w, Cyc.h);
+  else legacyClearRendered(w, h);
+  legacyDrawRenderedOverlays(w, h);
+  let status = 'Preparing scene';
+  if (Cyc.failed) status = 'Render error';
+  else if (Cyc.prepareProgress) {
+    const q = Cyc.prepareProgress, pct = Number(q.total) > 0 ? ` ${Math.round((Number(q.done) || 0) / Number(q.total) * 100)}%` : '';
+    status = (q.stage === 'packing' ? 'Preparing scene' : 'Building BVH') + pct;
+  } else if (Cyc.samples > 0) {
+    const target = Number(Cyc.target) || 0;
+    status = target > 0 ? `Sample ${Math.min(Cyc.samples, target)}/${target}` : `Sample ${Cyc.samples}`;
+  }
+  state.__viewportRenderStatus = status; updateStatusBar();
+}
+function legacyEeveeNeedsMoreSamples() {
+  return state.shadingMode === 'RENDERED' && state.renderEngine.engine === 'EEVEE' && LegacyEeveeAccum.count < LegacyEeveeAccum.target;
+}
+function renderRenderedFallback(w, h) {
+  GPUstat.pipeline = 'legacy-rendered';
+  if (state.renderEngine.engine === 'CYCLES') legacyRenderProgressiveCycles(w, h);
+  else if (state.renderEngine.engine === 'EEVEE') legacyRenderProgressiveEevee(w, h);
+  else renderGLLegacy();
 }
 
 function updateOverlayLabels() {
@@ -9324,6 +9518,10 @@ function mainLoop(now) {
       renderGL();
     } else if (GPU.ok && GPUacc.target > 0 && GPUacc.count < GPUacc.target) {
       renderGL(); // full-quality progressive sample accumulation
+    } else if (state.shadingMode === 'RENDERED' && state.renderEngine.engine === 'EEVEE' && GPUstat.pipeline === 'legacy-rendered' && legacyEeveeNeedsMoreSamples()) {
+      // The fallback can be selected because GPU targets failed even when the
+      // WebGL context itself is valid. Keep accumulating in that case too.
+      renderGL();
     }
   }
 
@@ -9633,8 +9831,10 @@ const FS_SCENE = `
     return unpackDepthRGBA(texture2D(s, uv));
   }
   float shadowPCF(sampler2D s, mat4 M, vec3 N, vec3 Ld, float seed, float filt, float biasBase) {
-    float ndl0 = clamp(dot(N, Ld), 0.0, 1.0);
-    vec4 lc = M * vec4(vWorldPos + N * (0.025 + 0.06 * (1.0 - ndl0)), 1.0);
+    float ndl0 = clamp(dot(normalize(N), normalize(Ld)), 0.0, 1.0);
+    // Keep the receiver at its true world position. The old 2.5cm–8.5cm
+    // normal offset pushed contact receivers beyond nearby occluders.
+    vec4 lc = M * vec4(vWorldPos, 1.0);
     if (abs(lc.w) < 1e-5) return 0.0;
     vec3 pc = lc.xyz / lc.w;
     vec2 uv = pc.xy * 0.5 + 0.5;
@@ -9642,7 +9842,7 @@ const FS_SCENE = `
     if (cd > 1.0 || cd < 0.0 || uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) return 0.0;
     float ndl = clamp(dot(N, Ld), 0.0, 1.0);
     float slope = sqrt(max(0.0, 1.0 - ndl * ndl)) / max(ndl, 0.25);
-    float bias = clamp(biasBase * 2.0 + slope * uShadowTexel * 4.0, 0.0004, 0.02);
+    float bias = clamp(biasBase * 0.10 + slope * uShadowTexel * 1.15, 0.00006, 0.0035);
     float ang = seed * 6.2831853;
     float ca = cos(ang), sa = sin(ang);
     mat2 rot = mat2(ca, -sa, sa, ca);
@@ -9809,7 +10009,7 @@ const FS_SCENE = `
         vec3 c2r = dot(toL, R) * R - toL;
         vec3 cp = toL + c2r * clamp(uLightRadius[i] / max(length(c2r), 1e-4), 0.0, 1.0);
         vec3 Ls = normalize(cp);
-        float E = uLightPower[i] / (4.0 * PI * PI * dist * dist);
+        float E = uLightPower[i] / (4.0 * PI * dist * dist);
         if (uLightType[i] == 2) {
           float cs = dot(-Ld, normalize(uLightDir[i]));
           E *= smoothstep(uLightSpot[i].x, max(uLightSpot[i].y, uLightSpot[i].x + 1e-4), cs);
@@ -10589,7 +10789,7 @@ const FS_OUTLINE = `
 // ---------------------------------------------------------------------------
 // GPU runtime: programs, render targets, passes
 // ---------------------------------------------------------------------------
-const GPU = { ok: false, hdrType: null, hdrLinear: false, depthExt: null, reason: '' };
+const GPU = { ok: false, hdrType: null, hdrLinear: false, depthExt: null, hasDepthTexture: false, reason: '' };
 
 function gpuMakeProg(vs, fs) {
   const p = gl.createProgram();
@@ -10662,6 +10862,7 @@ let GP = null;          // programs
 let quadBuf = null;
 const SMAP = [];        // shadow map render targets (up to 4)
 let smapDepthRb = null;
+let smapFallbackTex = null;
 
 function createRT(w, h, opts) {
   opts = opts || {};
@@ -10708,7 +10909,10 @@ function gpuInit() {
   if (!gl) { GPU.reason = 'no webgl'; return false; }
   try {
     GPU.depthExt = gl.getExtension('WEBGL_depth_texture');
-    if (!GPU.depthExt) { GPU.reason = 'WEBGL_depth_texture missing'; return false; }
+    GPU.hasDepthTexture = !!GPU.depthExt;
+    // Keep the main Rendered pipeline alive on WebGL 1 devices without
+    // sampleable depth textures. Depth-dependent screen-space effects are
+    // skipped there, while direct lighting, shadows and engine sampling remain active.
     gl.getExtension('OES_standard_derivatives');
     const hf = gl.getExtension('OES_texture_half_float');
     const hfLin = gl.getExtension('OES_texture_half_float_linear');
@@ -10756,9 +10960,19 @@ function gpuInit() {
       gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, smapDepthRb);
       rt.complete = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-      if (!rt.complete) throw new Error('shadow RT incomplete');
-      SMAP.push(rt);
+      if (rt.complete) SMAP.push(rt);
+      else { destroyRT(rt); console.warn('[Render] Shadow map slot', i, 'unavailable; continuing with the remaining shadow maps.'); }
     }
+    // Missing shadow slots bind a fully-lit 1x1 texture. They are never sampled
+    // for lights whose shadow slot is -1, but binding avoids incomplete texture state.
+    smapFallbackTex = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, smapFallbackTex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([255,255,255,255]));
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.bindTexture(gl.TEXTURE_2D, null);
     GPU.ok = true;
     console.info('[Render] WebGL viewport pipeline ready, HDR format:', GPU.hdrName);
     return true;
@@ -10774,7 +10988,7 @@ function createTargetSet(w, h) {
   const hdr = (ww, hh, depth) => createRT(ww, hh, { type: GPU.hdrType, linear: GPU.hdrLinear, depth: depth || null });
   const T = { w, h };
   T.scene = hdr(w, h, 'rb');
-  T.aux = createRT(w, h, { type: gl.UNSIGNED_BYTE, linear: false, depth: 'tex' });
+  T.aux = createRT(w, h, { type: gl.UNSIGNED_BYTE, linear: false, depth: GPU.hasDepthTexture ? 'tex' : 'rb' });
   T.mat = createRT(w, h, { type: gl.UNSIGNED_BYTE, linear: false, depth: 'rb' });
   T.albedo = createRT(w, h, { type: gl.UNSIGNED_BYTE, linear: false, depth: 'rb' });
   T.trans = createRT(w, h, { type: gl.UNSIGNED_BYTE, linear: false, depth: 'rb' });
@@ -10808,7 +11022,8 @@ function getViewportTargets(w, h) {
 }
 
 function ensureEeveeTemporalTargets(T) {
-  if (!T || T.eHistory) return !!(T && T.eHistory && T.eHistory.complete && T.eHistoryDepth && T.eHistoryDepth.complete && T.eDepthColor && T.eDepthColor.complete && T.eTemporal && T.eTemporal.complete);
+  if (!T || !T.aux || !T.aux.depthTex) return false;
+  if (T.eHistory) return !!(T && T.eHistory && T.eHistory.complete && T.eHistoryDepth && T.eHistoryDepth.complete && T.eDepthColor && T.eDepthColor.complete && T.eTemporal && T.eTemporal.complete);
   const hdr = (w, h) => createRT(w, h, { type: GPU.hdrType, linear: GPU.hdrLinear });
   T.eHistory = hdr(T.w, T.h);
   T.eHistoryDepth = hdr(T.w, T.h);
@@ -11134,17 +11349,19 @@ function disableAllAttribs() { for (let i = 0; i < 8; i++) gl.disableVertexAttri
 
 function renderShadowMaps(lights, sIdx, shadowOn, drawItems) {
   const used = new Array(lights.length).fill(null);
-  if (!shadowFboReady || !shadowOn) return used;
+  // Shadow allocation is best-effort: one failed atlas slot must not disable
+  // every other valid shadow map or force the entire renderer into fallback.
+  if (!shadowOn || !SMAP.some(rt => rt && rt.complete)) return used;
   const meshes = drawItems || gpuMeshes().map(o => ({ o, model: Mat4.compose(o.pos, o.rot, o.scl) }));
   gl.useProgram(shadowProg);
   gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LESS); gl.depthMask(true);
   gl.colorMask(true, true, true, true); gl.disable(gl.BLEND);
-  gl.enable(gl.CULL_FACE); gl.cullFace(gl.FRONT);
+  gl.disable(gl.CULL_FACE);
   let slot = 0;
   for (let lightIndex = 0; lightIndex < lights.length; lightIndex++) {
     const L = lights[lightIndex];
     if (!L || !L.shadow) continue;
-    if (slot >= 4) break;
+    if (slot >= Math.min(4, SMAP.length)) break;
     let j = null;
     if (sIdx > 0) {
       const u = halton(sIdx + 1 + slot * 7, 5), v = halton(sIdx + 1 + slot * 3, 7);
@@ -11169,7 +11386,7 @@ function renderShadowMaps(lights, sIdx, shadowOn, drawItems) {
     used[lightIndex] = { M, slot };
     slot++;
   }
-  gl.cullFace(gl.BACK); gl.disable(gl.CULL_FACE);
+  gl.disable(gl.CULL_FACE);
   gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   return used;
 }
@@ -11269,7 +11486,7 @@ function renderSamplePass(T, cfg, sIdx) {
     gl.drawArrays(gl.TRIANGLES, 0, o.vertCount);
   }
 
-  if (cfg.pipe === 'EEVEE' && !cfg.finalRender && re.eeveeTemporalReprojection && T.eDepthColor) {
+  if (cfg.pipe === 'EEVEE' && !cfg.finalRender && re.eeveeTemporalReprojection && T.aux.depthTex && T.eDepthColor) {
     gl.bindFramebuffer(gl.FRAMEBUFFER, T.eDepthColor.fbo); gl.viewport(0, 0, W, H);
     gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.depthMask(false);
     gl.useProgram(GP.depthCopy.p); bindTex(2, T.aux.depthTex); gpuSet(GP.depthCopy, 'uDepth', 2); drawQuad(GP.depthCopy);
@@ -11277,9 +11494,10 @@ function renderSamplePass(T, cfg, sIdx) {
   }
 
   const eeveeRendered = cfg.pipe === 'EEVEE' && !isWB && !isMP && (cfg.finalRender || state.shadingMode === 'RENDERED');
-  const ssrOn = !!(eeveeRendered && re.ssrEnabled && !xray);
-  const giOn = !!(eeveeRendered && re.eeveeGiEnabled && !xray);
-  const transOn = !!(eeveeRendered && !xray && drawItems.some(item => Number(item.o.transmission || 0) > 0));
+  const hasDepthTexture = !!(T.aux && T.aux.depthTex);
+  const ssrOn = !!(eeveeRendered && hasDepthTexture && re.ssrEnabled && !xray);
+  const giOn = !!(eeveeRendered && hasDepthTexture && re.eeveeGiEnabled && !xray);
+  const transOn = !!(eeveeRendered && hasDepthTexture && !xray && drawItems.some(item => Number(item.o.transmission || 0) > 0));
   const viewportDiagnostic = !cfg.finalRender && (cfg.pipe === 'EEVEE' || cfg.pipe === 'EEVEE_MP') && cfg.viewportPass && cfg.viewportPass !== 'COMBINED';
   const needDiffusePass = viewportDiagnostic && (cfg.viewportPass === 'DIFFUSE' || cfg.viewportPass === 'DIFFUSE_COLOR');
   const needGlossyPass = viewportDiagnostic && (cfg.viewportPass === 'SPECULAR' || cfg.viewportPass === 'GLOSSY');
@@ -11371,7 +11589,8 @@ function renderSamplePass(T, cfg, sIdx) {
   const shadowMatrices = [Mat4.identity(), Mat4.identity(), Mat4.identity(), Mat4.identity()];
   for (let i = 0; i < lights.length; i++) if (shadowUsed[i]) shadowMatrices[shadowUsed[i].slot] = shadowUsed[i].M;
   for (let i = 0; i < 4; i++) {
-    const rt = SMAP[i]; bindTex(1 + i, rt.tex);
+    const rt = SMAP[i];
+    bindTex(1 + i, rt && rt.complete ? rt.tex : smapFallbackTex);
     gpuSet(S, 'uSM' + i, 1 + i);
     gpuSet(S, 'uLVP' + i, shadowMatrices[i]);
   }
@@ -11411,7 +11630,7 @@ function renderSamplePass(T, cfg, sIdx) {
     bindTex(1, T.aux.tex); gpuSet(P, 'uNormalTex', 1);
   };
   const aoPassRequested = viewportDiagnostic && cfg.viewportPass === 'AO';
-  const aoOn = !!(re.aoEnabled && !isWB && !xray);
+  const aoOn = !!(hasDepthTexture && re.aoEnabled && !isWB && !xray);
   if (aoOn || aoPassRequested) {
     gl.bindFramebuffer(gl.FRAMEBUFFER, T.ao.fbo); gl.viewport(0, 0, W, H);
     gl.useProgram(GP.ao.p); recon(GP.ao);
@@ -11477,7 +11696,7 @@ function renderSamplePass(T, cfg, sIdx) {
 
   // ----- Eevee camera-history reprojection (depth rejected to prevent surface ghosts) -----
   let accumulationFrame = viewportDiagnostic ? renderViewportDiagnosticPass(T, cfg.viewportPass, cam, invVP) : T.frame;
-  if (!viewportDiagnostic && cfg.pipe === 'EEVEE' && !cfg.finalRender && re.eeveeTemporalReprojection && GPUacc.eeveeReprojectPending && T.eTemporal && T.eHistory && T.eHistoryDepth) {
+  if (!viewportDiagnostic && cfg.pipe === 'EEVEE' && !cfg.finalRender && re.eeveeTemporalReprojection && T.aux.depthTex && GPUacc.eeveeReprojectPending && T.eTemporal && T.eHistory && T.eHistoryDepth) {
     gl.bindFramebuffer(gl.FRAMEBUFFER, T.eTemporal.fbo); gl.viewport(0, 0, W, H);
     gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.depthMask(false);
     gl.useProgram(GP.temporalReproject.p);
@@ -11572,7 +11791,7 @@ function drawViewportOverlays(T, cam, vpUnjittered) {
   const selIsMesh = sel && sel.entityType === 'MESH' && sel.visible && sel.positions && sel.positions.length >= 9;
   const wbOutline = (state.shadingMode === 'SOLID' || (state.shadingMode === 'RENDERED' && re.engine === 'WORKBENCH')) && re.wbOutline !== false && !(state.shadingMode === 'SOLID' && state.solidFast !== false);
   const drawSel = !!(state.showOverlays && state.overlayOpts.outline && selIsMesh);
-  if (drawSel || wbOutline) {
+  if ((drawSel || wbOutline) && T.aux && T.aux.depthTex) {
     gl.disable(gl.DEPTH_TEST); gl.depthMask(false);
     gl.useProgram(GP.outline.p);
     bindTex(1, T.aux.tex); gpuSet(GP.outline, 'uNormalTex', 1);
@@ -11667,7 +11886,13 @@ function renderGL() {
   const w = canvas.width, h = canvas.height;
   if (w === 0 || h === 0) return;
   const wireMode = (state.shadingMode === 'WIRE' || state.interactionMode === 'WIREFRAME');
-  if (!GPU.ok || wireMode) { GPUacc.target = 0; GPUstat.pipeline = 'legacy'; state.__viewportRenderStatus = ''; updateStatusBar(); renderGLLegacy(); return; }
+  if (wireMode) { GPUacc.target = 0; GPUstat.pipeline = 'legacy'; state.__viewportRenderStatus = ''; updateStatusBar(); renderGLLegacy(); return; }
+  if (!GPU.ok) {
+    GPUacc.target = 0;
+    if (state.shadingMode === 'RENDERED' && state.renderEngine.engine !== 'WORKBENCH') renderRenderedFallback(w, h);
+    else { GPUstat.pipeline = 'legacy'; renderGLLegacy(); }
+    return;
+  }
   const re = state.renderEngine, sh = state.shadingMode;
   let pipe = sh === 'RENDERED' ? (re.engine === 'WORKBENCH' ? 'WB_RENDER' : (re.engine === 'CYCLES' ? 'CYCLES' : 'EEVEE')) : (sh === 'MATERIAL' ? 'EEVEE_MP' : 'WB_SOLID');
   // During an AI geometry-build batch the viewport may temporarily use raster preview;
@@ -11676,7 +11901,12 @@ function renderGL() {
   if (novaBuildPreview) pipe = 'EEVEE';
   GPUstat.pipeline = pipe;
   const T = getViewportTargets(w, h);
-  if (!T.ok) { GPUacc.target = 0; state.__viewportRenderStatus = 'GPU target unavailable'; updateStatusBar(); renderGLLegacy(); return; }
+  if (!T.ok) {
+    GPUacc.target = 0;
+    if (state.shadingMode === 'RENDERED' && state.renderEngine.engine !== 'WORKBENCH') renderRenderedFallback(w, h);
+    else { state.__viewportRenderStatus = 'GPU target unavailable'; updateStatusBar(); renderGLLegacy(); }
+    return;
+  }
   const cam = getViewportCameraData(w / h);
   const cfg = { pipe, cam, viewportPass: pipe === 'CYCLES' ? (state.cyclesViewportPass || 'COMBINED') : ((pipe === 'EEVEE' || pipe === 'EEVEE_MP') ? (state.vpPass || 'COMBINED') : 'COMBINED') };
   const t0 = performance.now();
@@ -11725,7 +11955,7 @@ function renderGL() {
   // Geometry/material/light changes invalidate history so moving objects cannot leave trails.
   let eeSceneSig = '', eeSettingsSig = '', eeCamSig = '';
   if (pipe === 'EEVEE' && cfg.viewportPass === 'COMBINED') {
-    if (re.eeveeTemporalReprojection && ensureEeveeTemporalTargets(T)) {
+    if (re.eeveeTemporalReprojection && T.aux && T.aux.depthTex && ensureEeveeTemporalTargets(T)) {
       eeSceneSig = cycSceneSignature();
       eeveeSettingsSig = eeveeRenderSettingsSignature(re, cfg.viewportPass);
       eeCamSig = eeveeCamSignature(cam);
@@ -12072,7 +12302,7 @@ const BH_T = [-0.50000,-0.25667,-0.21407,-0.18517,-0.16235,-0.14301,-0.12594,-0.
         Tr*=attenR;Tg*=attenG;Tb*=attenB;
         if(willScatter){
           const vx=ox+dx*freePath,vy=oy+dy*freePath,vz=oz+dz*freePath;
-          if(nL){for(let li=0;li<nL;li++){const LL=lights[li];let lx=0,ly=0,lz=0,dist=1e30,power=0;if(LL.type===1){lx=-LL.dir[0];ly=-LL.dir[1];lz=-LL.dir[2];power=PI*LL.power;}else{lx=LL.pos[0]-vx;ly=LL.pos[1]-vy;lz=LL.pos[2]-vz;dist=hyp3(lx,ly,lz);const d2=Math.max(dist*dist,0.0025);power=LL.power/(4*PI*PI)/d2;}const ll=hyp3(lx,ly,lz)||1;lx/=ll;ly/=ll;lz/=ll;if(power>0&&!intersect(vx+lx*1e-4,vy+ly*1e-4,vz+lz*1e-4,lx,ly,lz,dist-2e-4,true)){const g=Math.max(-0.99,Math.min(0.99,medium.anisotropy||0)),ct=dx*lx+dy*ly+dz*lz,phase=(1-g*g)/(4*PI*Math.pow(Math.max(1e-6,1+g*g-2*g*ct),1.5));Lr+=Tr*medium.color[0]*LL.color[0]*power*phase;Lg+=Tg*medium.color[1]*LL.color[1]*power*phase;Lb+=Tb*medium.color[2]*LL.color[2]*power*phase;}}}
+          if(nL){for(let li=0;li<nL;li++){const LL=lights[li];let lx=0,ly=0,lz=0,dist=1e30,power=0;if(LL.type===1){lx=-LL.dir[0];ly=-LL.dir[1];lz=-LL.dir[2];power=PI*LL.power;}else{lx=LL.pos[0]-vx;ly=LL.pos[1]-vy;lz=LL.pos[2]-vz;dist=hyp3(lx,ly,lz);const d2=Math.max(dist*dist,0.0025);power=LL.power/(4*PI)/d2;}const ll=hyp3(lx,ly,lz)||1;lx/=ll;ly/=ll;lz/=ll;if(power>0&&!intersect(vx+lx*1e-4,vy+ly*1e-4,vz+lz*1e-4,lx,ly,lz,dist-2e-4,true)){const g=Math.max(-0.99,Math.min(0.99,medium.anisotropy||0)),ct=dx*lx+dy*ly+dz*lz,phase=(1-g*g)/(4*PI*Math.pow(Math.max(1e-6,1+g*g-2*g*ct),1.5));Lr+=Tr*medium.color[0]*LL.color[0]*power*phase;Lg+=Tg*medium.color[1]*LL.color[1]*power*phase;Lb+=Tb*medium.color[2]*LL.color[2]*power*phase;}}}
           const g=Math.max(-0.99,Math.min(0.99,medium.anisotropy||0)),u=rnd();let cosTheta;if(Math.abs(g)<1e-3)cosTheta=1-2*u;else{const q=(1-g*g)/(1-g+2*g*u);cosTheta=(1+g*g-q*q)/(2*g);}cosTheta=Math.max(-1,Math.min(1,cosTheta));const sinTheta=Math.sqrt(Math.max(0,1-cosTheta*cosTheta)),ph=2*PI*rnd();let bx,by,bz;if(Math.abs(dz)<0.999){bx=-dy;by=dx;bz=0;}else{bx=0;by=-dz;bz=dy;}const bl=hyp3(bx,by,bz)||1;bx/=bl;by/=bl;bz/=bl;const cx=dy*bz-dz*by,cy=dz*bx-dx*bz,cz=dx*by-dy*bx;const ca=Math.cos(ph)*sinTheta,sa=Math.sin(ph)*sinTheta;dx=dx*cosTheta+bx*ca+cx*sa;dy=dy*cosTheta+by*ca+cy*sa;dz=dz*cosTheta+bz*ca+cz*sa;Tr*=medium.color[0];Tg*=medium.color[1];Tb*=medium.color[2];nV++;ox=vx+dx*1e-4;oy=vy+dy*1e-4;oz=vz+dz*1e-4;continue;
         }
       }
@@ -12204,9 +12434,10 @@ if (bounce === 0 && aovOn) {
           const d2 = Math.max(dist * dist, 0.0025);
           if (Lg_.type === 3) {
             const cl = Math.max(-(wx * Lg_.dir[0] + wy * Lg_.dir[1] + wz * Lg_.dir[2]), 0);
-            E = (Lg_.power / PI) * cl / d2;   // area light radiance = P/(pi A) -> irradiance = P cos / (pi d^2)
+            const emitterArea = Math.max(1e-6, (Lg_.shape === 1 ? (PI * 0.25) : 1.0) * Math.max(1e-4, Lg_.sx) * Math.max(1e-4, Lg_.sy));
+            E = (Lg_.power / (PI * emitterArea)) * cl / d2;   // sampled area-light radiance = total power / (pi * emitter area)
           } else {
-            E = Lg_.power / (4 * PI * PI) / d2;
+            E = Lg_.power / (4 * PI) / d2;
             if (Lg_.type === 2) {
               const cs = -(wx * Lg_.dir[0] + wy * Lg_.dir[1] + wz * Lg_.dir[2]);
               const x = Math.min(Math.max((cs - Lg_.spot[0]) / Math.max(Lg_.spot[1] - Lg_.spot[0], 1e-4), 0), 1); E *= x * x * (3 - 2 * x);
@@ -12844,6 +13075,7 @@ function cycOnMessage(i, m) {
   } else if (m.type === 'buildingBVH') {
     if (m.sceneId !== Cyc.sceneId) return;
     Cyc.prepareState = 'building-bvh'; Cyc.prepareLastProgressAt=performance.now(); Cyc.prepareProgress = {stage:'bounds',done:0,total:Cyc.tris};
+    if (Cyc.mode === 'viewport') state.needsRender = true;
     if (RW.active) cycRWUpdate();
   } else if (m.type === 'bvhProgress') {
     if (m.sceneId !== Cyc.sceneId) return;
