@@ -2641,7 +2641,7 @@ window.__rwLock=false;
                   </div>
                   <div class="re-row">
                     <span class="re-label">Viewport Samples</span>
-                    <div class="re-control"><div class="re-num-pill"><input id="re-viewport-samples" class="re-num-input" type="number" min="0" max="8192" step="1" value="10" title="Cycles: 0 = unlimited viewport samples" onchange="updateRenderEngineParam('viewportSamples', this.value)"></div></div>
+                    <div class="re-control"><div class="re-num-pill"><input id="re-viewport-samples" class="re-num-input" type="number" min="0" max="8192" step="1" value="12" title="Cycles: 0 = unlimited samples" onchange="updateActiveViewportSamples(this.value)"></div></div>
                   </div>
 
                   <div id="re-cycles-feature-row" class="re-row" style="display:none;">
@@ -2683,6 +2683,15 @@ window.__rwLock=false;
               </div>
 
               <div id="re-eevee-panel" class="prop-section">
+                <div class="re-section-toggle" onclick="togglePropSectionBody(this)">
+                  <span>▼</span><span>Sampling</span>
+                </div>
+                <div class="prop-section-body">
+                  <div class="re-row"><span class="re-label">Render Samples</span><div class="re-control"><div class="re-num-pill"><input id="re-eevee-render-samples" class="re-num-input" type="number" min="1" max="100000" step="1" data-re="renderSamples" onchange="updateRenderEngineParam('renderSamples', this.value)"></div></div></div>
+                  <div class="re-row"><span class="re-label">Viewport Samples</span><div class="re-control"><div class="re-num-pill"><input id="re-eevee-viewport-samples" class="re-num-input" type="number" min="0" max="8192" step="1" data-re="eeveeViewportSamples" onchange="updateRenderEngineParam('eeveeViewportSamples', this.value)" title="0 = continuously resample the viewport"></div></div></div>
+                  <div class="re-row"><span class="re-label">Temporal Reprojection</span><div class="re-control"><input type="checkbox" class="re-chk" data-re="eeveeTemporalReprojection" onchange="updateRenderEngineParam('eeveeTemporalReprojection', this.checked)"></div></div>
+                  <div class="re-row"><span class="re-label">Jittered Shadows</span><div class="re-control"><input type="checkbox" class="re-chk" data-re="eeveeJitteredShadows" onchange="updateRenderEngineParam('eeveeJitteredShadows', this.checked)"></div></div>
+                </div>
                 <div class="re-section-toggle" onclick="togglePropSectionBody(this)">
                   <span>▶</span><span>Ambient Occlusion</span>
                 </div>
@@ -3011,10 +3020,6 @@ window.__rwLock=false;
                     <div class="re-control"><div class="re-num-pill"><input class="re-num-input" type="number" min="0" max="100" step="0.5" data-re="cyclesClampIndirect" onchange="updateRenderEngineParam('cyclesClampIndirect', this.value)"></div></div>
                   </div>
                   <div class="re-row">
-                    <span class="re-label">Pixel Size</span>
-                    <div class="re-control"><select class="blender-select" style="flex:1;" data-re="cyclesPixelSize" onchange="updateRenderEngineParam('cyclesPixelSize', this.value)"><option value="AUTO">Automatic</option><option value="1">1x</option><option value="2">2x</option><option value="4">4x</option><option value="8">8x</option></select></div>
-                  </div>
-                  <div class="re-row">
                     <span class="re-label">Denoise (Final)</span>
                     <div class="re-control"><input type="checkbox" class="re-chk" data-re="cyclesRenderDenoise" onchange="updateRenderEngineParam('cyclesRenderDenoise', this.checked)"><span style="color:#a9a9a9;font-size:10px;">Edge-aware à-trous</span></div>
                   </div>
@@ -3311,7 +3316,6 @@ window.__rwLock=false;
                 <div class="prop-row"><div class="prop-label">Max Texture Size</div><select class="blender-select" style="flex:1" data-re="texMaxSize" onchange="updateRenderEngineParam('texMaxSize', this.value)"><option value="1024">1024</option><option value="2048">2048</option><option value="4096">4096</option><option value="8192">8192</option><option value="16384">Original (up to 16384)</option></select></div>
                 <div class="re-note" style="margin-top:6px">Viewport (kept separate so editing stays fast)</div>
                 <div class="prop-row"><div class="prop-label">Viewport Samples</div><div class="blender-num-row" style="flex:1;"><input type="number" min="0" max="8192" step="1" title="Cycles: 0 = unlimited viewport samples" class="blender-num-input" data-re="viewportSamples" onchange="updateRenderEngineParam('viewportSamples', this.value)"></div></div><div class="re-note">Cycles: 0 = unlimited viewport samples</div>
-                <div class="prop-row"><div class="prop-label">Viewport Sharpness</div><select class="blender-select" style="flex:1" data-re="viewportQuality" onchange="updateRenderEngineParam('viewportQuality', this.value)"><option value="FAST">Fast (lowest resolution)</option><option value="BALANCED">Balanced</option><option value="SHARP">Sharp</option><option value="NATIVE">Native (full resolution)</option></select></div>
                 <div class="prop-row"><div class="prop-label">Viewport Denoise</div><label class="re-inline-chk"><input type="checkbox" data-re="viewportDenoise" onchange="updateRenderEngineParam('viewportDenoise', this.checked)"> Denoise viewport</label></div>
               </div></div>
               <div class="prop-section"><div class="prop-section-header">▼ Format &amp; Frame Range</div><div class="prop-section-body">
@@ -3629,6 +3633,9 @@ const state = {
     engine: 'CYCLES',
     renderSamples: 64,
     viewportSamples: 12,
+    eeveeViewportSamples: 16,
+    eeveeTemporalReprojection: true,
+    eeveeJitteredShadows: true,
     viewportDenoise: false,
     viewportDenoiseStartSample: 1,
     viewportDenoisePasses: 'ALBEDO_NORMAL',
@@ -3682,7 +3689,7 @@ const state = {
     resY: 1080,
     resPct: 100,
     filterSize: 1.5,
-    filterType: 'BLACKMAN_HARRIS', texFilter: 'LINEAR', texMaxSize: 16384, qualityPreset: 'BLENDER', viewportQuality: 'BALANCED',
+    filterType: 'BLACKMAN_HARRIS', texFilter: 'LINEAR', texMaxSize: 16384, qualityPreset: 'BLENDER',
     ssrEnabled: true, ssrMaxRoughness: 0.92, ssrThickness: 0.24,
     ssrResolution: 1, ssrSteps: 160, ssrPrecision: 0.78, ssrMaxDistance: 80,
     ssrBackface: false, ssrRadianceScale: 1.1, ssrTemporal: true, ssrSpatialReuse: true, ssrBilateral: true, transMaxDistance: 35, transThickness: 0.35,
@@ -3691,7 +3698,7 @@ const state = {
     wbColorType: 'MATERIAL', wbSingleColor: '#808080', wbMatcap: 'BASIC', wbSpecular: true,
     wbOutline: true, wbOutlineColor: '#000000', wbShadowIntensity: 0.5,
     wbCavityRidge: 1.0, wbCavityValley: 1.0, wbCavityRadius: 1.5,
-    cyclesClampDirect: 0, cyclesClampIndirect: 10, cyclesPixelSize: 'AUTO', cyclesRenderDenoise: true
+    cyclesClampDirect: 0, cyclesClampIndirect: 10, cyclesRenderDenoise: true
   },
   backfaceCulling: false,
   frame: 1,
@@ -6032,56 +6039,32 @@ function togglePropSectionBody(headerEl) {
 function setRenderEngine(engineName) {
   const upper = String(engineName || 'EEVEE').toUpperCase();
   if (!['EEVEE', 'WORKBENCH', 'CYCLES'].includes(upper)) return;
-  const previous = state.renderEngine.engine;
   state.renderEngine.engine = upper;
-  if (upper === 'CYCLES' && previous !== 'CYCLES') {
-    state.renderEngine.renderSamples = 128;
-    state.renderEngine.viewportSamples = 10;
-    state.renderEngine.viewportDenoise = false;
-    state.renderEngine.viewportDenoiseStartSample = 1;
-    state.renderEngine.viewportDenoisePasses = 'ALBEDO_NORMAL';
-    state.renderEngine.viewportDenoisePrefilter = 'FAST';
-    state.renderEngine.viewportDenoiseQuality = 'BALANCED';
-    state.renderEngine.cyclesDevice = 'GPU_COMPUTE';
-    state.renderEngine.cyclesFeatureSet = 'SUPPORTED';
-    state.renderEngine.cyclesBounces = 12;
-    state.renderEngine.cyclesDiffuse = 4;
-    state.renderEngine.cyclesGlossy = 4;
-    state.renderEngine.cyclesFilterGlossy = 1.0;
-    state.renderEngine.viewportNoiseThresholdEnabled = true;
-    state.renderEngine.viewportNoiseThreshold = 0.1;
-    state.renderEngine.viewportMinSamples = 0;
-    state.renderEngine.renderNoiseThresholdEnabled = true;
-    state.renderEngine.renderNoiseThreshold = 0.01;
-    state.renderEngine.renderMinSamples = 0;
-    state.renderEngine.renderTimeLimit = 0;
-    state.renderEngine.cyclesRenderDenoise = true;
-    state.renderEngine.cyclesRenderDenoiser = 'AOV_GUIDED_CPU';
-    state.renderEngine.cyclesDenoisePasses = 'ALBEDO_NORMAL';
-    state.renderEngine.cyclesDenoisePrefilter = 'FAST';
-  } else if (upper === 'WORKBENCH') {
-    state.renderEngine.viewportSamples = 16;
-  } else if (upper === 'EEVEE') {
-    state.renderEngine.renderSamples = 64;
-    state.renderEngine.viewportSamples = 16;
+  // Blender keeps the per-engine sampling and quality values when switching engines.
+  // Do not silently replace a user's Cycles or Eevee configuration.
+  if (upper === 'WORKBENCH' && state.shadingMode === 'MATERIAL') {
+    state.shadingMode = 'SOLID';
+    document.querySelectorAll('.icon-btn-group .vp-icon-btn').forEach(b => b.classList.remove('active'));
+    const solidBtn = document.getElementById('shade-solid'); if (solidBtn) solidBtn.classList.add('active');
   }
+  if (typeof Cyc !== 'undefined') { Cyc.sceneSig = ''; Cyc.camSig = ''; }
+  if (typeof GPUacc !== 'undefined') { GPUacc.count = 0; GPUacc.eeveeHistoryReady = false; GPUacc.eeveeReprojectPending = false; }
   syncRenderEngineUI();
   state.needsRender = true;
   const labels = { EEVEE: 'Eevee', WORKBENCH: 'Workbench', CYCLES: 'Cycles' };
   showToast('Render Engine: ' + labels[upper]);
 }
 
-
 // ===== Render quality presets (final render vs. viewport are configured separately) =====
-const RQ_KEYS = new Set(['cyclesBounces','cyclesDiffuse','cyclesGlossy','cyclesFilterGlossy','cyclesClampDirect','cyclesClampIndirect','renderSamples','renderNoiseThreshold','renderNoiseThresholdEnabled','filterType','filterSize','cyclesRenderDenoise','cyclesDenoiseQuality','texFilter','texMaxSize','resPct','resX','resY','viewportSamples','viewportQuality','viewportDenoise','viewportDenoiseStartSample','viewportDenoisePasses','viewportDenoisePrefilter','viewportDenoiseQuality','cyclesRenderDenoiser','cyclesDenoisePrefilter']);
+const RQ_KEYS = new Set(['cyclesBounces','cyclesDiffuse','cyclesGlossy','cyclesFilterGlossy','cyclesClampDirect','cyclesClampIndirect','renderSamples','renderNoiseThreshold','renderNoiseThresholdEnabled','filterType','filterSize','cyclesRenderDenoise','cyclesDenoiseQuality','texFilter','texMaxSize','resPct','resX','resY','viewportSamples','viewportDenoise','viewportDenoiseStartSample','viewportDenoisePasses','viewportDenoisePrefilter','viewportDenoiseQuality','cyclesRenderDenoiser','cyclesDenoisePrefilter']);
 const RQ_PRESETS = {
   // Blender 4.x Cycles defaults: 4096 samples, noise threshold 0.01, Blackman-Harris 1.5 px, bounces 12/4/4, filter glossy 1, clamp 0/10, AgX
-  BLENDER:{ resX: 1920, resY: 1080, resPct: 100, renderSamples: 4096, renderNoiseThreshold: 0.01, filterType: 'BLACKMAN_HARRIS', filterSize: 1.5, cyclesRenderDenoise: true, cyclesDenoiseQuality: 'HIGH', texFilter: 'LINEAR', texMaxSize: 16384, viewportSamples: 128, viewportQuality: 'BALANCED', viewportDenoise: false, cyclesBounces: 12, cyclesDiffuse: 4, cyclesGlossy: 4, cyclesFilterGlossy: 1.0, cyclesClampDirect: 0, cyclesClampIndirect: 10, viewTransform: 'AgX', colorLook: 'None', exposure: 0, _eevee: 64 },
-  LAPTOP: { resX: 1280, resY: 720, resPct: 70, renderSamples: 32, renderNoiseThreshold: 0.08, filterType: 'BOX', filterSize: 1.0, cyclesRenderDenoise: true, cyclesDenoiseQuality: 'FAST', texFilter: 'LINEAR', texMaxSize: 1024, viewportSamples: 4, viewportQuality: 'FAST', viewportDenoise: false, cyclesBounces: 4, cyclesDiffuse: 2, cyclesGlossy: 2, _eevee: 8 },
-  LOW:    { resX: 1920, resY: 1080, resPct: 50,  renderSamples: 48,   renderNoiseThreshold: 0.05,  filterType: 'BLACKMAN_HARRIS', filterSize: 1.5, cyclesRenderDenoise: true, cyclesDenoiseQuality: 'BALANCED', texFilter: 'LINEAR', texMaxSize: 1024, viewportSamples: 8,  viewportQuality: 'FAST',     viewportDenoise: false, _eevee: 16 },
-  MEDIUM: { resX: 1920, resY: 1080, resPct: 100, renderSamples: 64,  renderNoiseThreshold: 0.02,  filterType: 'BLACKMAN_HARRIS', filterSize: 1.5, cyclesRenderDenoise: true, cyclesDenoiseQuality: 'HIGH',   texFilter: 'LINEAR', texMaxSize: 2048, viewportSamples: 12, viewportQuality: 'BALANCED', viewportDenoise: false, cyclesBounces: 8, cyclesDiffuse: 3, cyclesGlossy: 3, _eevee: 64 },
-  HIGH:   { resX: 1920, resY: 1080, resPct: 100, renderSamples: 256,  renderNoiseThreshold: 0.01,  filterType: 'BLACKMAN_HARRIS', filterSize: 1.5, cyclesRenderDenoise: true, cyclesDenoiseQuality: 'HIGH',   texFilter: 'CUBIC',  texMaxSize: 4096, viewportSamples: 16, viewportQuality: 'BALANCED', viewportDenoise: false, _eevee: 128 },
-  ULTRA:  { resX: 1920, resY: 1080, resPct: 100, renderSamples: 1024, renderNoiseThreshold: 0.003, filterType: 'BLACKMAN_HARRIS', filterSize: 1.5, cyclesRenderDenoise: true, cyclesDenoiseQuality: 'HIGH',   texFilter: 'CUBIC',  texMaxSize: 8192, viewportSamples: 32, viewportQuality: 'SHARP',    viewportDenoise: false, _eevee: 512 }
+  BLENDER:{ resX: 1920, resY: 1080, resPct: 100, renderSamples: 4096, renderNoiseThreshold: 0.01, filterType: 'BLACKMAN_HARRIS', filterSize: 1.5, cyclesRenderDenoise: true, cyclesDenoiseQuality: 'HIGH', texFilter: 'LINEAR', texMaxSize: 16384, viewportSamples: 128, viewportDenoise: false, cyclesBounces: 12, cyclesDiffuse: 4, cyclesGlossy: 4, cyclesFilterGlossy: 1.0, cyclesClampDirect: 0, cyclesClampIndirect: 10, viewTransform: 'AgX', colorLook: 'None', exposure: 0, _eevee: 64 },
+  LAPTOP: { resX: 1280, resY: 720, resPct: 70, renderSamples: 32, renderNoiseThreshold: 0.08, filterType: 'BOX', filterSize: 1.0, cyclesRenderDenoise: true, cyclesDenoiseQuality: 'FAST', texFilter: 'LINEAR', texMaxSize: 1024, viewportSamples: 4, viewportDenoise: false, cyclesBounces: 4, cyclesDiffuse: 2, cyclesGlossy: 2, _eevee: 8 },
+  LOW:    { resX: 1920, resY: 1080, resPct: 50,  renderSamples: 48,   renderNoiseThreshold: 0.05,  filterType: 'BLACKMAN_HARRIS', filterSize: 1.5, cyclesRenderDenoise: true, cyclesDenoiseQuality: 'BALANCED', texFilter: 'LINEAR', texMaxSize: 1024, viewportSamples: 8,      viewportDenoise: false, _eevee: 16 },
+  MEDIUM: { resX: 1920, resY: 1080, resPct: 100, renderSamples: 64,  renderNoiseThreshold: 0.02,  filterType: 'BLACKMAN_HARRIS', filterSize: 1.5, cyclesRenderDenoise: true, cyclesDenoiseQuality: 'HIGH',   texFilter: 'LINEAR', texMaxSize: 2048, viewportSamples: 12, viewportDenoise: false, cyclesBounces: 8, cyclesDiffuse: 3, cyclesGlossy: 3, _eevee: 64 },
+  HIGH:   { resX: 1920, resY: 1080, resPct: 100, renderSamples: 256,  renderNoiseThreshold: 0.01,  filterType: 'BLACKMAN_HARRIS', filterSize: 1.5, cyclesRenderDenoise: true, cyclesDenoiseQuality: 'HIGH',   texFilter: 'CUBIC',  texMaxSize: 4096, viewportSamples: 16, viewportDenoise: false, _eevee: 128 },
+  ULTRA:  { resX: 1920, resY: 1080, resPct: 100, renderSamples: 1024, renderNoiseThreshold: 0.003, filterType: 'BLACKMAN_HARRIS', filterSize: 1.5, cyclesRenderDenoise: true, cyclesDenoiseQuality: 'HIGH',   texFilter: 'CUBIC',  texMaxSize: 8192, viewportSamples: 32, viewportDenoise: false, _eevee: 512 }
 };
 function applyRenderQualityPreset(name) {
   const re = state.renderEngine, p = RQ_PRESETS[name];
@@ -6095,6 +6078,7 @@ function applyRenderQualityPreset(name) {
   }
   if (!p) { re.qualityPreset = 'CUSTOM'; if (typeof resizeCanvasToContainer === 'function') resizeCanvasToContainer(); syncRenderEngineUI(); return; }
   Object.keys(p).forEach(k => { if (k[0] !== '_') re[k] = p[k]; });
+  if (p._eevee !== undefined) re.eeveeViewportSamples = p._eevee;
   re.renderNoiseThresholdEnabled = true;
   if (re.engine !== 'CYCLES') re.renderSamples = p._eevee;
   re.qualityPreset = name;
@@ -6146,7 +6130,13 @@ function applyFastCyclesPreset() {
 }
 window.applyFastCyclesPreset = applyFastCyclesPreset;
 
+function updateActiveViewportSamples(rawVal) {
+  const key = state.renderEngine.engine === 'EEVEE' ? 'eeveeViewportSamples' : 'viewportSamples';
+  updateRenderEngineParam(key, rawVal);
+}
+
 const RE_EXTRA = {
+  eeveeViewportSamples: { t: 'n', min: 0, max: 8192 }, eeveeTemporalReprojection: { t: 'b' }, eeveeJitteredShadows: { t: 'b' }, eeveeShadowJitter: { t: 'b' },
   ssrEnabled: { t: 'b' }, ssrMaxRoughness: { t: 'n', min: 0, max: 1 },
   ssrThickness: { t: 'n', min: 0.01, max: 5 }, bloomRadius: { t: 'n', min: 0.1, max: 4 },
   ssrResolution: { t: 'n', min: 1, max: 8 }, ssrSteps: { t: 'n', min: 8, max: 256 },
@@ -6158,8 +6148,8 @@ const RE_EXTRA = {
   wbOutlineColor: { t: 's' }, wbShadowIntensity: { t: 'n', min: 0, max: 1 }, wbCavityRidge: { t: 'n', min: 0, max: 2 },
   wbCavityValley: { t: 'n', min: 0, max: 2 }, wbCavityRadius: { t: 'n', min: 0.5, max: 6 },
   cyclesClampDirect: { t: 'n', min: 0, max: 100 }, cyclesClampIndirect: { t: 'n', min: 0, max: 100 },
-  cyclesPixelSize: { t: 's' }, cyclesRenderDenoise: { t: 'b' }, resPct: { t: 'n', min: 1, max: 1000 },
-  cyclesFilterGlossy: { t: 'n', min: 0, max: 10 }, filterType: { t: 's' }, texFilter: { t: 's' }, texMaxSize: { t: 'n', min: 256, max: 16384 }, qualityPreset: { t: 's' }, viewportQuality: { t: 's' },
+  cyclesRenderDenoise: { t: 'b' }, resPct: { t: 'n', min: 1, max: 1000 },
+  cyclesFilterGlossy: { t: 'n', min: 0, max: 10 }, filterType: { t: 's' }, texFilter: { t: 's' }, texMaxSize: { t: 'n', min: 256, max: 16384 }, qualityPreset: { t: 's' },
   cyclesFeatureSet: { t: 's' }, cyclesOpenShadingLanguage: { t: 'b' }, cyclesScriptExpression: { t: 's' },
   cyclesTransmission: { t: 'n', min: 0, max: 128 }, cyclesVolume: { t: 'n', min: 0, max: 128 }, cyclesTransparent: { t: 'n', min: 0, max: 128 }, cyclesMinLightBounces: { t: 'n', min: 0, max: 1024 },
   cyclesUseLightTree: { t: 'b' }, cyclesLightSamplingThreshold: { t: 'n', min: 0, max: 1 }, cyclesSeed: { t: 'n', min: 0, max: 2147483647 }, cyclesAnimateSeed: { t: 'b' }, cyclesScramblingDistance: { t: 'n', min: 0, max: 1 }, cyclesUseSampleSubset: { t: 'b' }, cyclesSampleOffset: { t: 'n', min: 0, max: 16777216 }, cyclesSampleSubsetLength: { t: 'n', min: 1, max: 16777216 }, cyclesSamplingPattern: { t: 's' },
@@ -6178,7 +6168,7 @@ function updateRenderEngineParam(key, rawVal) {
   const re = state.renderEngine;
   if (RE_EXTRA[key]) {
     const sp = RE_EXTRA[key];
-    if (sp.t === 'b') re[key] = !!rawVal;
+    if (sp.t === 'b') { re[key] = !!rawVal; if (key === 'eeveeShadowJitter') re.eeveeJitteredShadows = re[key]; if (key === 'eeveeJitteredShadows') re.eeveeShadowJitter = re[key]; }
     else if (sp.t === 'n') { const v = parseFloat(rawVal); re[key] = Math.max(sp.min, Math.min(sp.max, isFinite(v) ? v : sp.min)); }
     else re[key] = String(rawVal);
     syncRenderEngineUI();
@@ -6246,7 +6236,7 @@ function syncRenderEngineUI() {
   const devRow = document.getElementById('re-cycles-device-row');
   const devSel = document.getElementById('re-cycles-device');
   if (rSamples) rSamples.value = re.renderSamples;
-  if (vSamples) vSamples.value = re.viewportSamples;
+  if (vSamples) { vSamples.value = re.engine === 'EEVEE' ? re.eeveeViewportSamples : re.viewportSamples; vSamples.title = re.engine === 'EEVEE' ? '0 = continuously resample the viewport' : '0 = unlimited Cycles viewport samples'; }
   if (vDenoise) vDenoise.checked = !!re.viewportDenoise;
   if (denoiseLbl) denoiseLbl.textContent = re.engine === 'CYCLES' ? 'Edge-aware à-trous (albedo + normal + depth)' : 'Temporal accumulation';
   if (devRow) devRow.style.display = re.engine === 'CYCLES' ? 'flex' : 'none';
@@ -6260,6 +6250,8 @@ function syncRenderEngineUI() {
   const bloomPanel = document.getElementById('re-eevee-bloom-panel');
   const wbPanel = document.getElementById('re-workbench-panel');
   const cycPanel = document.getElementById('re-cycles-panel');
+  const samplingSection = document.getElementById('re-sampling-section');
+  if (samplingSection) samplingSection.style.display = re.engine === 'EEVEE' ? 'none' : 'block';
   if (eeveePanel) eeveePanel.style.display = re.engine === 'EEVEE' ? 'block' : 'none';
   if (bloomPanel) bloomPanel.style.display = re.engine === 'EEVEE' ? 'block' : 'none';
   document.querySelectorAll('.re-eevee-only').forEach(el => { el.style.display = re.engine === 'EEVEE' ? 'block' : 'none'; });
@@ -6315,6 +6307,7 @@ function syncRenderEngineUI() {
   showIf('re-wb-extra', re.engine === 'WORKBENCH');
   showIf('re-cycles-extra', re.engine === 'CYCLES');
   const bfc = document.querySelectorAll('[data-bfc]'); bfc.forEach(el => { el.checked = !!state.backfaceCulling; });
+  const eeJitter = document.querySelectorAll('[data-re=\"eeveeShadowJitter\"]'); eeJitter.forEach(el => { el.checked = !!re.eeveeJitteredShadows; });
   const wbMc = document.getElementById('re-wb-matcap-row'); if (wbMc) wbMc.style.display = re.wbLighting === 'MATCAP' ? 'flex' : 'none';
   const wbSc = document.getElementById('re-wb-single-row'); if (wbSc) wbSc.style.display = re.wbColorType === 'SINGLE' ? 'flex' : 'none';
   const cB = document.getElementById('re-cycles-bounces');
@@ -6663,6 +6656,7 @@ function toggleXRay() {
 }
 
 function setShadingMode(mode) {
+  if (mode === 'MATERIAL' && state.renderEngine.engine === 'WORKBENCH') mode = 'SOLID';
   if (mode === 'RENDERED') {
     // Rendered shading has independent Scene Lights / Scene World switches.
     // Default them to the scene's own lighting and world on first entry.
@@ -6671,6 +6665,8 @@ function setShadingMode(mode) {
     if (typeof Cyc !== 'undefined') { Cyc.sceneSig = ''; Cyc.camSig = ''; }
   }
   state.shadingMode = mode;
+  if (mode !== 'RENDERED') state.__viewportRenderStatus = '';
+  try { GPUacc.eeveeHistoryReady = false; GPUacc.eeveeReprojectPending = false; } catch (_) {}
   document.querySelectorAll('.icon-btn-group .vp-icon-btn').forEach(b => b.classList.remove('active'));
   if (mode === 'WIRE') document.getElementById('shade-wire').classList.add('active');
   else if (mode === 'SOLID') document.getElementById('shade-solid').classList.add('active');
@@ -8924,7 +8920,8 @@ function resizeCanvasToContainer() {
   const h = Math.max(10, container.clientHeight);
   // 100% = the display's native pixel density (Windows 125/150/175% scaling gives dpr 1.25-1.75); the old code capped Solid view at 1.0 and stretched it.
   const nativeDpr = Math.min(Math.max(window.devicePixelRatio || 1, 1), state.__laptopMode ? 1.25 : 3);
-  const dpr = ((state.shadingMode === 'SOLID' && state.solidFast !== false) ? nativeDpr * (state.solidScale || 1) : nativeDpr) * (state.__lowResScale || 1);
+  const renderNative = state.shadingMode === 'RENDERED';
+  const dpr = ((state.shadingMode === 'SOLID' && state.solidFast !== false) ? nativeDpr * (state.solidScale || 1) : nativeDpr) * (renderNative ? 1 : (state.__lowResScale || 1));
 
   canvas.width = Math.floor(w * dpr);
   canvas.height = Math.floor(h * dpr);
@@ -8946,7 +8943,7 @@ function markViewportBusy() {
     viewportAdaptive.active = true;
     state.__viewportInteracting = true;
     viewportAdaptive.restoreScale = Math.max(0.4, Number(state.__lowResScale) || 1);
-    const modeScale = (state.shadingMode === 'RENDERED' || state.shadingMode === 'MATERIAL') ? 0.72 : 0.84;
+    const modeScale = state.shadingMode === 'RENDERED' ? 1 : (state.shadingMode === 'MATERIAL' ? 0.84 : 0.84);
     state.__lowResScale = viewportAdaptive.restoreScale * modeScale;
     if (typeof GPUacc !== 'undefined') GPUacc.count = 0;
     resizeCanvasToContainer();
@@ -9276,7 +9273,7 @@ function updateStatusBar() {
   const engLabel = engNames[state.renderEngine.engine] || 'Eevee';
   const shLabel = state.renderEngine.wbShadow ? 'Shadows ON' : 'Shadows OFF';
   document.getElementById('status-right').textContent =
-    `Collection | Objects: ${state.objects.length} | Tris: ${totalTris.toLocaleString()} | ${engLabel} • ${shLabel}`;
+    `Collection | Objects: ${state.objects.length} | Tris: ${totalTris.toLocaleString()} | ${engLabel}${state.__viewportRenderStatus ? ' • ' + state.__viewportRenderStatus : ' • ' + shLabel}`;
 }
 
 function updateUI() {
@@ -9862,6 +9859,7 @@ const FS_AUX = `
   uniform vec3 uBaseColor;
   uniform vec3 uEyePos;
   uniform float uMetallic, uRoughness, uSpecular;
+  uniform float uEmission;
   uniform float uCoatWeight, uCoatRoughness;
   uniform float uTransmission, uIOR;
   uniform sampler2D uTexture;
@@ -9886,6 +9884,8 @@ const FS_AUX = `
       if (uHasTexture) { vec3 tc = texture2D(uTexture, vTexCoord).rgb; albedo = vec3(srgbToLinear1(tc.r), srgbToLinear1(tc.g), srgbToLinear1(tc.b)); }
       if (uAuxMode == 2) {
         gl_FragColor = vec4(clamp(albedo, 0.0, 1.0), clamp(uMetallic, 0.0, 1.0));
+      } else if (uAuxMode == 4) {
+        gl_FragColor = vec4(max(albedo * max(uEmission, 0.0), vec3(0.0)), 1.0);
       } else if (uAuxMode == 3) {
         gl_FragColor = vec4(clamp(uTransmission, 0.0, 1.0), clamp(uIOR / 3.0, 0.0, 1.0), 0.0, 1.0);
       } else {
@@ -10460,6 +10460,82 @@ const FS_FINAL = `
   }
 `;
 
+const FS_DEPTH_COPY = `
+  precision highp float;
+  varying vec2 vUv;
+  uniform sampler2D uDepth;
+  void main() {
+    float d = texture2D(uDepth, vUv).r;
+    gl_FragColor = vec4(d, d, d, 1.0);
+  }
+`;
+
+const FS_TEMPORAL_REPROJECT = `
+  precision highp float;
+  varying vec2 vUv;
+  uniform sampler2D uCurrent;
+  uniform sampler2D uHistory;
+  uniform sampler2D uCurrentDepth;
+  uniform sampler2D uHistoryDepth;
+  uniform mat4 uInvVP;
+  uniform mat4 uPrevVP;
+  uniform float uHistoryWeight;
+  uniform vec2 uTexel;
+  void main() {
+    vec3 current = texture2D(uCurrent, vUv).rgb;
+    float z = texture2D(uCurrentDepth, vUv).r;
+    if (z >= 0.999999) { gl_FragColor = vec4(current, 1.0); return; }
+    vec4 worldH = uInvVP * vec4(vUv * 2.0 - 1.0, z * 2.0 - 1.0, 1.0);
+    if (abs(worldH.w) < 1e-7) { gl_FragColor = vec4(current, 1.0); return; }
+    vec3 world = worldH.xyz / worldH.w;
+    vec4 oldClip = uPrevVP * vec4(world, 1.0);
+    if (oldClip.w <= 1e-6) { gl_FragColor = vec4(current, 1.0); return; }
+    vec3 oldNdc = oldClip.xyz / oldClip.w;
+    vec2 oldUv = oldNdc.xy * 0.5 + 0.5;
+    if (oldUv.x <= 0.001 || oldUv.y <= 0.001 || oldUv.x >= 0.999 || oldUv.y >= 0.999) { gl_FragColor = vec4(current, 1.0); return; }
+    float oldDepth = texture2D(uHistoryDepth, oldUv).r;
+    float expectedDepth = oldNdc.z * 0.5 + 0.5;
+    float tolerance = max(0.0015, expectedDepth * 0.0025);
+    float valid = 1.0 - step(tolerance, abs(oldDepth - expectedDepth));
+    vec3 h = texture2D(uHistory, oldUv).rgb;
+    vec3 lo = current, hi = current;
+    vec3 n1 = texture2D(uCurrent, vUv + vec2(uTexel.x, 0.0)).rgb;
+    vec3 n2 = texture2D(uCurrent, vUv - vec2(uTexel.x, 0.0)).rgb;
+    vec3 n3 = texture2D(uCurrent, vUv + vec2(0.0, uTexel.y)).rgb;
+    vec3 n4 = texture2D(uCurrent, vUv - vec2(0.0, uTexel.y)).rgb;
+    lo = min(lo, min(min(n1, n2), min(n3, n4)));
+    hi = max(hi, max(max(n1, n2), max(n3, n4)));
+    h = clamp(h, lo - 0.035, hi + 0.035);
+    float weight = clamp(uHistoryWeight, 0.0, 0.88) * valid;
+    gl_FragColor = vec4(mix(current, h, weight), 1.0);
+  }
+`;
+
+const FS_VIEWPORT_PASS = `
+  precision highp float;
+  varying vec2 vUv;
+  uniform sampler2D uSource;
+  uniform int uPassMode;
+  uniform mat4 uInvVP;
+  uniform vec3 uEye;
+  uniform vec3 uForward;
+  uniform float uDepthFar;
+  void main() {
+    vec4 c = texture2D(uSource, vUv);
+    if (uPassMode == 6) {
+      float z = clamp(c.r, 0.0, 1.0);
+      vec4 clip = vec4(vUv * 2.0 - 1.0, z * 2.0 - 1.0, 1.0);
+      vec4 world = uInvVP * clip;
+      world /= max(abs(world.w), 1e-7);
+      float distanceToCamera = max(0.0, dot(world.xyz - uEye, normalize(uForward)));
+      float depthView = clamp(distanceToCamera / max(uDepthFar, 1.0), 0.0, 1.0);
+      gl_FragColor = vec4(vec3(depthView), 1.0);
+    } else {
+      gl_FragColor = vec4(c.rgb, 1.0);
+    }
+  }
+`;
+
 const FS_TEXQUAD = `
   precision highp float;
   varying vec2 vUv;
@@ -10659,6 +10735,9 @@ function gpuInit() {
       bup: gpuMakeProg(VS_QUAD, FS_BLOOM_UP),
       wbpost: gpuMakeProg(VS_QUAD, FS_WBPOST),
       accum: gpuMakeProg(VS_QUAD, FS_ACCUM),
+      depthCopy: gpuMakeProg(VS_QUAD, FS_DEPTH_COPY),
+      temporalReproject: gpuMakeProg(VS_QUAD, FS_TEMPORAL_REPROJECT),
+      viewportPass: gpuMakeProg(VS_QUAD, FS_VIEWPORT_PASS),
       final: gpuMakeProg(VS_QUAD, FS_FINAL),
       texq: gpuMakeProg(VS_QUAD, FS_TEXQUAD),
       outline: gpuMakeProg(VS_QUAD, FS_OUTLINE)
@@ -10699,6 +10778,7 @@ function createTargetSet(w, h) {
   T.mat = createRT(w, h, { type: gl.UNSIGNED_BYTE, linear: false, depth: 'rb' });
   T.albedo = createRT(w, h, { type: gl.UNSIGNED_BYTE, linear: false, depth: 'rb' });
   T.trans = createRT(w, h, { type: gl.UNSIGNED_BYTE, linear: false, depth: 'rb' });
+  T.emission = hdr(w, h, 'rb');
   T.ao = createRT(w, h, { type: gl.UNSIGNED_BYTE, linear: true });
   T.frame = hdr(w, h);
   T.accum = hdr(w, h);
@@ -10708,13 +10788,14 @@ function createTargetSet(w, h) {
     bw = Math.max(1, bw >> 1); bh = Math.max(1, bh >> 1);
     T.down.push(hdr(bw, bh)); T.up.push(hdr(bw, bh));
   }
+  T.eHistory = null; T.eHistoryDepth = null; T.eDepthColor = null; T.eTemporal = null;
   T.out8 = null;
-  T.ok = [T.scene, T.aux, T.mat, T.albedo, T.trans, T.ao, T.frame, T.accum].every(r => r.complete);
+  T.ok = [T.scene, T.aux, T.mat, T.albedo, T.trans, T.emission, T.ao, T.frame, T.accum].every(r => r.complete);
   return T;
 }
 function destroyTargetSet(T) {
   if (!T) return;
-  [T.scene, T.aux, T.mat, T.albedo, T.trans, T.ao, T.frame, T.accum, T.out8].forEach(destroyRT);
+  [T.scene, T.aux, T.mat, T.albedo, T.trans, T.emission, T.ao, T.frame, T.accum, T.out8, T.eHistory, T.eHistoryDepth, T.eDepthColor, T.eTemporal].forEach(destroyRT);
   T.down.forEach(destroyRT); T.up.forEach(destroyRT);
 }
 let VPT = null; // viewport targets
@@ -10722,8 +10803,35 @@ function getViewportTargets(w, h) {
   if (VPT && VPT.w === w && VPT.h === h) return VPT;
   destroyTargetSet(VPT);
   VPT = createTargetSet(w, h);
-  GPUacc.count = 0;
+  GPUacc.count = 0; GPUacc.eeveeHistoryReady = false; GPUacc.eeveeReprojectPending = false;
   return VPT;
+}
+
+function ensureEeveeTemporalTargets(T) {
+  if (!T || T.eHistory) return !!(T && T.eHistory && T.eHistory.complete && T.eHistoryDepth && T.eHistoryDepth.complete && T.eDepthColor && T.eDepthColor.complete && T.eTemporal && T.eTemporal.complete);
+  const hdr = (w, h) => createRT(w, h, { type: GPU.hdrType, linear: GPU.hdrLinear });
+  T.eHistory = hdr(T.w, T.h);
+  T.eHistoryDepth = hdr(T.w, T.h);
+  T.eDepthColor = hdr(T.w, T.h);
+  T.eTemporal = hdr(T.w, T.h);
+  const ok = [T.eHistory, T.eHistoryDepth, T.eDepthColor, T.eTemporal].every(x => x && x.complete);
+  if (!ok) { [T.eHistory, T.eHistoryDepth, T.eDepthColor, T.eTemporal].forEach(destroyRT); T.eHistory = T.eHistoryDepth = T.eDepthColor = T.eTemporal = null; }
+  return ok;
+}
+function copyRenderTargetColor(src, dst) {
+  if (!src || !dst || src.w !== dst.w || src.h !== dst.h) return false;
+  gl.bindFramebuffer(gl.FRAMEBUFFER, src.fbo);
+  gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, dst.tex);
+  gl.copyTexSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 0, 0, src.w, src.h);
+  gl.bindTexture(gl.TEXTURE_2D, null); gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  return gl.getError() === gl.NO_ERROR;
+}
+function eeveeCamSignature(cam) {
+  const q = v => Array.from(v || []).map(n => Math.round(Number(n) * 100000) / 100000);
+  return JSON.stringify([q(cam.eye), q(cam.forward), q(cam.view), q(cam.proj)]);
+}
+function eeveeRenderSettingsSignature(re, viewportPass = 'COMBINED') {
+  return JSON.stringify([viewportPass, re.eeveeViewportSamples, re.eeveeTemporalReprojection, re.eeveeJitteredShadows, re.aoEnabled, re.aoDistance, re.aoFactor, re.ssrEnabled, re.ssrResolution, re.ssrSteps, re.ssrPrecision, re.ssrThickness, re.ssrMaxDistance, re.ssrMaxRoughness, re.ssrBackface, re.ssrRadianceScale, re.ssrTemporal, re.ssrSpatialReuse, re.ssrBilateral, re.eeveeGiEnabled, re.eeveeGiStrength, re.eeveeGiRays, re.eeveeGiSteps, re.eeveeGiResolution, re.eeveeGiPrecision, re.eeveeGiMaxDistance, re.eeveeGiThicknessNear, re.eeveeGiThicknessFar, re.eeveeGiBias, re.bloomEnabled, re.bloomThreshold, re.bloomIntensity, re.exposure, re.viewTransform, re.colorLook]);
 }
 
 function drawQuad(P) {
@@ -10733,6 +10841,39 @@ function drawQuad(P) {
   gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
 }
 function bindTex(unit, tex) { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, tex); return unit; }
+
+function renderViewportDiagnosticPass(T, passName, cam, invVP) {
+  const pass = String(passName || 'COMBINED').toUpperCase();
+  if (!T || pass === 'COMBINED') return T && T.frame;
+  const sources = {
+    DIFFUSE: { tex: T.albedo && T.albedo.tex, mode: 1 },
+    DIFFUSE_COLOR: { tex: T.albedo && T.albedo.tex, mode: 1 },
+    SPECULAR: { tex: T.mat && T.mat.tex, mode: 2 },
+    GLOSSY: { tex: T.mat && T.mat.tex, mode: 2 },
+    EMISSION: { tex: T.emission && T.emission.tex, mode: 3 },
+    AO: { tex: T.ao && T.ao.tex, mode: 4 },
+    NORMAL: { tex: T.aux && T.aux.tex, mode: 5 },
+    DEPTH: { tex: T.aux && T.aux.depthTex, mode: 6 }
+  };
+  const src = sources[pass];
+  if (!src || !src.tex || !T.frame || !T.frame.fbo || !GP.viewportPass) return T.frame;
+  gl.bindFramebuffer(gl.FRAMEBUFFER, T.frame.fbo);
+  gl.viewport(0, 0, T.w, T.h);
+  gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.disable(gl.CULL_FACE); gl.depthMask(false);
+  gl.useProgram(GP.viewportPass.p);
+  bindTex(2, src.tex); gpuSet(GP.viewportPass, 'uSource', 2);
+  gpuSetAll(GP.viewportPass, {
+    uPassMode: src.mode,
+    uInvVP: invVP,
+    uEye: new Float32Array(cam.eye),
+    uForward: new Float32Array(cam.forward),
+    uDepthFar: 300
+  });
+  drawQuad(GP.viewportPass);
+  gl.depthMask(true);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  return T.frame;
+}
 
 // ---------------------------------------------------------------------------
 // Colour helpers + scene gathering
@@ -10953,7 +11094,7 @@ function shadowMatrixWithJitter(L, j) {
 
 function halton(i, b) { let f = 1, r = 0; while (i > 0) { f /= b; r += f * (i % b); i = Math.floor(i / b); } return r; }
 
-const GPUacc = { count: 0, target: 1, sig: '' };
+const GPUacc = { count: 0, target: 1, sig: '', eeveeHistoryReady: false, eeveeReprojectPending: false, eeveeLastSceneSig: '', eeveeLastSettingsSig: '', eeveeLastCamSig: '', eeveeLastVP: null, eeveeWidth: 0, eeveeHeight: 0, eeveeHistoryVP: null };
 const GPUstat = { pipeline: 'legacy', lastMs: 0 };
 
 // ---------------------------------------------------------------------------
@@ -11061,7 +11202,10 @@ function renderSamplePass(T, cfg, sIdx) {
   const cam = cfg.cam;
   const filter = isWB ? 1.0 : Math.max(0.5, re.filterSize || 1.5);
   let jx = 0, jy = 0;
-  if (sIdx > 0) { jx = (isWB ? halton(sIdx, 2) - 0.5 : rqFilterOffset(halton(sIdx, 2))) * filter; jy = (isWB ? halton(sIdx, 3) - 0.5 : rqFilterOffset(halton(sIdx, 3))) * filter; }
+  if (sIdx > 0) {
+    if (cfg.pipe === 'EEVEE' || cfg.pipe === 'EEVEE_MP') { jx = halton(sIdx + 1, 2) - 0.5; jy = halton(sIdx + 1, 3) - 0.5; }
+    else { jx = (isWB ? halton(sIdx, 2) - 0.5 : rqFilterOffset(halton(sIdx, 2))) * filter; jy = (isWB ? halton(sIdx, 3) - 0.5 : rqFilterOffset(halton(sIdx, 3))) * filter; }
+  }
   const vp0 = Mat4.multiply(cam.proj, cam.view);
   const vp = applyJitter(vp0, 2 * jx / W, 2 * jy / H);
   const invVP = mat4Invert(vp);
@@ -11099,7 +11243,8 @@ function renderSamplePass(T, cfg, sIdx) {
     }
     if (cfg.finalRender) cfg.__finalLights = lights;
   }
-  const shadowUsed = renderShadowMaps(lights, sIdx, shadowsOn && lights.length > 0 && state.shadingMode !== 'WIRE', drawItems);
+  const shadowSampleIndex = (cfg.pipe === 'EEVEE' && !cfg.finalRender && !re.eeveeJitteredShadows) ? 0 : sIdx;
+  const shadowUsed = renderShadowMaps(lights, shadowSampleIndex, shadowsOn && lights.length > 0 && state.shadingMode !== 'WIRE', drawItems);
 
   gl.disable(gl.SCISSOR_TEST);
   gl.colorMask(true, true, true, true);
@@ -11124,11 +11269,22 @@ function renderSamplePass(T, cfg, sIdx) {
     gl.drawArrays(gl.TRIANGLES, 0, o.vertCount);
   }
 
+  if (cfg.pipe === 'EEVEE' && !cfg.finalRender && re.eeveeTemporalReprojection && T.eDepthColor) {
+    gl.bindFramebuffer(gl.FRAMEBUFFER, T.eDepthColor.fbo); gl.viewport(0, 0, W, H);
+    gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.depthMask(false);
+    gl.useProgram(GP.depthCopy.p); bindTex(2, T.aux.depthTex); gpuSet(GP.depthCopy, 'uDepth', 2); drawQuad(GP.depthCopy);
+    gl.depthMask(true); gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  }
+
   const eeveeRendered = cfg.pipe === 'EEVEE' && !isWB && !isMP && (cfg.finalRender || state.shadingMode === 'RENDERED');
   const ssrOn = !!(eeveeRendered && re.ssrEnabled && !xray);
   const giOn = !!(eeveeRendered && re.eeveeGiEnabled && !xray);
   const transOn = !!(eeveeRendered && !xray && drawItems.some(item => Number(item.o.transmission || 0) > 0));
-  if (ssrOn || giOn || transOn) {
+  const viewportDiagnostic = !cfg.finalRender && (cfg.pipe === 'EEVEE' || cfg.pipe === 'EEVEE_MP') && cfg.viewportPass && cfg.viewportPass !== 'COMBINED';
+  const needDiffusePass = viewportDiagnostic && (cfg.viewportPass === 'DIFFUSE' || cfg.viewportPass === 'DIFFUSE_COLOR');
+  const needGlossyPass = viewportDiagnostic && (cfg.viewportPass === 'SPECULAR' || cfg.viewportPass === 'GLOSSY');
+  const needEmissionPass = viewportDiagnostic && cfg.viewportPass === 'EMISSION';
+  if (ssrOn || giOn || transOn || needDiffusePass || needGlossyPass || needEmissionPass) {
     const drawMaterialAux = (target, mode) => {
       gl.bindFramebuffer(gl.FRAMEBUFFER, target.fbo); gl.viewport(0, 0, W, H);
       gl.clearColor(0, 0, 0, 0); gl.clearDepth(1.0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
@@ -11138,7 +11294,7 @@ function renderSamplePass(T, cfg, sIdx) {
         const o = item.o;
         gpuSet(GP.aux, 'uModel', item.model); gpuSet(GP.aux, 'uNormalMat', item.normal);
         gpuSet(GP.aux, 'uBaseColor', new Float32Array(rgbLin(o.colorRgb)));
-        gpuSet(GP.aux, 'uMetallic', o.metallic || 0); gpuSet(GP.aux, 'uRoughness', o.roughness ?? 0.5); gpuSet(GP.aux, 'uSpecular', o.specular ?? 0.5);
+        gpuSet(GP.aux, 'uMetallic', o.metallic || 0); gpuSet(GP.aux, 'uRoughness', o.roughness ?? 0.5); gpuSet(GP.aux, 'uSpecular', o.specular ?? 0.5); gpuSet(GP.aux, 'uEmission', o.emission || 0);
         gpuSet(GP.aux, 'uCoatWeight', o.coatWeight ?? 0); gpuSet(GP.aux, 'uCoatRoughness', o.coatRoughness ?? 0.1);
         gpuSet(GP.aux, 'uTransmission', o.transmission ?? 0); gpuSet(GP.aux, 'uIOR', o.ior ?? 1.45);
         const useTex = !!o.texture;
@@ -11149,9 +11305,10 @@ function renderSamplePass(T, cfg, sIdx) {
       }
       gl.disable(gl.DEPTH_TEST); disableAllAttribs();
     };
-    if (ssrOn) drawMaterialAux(T.mat, 1);
-    if (giOn || transOn) drawMaterialAux(T.albedo, 2);
+    if (ssrOn || needGlossyPass) drawMaterialAux(T.mat, 1);
+    if (giOn || transOn || needDiffusePass) drawMaterialAux(T.albedo, 2);
     if (transOn) drawMaterialAux(T.trans, 3);
+    if (needEmissionPass) drawMaterialAux(T.emission, 4);
   }
 
   // ----- SCENE pass (linear HDR) -----
@@ -11253,11 +11410,12 @@ function renderSamplePass(T, cfg, sIdx) {
     bindTex(0, T.aux.depthTex); gpuSet(P, 'uDepth', 0);
     bindTex(1, T.aux.tex); gpuSet(P, 'uNormalTex', 1);
   };
+  const aoPassRequested = viewportDiagnostic && cfg.viewportPass === 'AO';
   const aoOn = !!(re.aoEnabled && !isWB && !xray);
-  if (aoOn) {
+  if (aoOn || aoPassRequested) {
     gl.bindFramebuffer(gl.FRAMEBUFFER, T.ao.fbo); gl.viewport(0, 0, W, H);
     gl.useProgram(GP.ao.p); recon(GP.ao);
-    gpuSetAll(GP.ao, { uRadius: Math.max(0.02, re.aoDistance || 0.2), uFactor: re.aoFactor ?? 1, uSeed: seed });
+    gpuSetAll(GP.ao, { uRadius: Math.max(0.02, re.aoDistance || 0.2), uFactor: aoOn ? (re.aoFactor ?? 1) : 1, uSeed: seed });
     drawQuad(GP.ao);
   }
   gl.bindFramebuffer(gl.FRAMEBUFFER, T.frame.fbo); gl.viewport(0, 0, W, H);
@@ -11293,7 +11451,7 @@ function renderSamplePass(T, cfg, sIdx) {
   }
 
   // ----- Bloom -----
-  const bloomOn = !!(re.bloomEnabled && !isWB);
+  const bloomOn = !!(re.bloomEnabled && !isWB && !viewportDiagnostic);
   if (bloomOn) {
     let src = T.frame;
     for (let i = 0; i < 5; i++) {
@@ -11317,11 +11475,28 @@ function renderSamplePass(T, cfg, sIdx) {
     }
   }
 
+  // ----- Eevee camera-history reprojection (depth rejected to prevent surface ghosts) -----
+  let accumulationFrame = viewportDiagnostic ? renderViewportDiagnosticPass(T, cfg.viewportPass, cam, invVP) : T.frame;
+  if (!viewportDiagnostic && cfg.pipe === 'EEVEE' && !cfg.finalRender && re.eeveeTemporalReprojection && GPUacc.eeveeReprojectPending && T.eTemporal && T.eHistory && T.eHistoryDepth) {
+    gl.bindFramebuffer(gl.FRAMEBUFFER, T.eTemporal.fbo); gl.viewport(0, 0, W, H);
+    gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.depthMask(false);
+    gl.useProgram(GP.temporalReproject.p);
+    bindTex(2, T.frame.tex); gpuSet(GP.temporalReproject, 'uCurrent', 2);
+    bindTex(3, T.eHistory.tex); gpuSet(GP.temporalReproject, 'uHistory', 3);
+    bindTex(4, T.aux.depthTex); gpuSet(GP.temporalReproject, 'uCurrentDepth', 4);
+    bindTex(5, T.eHistoryDepth.tex); gpuSet(GP.temporalReproject, 'uHistoryDepth', 5);
+    gpuSetAll(GP.temporalReproject, { uInvVP: invVP, uPrevVP: GPUacc.eeveeHistoryVP, uHistoryWeight: 0.68, uTexel: new Float32Array([1 / W, 1 / H]) });
+    drawQuad(GP.temporalReproject);
+    gl.depthMask(true); gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    accumulationFrame = T.eTemporal;
+    GPUacc.eeveeReprojectPending = false;
+  }
+
   // ----- Accumulate -----
   gl.bindFramebuffer(gl.FRAMEBUFFER, T.accum.fbo); gl.viewport(0, 0, W, H);
   gl.useProgram(GP.accum.p);
-  bindTex(2, T.frame.tex); gpuSet(GP.accum, 'uFrame', 2);
-  bindTex(3, bloomOn ? T.up[0].tex : T.frame.tex); gpuSet(GP.accum, 'uBloom', 3);
+  bindTex(2, accumulationFrame.tex); gpuSet(GP.accum, 'uFrame', 2);
+  bindTex(3, bloomOn ? T.up[0].tex : accumulationFrame.tex); gpuSet(GP.accum, 'uBloom', 3);
   gpuSet(GP.accum, 'uBloomI', bloomOn ? (re.bloomIntensity ?? 0.05) * 4.0 : 0);
   if (sIdx > 0) {
     gl.enable(gl.BLEND);
@@ -11485,125 +11660,49 @@ function cyclesViewportPassRGB(pass) {
   return null;
 }
 
-function drawEeveeViewportStatus() {
-  if (!goCtx || !gizmoOverlayCanvas) return;
-  const W = gizmoOverlayCanvas.width, H = gizmoOverlayCanvas.height;
-  if (!W || !H) return;
-  const re = state.renderEngine || {};
-  const target = Number(GPUacc.target);
-  const unlimited = !Number.isFinite(target);
-  const samples = Math.max(0, Number(GPUacc.count) || 0);
-  const pct = unlimited ? ((samples % 64) / 64) : Math.max(0, Math.min(1, samples / Math.max(1, target)));
-  const x = 14, y = 14, w = 254, h = 54;
-  goCtx.save(); goCtx.globalAlpha = 0.96;
-  goCtx.fillStyle = 'rgba(16,18,22,0.88)'; goCtx.strokeStyle = 'rgba(190,200,215,0.28)'; goCtx.lineWidth = 1;
-  if (typeof goCtx.roundRect === 'function') { goCtx.beginPath(); goCtx.roundRect(x,y,w,h,6); goCtx.fill(); goCtx.stroke(); }
-  else { goCtx.fillRect(x,y,w,h); goCtx.strokeRect(x,y,w,h); }
-  goCtx.textAlign='left'; goCtx.textBaseline='middle'; goCtx.fillStyle='#f2f4f7'; goCtx.font='600 11px Segoe UI,sans-serif';
-  goCtx.fillText('EEVEE RENDERED VIEW',x+10,y+13);
-  goCtx.fillStyle='#c3ccd8'; goCtx.font='10px Segoe UI,sans-serif';
-  const rayBits = (re.ssrEnabled ? ' · Ray tracing' : '') + (re.eeveeGiEnabled ? ' · Diffuse GI' : '');
-  goCtx.fillText(`${samples} samples${unlimited ? ' · continuous' : ` / ${Math.max(1,target)}`}${rayBits}`,x+10,y+31);
-  goCtx.fillStyle='rgba(255,255,255,0.16)'; goCtx.fillRect(x+10,y+43,w-20,4);
-  goCtx.fillStyle='#73b4ff'; goCtx.fillRect(x+10,y+43,(w-20)*pct,4);
-  goCtx.restore();
-}
-
-function drawCyclesViewportStatus(preparing = false) {
-  if (!goCtx || !gizmoOverlayCanvas) return;
-  const W = gizmoOverlayCanvas.width, H = gizmoOverlayCanvas.height;
-  if (!W || !H) return;
-  const unlimited = Cyc.mode === 'viewport' && Number(Cyc.target) === 0;
-  const target = unlimited ? 0 : Math.max(1, Number(Cyc.target) || 1);
-  const samples = Math.max(0, Number(Cyc.samples) || 0);
-  const pct = unlimited ? 0 : Math.max(0, Math.min(1, samples / target));
-  let stage = 'Path tracing';
-  if (Cyc.failed) stage = 'Cycles worker error';
-  else if (Cyc.prepareProgress) {
-    const p = Cyc.prepareProgress;
-    const label = p.stage === 'packing' ? 'Preparing scene data' : 'Building acceleration structure';
-    const done = Number(p.done) || 0, total = Number(p.total) || 0;
-    stage = total > 0 ? `${label} · ${Math.round(done / total * 100)}%` : label;
-  } else if (Cyc.prepareState) stage = Cyc.prepareState === 'gpu-bvh' ? 'Building GPU acceleration structure' : 'Preparing Cycles scene';
-  else if (preparing && samples === 0) stage = 'Starting path tracer';
-  const ldrDisplay = !Cyc.floatOK;
-  const x = 14, y = 14, w = 252, h = 54;
-  goCtx.save();
-  goCtx.globalAlpha = 0.96;
-  goCtx.fillStyle = 'rgba(16,18,22,0.88)';
-  goCtx.strokeStyle = 'rgba(190,200,215,0.28)';
-  goCtx.lineWidth = 1;
-  if (typeof goCtx.roundRect === 'function') { goCtx.beginPath(); goCtx.roundRect(x, y, w, h, 6); goCtx.fill(); goCtx.stroke(); }
-  else { goCtx.fillRect(x, y, w, h); goCtx.strokeRect(x, y, w, h); }
-  goCtx.textAlign = 'left'; goCtx.textBaseline = 'middle';
-  goCtx.fillStyle = '#f2f4f7'; goCtx.font = '600 11px Segoe UI, sans-serif';
-  goCtx.fillText('CYCLES RENDERED VIEW', x + 10, y + 13);
-  goCtx.fillStyle = '#c3ccd8'; goCtx.font = '10px Segoe UI, sans-serif';
-  const displayLabel = ldrDisplay ? ' · RGBA8 display' : '';
-  goCtx.fillText(`${stage}${displayLabel}  ·  ${samples} samples${unlimited ? ' · unlimited' : ` / ${target}`}`, x + 10, y + 31);
-  goCtx.fillStyle = 'rgba(255,255,255,0.16)'; goCtx.fillRect(x + 10, y + 43, w - 20, 4);
-  goCtx.fillStyle = '#73b4ff'; goCtx.fillRect(x + 10, y + 43, (w - 20) * pct, 4);
-  goCtx.restore();
-}
 
 function renderGL() {
   if (!gl) return;
-  if(window.__vfxBackgroundSync){try{window.__vfxBackgroundSync();}catch(e){}}
+  if (window.__vfxBackgroundSync) { try { window.__vfxBackgroundSync(); } catch (e) {} }
   const w = canvas.width, h = canvas.height;
   if (w === 0 || h === 0) return;
   const wireMode = (state.shadingMode === 'WIRE' || state.interactionMode === 'WIREFRAME');
-  if (!GPU.ok || wireMode) {
-    GPUacc.target = 0; GPUstat.pipeline = 'legacy';
-    renderGLLegacy();
-    return;
-  }
-  const re = state.renderEngine;
-  const sh = state.shadingMode;
-  let pipe;
-  if (sh === 'RENDERED') pipe = re.engine === 'WORKBENCH' ? 'WB_RENDER' : (re.engine === 'CYCLES' ? 'CYCLES' : 'EEVEE');
-  else if (sh === 'MATERIAL') pipe = 'EEVEE_MP';
-  else pipe = 'WB_SOLID';
-  // While NovaAI is adding model parts, don't rebuild the Cycles BVH/path-trace
-  // scene for every small batch. Show the same full-geometry scene through the
-  // fast raster preview, then return to the user's selected renderer after build.
+  if (!GPU.ok || wireMode) { GPUacc.target = 0; GPUstat.pipeline = 'legacy'; state.__viewportRenderStatus = ''; updateStatusBar(); renderGLLegacy(); return; }
+  const re = state.renderEngine, sh = state.shadingMode;
+  let pipe = sh === 'RENDERED' ? (re.engine === 'WORKBENCH' ? 'WB_RENDER' : (re.engine === 'CYCLES' ? 'CYCLES' : 'EEVEE')) : (sh === 'MATERIAL' ? 'EEVEE_MP' : 'WB_SOLID');
+  // During an AI geometry-build batch the viewport may temporarily use raster preview;
+  // ordinary user Rendered shading never substitutes a different engine.
   const novaBuildPreview = !!window.__novaAIBuildingNovaAI && pipe === 'CYCLES';
   if (novaBuildPreview) pipe = 'EEVEE';
   GPUstat.pipeline = pipe;
   const T = getViewportTargets(w, h);
-  if (!T.ok) { GPUacc.target = 0; renderGLLegacy(); return; }
+  if (!T.ok) { GPUacc.target = 0; state.__viewportRenderStatus = 'GPU target unavailable'; updateStatusBar(); renderGLLegacy(); return; }
   const cam = getViewportCameraData(w / h);
-  const cfg = { pipe, cam, viewportPass: pipe === 'CYCLES' ? (state.cyclesViewportPass || 'COMBINED') : 'COMBINED' };
+  const cfg = { pipe, cam, viewportPass: pipe === 'CYCLES' ? (state.cyclesViewportPass || 'COMBINED') : ((pipe === 'EEVEE' || pipe === 'EEVEE_MP') ? (state.vpPass || 'COMBINED') : 'COMBINED') };
   const t0 = performance.now();
 
-  let cycFallback = false, cycPending = false;
   if (pipe === 'CYCLES') {
     cyclesViewportUpdate(cam, w, h);
-    // Upload the first completed path-traced batch before testing the texture.
     const tex = (Cyc.samples > 0 && Cyc.mode === 'viewport') ? cyclesDisplayTexture(w, h) : null;
     const have = !!tex && cyclesViewportHasImage();
     if (!have) {
-      // Keep the viewport in Rendered/Cycles mode while its BVH and first samples
-      // are being prepared. Showing Eevee here made Rendered look identical to
-      // Material Preview and concealed the fact that Cycles was still starting.
-      cycPending = !Cyc.failed && Cyc.mode === 'viewport' && (Cyc.active || !!Cyc.prepareState || !!Cyc.prepareProgress || !!Cyc.pendingPacket);
-      if (cycPending) { pipe = 'CYCLES_PENDING'; cfg.pipe = pipe; }
-      else { pipe = 'EEVEE'; cfg.pipe = 'EEVEE'; cfg.viewportPass = 'COMBINED'; cycFallback = true; }
+      const prep = !Cyc.failed && Cyc.mode === 'viewport' && (Cyc.active || !!Cyc.prepareState || !!Cyc.prepareProgress || !!Cyc.pendingPacket);
+      GPUacc.target = prep ? 1 : 0;
+      const bg = viewportPreviewLighting(false, false).world || state.bgColor || [0.18, 0.18, 0.18];
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, w, h);
+      gl.clearColor(bg[0], bg[1], bg[2], 1); gl.clearDepth(1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, T.aux.fbo); gl.viewport(0, 0, w, h);
+      gl.clearColor(0, 0, 0, 0); gl.clearDepth(1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      drawViewportOverlays(T, cam, Mat4.multiply(cam.proj, cam.view));
+      let status = 'Preparing scene';
+      if (Cyc.failed) status = 'Render error';
+      else if (Cyc.prepareProgress) { const p = Cyc.prepareProgress; const pct = Number(p.total) > 0 ? ` ${Math.round((Number(p.done) || 0) / Number(p.total) * 100)}%` : ''; status = (p.stage === 'packing' ? 'Preparing scene' : 'Building BVH') + pct; }
+      else if (Cyc.samples > 0) status = `Sample ${Cyc.samples}`;
+      state.__viewportRenderStatus = status; updateStatusBar();
+      GPUstat.lastMs = performance.now() - t0;
+      return;
     }
-  }
-  if (pipe === 'CYCLES_PENDING') {
-    // Keep the full scene and viewport overlays visible while Cycles prepares
-    // its BVH / first path batch. This is a clearly-labelled temporary raster
-    // underlay, never the final Rendered result: the first Cycles sample replaces it.
-    GPUacc.target = 1;
-    const pendingCfg = { ...cfg, pipe: 'EEVEE', viewportPass: 'COMBINED' };
-    const pendingPass = renderSamplePass(T, pendingCfg, 0);
-    drawFinalTo(T, pendingCfg, null, w, h, true);
-    drawViewportOverlays(T, cam, pendingPass.vp0);
-    drawCyclesViewportStatus(true);
-    GPUstat.lastMs = performance.now() - t0;
-    return;
-  }
-  if (pipe === 'CYCLES') {
     GPUacc.target = 0;
     const vp0 = Mat4.multiply(cam.proj, cam.view);
     gl.bindFramebuffer(gl.FRAMEBUFFER, T.aux.fbo); gl.viewport(0, 0, w, h);
@@ -11611,32 +11710,63 @@ function renderGL() {
     gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LESS); gl.depthMask(true); gl.disable(gl.BLEND);
     if (state.backfaceCulling) { gl.enable(gl.CULL_FACE); gl.cullFace(gl.BACK); } else gl.disable(gl.CULL_FACE);
     gl.useProgram(GP.aux.p); gpuSet(GP.aux, 'uViewProj', vp0); gpuSet(GP.aux, 'uAuxMode', 0);
-    for (const o of gpuMeshes()) {
-      const mm = Mat4.compose(o.pos, o.rot, o.scl);
-      gpuSet(GP.aux, 'uModel', mm); gpuSet(GP.aux, 'uNormalMat', Mat4.normalFromMat4(mm)); gpuSet(GP.aux, 'uObjId', objIdByte(o));
-      bindMeshAttribs(GP.aux, o); gl.drawArrays(gl.TRIANGLES, 0, o.vertCount);
-    }
+    for (const o of gpuMeshes()) { const mm = Mat4.compose(o.pos, o.rot, o.scl); gpuSet(GP.aux, 'uModel', mm); gpuSet(GP.aux, 'uNormalMat', Mat4.normalFromMat4(mm)); gpuSet(GP.aux, 'uObjId', objIdByte(o)); bindMeshAttribs(GP.aux, o); gl.drawArrays(gl.TRIANGLES, 0, o.vertCount); }
     gl.disable(gl.CULL_FACE); disableAllAttribs();
-    const tex = cyclesDisplayTexture(w, h);
     drawFinalTo(T, cfg, null, w, h, false, tex);
     drawViewportOverlays(T, cam, vp0);
-    drawCyclesViewportStatus(false);
+    const target = Number(Cyc.target) === 0 ? 0 : Math.max(1, Number(Cyc.target) || 1);
+    state.__viewportRenderStatus = target === 0 ? `Sample ${Cyc.samples}` : `Sample ${Cyc.samples}/${target}`;
+    updateStatusBar();
     GPUstat.lastMs = performance.now() - t0;
     return;
   }
 
+  // Prepare depth-aware temporal history only for camera motion in a stable Eevee scene.
+  // Geometry/material/light changes invalidate history so moving objects cannot leave trails.
+  let eeSceneSig = '', eeSettingsSig = '', eeCamSig = '';
+  if (pipe === 'EEVEE' && cfg.viewportPass === 'COMBINED') {
+    if (re.eeveeTemporalReprojection && ensureEeveeTemporalTargets(T)) {
+      eeSceneSig = cycSceneSignature();
+      eeveeSettingsSig = eeveeRenderSettingsSignature(re, cfg.viewportPass);
+      eeCamSig = eeveeCamSignature(cam);
+      if (GPUacc.count === 0) {
+        GPUacc.eeveeReprojectPending = false;
+        const sameScene = GPUacc.eeveeHistoryReady && GPUacc.eeveeLastSceneSig === eeSceneSig && GPUacc.eeveeLastSettingsSig === eeSettingsSig && GPUacc.eeveeWidth === w && GPUacc.eeveeHeight === h;
+        const moved = sameScene && GPUacc.eeveeLastCamSig && GPUacc.eeveeLastCamSig !== eeCamSig && GPUacc.eeveeLastVP;
+        if (moved && copyRenderTargetColor(T.accum, T.eHistory) && copyRenderTargetColor(T.eDepthColor, T.eHistoryDepth)) {
+          GPUacc.eeveeHistoryVP = GPUacc.eeveeLastVP;
+          GPUacc.eeveeReprojectPending = true;
+        } else if (!sameScene) GPUacc.eeveeHistoryReady = false;
+      }
+    } else { GPUacc.eeveeHistoryReady = false; GPUacc.eeveeReprojectPending = false; }
+  } else { GPUacc.eeveeHistoryReady = false; GPUacc.eeveeReprojectPending = false; }
+
   const isWB = pipe === 'WB_SOLID' || pipe === 'WB_RENDER';
-  const requestedSamples = Number.isFinite(Number(re.viewportSamples)) ? Math.max(0, Number(re.viewportSamples)) : 16;
-  const sampleLimit = requestedSamples === 0 ? (pipe === 'EEVEE' ? Infinity : 16) : requestedSamples;
-  const maxS = isWB ? Math.min(sampleLimit, 32) : Math.min(sampleLimit, 8192);
-  GPUacc.target = (state.__viewportInteracting || cycFallback || (pipe === 'WB_SOLID' && state.solidFast !== false)) ? 1 : Math.max(1, maxS);
+  const sampleValue = pipe === 'EEVEE' || pipe === 'EEVEE_MP' ? re.eeveeViewportSamples : re.viewportSamples;
+  const requestedSamples = Number.isFinite(Number(sampleValue)) ? Math.max(0, Number(sampleValue)) : 16;
+  const sampleLimit = requestedSamples === 0 ? ((pipe === 'EEVEE' || pipe === 'EEVEE_MP') ? Infinity : 16) : requestedSamples;
+  const maxS = isWB ? Math.min(sampleLimit, 32) : (sampleLimit === Infinity ? Infinity : Math.min(sampleLimit, 8192));
+  GPUacc.target = (state.__viewportInteracting || (pipe === 'WB_SOLID' && state.solidFast !== false)) ? 1 : Math.max(1, maxS);
   const sIdx = GPUacc.count;
   const r = renderSamplePass(T, cfg, sIdx);
-  drawFinalTo(T, cfg, null, w, h, sIdx < 2);
+  // Eevee uses temporal samples directly; it does not need the extra FXAA blur applied to Solid.
+  drawFinalTo(T, cfg, null, w, h, isWB || pipe === 'WB_SOLID');
   GPUacc.count = sIdx + 1;
+  if (pipe === 'EEVEE' && cfg.viewportPass === 'COMBINED' && re.eeveeTemporalReprojection && T.eDepthColor) {
+    GPUacc.eeveeLastSceneSig = eeSceneSig || cycSceneSignature();
+    GPUacc.eeveeLastSettingsSig = eeSettingsSig || eeveeRenderSettingsSignature(re, cfg.viewportPass);
+    GPUacc.eeveeLastCamSig = eeCamSig || eeveeCamSignature(cam);
+    GPUacc.eeveeLastVP = r.vp; GPUacc.eeveeWidth = w; GPUacc.eeveeHeight = h; GPUacc.eeveeHistoryReady = true;
+  }
   drawViewportOverlays(T, cam, r.vp0);
-  if (cycFallback) drawCyclesViewportStatus(true);
-  else if (state.shadingMode === 'RENDERED' && pipe === 'EEVEE') drawEeveeViewportStatus();
+  if (pipe === 'EEVEE') {
+    const lim = Number(GPUacc.target);
+    state.__viewportRenderStatus = Number.isFinite(lim) ? `Sample ${Math.min(GPUacc.count, lim)}/${lim}` : `Sample ${GPUacc.count}`;
+  } else if (pipe === 'EEVEE_MP') {
+    const lim = Number(GPUacc.target);
+    state.__viewportRenderStatus = Number.isFinite(lim) ? `Sample ${Math.min(GPUacc.count, lim)}/${lim}` : `Sample ${GPUacc.count}`;
+  } else { state.__viewportRenderStatus = ''; }
+  updateStatusBar();
   GPUstat.lastMs = performance.now() - t0;
 }
 
@@ -13129,11 +13259,9 @@ function cycUpload(avg, w, h, pass = 'COMBINED') {
 
 // ---------------- Viewport integration
 function cycViewportScale(w, h) {
-  const ps = state.renderEngine.cyclesPixelSize || 'AUTO';
-  if (ps !== 'AUTO') return parseInt(ps, 10) || 1;
-  // pixel budget per viewport sample pass: Fast 110k (old behaviour), Balanced 330k, Sharp 900k, Native = every pixel
-  const budget = ({ FAST: 110000, BALANCED: 330000, SHARP: 900000, NATIVE: 1e12 })[state.renderEngine.viewportQuality || 'BALANCED'] || 330000;
-  return Math.max(1, Math.ceil(Math.sqrt((w * h) / budget)));
+  // Blender Rendered shading traces at the actual 3D Viewport pixel dimensions.
+  // Keep the native viewport image size; quality is controlled by samples/denoising.
+  return 1;
 }
 let cycViewCamSig = '';
 // returns true when a Cycles image for the current view is available
@@ -13173,7 +13301,7 @@ function cyclesDisplayTexture(W, H) {
   const now = performance.now();
   const pass = state.cyclesViewportPass || 'COMBINED';
   const passChanged = Cyc._uploadedPass !== pass;
-  const denoiseStart = Math.max(2, Math.floor(Number(state.renderEngine.viewportDenoiseStartSample ?? 1) || 0));
+  const denoiseStart = Math.max(1, Math.floor(Number(state.renderEngine.viewportDenoiseStartSample ?? 1) || 1));
   const dn = pass === 'COMBINED' && !!(state.renderEngine.viewportDenoise && Cyc.samples >= denoiseStart);
   const gap = dn ? 600 : 120;
   const due = Cyc.samples > 0 && (Cyc.dirty || !Cyc.tex || passChanged) && (passChanged || now - Cyc.lastUpload > gap || Cyc.doneFlag || !Cyc.tex);
@@ -21178,7 +21306,7 @@ function propsRender(b){
       mkPanel(x,'c_lpc','Clamping',1,y=>{rn(y,'Surface Direct','cyclesClampDirect',{dec:2,min:0,max:100});rn(y,'Surface Indirect','cyclesClampIndirect',{dec:2,min:0,max:100});},{sub:1});
       mkPanel(x,'c_lpf','Surface Filtering',1,y=>{rn(y,'Filter Glossy','cyclesFilterGlossy',{dec:2,min:0,max:10});},{sub:1});});
   } else if(eng==='EEVEE'){
-    mkPanel(b,'e_samp','Sampling',1,x=>{mkPanel(x,'e_sv','Viewport',1,y=>{rn(y,'Samples','viewportSamples',{int:1,min:1,max:8192});pb(y,'Temporal Reprojection','e_tr',true);pb(y,'Jittered Shadows','e_js',false);},{sub:1});mkPanel(x,'e_sr','Render',1,y=>{rn(y,'Samples','renderSamples',{int:1,min:1,max:100000});rn(y,'Time Limit','renderTimeLimit',{int:1,min:0,unit:'s'});},{sub:1});
+    mkPanel(b,'e_samp','Sampling',1,x=>{mkPanel(x,'e_sv','Viewport',1,y=>{rn(y,'Samples','eeveeViewportSamples',{int:1,min:0,max:8192});rb(y,'Temporal Reprojection','eeveeTemporalReprojection');rb(y,'Jittered Shadows','eeveeJitteredShadows');},{sub:1});mkPanel(x,'e_sr','Render',1,y=>{rn(y,'Samples','renderSamples',{int:1,min:1,max:100000});rn(y,'Time Limit','renderTimeLimit',{int:1,min:0,unit:'s'});},{sub:1});
       mkPanel(x,'e_sh','Shadows',0,y=>{pn(y,'Ray Count','e_shr',1,{int:1,min:1,max:4});pn(y,'Step Count','e_shs',6,{int:1,min:1,max:16});pb(y,'Volume Shadows','e_vs',false);pn(y,'Light Threshold','e_lt',0.01,{min:0,max:1,dec:3});pn(y,'Shadow Resolution Scale','e_sres',1,{min:0.1,max:4,dec:2});},{sub:1,chk:chkP('e_shadows',true)});
       mkPanel(x,'e_adv','Advanced',0,y=>{pn(y,'Light Threshold','e_lt2',0.01,{min:0,max:1,dec:3});pn(y,'Clamp Surface Direct','e_cd',0,{min:0,dec:2});pn(y,'Clamp Surface Indirect','e_ci',10,{min:0,dec:2});},{sub:1});});
     mkPanel(b,'e_lp','Light Paths',0,x=>{pn(x,'Clamp Surface Direct','lp_cd',0,{min:0,dec:2});pn(x,'Clamp Surface Indirect','lp_ci',10,{min:0,dec:2});pn(x,'Light Threshold','lp_lt',0.01,{min:0,max:1,dec:3});});
@@ -21196,7 +21324,7 @@ function propsRender(b){
    ['Grease Pencil',0,x=>{pn(x,'Viewport Anti-Aliasing Threshold','gp_viewport_aa',1,{min:0,max:2,dec:2});pn(x,'Render Anti-Aliasing Threshold','gp_render_aa',1,{min:0,max:2,dec:2});pn(x,'Render SSAA Samples','gp_ssaa_samples',4,{int:1,min:1,max:16});pb(x,'Antialiasing','gp_a',true);W_.info(x,'Viewport threshold controls the drawing overlay. Render threshold and SSAA Samples control high-resolution stroke rendering before it is downsampled to the output frame.');}],
    ['Freestyle',0,x=>{pn(x,'Line Thickness','fs_t',1,{min:0,dec:2,unit:'px'});W_.enum(x,'Line Thickness Mode',()=>'Absolute',v=>{},['Absolute','Relative']);},1]
   ].forEach(([t,o,f,c])=>{if(eng==='CYCLES'&&t==='Film'){mkPanel(b,'c_film','Film',0,x=>{rn(x,'Exposure','exposure',{min:-5,max:5,dec:3});rn(x,'Pixel Filter Size','filterSize',{min:0.5,max:5,dec:2,unit:'px'});W_.enum(x,'Pixel Filter',()=>reG('filterType')||'BLACKMAN_HARRIS',v=>reS('filterType',v),[['BLACKMAN_HARRIS','Blackman-Harris'],['GAUSSIAN','Gaussian'],['BOX','Box']]);W_.bool(x,'Transparent',()=>pg('film_tr',false),v=>ps('film_tr',v));mkPanel(x,'film_t','Transparent Glass',0,y=>{pn(y,'Roughness Threshold','film_rt',0.1,{min:0,max:1,dec:3});},{sub:1});});return;}
-    if(eng==='CYCLES'){if(t==='Performance'){mkPanel(b,'c_perf','Performance',0,x=>{mkPanel(x,'cp_t','Threads',0,y=>{W_.enum(y,'Threads Mode',()=>pg('thr_mode','AUTO'),v=>{ps('thr_mode',v);Cyc.sceneSig='';state.needsRender=true;},[['AUTO','Auto-detect'],['FIXED','Fixed']]);pn(y,'Threads','thr',Math.max(1,Math.min(4,(navigator.hardwareConcurrency||4)-1)),{int:1,min:1,max:4});W_.info(y,'Fixed uses the selected worker count. Auto-detect chooses a count based on available CPUs and scene size.');},{sub:1});mkPanel(x,'cp_m','Memory',0,y=>{pb(y,'Use Tiling','tile',true);pn(y,'Tile Size','tilesz',2048,{int:1,min:8});W_.info(y,'The browser path tracer dispatches image rows in progressive worker batches; tile size is retained for project compatibility.');},{sub:1});mkPanel(x,'cp_f','Final Render',0,y=>{pb(y,'Persistent Data','pd',false);W_.info(y,'The Cycles worker keeps the prepared scene/BVH cached while the scene remains unchanged.');},{sub:1});mkPanel(x,'cp_v','Viewport',0,y=>{W_.enum(y,'Pixel Size',()=>reG('cyclesPixelSize')||'AUTO',v=>reS('cyclesPixelSize',v),[['AUTO','Automatic'],['1','1x'],['2','2x'],['4','4x'],['8','8x']]);},{sub:1});});return;}}
+    if(eng==='CYCLES'){if(t==='Performance'){mkPanel(b,'c_perf','Performance',0,x=>{mkPanel(x,'cp_t','Threads',0,y=>{W_.enum(y,'Threads Mode',()=>pg('thr_mode','AUTO'),v=>{ps('thr_mode',v);Cyc.sceneSig='';state.needsRender=true;},[['AUTO','Auto-detect'],['FIXED','Fixed']]);pn(y,'Threads','thr',Math.max(1,Math.min(4,(navigator.hardwareConcurrency||4)-1)),{int:1,min:1,max:4});W_.info(y,'Fixed uses the selected worker count. Auto-detect chooses a count based on available CPUs and scene size.');},{sub:1});mkPanel(x,'cp_m','Memory',0,y=>{pb(y,'Use Tiling','tile',true);pn(y,'Tile Size','tilesz',2048,{int:1,min:8});W_.info(y,'The browser path tracer dispatches image rows in progressive worker batches; tile size is retained for project compatibility.');},{sub:1});mkPanel(x,'cp_f','Final Render',0,y=>{pb(y,'Persistent Data','pd',false);W_.info(y,'The Cycles worker keeps the prepared scene/BVH cached while the scene remains unchanged.');},{sub:1});});return;}}
     mkPanel(b,'x_'+t,t,o,f,c?{chk:chkP('c_'+t,false)}:{});});
   if(eng==='CYCLES'){
     mkPanel(b,'cx_volumes','Volumes',0,x=>{W_.info(x,'Volume transport uses unbiased null-scattering integration. Blender’s biased ray-marching controls are omitted here until a separate biased integrator consumes those values.');});
@@ -23237,7 +23365,7 @@ function build(){
   sec('Workspace',row('Mode',sel([['OBJECT','Object Mode'],['EDIT','Edit Mode'],['SCULPT','Sculpt Mode']],'OBJECT',"setInteractionMode(this.value)",'bp-mode'))+`<div class="blue-note">Switch to <b>Sculpting</b> workspace or Sculpt Mode to see Brush, Dyntopo, Falloff and Symmetry settings.</div>`+btn('Enter Sculpt Mode',"setInteractionMode('SCULPT')",'primary'));
  // OUTPUT
  P('OUTPUT').innerHTML=sec('Format',row('Resolution X',nm('re-res-x',1920,'','updateRenderEngineParam(\'resX\', this.value)')+'<span style="width:0"></span>')+row('Y',nm('re-res-y',1080,'','updateRenderEngineParam(\'resY\', this.value)'))+row('%',`<div class="blender-num-row" style="flex:1"><input type="number" min="1" max="1000" value="100" class="blender-num-input" data-re="resPct" onchange="updateRenderEngineParam('resPct', this.value)"></div>`)+row('Aspect X',nm('',1,'step="0.1"'))+row('Y',nm('',1,'step="0.1"'))+note('Render Region and Crop to Render Region are not implemented in this browser build because no viewport region-selection bounds are available.')+row('Frame Rate',sel(['23.98','24','25','29.97','30','50','59.94','60'],'24','','bp-fps')))+
-  sec('Render Quality',row('Preset',`<select class=\"blender-select\" data-re=\"qualityPreset\" onchange=\"applyRenderQualityPreset(this.value)\"><option value=\"LAPTOP\">Windows Laptop</option><option value=\"LOW\">Low</option><option value=\"MEDIUM\">Medium</option><option value=\"HIGH\">High</option><option value=\"ULTRA\">Ultra</option><option value=\"BLENDER\">Blender Default</option><option value=\"CUSTOM\">Custom</option></select>`)+note('Final render (F12)')+row('Samples',`<div class=\"blender-num-row\" style=\"flex:1\"><input type=\"number\" min=\"1\" step=\"1\" class=\"blender-num-input\" data-re=\"renderSamples\" onchange=\"updateRenderEngineParam('renderSamples', this.value)\"></div>`)+row('Noise Thr.',`<div class=\"blender-num-row\" style=\"flex:1\"><input type=\"number\" min=\"0\" max=\"1\" step=\"0.001\" class=\"blender-num-input\" data-re=\"renderNoiseThreshold\" onchange=\"updateRenderEngineParam('renderNoiseThreshold', this.value)\"></div>`)+row('Anti-Aliasing',`<select class=\"blender-select\" data-re=\"filterType\" onchange=\"updateRenderEngineParam('filterType', this.value)\"><option value=\"BLACKMAN_HARRIS\">Blackman-Harris (sharp)</option><option value=\"GAUSSIAN\">Gaussian (very sharp)</option><option value=\"BOX\">Box</option><option value=\"TENT\">Tent (soft)</option></select>`)+row('Filter Width',`<div class=\"blender-num-row\" style=\"flex:1\"><input type=\"number\" min=\"0.5\" max=\"5\" step=\"0.05\" class=\"blender-num-input\" data-re=\"filterSize\" onchange=\"updateRenderEngineParam('filterSize', this.value)\"></div>`)+row('Max Bounces',`<div class=\"blender-num-row\" style=\"flex:1\"><input type=\"number\" min=\"0\" max=\"64\" step=\"1\" class=\"blender-num-input\" data-re=\"cyclesBounces\" onchange=\"updateRenderEngineParam('cyclesBounces', this.value)\"></div>`)+row('Filter Glossy',`<div class=\"blender-num-row\" style=\"flex:1\"><input type=\"number\" min=\"0\" max=\"10\" step=\"0.1\" class=\"blender-num-input\" data-re=\"cyclesFilterGlossy\" onchange=\"updateRenderEngineParam('cyclesFilterGlossy', this.value)\"></div>`)+row('Denoise',`<label class=\"bp-chk\"><input type=\"checkbox\" data-re=\"cyclesRenderDenoise\" onchange=\"updateRenderEngineParam('cyclesRenderDenoise', this.checked)\">Final render</label>`)+row('Denoise Quality',`<select class=\"blender-select\" data-re=\"cyclesDenoiseQuality\" onchange=\"updateRenderEngineParam('cyclesDenoiseQuality', this.value)\"><option value=\"LOW\">Low</option><option value=\"MEDIUM\">Medium</option><option value=\"HIGH\">High</option></select>`)+row('Texture Filter',`<select class=\"blender-select\" data-re=\"texFilter\" onchange=\"updateRenderEngineParam('texFilter', this.value)\"><option value=\"CLOSEST\">Closest</option><option value=\"LINEAR\">Linear</option><option value=\"CUBIC\">Cubic (sharpest)</option></select>`)+row('Max Texture',`<select class=\"blender-select\" data-re=\"texMaxSize\" onchange=\"updateRenderEngineParam('texMaxSize', this.value)\"><option value=\"1024\">1024</option><option value=\"2048\">2048</option><option value=\"4096\">4096</option><option value=\"8192\">8192</option><option value=\"16384\">Original</option></select>`)+note('Viewport (separate, keeps editing fast)')+row('Viewport Samples',`<div class=\"blender-num-row\" style=\"flex:1\"><input type=\"number\" min=\"0\" max=\"8192\" step=\"1\" class=\"blender-num-input\" data-re=\"viewportSamples\" title=\"Cycles: 0 = unlimited viewport samples\" onchange=\"updateRenderEngineParam('viewportSamples', this.value)\"></div>`)+row('Viewport Sharpness',`<select class=\"blender-select\" data-re=\"viewportQuality\" onchange=\"updateRenderEngineParam('viewportQuality', this.value)\"><option value=\"FAST\">Fast</option><option value=\"BALANCED\">Balanced</option><option value=\"SHARP\">Sharp</option><option value=\"NATIVE\">Native</option></select>`)+row('Viewport Denoise',`<label class=\"bp-chk\"><input type=\"checkbox\" data-re=\"viewportDenoise\" onchange=\"updateRenderEngineParam('viewportDenoise', this.checked)\">Denoise viewport</label>`))+
+  sec('Render Quality',row('Preset',`<select class=\"blender-select\" data-re=\"qualityPreset\" onchange=\"applyRenderQualityPreset(this.value)\"><option value=\"LAPTOP\">Windows Laptop</option><option value=\"LOW\">Low</option><option value=\"MEDIUM\">Medium</option><option value=\"HIGH\">High</option><option value=\"ULTRA\">Ultra</option><option value=\"BLENDER\">Blender Default</option><option value=\"CUSTOM\">Custom</option></select>`)+note('Final render (F12)')+row('Samples',`<div class=\"blender-num-row\" style=\"flex:1\"><input type=\"number\" min=\"1\" step=\"1\" class=\"blender-num-input\" data-re=\"renderSamples\" onchange=\"updateRenderEngineParam('renderSamples', this.value)\"></div>`)+row('Noise Thr.',`<div class=\"blender-num-row\" style=\"flex:1\"><input type=\"number\" min=\"0\" max=\"1\" step=\"0.001\" class=\"blender-num-input\" data-re=\"renderNoiseThreshold\" onchange=\"updateRenderEngineParam('renderNoiseThreshold', this.value)\"></div>`)+row('Anti-Aliasing',`<select class=\"blender-select\" data-re=\"filterType\" onchange=\"updateRenderEngineParam('filterType', this.value)\"><option value=\"BLACKMAN_HARRIS\">Blackman-Harris (sharp)</option><option value=\"GAUSSIAN\">Gaussian (very sharp)</option><option value=\"BOX\">Box</option><option value=\"TENT\">Tent (soft)</option></select>`)+row('Filter Width',`<div class=\"blender-num-row\" style=\"flex:1\"><input type=\"number\" min=\"0.5\" max=\"5\" step=\"0.05\" class=\"blender-num-input\" data-re=\"filterSize\" onchange=\"updateRenderEngineParam('filterSize', this.value)\"></div>`)+row('Max Bounces',`<div class=\"blender-num-row\" style=\"flex:1\"><input type=\"number\" min=\"0\" max=\"64\" step=\"1\" class=\"blender-num-input\" data-re=\"cyclesBounces\" onchange=\"updateRenderEngineParam('cyclesBounces', this.value)\"></div>`)+row('Filter Glossy',`<div class=\"blender-num-row\" style=\"flex:1\"><input type=\"number\" min=\"0\" max=\"10\" step=\"0.1\" class=\"blender-num-input\" data-re=\"cyclesFilterGlossy\" onchange=\"updateRenderEngineParam('cyclesFilterGlossy', this.value)\"></div>`)+row('Denoise',`<label class=\"bp-chk\"><input type=\"checkbox\" data-re=\"cyclesRenderDenoise\" onchange=\"updateRenderEngineParam('cyclesRenderDenoise', this.checked)\">Final render</label>`)+row('Denoise Quality',`<select class=\"blender-select\" data-re=\"cyclesDenoiseQuality\" onchange=\"updateRenderEngineParam('cyclesDenoiseQuality', this.value)\"><option value=\"LOW\">Low</option><option value=\"MEDIUM\">Medium</option><option value=\"HIGH\">High</option></select>`)+row('Texture Filter',`<select class=\"blender-select\" data-re=\"texFilter\" onchange=\"updateRenderEngineParam('texFilter', this.value)\"><option value=\"CLOSEST\">Closest</option><option value=\"LINEAR\">Linear</option><option value=\"CUBIC\">Cubic (sharpest)</option></select>`)+row('Max Texture',`<select class=\"blender-select\" data-re=\"texMaxSize\" onchange=\"updateRenderEngineParam('texMaxSize', this.value)\"><option value=\"1024\">1024</option><option value=\"2048\">2048</option><option value=\"4096\">4096</option><option value=\"8192\">8192</option><option value=\"16384\">Original</option></select>`)+note('Viewport (separate, keeps editing fast)')+row('Viewport Samples',`<div class=\"blender-num-row\" style=\"flex:1\"><input type=\"number\" min=\"0\" max=\"8192\" step=\"1\" class=\"blender-num-input\" data-re=\"viewportSamples\" title=\"Cycles: 0 = unlimited viewport samples\" onchange=\"updateRenderEngineParam('viewportSamples', this.value)\"></div>`)+row('Viewport Denoise',`<label class=\"bp-chk\"><input type=\"checkbox\" data-re=\"viewportDenoise\" onchange=\"updateRenderEngineParam('viewportDenoise', this.checked)\">Denoise viewport</label>`))+
   sec('Frame Range',row('Frame Start',nm('bp-fs',1))+row('End',nm('bp-fe',250))+row('Step',nm('',1)))+
   sec('Time Stretching',row('Old',nm('',100))+row('New',nm('',100)),false)+
   sec('Stereoscopy',chk('Stereoscopy',false),false)+
@@ -24508,8 +24636,8 @@ function updatePopover(){
   pop.append(seg([['WIRE','Wire'],['SOLID','Solid'],['MATERIAL','Material'],['RENDERED','Rendered']],mode,v=>setShadingMode(v)));
   if(mode==='WIRE'){pop.append(el('div','vs-sub','Color'));pop.append(seg([['SINGLE','Single'],['OBJECT','Object'],['RANDOM','Random']],re.wbColorType||'SINGLE',v=>updateRenderEngineParam('wbColorType',v)));pop.append(el('div','vs-sub','Options'));pop.append(chk('X-Ray',state.xray,v=>{state.xray=v;nr();}));pop.append(rng('X-Ray Alpha',state.xrayAlpha??0.5,0,1,0.05,v=>{state.xrayAlpha=v;nr();}));pop.append(chk('Outline',re.wbOutline!==false,v=>updateRenderEngineParam('wbOutline',v)));}
   else if(mode==='SOLID'){pop.append(el('div','vs-sub','Lighting'));pop.append(seg([['STUDIO','Studio'],['MATCAP','MatCap'],['FLAT','Flat']],re.wbLighting||'STUDIO',v=>updateRenderEngineParam('wbLighting',v)));pop.append(el('div','vs-sub','Color'));pop.append(sel('Type',[['MATERIAL','Material'],['OBJECT','Object'],['SINGLE','Single'],['RANDOM','Random'],['TEXTURE','Texture']],re.wbColorType||'MATERIAL',v=>updateRenderEngineParam('wbColorType',v)));pop.append(el('div','vs-sub','Options'));pop.append(chk('Backface Culling',state.backfaceCulling,v=>window.setBackfaceCulling&&setBackfaceCulling(v)));pop.append(chk('X-Ray',state.xray,v=>{state.xray=v;nr();}));pop.append(chk('Shadow',state.shadowEnabled,v=>window.setShadowEnabledState&&setShadowEnabledState(v)));pop.append(chk('Cavity',re.wbCavity,v=>updateRenderEngineParam('wbCavity',v)));pop.append(chk('Specular Lighting',re.wbSpecular!==false,v=>updateRenderEngineParam('wbSpecular',v)));pop.append(chk('Outline',re.wbOutline!==false,v=>updateRenderEngineParam('wbOutline',v)));pop.append(el('div','vs-sub','Performance'));pop.append(chk('Fast Mode (Solid)',state.solidFast,v=>window.setSolidFast&&setSolidFast(v)));pop.append(sel('Scale',[['1','100%'],['0.75','75%'],['0.5','50%']],String(state.solidScale||1),v=>window.setSolidScale&&setSolidScale(v)));}
-  else if(mode==='MATERIAL'){pop.append(el('div','vs-sub','Lighting'));pop.append(chk('Scene Lights',state.vpSceneLights!==false,v=>{state._vpSceneLightsTouched=true;state.vpSceneLights=v;nr();}));pop.append(chk('Scene World',state.vpSceneWorld===true,v=>{state._vpSceneWorldTouched=true;state.vpSceneWorld=v;nr();}));pop.append(el('div','vs-sub','Studio Light'));pop.append(sel('HDRI',['forest','studio','city','courtyard','interior','night','sunrise','sunset'].map(x=>[x,x[0].toUpperCase()+x.slice(1)]),state.vpHdri||'studio',v=>{state.vpHdri=v;nr();}));pop.append(rng('Rotation',state.vpHdriRot||0,0,360,1,v=>{state.vpHdriRot=v;nr();}));pop.append(rng('Strength',state.vpHdriStrength??1,0,4,0.05,v=>{state.vpHdriStrength=v;nr();}));pop.append(rng('World Opacity',state.vpWorldOpacity??0,0,1,0.05,v=>{state.vpWorldOpacity=v;nr();}));pop.append(rng('Blur',state.vpWorldBlur??0.5,0,1,0.05,v=>{state.vpWorldBlur=v;nr();}));pop.append(sel('Render Pass',[['COMBINED','Combined'],['DIFFUSE','Diffuse Color'],['SPECULAR','Glossy'],['EMISSION','Emission'],['AO','Ambient Occlusion'],['NORMAL','Normal']],state.vpPass||'COMBINED',v=>{state.vpPass=v;nr();}));}
-  else{pop.append(el('div','vs-sub','Scene Lighting'));pop.append(chk('Scene Lights',state.vpSceneLightsRender!==false,v=>{state._vpSceneLightsRenderTouched=true;state.vpSceneLightsRender=v;if(typeof Cyc!=='undefined'){Cyc.sceneSig='';Cyc.camSig='';}nr();}));pop.append(chk('Scene World',state.vpSceneWorldRender!==false,v=>{state._vpSceneWorldRenderTouched=true;state.vpSceneWorldRender=v;if(typeof Cyc!=='undefined'){Cyc.sceneSig='';Cyc.camSig='';}nr();}));pop.append(el('div','vs-sub','Render Settings'));pop.append(sel('Engine',[['CYCLES','Cycles'],['EEVEE','EEVEE'],['WORKBENCH','Workbench']],re.engine||'CYCLES',v=>setRenderEngine(v)));pop.append(sel('View Transform',[['AgX','AgX'],['Filmic','Filmic'],['Standard','Standard'],['Khronos PBR Neutral','Khronos Neutral'],['Raw','Raw'],['False Color','False Color']],re.viewTransform||'AgX',v=>updateRenderEngineParam('viewTransform',v)));pop.append(rng('Exposure',re.exposure??0,-5,5,0.1,v=>updateRenderEngineParam('exposure',v)));if(re.engine==='CYCLES'){pop.append(sel('Render Pass',[['COMBINED','Combined'],['DIFFUSE_COLOR','Diffuse Color'],['NORMAL','Normal'],['DEPTH','Depth']],state.cyclesViewportPass||'COMBINED',v=>{state.cyclesViewportPass=v;state.needsRender=true;}));pop.append(chk('Viewport Denoise',re.viewportDenoise,v=>updateRenderEngineParam('viewportDenoise',v)));}}
+  else if(mode==='MATERIAL'){pop.append(el('div','vs-sub','Lighting'));pop.append(chk('Scene Lights',state.vpSceneLights!==false,v=>{state._vpSceneLightsTouched=true;state.vpSceneLights=v;nr();}));pop.append(chk('Scene World',state.vpSceneWorld===true,v=>{state._vpSceneWorldTouched=true;state.vpSceneWorld=v;nr();}));pop.append(el('div','vs-sub','Studio Light'));pop.append(sel('HDRI',['forest','studio','city','courtyard','interior','night','sunrise','sunset'].map(x=>[x,x[0].toUpperCase()+x.slice(1)]),state.vpHdri||'studio',v=>{state.vpHdri=v;nr();}));pop.append(rng('Rotation',state.vpHdriRot||0,0,360,1,v=>{state.vpHdriRot=v;nr();}));pop.append(rng('Strength',state.vpHdriStrength??1,0,4,0.05,v=>{state.vpHdriStrength=v;nr();}));pop.append(rng('World Opacity',state.vpWorldOpacity??0,0,1,0.05,v=>{state.vpWorldOpacity=v;nr();}));pop.append(rng('Blur',state.vpWorldBlur??0.5,0,1,0.05,v=>{state.vpWorldBlur=v;nr();}));pop.append(sel('Render Pass',[['COMBINED','Combined'],['DIFFUSE','Diffuse Color'],['SPECULAR','Glossy'],['EMISSION','Emission'],['AO','Ambient Occlusion'],['NORMAL','Normal'],['DEPTH','Depth']],state.vpPass||'COMBINED',v=>{state.vpPass=v;nr();}));}
+  else{pop.append(el('div','vs-sub','Scene Lighting'));pop.append(chk('Scene Lights',state.vpSceneLightsRender!==false,v=>{state._vpSceneLightsRenderTouched=true;state.vpSceneLightsRender=v;if(typeof Cyc!=='undefined'){Cyc.sceneSig='';Cyc.camSig='';}nr();}));pop.append(chk('Scene World',state.vpSceneWorldRender!==false,v=>{state._vpSceneWorldRenderTouched=true;state.vpSceneWorldRender=v;if(typeof Cyc!=='undefined'){Cyc.sceneSig='';Cyc.camSig='';}nr();}));pop.append(el('div','vs-sub','Render Settings'));pop.append(sel('Engine',[['CYCLES','Cycles'],['EEVEE','EEVEE'],['WORKBENCH','Workbench']],re.engine||'CYCLES',v=>setRenderEngine(v)));pop.append(sel('View Transform',[['AgX','AgX'],['Filmic','Filmic'],['Standard','Standard'],['Khronos PBR Neutral','Khronos Neutral'],['Raw','Raw'],['False Color','False Color']],re.viewTransform||'AgX',v=>updateRenderEngineParam('viewTransform',v)));pop.append(rng('Exposure',re.exposure??0,-5,5,0.1,v=>updateRenderEngineParam('exposure',v)));if(re.engine==='CYCLES'){pop.append(sel('Render Pass',[['COMBINED','Combined'],['DIFFUSE_COLOR','Diffuse Color'],['NORMAL','Normal'],['DEPTH','Depth']],state.cyclesViewportPass||'COMBINED',v=>{state.cyclesViewportPass=v;state.needsRender=true;}));pop.append(chk('Viewport Denoise',re.viewportDenoise,v=>updateRenderEngineParam('viewportDenoise',v)));}else if(re.engine==='EEVEE'){pop.append(sel('Render Pass',[['COMBINED','Combined'],['DIFFUSE','Diffuse Color'],['SPECULAR','Glossy'],['EMISSION','Emission'],['AO','Ambient Occlusion'],['NORMAL','Normal'],['DEPTH','Depth']],state.vpPass||'COMBINED',v=>{state.vpPass=v;state.needsRender=true;}));}}
 }
 const _op=window.openExtraPopover;
 if(_op){window.openExtraPopover=function(id,t,e){if(id==='popover-shading-opts')updatePopover();return _op.call(this,id,t,e);};}
