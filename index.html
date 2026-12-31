@@ -7365,7 +7365,8 @@ function handleSceneFileSelected(event) {
     if (typeof data.sunPower === 'number') state.sunPower = data.sunPower;
     if (typeof data.ambientPower === 'number') state.ambientPower = data.ambientPower;
     if (data.renderEngine && typeof data.renderEngine === 'object') {
-      state.renderEngine = { ...state.renderEngine, ...data.renderEngine };
+      Object.assign(state.renderEngine, data.renderEngine); // Preserve the shared render-settings object used by the properties controls.
+      if (state.renderEngine.__samplesByEngine && state.renderEngine.engine) state.renderEngine.__samplesByEngine[state.renderEngine.engine] = {renderSamples:state.renderEngine.renderSamples, viewportSamples:state.renderEngine.viewportSamples};
       syncRenderEngineUI();
     }
     if (data.typeVisibility) state.typeVisibility = { MESH: true, CURVE: true, EMPTY: true, CAMERA: true, LIGHT: true, ...data.typeVisibility };
@@ -20919,12 +20920,20 @@ function colorMgmt(b,pfx){mkPanel(b,pfx+'cm','Color Management',0,x=>{W_.enum(x,
 function propsRender(b){
   const eng=reG('engine');
   W_.enum(b,'Render Engine',()=>reG('engine'),v=>{if(typeof setRenderEngine==='function')setRenderEngine(v);else reS('engine',v);props();},ENG.map(e=>[e,{EEVEE:'EEVEE',CYCLES:'Cycles',WORKBENCH:'Workbench'}[e]]));
+  const viewOpts=[['AgX','AgX'],['Filmic','Filmic'],['Standard','Standard'],['Khronos PBR Neutral','Khronos PBR Neutral'],['Raw','Raw'],['False Color','False Color']];
+  const lookOpts=[['None','None'],['AgX - Medium High Contrast','Medium High Contrast'],['AgX - High Contrast','High Contrast'],['AgX - Punchy','Punchy']];
+  const colorPanel=(id='r_color')=>mkPanel(b,id,'Color Management',1,x=>{
+    rse(x,'View Transform','viewTransform',viewOpts);
+    rse(x,'Look','colorLook',lookOpts);
+    rn(x,'Exposure','exposure',{min:-5,max:5,dec:3,step:.05});
+    W_.info(x,'These settings feed the renderer final display transform. Display-device conversion and a separate gamma control are not implemented by this browser output pipeline.');
+  });
   if(eng==='CYCLES'){
-    W_.info(b,'Browser path tracer · controls below are connected to this studio renderer. Native Blender-only systems such as OSL, light tree, volume path tracing and hair/curve transport are intentionally not exposed as fake switches.');
-    rse(b,'Device','cyclesDevice',[['CPU','CPU'],['GPU_COMPUTE','WebGPU (automatic CPU fallback)']]);
+    W_.info(b,'Cycles-style browser path tracer. The settings below are connected to this studio renderer. This is not Blender’s native Cycles engine: native OSL, Light Tree, OptiX/OIDN denoisers, full volume transport and Blender device preferences are unavailable here.');
+    rse(b,'Device','cyclesDevice',[['CPU','CPU'],['GPU_COMPUTE','WebGPU Compute (CPU fallback if unavailable)']]);
     mkPanel(b,'c_samp','Sampling',1,x=>{
       mkPanel(x,'c_sv','Viewport',1,y=>{
-        rn(y,'Samples','viewportSamples',{int:1,min:1,max:8192});
+        rn(y,'Maximum Samples','viewportSamples',{int:1,min:1,max:8192});
         rb(y,'Adaptive Sampling','viewportNoiseThresholdEnabled');
         rn(y,'Noise Threshold','viewportNoiseThreshold',{min:0,max:1,dec:4,step:.001});
         rn(y,'Minimum Samples','viewportMinSamples',{int:1,min:0,max:8192});
@@ -20938,70 +20947,85 @@ function propsRender(b){
         rn(y,'Time Limit','renderTimeLimit',{int:1,min:0,max:3600,unit:'s'});
         rb(y,'Denoise','cyclesRenderDenoise');
         rse(y,'Denoising Passes','cyclesDenoisePasses',[['NONE','None'],['ALBEDO','Albedo'],['ALBEDO_NORMAL','Albedo and Normal']]);
-        rse(y,'Denoise Quality','cyclesDenoiseQuality',[['LOW','Low'],['MEDIUM','Medium'],['HIGH','High']]);
+        W_.info(y,'Denoising uses the studio’s built-in edge-aware filter. Blender’s OptiX and OpenImageDenoise algorithms are not available in a standalone HTML renderer.');
       },{sub:1});
-      mkPanel(x,'c_adv','Sampling Seed',0,y=>{
+      mkPanel(x,'c_seed','Sampling Seed',0,y=>{
         rn(y,'Seed','cyclesSeed',{int:1,min:0,max:2147483647});
         rb(y,'Animate Seed','cyclesAnimateSeed');
-        W_.info(y,'A fixed seed gives repeatable sample patterns. Animate Seed offsets the pattern by the current frame.');
+        W_.info(y,'A fixed seed repeats the sample pattern. Animate Seed offsets it by the current frame.');
       },{sub:1});
     });
     mkPanel(b,'c_lp','Light Paths',1,x=>{
-      mkPanel(x,'c_lpm','Bounces',1,y=>{
+      mkPanel(x,'c_bounces','Bounces',1,y=>{
         rn(y,'Total','cyclesBounces',{int:1,min:0,max:128});
         rn(y,'Diffuse','cyclesDiffuse',{int:1,min:0,max:128});
         rn(y,'Glossy','cyclesGlossy',{int:1,min:0,max:128});
-        W_.info(y,'The current tracer transports diffuse and glossy surface paths. Separate transmission, volume and transparent-surface bounce budgets are not implemented in its material model.');
+        W_.info(y,'The browser tracer currently transports diffuse and glossy surface paths. Separate transmission, volume and transparent-surface bounce budgets are not implemented.');
       },{sub:1});
-      mkPanel(x,'c_lpc','Clamping',1,y=>{
+      mkPanel(x,'c_clamp','Clamping',1,y=>{
         rn(y,'Direct Light','cyclesClampDirect',{min:0,max:100,dec:2,step:.1});
         rn(y,'Indirect Light','cyclesClampIndirect',{min:0,max:100,dec:2,step:.1});
       },{sub:1});
-      mkPanel(x,'c_lpf','Glossy Filter',0,y=>rn(y,'Filter Glossy','cyclesFilterGlossy',{min:0,max:10,dec:2,step:.05}),{sub:1});
+      rn(x,'Filter Glossy','cyclesFilterGlossy',{min:0,max:10,dec:2,step:.05});
     });
     mkPanel(b,'c_film','Film',1,x=>{
       rse(x,'Pixel Filter','filterType',[['BLACKMAN_HARRIS','Blackman-Harris'],['GAUSSIAN','Gaussian'],['BOX','Box'],['TENT','Tent']]);
-      rn(x,'Filter Width','filterSize',{min:.5,max:5,dec:2,step:.05,unit:'px'});
+      rn(x,'Filter Size','filterSize',{min:.5,max:5,dec:2,step:.05,unit:'px'});
       rn(x,'Exposure','exposure',{min:-5,max:5,dec:3,step:.05});
-      W_.info(x,'Film transparency and transparent-glass options are omitted because this render target currently composites to an opaque background.');
+      W_.info(x,'Transparent film and transparent-glass controls are unavailable because this renderer currently composites an opaque background.');
     });
     mkPanel(b,'c_perf','Performance',1,x=>{
       rse(x,'Texture Filter','texFilter',[['CLOSEST','Closest'],['LINEAR','Linear'],['CUBIC','Cubic']]);
-      rse(x,'Maximum Texture Size','texMaxSize',[['1024','1024'],['2048','2048'],['4096','4096'],['8192','8192'],['16384','Original up to 16384']]);
+      rse(x,'Maximum Texture Size','texMaxSize',[['1024','1024'],['2048','2048'],['4096','4096'],['8192','8192'],['16384','Original (up to 16384)']]);
       rn(x,'Render Workers','cyclesWorkerCount',{int:1,min:0,max:Math.max(1,Math.floor(Number(navigator.hardwareConcurrency)||1))});
-      W_.info(x,'0 selects automatic allocation and reserves one reported logical thread for Windows and the editor. Manual mode can use every logical thread reported by the browser. The actual count follows your machine and browser, not a fixed four-worker cap.');
+      rse(x,'Viewport Pixel Size','cyclesPixelSize',[['AUTO','Automatic'],['1','1x'],['2','2x'],['4','4x'],['8','8x']]);
+      W_.info(x,'0 workers selects automatic allocation and leaves one reported logical thread for the editor. Manual mode may use all reported logical threads.');
     });
-    mkPanel(b,'c_color','Color Management',1,x=>{
-      rse(x,'View Transform','viewTransform',VIEWT);
-      rse(x,'Look','colorLook',LOOKS.map(v=>[v,v]));
-      W_.info(x,'These view transforms and looks are applied by the final display pipeline. Exposure is controlled in Film.');
-    });
-    return;
+    colorPanel('c_color');
+    W_.info(b,'Not exposed as active controls: native Cycles denoiser selection, denoiser GPU selection, OSL, transmission/volume/transparent bounce limits, light tree, and native Blender device options.');
   } else if(eng==='EEVEE'){
-    mkPanel(b,'e_samp','Sampling',1,x=>{mkPanel(x,'e_sv','Viewport',1,y=>{rn(y,'Samples','viewportSamples',{int:1,min:1,max:8192});pb(y,'Temporal Reprojection','e_tr',true);pb(y,'Jittered Shadows','e_js',false);},{sub:1});mkPanel(x,'e_sr','Render',1,y=>{rn(y,'Samples','renderSamples',{int:1,min:1,max:100000});rn(y,'Time Limit','renderTimeLimit',{int:1,min:0,unit:'s'});},{sub:1});
-      mkPanel(x,'e_sh','Shadows',0,y=>{pn(y,'Ray Count','e_shr',1,{int:1,min:1,max:4});pn(y,'Step Count','e_shs',6,{int:1,min:1,max:16});pb(y,'Volume Shadows','e_vs',false);pn(y,'Light Threshold','e_lt',0.01,{min:0,max:1,dec:3});pn(y,'Shadow Resolution Scale','e_sres',1,{min:0.1,max:4,dec:2});},{sub:1,chk:chkP('e_shadows',true)});
-      mkPanel(x,'e_adv','Advanced',0,y=>{pn(y,'Light Threshold','e_lt2',0.01,{min:0,max:1,dec:3});pn(y,'Clamp Surface Direct','e_cd',0,{min:0,dec:2});pn(y,'Clamp Surface Indirect','e_ci',10,{min:0,dec:2});},{sub:1});});
-    mkPanel(b,'e_lp','Light Paths',0,x=>{pn(x,'Clamp Surface Direct','lp_cd',0,{min:0,dec:2});pn(x,'Clamp Surface Indirect','lp_ci',10,{min:0,dec:2});pn(x,'Light Threshold','lp_lt',0.01,{min:0,max:1,dec:3});});
-    mkPanel(b,'e_rt','Raytracing',0,x=>{W_.enum(x,'Method',()=>pg('rt_m','Screen-Trace'),v=>ps('rt_m',v),['Light Probe','Screen-Trace']);W_.enum(x,'Resolution',()=>pg('rt_r','1:2'),v=>ps('rt_r',v),['1:1','1:2','1:4','1:8','1:16']);pn(x,'Steps','rt_s',16,{int:1,min:1,max:256});pn(x,'Precision','rt_p',0.25,{min:0,max:1,dec:3});pn(x,'Max Roughness','ssr_mr',0.5,{min:0,max:1,dec:3});mkPanel(x,'e_rtd','Denoise',0,y=>{pb(y,'Spatial','rt_ds',true);pb(y,'Temporal','rt_dt',true);pb(y,'Bilateral','rt_db',true);},{sub:1});},{chk:chkR('ssrEnabled')});
-    mkPanel(b,'e_vol','Volumes',0,x=>{pn(x,'Resolution','v_res',0.125,{min:0.0625,max:1,dec:3});pn(x,'Steps','v_st',64,{int:1,min:1,max:256});pn(x,'Distribution','v_d',0.8,{min:0,max:1,dec:3});pn(x,'Max Depth','v_md',100,{min:0,dec:2,unit:'m'});});
-    mkPanel(b,'e_cu','Curves',0,x=>{W_.enum(x,'Shape Type',()=>'Strip',v=>{},['Strip','Strand']);pn(x,'Subdivisions','cu_sub',1,{int:1,min:0,max:3});});
-    mkPanel(b,'e_si','Simplify',0,x=>{pn(x,'Max Subdivision','si_md',6,{int:1,min:0});pn(x,'Volume Resolution','si_vr',1,{min:0.1,max:1,dec:3});},{chk:chkP('si_on',false)});
-    mkPanel(b,'e_dof','Depth of Field',0,x=>{pn(x,'Max Size','dof_ms',100,{min:0,dec:2,unit:'px'});pb(x,'Jitter Camera','dof_jc',false);},{});
-    mkPanel(b,'e_mb','Motion Blur',0,x=>{pn(x,'Position','mb_pos',0,{min:-1,max:1,dec:3});pn(x,'Shutter','mb_sh',0.5,{min:0,dec:3,unit:'frames'});pn(x,'Steps','mb_st',1,{int:1,min:1,max:64});},{chk:chkP('mb_on',false)});
+    W_.info(b,'Eevee-style browser raster renderer. This is not Blender’s compiled Eevee engine. Only the connected raster, shadow-map, sampling, screen-space and display controls below are active. Native Eevee features that this renderer does not implement are listed as unavailable, not simulated by fake switches.');
+    mkPanel(b,'e_samp','Sampling',1,x=>{
+      mkPanel(x,'e_sv','Viewport',1,y=>rn(y,'Samples','viewportSamples',{int:1,min:1,max:8192}),{sub:1});
+      mkPanel(x,'e_sr','Render',1,y=>rn(y,'Samples','renderSamples',{int:1,min:1,max:100000}),{sub:1});
+      W_.info(x,'The renderer accumulates jittered raster samples for antialiasing. The exact native Eevee temporal reprojection implementation is not included.');
+    });
+    mkPanel(b,'e_shadow','Shadows',1,x=>{
+      rb(x,'Shadows Enabled','wbShadow');
+      W_.info(x,'Uses the studio’s raster shadow-map and PCF filtering path. This is not Blender Eevee’s shadow ray-tracing implementation.');
+    });
+    mkPanel(b,'e_ssr','Screen-space Reflections (Browser Approximation)',0,x=>{
+      rb(x,'Enable Screen-space Reflections','ssrEnabled');
+      rn(x,'Maximum Roughness','ssrMaxRoughness',{min:0,max:1,dec:3});
+      rn(x,'Thickness','ssrThickness',{min:.01,max:5,dec:3,unit:'m'});
+      rn(x,'Resolution Scale','ssrQuality',{min:0,max:1,dec:3});
+      W_.info(x,'This is the studio’s depth-buffer screen-space reflection pass, not Blender Eevee’s native ray-tracing method.');
+    },{chk:chkR('ssrEnabled')});
+    mkPanel(b,'e_webfx','Browser-only Effects (Not Blender Eevee Properties)',0,x=>{
+      rb(x,'Ambient Occlusion','aoEnabled');
+      rn(x,'AO Distance','aoDistance',{min:.05,max:20,dec:2,unit:'m'});
+      rn(x,'AO Factor','aoFactor',{min:0,max:2,dec:2});
+      rb(x,'Bloom','bloomEnabled');
+      rn(x,'Bloom Threshold','bloomThreshold',{min:0,max:10,dec:2});
+      rn(x,'Bloom Intensity','bloomIntensity',{min:0,max:2,dec:2});
+      rn(x,'Bloom Radius','bloomRadius',{min:.1,max:4,dec:2});
+      W_.info(x,'These are retained studio-specific post effects. They are deliberately separated from Blender-compatible Eevee settings. In current Blender versions, bloom is created with the Compositor Glare node.');
+    });
+    colorPanel('e_color');
+    mkPanel(b,'e_unavailable','Native Eevee Features Not Implemented',0,x=>{
+      W_.info(x,'Not available in this HTML renderer: native volumetric integration and volume shadows, native depth of field, motion blur, subsurface scattering, hair/curve rendering settings, native shadow ray/step/pool controls, temporal reprojection, native simplify controls and Blender’s full Eevee ray tracing pipeline. These are not exposed as working settings because the corresponding render passes are not implemented.');
+    });
   } else {
-    mkPanel(b,'w_li','Lighting',1,x=>{W_.enum(x,'Lighting',()=>reG('wbLighting')||'STUDIO',v=>reS('wbLighting',v),[['STUDIO','Studio'],['MATCAP','MatCap'],['FLAT','Flat']]);W_.enum(x,'Color',()=>reG('wbColorType')||'MATERIAL',v=>reS('wbColorType',v),[['MATERIAL','Material'],['SINGLE','Single'],['OBJECT','Object'],['RANDOM','Random'],['VERTEX','Vertex'],['TEXTURE','Texture']]);W_.bool(x,'Specular Lighting',()=>reG('wbSpecular')!==false,v=>reS('wbSpecular',v));W_.bool(x,'Backface Culling',()=>!!state.backfaceCulling,v=>{window.setBackfaceCulling&&setBackfaceCulling(v);});W_.bool(x,'Outline',()=>reG('wbOutline')!==false,v=>reS('wbOutline',v));W_.bool(x,'Cavity',()=>!!reG('wbCavity'),v=>reS('wbCavity',v));W_.bool(x,'Shadow',()=>!!state.shadowEnabled,v=>reS('wbShadow',v));});
+    mkPanel(b,'w_li','Workbench',1,x=>{
+      rse(x,'Lighting','wbLighting',[['STUDIO','Studio'],['MATCAP','MatCap'],['FLAT','Flat']]);
+      rse(x,'Color','wbColorType',[['MATERIAL','Material'],['SINGLE','Single'],['RANDOM','Random'],['TEXTURE','Texture']]);
+      rb(x,'Specular Lighting','wbSpecular');
+      rb(x,'Outline','wbOutline');
+      rb(x,'Cavity','wbCavity');
+      rb(x,'Shadows','wbShadow');
+    });
+    colorPanel('w_color');
   }
-  [['Film',0,x=>{rn(x,'Filter Size','filterSize',{min:0.5,max:5,dec:2,unit:'px'});W_.bool(x,'Transparent',()=>pg('film_tr',false),v=>ps('film_tr',v));mkPanel(x,'film_o','Overscan',0,y=>{pn(y,'Size','os_sz',3,{min:0,max:50,unit:'%',dec:1});},{sub:1,chk:chkP('os_on',false)});}],
-   ['Performance',0,x=>{mkPanel(x,'perf_h','High Quality Normals',0,y=>{pb(y,'High Quality Normals','perf_hq',false);},{sub:1});mkPanel(x,'perf_m','Memory',0,y=>{pn(y,'Shadow Pool','perf_sp',512,{int:1,unit:'MB'});},{sub:1});mkPanel(x,'perf_c','Compositor',0,y=>{W_.enum(y,'Device',()=>'CPU',v=>{},['CPU','GPU']);W_.enum(y,'Precision',()=>'Auto',v=>{},['Auto','Full','Half']);},{sub:1});}],
-   ['Grease Pencil',0,x=>{pn(x,'Anti-Aliasing Threshold','gp_aa',1,{min:0,max:2,dec:2});pb(x,'Antialiasing','gp_a',true);}],
-   ['Freestyle',0,x=>{pn(x,'Line Thickness','fs_t',1,{min:0,dec:2,unit:'px'});W_.enum(x,'Line Thickness Mode',()=>'Absolute',v=>{},['Absolute','Relative']);},1]
-  ].forEach(([t,o,f,c])=>{if(eng==='CYCLES'&&t==='Film'){mkPanel(b,'c_film','Film',0,x=>{rn(x,'Exposure','exposure',{min:-5,max:5,dec:3});rn(x,'Pixel Filter Size','filterSize',{min:0.5,max:5,dec:2,unit:'px'});W_.enum(x,'Pixel Filter',()=>reG('filterType')||'BLACKMAN_HARRIS',v=>reS('filterType',v),[['BLACKMAN_HARRIS','Blackman-Harris'],['GAUSSIAN','Gaussian'],['BOX','Box']]);W_.bool(x,'Transparent',()=>pg('film_tr',false),v=>ps('film_tr',v));mkPanel(x,'film_t','Transparent Glass',0,y=>{pn(y,'Roughness Threshold','film_rt',0.1,{min:0,max:1,dec:3});},{sub:1});});return;}
-    if(eng==='CYCLES'){if(t==='Performance'){mkPanel(b,'c_perf','Performance',0,x=>{mkPanel(x,'cp_t','Threads',0,y=>{W_.enum(y,'Threads Mode',()=>'Auto-detect',v=>{},['Auto-detect','Fixed']);pn(y,'Threads','thr',8,{int:1,min:1});},{sub:1});mkPanel(x,'cp_m','Memory',0,y=>{pb(y,'Use Tiling','tile',true);pn(y,'Tile Size','tilesz',2048,{int:1,min:8});},{sub:1});mkPanel(x,'cp_f','Final Render',0,y=>{pb(y,'Persistent Data','pd',false);},{sub:1});mkPanel(x,'cp_v','Viewport',0,y=>{W_.enum(y,'Pixel Size',()=>reG('cyclesPixelSize')||'1x',v=>reS('cyclesPixelSize',v),['Automatic','1x','2x','4x','8x']);},{sub:1});});return;}}
-    mkPanel(b,'x_'+t,t,o,f,c?{chk:chkP('c_'+t,false)}:{});});
-  if(eng==='CYCLES'){['Volumes','Subdivision','Curves'].forEach(t=>mkPanel(b,'cx_'+t,t,0,x=>{if(t==='Volumes'){W_.enum(x,'Step Rate Render',()=>'1.0',v=>{},['0.1','0.5','1.0','2.0','5.0']);pn(x,'Max Steps','vol_ms',1024,{int:1,min:2});}else if(t==='Subdivision'){pn(x,'Dicing Rate Render','sd_r',1,{min:0.1,dec:2,unit:'px'});pn(x,'Dicing Rate Viewport','sd_v',2,{min:0.1,dec:2,unit:'px'});pn(x,'Max Subdivisions','sd_m',12,{int:1,min:0});}else{W_.enum(x,'Shape',()=>'Rounded Ribbons',v=>{},['Rounded Ribbons','3D Curves']);pn(x,'Curve Subdivisions','cs_s',2,{int:1,min:0});}}));
-    ['Simplify','Motion Blur'].forEach(t=>mkPanel(b,'cx_'+t,t,0,x=>{if(t==='Simplify'){pn(x,'Max Subdivision','sp_ms',6,{int:1,min:0});pn(x,'Child Particles','sp_cp',1,{min:0,max:1,dec:3});pn(x,'Texture Limit','sp_tl',0,{int:1,min:0});}else{W_.enum(x,'Position',()=>'Center on Frame',v=>{},['Start on Frame','Center on Frame','End on Frame']);pn(x,'Shutter','mbs',0.5,{min:0,dec:3,unit:'frames'});pn(x,'Rolling Shutter','rs',0,{min:0,max:1,dec:3});}},{chk:chkP('c_'+t,false)}));
-    mkPanel(b,'c_bake','Bake',0,x=>{W_.enum(x,'Bake Type',()=>'Combined',v=>{},['Combined','Diffuse','Glossy','Normal','AO','Shadow','Emit','UV','Environment']);pb(x,'Selected to Active','bk_sa',false);pn(x,'Margin','bk_m',16,{int:1,unit:'px'});W_.btn(x,'Bake',()=>toast2('Bake queued'));});}
-  colorMgmt(b,'r_');
 }
 function propsOutput(b){
   mkPanel(b,'o_fmt','Format',1,x=>{rn(x,'Resolution X','resX',{int:1,min:16,max:16384,unit:'px'});rn(x,'Y','resY',{int:1,min:16,max:16384,unit:'px'});rn(x,'%','resPct',{int:1,min:1,max:1000,unit:'%',slider:1});pn(x,'Aspect X','asp_x',1,{min:0.1,max:200,dec:3});pn(x,'Y','asp_y',1,{min:0.1,max:200,dec:3});W_.bool(x,'Render Region',()=>pg('rr',false),v=>ps('rr',v));W_.bool(x,'Crop to Render Region',()=>pg('crr',false),v=>ps('crr',v));W_.enum(x,'Frame Rate',()=>String(pg('fps_sel','24')),v=>{ps('fps_sel',v);if(v!=='Custom'){S.fps=parseFloat(v);const fr=S.fps;ps('fps',fr);}props();},FPS_PRE);if(pg('fps_sel','24')==='Custom'){pn(x,'FPS','fps_c',24,{min:1,max:240,dec:2});pn(x,'Base','fps_b',1,{min:0.001,max:1000,dec:3});}});
@@ -27267,6 +27291,294 @@ window.studioInsertShapeKey=()=>{const o=state.objects.find(q=>q.id===state.sele
 
 /* Repair original object circle-select UI status text to match origin-point behavior. */
 if(window.__studioMeshKnife){/* tool is wired through EditMesh.run */}
+})();
+</script>
+
+<script id="render-settings-state-repair-v1">
+(function(){
+  'use strict';
+  const re = (typeof state !== 'undefined' && state.renderEngine) ? state.renderEngine : null;
+  if (!re) return;
+  const qsa = (sel, root=document) => Array.from(root.querySelectorAll(sel));
+  const finite = v => Number.isFinite(v);
+  const fieldKey = el => el && (el.getAttribute('data-re') || '');
+  const readField = el => {
+    if (el.type === 'checkbox') return !!el.checked;
+    if (el.tagName === 'SELECT' || el.type === 'color' || el.type === 'text') return String(el.value ?? '');
+    if (el.type === 'number' || el.type === 'range') {
+      const v = Number(el.value);
+      return finite(v) ? v : 0;
+    }
+    return String(el.value ?? '');
+  };
+  const defaultValue = el => {
+    if (el.type === 'checkbox') return el.hasAttribute('checked');
+    if (el.tagName === 'SELECT') return el.value || (el.options[0] && el.options[0].value) || '';
+    if (el.type === 'number' || el.type === 'range') {
+      const v = Number(el.getAttribute('value') ?? el.value);
+      return finite(v) ? v : 0;
+    }
+    return String(el.getAttribute('value') ?? el.value ?? '');
+  };
+
+  // Every property row gets a real state slot. Previously many Eevee fields had
+  // no state slot at all, so syncRenderEngineUI silently left stale/blank values.
+  const seen = new Set();
+  qsa('[data-re]').forEach(el => {
+    const k = fieldKey(el); if (!k) return;
+    if (!seen.has(k)) {
+      seen.add(k);
+      if (!(k in re)) re[k] = defaultValue(el);
+    }
+  });
+  if (!('cmViewTransform' in re)) re.cmViewTransform = re.viewTransform || 'AgX';
+  if (!('cmLook' in re)) re.cmLook = re.colorLook || 'None';
+  if (!('cmExposure' in re)) re.cmExposure = Number(re.exposure) || 0;
+  if (!('cmGamma' in re)) re.cmGamma = 1;
+  if (!('cmDisplay' in re)) re.cmDisplay = 'sRGB';
+
+  const legacyKeys = new Set([
+    'filterSize','ssrEnabled','ssrMaxRoughness','ssrThickness','ssrQuality','bloomRadius',
+    'wbColorType','wbSingleColor','wbMatcap','wbSpecular','wbOutline','wbOutlineColor','wbShadowIntensity',
+    'wbCavityRidge','wbCavityValley','wbCavityRadius','cyclesClampDirect','cyclesClampIndirect',
+    'cyclesPixelSize','cyclesRenderDenoise','resPct','cyclesFilterGlossy','cyclesSeed','cyclesAnimateSeed',
+    'filterType','texFilter','texMaxSize','qualityPreset','viewportQuality','cyclesFeatureSet',
+    'cyclesOpenShadingLanguage','cyclesWorkerCount','viewportNoiseThresholdEnabled','viewportNoiseThreshold',
+    'viewportMinSamples','renderNoiseThresholdEnabled','renderNoiseThreshold','renderMinSamples','renderTimeLimit',
+    'cyclesRenderDenoiser','cyclesDenoisePasses','cyclesDenoiseQuality','cyclesDenoiseUseGPU',
+    'renderSamples','viewportSamples','viewportDenoise','cyclesDevice','cyclesBounces','cyclesDiffuse',
+    'cyclesGlossy','aoEnabled','aoDistance','aoFactor','bloomEnabled','bloomThreshold','bloomIntensity',
+    'wbLighting','wbCavity','wbShadow','viewTransform','colorLook','exposure','resX','resY'
+  ]);
+  const oldUpdate = window.updateRenderEngineParam;
+  const oldSync = window.syncRenderEngineUI;
+  const qualityKeys = new Set(['renderSamples','viewportSamples','viewportDenoise','filterType','filterSize','cyclesBounces','cyclesDiffuse','cyclesGlossy','cyclesClampDirect','cyclesClampIndirect','cyclesFilterGlossy','cyclesRenderDenoise','cyclesDenoisePasses','texFilter','texMaxSize','cyclesSeed','cyclesAnimateSeed','viewportNoiseThresholdEnabled','viewportNoiseThreshold','viewportMinSamples','renderNoiseThresholdEnabled','renderNoiseThreshold','renderMinSamples','renderTimeLimit']);
+
+  function clampFromField(el, value) {
+    if (typeof value !== 'number') return value;
+    const mn = el && el.hasAttribute('min') ? Number(el.getAttribute('min')) : -Infinity;
+    const mx = el && el.hasAttribute('max') ? Number(el.getAttribute('max')) : Infinity;
+    return Math.max(finite(mn) ? mn : -Infinity, Math.min(finite(mx) ? mx : Infinity, value));
+  }
+  function parseRaw(key, raw, el) {
+    if (el && el.type === 'checkbox') return !!raw;
+    if (typeof raw === 'boolean') return raw;
+    if (el && (el.type === 'number' || el.type === 'range')) {
+      if (raw === '' || raw == null) return null;
+      const v = Number(raw); return finite(v) ? clampFromField(el, v) : null;
+    }
+    if (typeof raw === 'number') return finite(raw) ? clampFromField(el, raw) : null;
+    return String(raw == null ? '' : raw);
+  }
+  function markCustom(key) {
+    if (qualityKeys.has(key) && re.qualityPreset && re.qualityPreset !== 'CUSTOM') re.qualityPreset = 'CUSTOM';
+  }
+  function commit(key, raw, el) {
+    if (!key) return;
+    const value = parseRaw(key, raw, el);
+    if (value === null) { if (el) { const v = re[key]; if (v !== undefined) el.value = v; } return; }
+
+    // Preset selectors have an action as well as a stored value. Preserve that
+    // action when replacing the old inline onchange handlers with one commit path.
+    if (key === 'qualityPreset' && typeof window.applyRenderQualityPreset === 'function') {
+      window.applyRenderQualityPreset(String(value));
+      state.needsRender = true;
+      return;
+    }
+
+    // The newer Color Management panel must drive the same GPU display pipeline
+    // as the existing view-transform controls, not apply CSS-only canvas filters.
+    if (key === 'cmViewTransform') {
+      re.cmViewTransform = String(value); re.viewTransform = String(value);
+      if (oldUpdate) oldUpdate('viewTransform', value);
+    } else if (key === 'cmLook') {
+      re.cmLook = String(value); re.colorLook = String(value);
+      if (oldUpdate) oldUpdate('colorLook', value);
+    } else if (key === 'cmExposure') {
+      re.cmExposure = Number(value); re.exposure = Number(value);
+      if (oldUpdate) oldUpdate('exposure', value);
+    } else {
+      if (legacyKeys.has(key) && typeof oldUpdate === 'function') oldUpdate(key, value);
+      else { re[key] = value; re.needsRender = true; }
+    }
+    markCustom(key);
+    state.needsRender = true;
+    if (typeof window.syncRenderEngineUI === 'function') window.syncRenderEngineUI();
+    if (re.__samplesByEngine && re.engine) {
+      re.__samplesByEngine[re.engine] = { renderSamples: re.renderSamples, viewportSamples: re.viewportSamples };
+    }
+    if (el && el.type !== 'checkbox' && document.activeElement !== el && re[key] !== undefined) el.value = re[key];
+  }
+
+  window.updateRenderEngineParam = function(key, rawVal) {
+    const el = qsa('[data-re]').find(x => fieldKey(x) === key && !x.disabled) || null;
+    commit(key, rawVal, el);
+  };
+
+  function syncAllRenderFields() {
+    qsa('[data-re]').forEach(el => {
+      const key = fieldKey(el); if (!key || !(key in re) || document.activeElement === el) return;
+      if (el.type === 'checkbox') el.checked = !!re[key];
+      else {
+        let value = re[key];
+        if (key === 'cmViewTransform') value = re.viewTransform || 'AgX';
+        if (key === 'cmLook') value = re.colorLook || 'None';
+        if (key === 'cmExposure') value = re.exposure ?? 0;
+        el.value = value;
+      }
+    });
+    const glc = document.getElementById('gl-canvas');
+    // Remove the previous CSS filter/blur imitation; display transform is in the renderer.
+    if (glc) glc.style.filter = '';
+  }
+  window.syncRenderEngineUI = function() {
+    if (typeof oldSync === 'function') oldSync();
+    syncAllRenderFields();
+  };
+
+  // All data-re controls use this single commit handler. Removing old inline
+  // handlers prevents duplicate writes and zero-values being replaced by `||` defaults.
+  function wireField(el) {
+    if (!el || el.dataset.renderStateWired === '1') return;
+    const key = fieldKey(el); if (!key) return;
+    el.dataset.renderStateWired = '1';
+    el.removeAttribute('onchange');
+    el.onchange = null;
+    el.addEventListener('change', () => commit(key, readField(el), el));
+    if (el.type === 'number' || el.type === 'range') {
+      el.addEventListener('blur', () => {
+        if (el.value === '' && re[key] !== undefined) el.value = re[key];
+      });
+    }
+  }
+  qsa('[data-re]').forEach(wireField);
+  // Controls generated by the Properties editor after load receive the same handler.
+  if (window.MutationObserver) {
+    const mo = new MutationObserver(records => records.forEach(rec => rec.addedNodes.forEach(node => {
+      if (node.nodeType !== 1) return;
+      if (node.matches && node.matches('[data-re]')) wireField(node);
+      if (node.querySelectorAll) qsa('[data-re]', node).forEach(wireField);
+    })));
+    mo.observe(document.body, { childList: true, subtree: true });
+  }
+
+  // Enter confirms a render-property edit without bubbling into viewport shortcuts,
+  // blurring the field, rebuilding the panel, or losing the newer settings.
+  const legacyIds = {
+    're-render-samples':'renderSamples', 're-viewport-samples':'viewportSamples',
+    're-viewport-denoise':'viewportDenoise', 're-cycles-device':'cyclesDevice',
+    're-cycles-bounces':'cyclesBounces', 're-cycles-diffuse':'cyclesDiffuse',
+    're-cycles-glossy':'cyclesGlossy', 're-view-transform':'viewTransform',
+    're-color-look':'colorLook', 're-exposure':'exposure', 're-res-x':'resX', 're-res-y':'resY'
+  };
+  window.addEventListener('keydown', function(e) {
+    if (e.key !== 'Enter') return;
+    const el = e.target;
+    // Dynamic Properties numeric editors commit in their own target handler.
+    // Prevent default form submission here, but let that target handler run.
+    if (el && el.closest && el.closest('#mt-pp')) { e.preventDefault(); return; }
+    if (!el || !el.closest || !el.closest('#tab-RENDER')) return;
+    if (!/^(INPUT|SELECT)$/.test(el.tagName)) return;
+    e.preventDefault(); e.stopImmediatePropagation();
+    const key = fieldKey(el) || legacyIds[el.id];
+    if (key) commit(key, el.type === 'checkbox' ? el.checked : el.value, el);
+    else el.dispatchEvent(new Event('change', { bubbles:true }));
+  }, true);
+
+  // Preserve per-engine sample counts and stop engine switches from resetting user settings.
+  const originalSetEngine = window.setRenderEngine;
+  re.__samplesByEngine = re.__samplesByEngine || {};
+  if (!re.__samplesByEngine.CYCLES) re.__samplesByEngine.CYCLES = {renderSamples:re.renderSamples, viewportSamples:re.viewportSamples};
+  if (!re.__samplesByEngine.EEVEE) re.__samplesByEngine.EEVEE = {renderSamples:64, viewportSamples:16};
+  if (!re.__samplesByEngine.WORKBENCH) re.__samplesByEngine.WORKBENCH = {renderSamples:64, viewportSamples:16};
+  window.setRenderEngine = function(engineName) {
+    const next = String(engineName || '').toUpperCase();
+    if (!['EEVEE','CYCLES','WORKBENCH'].includes(next)) return;
+    const current = re.engine;
+    re.__samplesByEngine[current] = {renderSamples:re.renderSamples, viewportSamples:re.viewportSamples};
+    re.engine = next;
+    const saved = re.__samplesByEngine[next];
+    if (saved) {
+      re.renderSamples = saved.renderSamples;
+      re.viewportSamples = saved.viewportSamples;
+    } else {
+      re.__samplesByEngine[next] = {renderSamples:re.renderSamples, viewportSamples:re.viewportSamples};
+    }
+    state.needsRender = true;
+    if (typeof window.syncRenderEngineUI === 'function') window.syncRenderEngineUI();
+    const names = {EEVEE:'Eevee',CYCLES:'Cycles',WORKBENCH:'Workbench'};
+    if (typeof window.showToast === 'function') showToast('Render Engine: '+names[next]);
+  };
+
+  // Disable fields that advertise native Blender features the browser renderer does
+  // not implement. Keeping a nonfunctional checkbox enabled would be misleading.
+  const unavailable = {
+    eeveeClampDirect:'Native Eevee clamping is not implemented in this browser raster pipeline.',
+    eeveeClampIndirect:'Native Eevee clamping is not implemented in this browser raster pipeline.',
+    eeveeCurveShape:'Native Eevee curve rendering is not implemented.',
+    eeveeCurveSubdiv:'Native Eevee curve subdivision is not implemented.',
+    eeveeDofEnabled:'Native Eevee depth of field is not implemented. The old CSS blur imitation has been removed.',
+    eeveeDofMaxSize:'Native Eevee depth of field is not implemented.',
+    eeveeDofJitter:'Native Eevee depth of field is not implemented.',
+    eeveeDofOverblur:'Native Eevee depth of field is not implemented.',
+    eeveeHqNormals:'Native Eevee high-quality normal performance option is not implemented.',
+    eeveeMbMax:'Native Eevee motion blur is not implemented.',
+    eeveeMbPos:'Native Eevee motion blur is not implemented.',
+    eeveeMbShutter:'Native Eevee motion blur is not implemented.',
+    eeveeMbSteps:'Native Eevee motion blur is not implemented.',
+    eeveeMotionBlur:'Native Eevee motion blur is not implemented.',
+    eeveePixelSize:'Native Eevee viewport pixel-size control is not implemented.',
+    eeveeShadowRays:'Native Eevee shadow ray tracing is not implemented; the renderer uses shadow maps.',
+    eeveeShadowSteps:'Native Eevee shadow ray tracing is not implemented; the renderer uses shadow maps.',
+    eeveeShadowResLimit:'Native Eevee shadow resolution limiting is not implemented.',
+    eeveeShadowPool:'Native Eevee shadow memory pool is not implemented.',
+    eeveeShadowJitter:'Native Eevee jittered shadow sampling is not implemented; the current renderer uses fixed shadow-map filtering.',
+    eeveeSssJitter:'Native Eevee subsurface scattering is not implemented.',
+    eeveeSssSamples:'Native Eevee subsurface scattering is not implemented.',
+    eeveeVolDist:'Native Eevee volumetric integration is not implemented.',
+    eeveeVolEnd:'Native Eevee volumetric integration is not implemented.',
+    eeveeVolShadows:'Native Eevee volumetric shadowing is not implemented.',
+    eeveeVolStart:'Native Eevee volumetric integration is not implemented.',
+    eeveeVolSteps:'Native Eevee volumetric integration is not implemented.',
+    eeveeVolTile:'Native Eevee volumetric integration is not implemented.',
+    eeveeSimplify:'Native Eevee simplify controls are not implemented.',
+    eeveeSimplifyRenderSubdiv:'Native Eevee simplify controls are not implemented.',
+    eeveeSimplifyTex:'Native Eevee simplify controls are not implemented.',
+    eeveeSimplifyVpSubdiv:'Native Eevee simplify controls are not implemented.',
+    cyclesRenderDenoiser:'Blender OptiX and OpenImageDenoise are not available in this browser build; the studio uses its built-in edge-aware filter.',
+    cyclesDenoiseQuality:'Blender denoiser quality modes are not available because native Blender denoisers are not embedded.',
+    cyclesDenoiseUseGPU:'Native OptiX/OIDN GPU denoising is unavailable in this browser build.',
+    cyclesFeatureSet:'Blender Cycles feature sets are not available in this browser build.',
+    cyclesOpenShadingLanguage:'OSL requires Blender’s native shader runtime and is unavailable in this browser build.',
+    cmDisplay:'Native Blender display-device transforms are not implemented in this browser canvas output.',
+    cmGamma:'A separate Blender display gamma control is not implemented in this renderer.'
+  };
+  Object.keys(unavailable).forEach(key => qsa('[data-re="'+key+'"]').forEach(el => {
+    el.disabled = true; el.title = unavailable[key]; el.setAttribute('aria-disabled','true');
+    const row = el.closest('.re-row'); if (row) { row.style.opacity = '.58'; row.title = unavailable[key]; }
+  }));
+  const noteText='Browser implementation note: these controls are not Blender’s native render engines. Unsupported native-only settings are disabled rather than pretending to work. Cycles is a browser path tracer; Eevee is a browser raster pipeline.';
+  const tab = document.getElementById('tab-RENDER');
+  if (tab && !document.getElementById('render-engine-compatibility-note')) {
+    const note = document.createElement('div'); note.id='render-engine-compatibility-note'; note.className='re-note';
+    note.textContent = noteText; note.style.cssText='margin:6px 0;padding:7px 8px;border-left:2px solid #c69c55;background:#292929;color:#d8c9a8;font-size:10px;line-height:1.45';
+    const anchor = document.getElementById('re-sampling-section');
+    if (anchor) anchor.parentNode.insertBefore(note, anchor);
+    else tab.insertBefore(note, tab.firstChild);
+  }
+  const panelTitles = [
+    ['re-eevee-extra','Browser screen-space reflections (not native Eevee ray tracing)'],
+    ['re-eevee-panel','Browser ambient occlusion (not a native Eevee render property)'],
+    ['re-eevee-bloom-panel','Browser bloom effect (Blender uses the Compositor Glare node)']
+  ];
+  panelTitles.forEach(([id,title])=>{const el=document.getElementById(id);if(el){const h=el.querySelector('.re-section-toggle');if(h){const t=h.querySelectorAll('span')[1]||h; if(t)t.textContent=title;}}});
+
+  // Use the actual renderer display transform fields; never CSS-filter or blur the viewport.
+  re.cmViewTransform = re.viewTransform || 'AgX';
+  re.cmLook = re.colorLook || 'None';
+  re.cmExposure = Number(re.exposure) || 0;
+  window.syncRenderEngineUI();
+  window.__renderSettingsRepair = { version:1, initializedFields:seen.size, unsupported:Object.keys(unavailable) };
 })();
 </script>
 </body>
